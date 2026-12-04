@@ -3041,6 +3041,12 @@ h1.settings-toolbar__title {
     color: var(--f-secondary);
     font-size: var(--f-text-sm);
 }
+.nostr-thread-from:not(:has(.nostr-message-source)):has(.nostr-device-label:empty) {
+    display: none;
+}
+.nostr-device-label:not(:empty) + .nostr-message-source::before {
+    content: "· ";
+}
 .conv-thread-host,
 .conv-pane,
 .conv-list-toolbar-host {
