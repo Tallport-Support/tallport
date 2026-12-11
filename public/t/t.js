@@ -247,10 +247,18 @@
     config = { widget: script.dataset.widget, ...options };
     const host = document.createElement('div');
     const shadow = host.attachShadow({ mode: 'open' });
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
     shadow.innerHTML = `<div class="root"><div class="preview" hidden><button class="preview-open" type="button"><span class="avatar" aria-hidden="true"></span><span class="preview-body"><span class="preview-author"></span><span class="preview-text"></span></span></button><button class="preview-dismiss" type="button">${icon('close', '')}</button></div><button class="launcher" type="button" aria-expanded="false" aria-controls="window" hidden>${icon('chat', 'closed')}${icon('down', 'open')}<span class="label"></span><span class="badge" aria-hidden="true" hidden></span></button><span class="announce" role="status"></span><div class="window" id="window"><iframe></iframe></div></div>`;
+    // A constructed stylesheet passes a website's style-src CSP, which a <style> doesn't; Safari before
+    // 16.4 can't construct one ("Illegal constructor"), so there a <style> carries the same CSS.
+    if ('adoptedStyleSheets' in ShadowRoot.prototype) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      shadow.adoptedStyleSheets = [sheet];
+    } else {
+      const style = document.createElement('style');
+      style.textContent = css;
+      shadow.prepend(style);
+    }
     root = shadow.querySelector('.root');
     preview = shadow.querySelector('.preview');
     announce = shadow.querySelector('.announce');
