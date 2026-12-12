@@ -106,9 +106,13 @@ Route::get('/preferences', 'UsersController@ownPreferences')->name('own.preferen
 Route::get('/notifications', 'UsersController@ownNotifications')->name('own.notifications');
 Route::get('/api-keys', 'ApiKeysController@own')->middleware('password.confirm')->name('own.api_keys');
 
+// The app's API: JMAP with Tallport's types (App\Jmap).
+Route::get('/.well-known/jmap', 'JmapController@discover')->name('jmap.discover');
+Route::get('/jmap/session', 'JmapController@session')->name('jmap.session');
+Route::post('/jmap', 'JmapController@api')->name('jmap.api');
+
 // Conversations
-// The browser's local copy of the inbox (App\Inbox\Sync).
-Route::get('/inbox/sync', 'InboxController@sync')->name('inbox.sync');
+// The browser's local copy of the inbox: a conversation fetched ahead (App\Inbox\Sync).
 Route::get('/inbox/pane/{id}', 'InboxController@pane')->name('inbox.pane');
 Route::get('/conversation/{id}/{thread_id?}', ['uses' => 'ConversationsController@view', 'laroute' => true])->where(['id' => '\d+', 'thread_id' => '\d+'])->name('conversations.view');
 Route::post('/conversation/ajax', ['uses' => 'ConversationsController@ajax', 'laroute' => true])->name('conversations.ajax');

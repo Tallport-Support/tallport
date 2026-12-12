@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Jmap;
+
+use App\User;
+
+/**
+ * A JMAP API request (RFC 8620 3): its method calls, in order, each able to use an earlier one's
+ * result (a result reference, 3.7). A request that can't be processed at all is answered with a
+ * problem (RFC 7807, status 400); a call that fails, with its error, and the rest go on.
+ */
+class Api
+{
+    /**
+     * Methods: [class, method, capability]. A class is made for the user (App\Jmap\Types\*).
+     */
+    const METHODS = [
+        'Core/echo'            => [null, 'echo', Session::CORE],
+        'Conversation/get'     => [Types\Conversations::class, 'get', Session::TALLPORT],
+        'Conversation/changes' => [Types\Conversations::class, 'changes', Session::TALLPORT],
+        'Conversation/query'   => [Types\Conversations::class, 'query', Session::TALLPORT],
+        'Folder/get'           => [Types\Folders::class, 'get', Session::TALLPORT],
+        'Mailbox/get'          => [Types\Mailboxes::class, 'get', Session::TALLPORT],
+        'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
+    ];
+
+    protected $user;
+
+    /**
+     * The types made for this request, each once.
+     */
+    protected $types = [];
+
+    public function __construct(User $user)
+    {
+        $this->user = $user;
+    }
+
+    /**
+     * The response to a request's body: [HTTP status, data].
+     */
+    public function handle($body)
+    {
+        if (strlen($body) > Session::MAX_SIZE_REQUEST) {
+            return $this->problem('urn:ietf:params:jmap:error:limit', 'The request is too large.', ['limit' => 'maxSizeRequest']);
+        }
+        $request = json_decode($body, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return $this->problem('urn:ietf:params:jmap:error:notJSON', 'The request is not JSON.');
+        }
+        if (!is_array($request) || !isset($request['using'], $request['methodCalls'])
+            || !is_array($request['using']) || !is_array($request['methodCalls']) || !array_is_list($request['methodCalls'])
+            || (isset($request['createdIds']) && !is_array($request['createdIds']))
+        ) {
+            return $this->problem('urn:ietf:params:jmap:error:notRequest', 'The request is not a JMAP request.');
+        }
+        foreach ($request['methodCalls'] as $call) {
+            if (!is_array($call) || !array_is_list($call) || count($call) != 3 || !is_string($call[0]) || !is_array($call[1]) || !is_string($call[2])) {
+                return $this->problem('urn:ietf:params:jmap:error:notRequest', 'A method call is not [name, arguments, id].');
+            }
+        }
+        $capabilities = Session::capabilities();
+        foreach ($request['using'] as $capability) {
+            if (!is_string($capability) || !isset($capabilities[$capability])) {
+                return $this->problem('urn:ietf:params:jmap:error:unknownCapability', 'Unknown capability: '.(is_string($capability) ? $capability : '?'));
+            }
+        }
+        if (count($request['methodCalls']) > Session::MAX_CALLS_IN_REQUEST) {
+            return $this->problem('urn:ietf:params:jmap:error:limit', 'Too many method calls.', ['limit' => 'maxCallsInRequest']);
+        }
+
+        $responses = [];
+        foreach ($request['methodCalls'] as [$name, $arguments, $call_id]) {
+            try {
+                $responses[] = [$name, $this->call($name, $this->resolve($arguments, $responses), $request['using']), $call_id];
+            } catch (MethodError $e) {
+                $responses[] = ['error', $e->toArray(), $call_id];
+            } catch (\Throwable $e) {
+                \Helper::logException($e, '[JMAP] '.$name.': ');
+                $responses[] = ['error', ['type' => 'serverFail'], $call_id];
+            }
+        }
+
+        $response = ['methodResponses' => $responses, 'sessionState' => Session::state($this->user)];
+        if (isset($request['createdIds'])) {
+            $response['createdIds'] = (object) $request['createdIds'];
+        }
+
+        return [200, $response];
+    }
+
+    protected function call($name, array $arguments, array $using)
+    {
+        $method = self::METHODS[$name] ?? null;
+        if (!$method || !in_array($method[2], $using, true)) {
+            throw new MethodError('unknownMethod', $name);
+        }
+        if (!$method[0]) {
+            return (object) $arguments;
+        }
+        if (!array_key_exists('accountId', $arguments) || !is_string($arguments['accountId'])) {
+            throw new MethodError('invalidArguments', 'accountId is required.');
+        }
+        if ($arguments['accountId'] !== Session::ACCOUNT_ID) {
+            throw new MethodError('accountNotFound');
+        }
+        if (!isset($this->types[$method[0]])) {
+            $this->types[$method[0]] = new $method[0]($this->user);
+        }
+
+        return $this->types[$method[0]]->{$method[1]}($arguments);
+    }
+
+    /**
+     * Arguments with a result reference ("#ids": {resultOf, name, path}) get the value it points
+     * at in an earlier call's response.
+     */
+    protected function resolve(array $arguments, array $responses)
+    {
+        foreach ($arguments as $key => $reference) {
+            if (!is_string($key) || !str_starts_with($key, '#')) {
+                continue;
+            }
+            $name = substr($key, 1);
+            if (array_key_exists($name, $arguments)) {
+                throw new MethodError('invalidArguments', 'Both '.$name.' and #'.$name.' are given.');
+            }
+            if (!is_array($reference) || !is_string($reference['resultOf'] ?? null) || !is_string($reference['name'] ?? null) || !is_string($reference['path'] ?? null)) {
+                throw new MethodError('invalidResultReference', 'A result reference is {resultOf, name, path}.');
+            }
+            $found = null;
+            foreach ($responses as $response) {
+                if ($response[2] === $reference['resultOf']) {
+                    $found = $response;
+                    break;
+                }
+            }
+            if (!$found || $found[0] !== $reference['name']) {
+                throw new MethodError('invalidResultReference', 'No '.$reference['name'].' response for '.$reference['resultOf'].'.');
+            }
+            $arguments[$name] = $this->pointer($found[1], $reference['path']);
+            unset($arguments[$key]);
+        }
+
+        return $arguments;
+    }
+
+    /**
+     * A JSON pointer (RFC 6901) in a response, where "*" in an array means each of its items,
+     * their results flattened one level (RFC 8620 3.7).
+     */
+    protected function pointer($value, $path)
+    {
+        if ($path === '') {
+            return $value;
+        }
+        if (!str_starts_with($path, '/')) {
+            throw new MethodError('invalidResultReference', 'A path starts with /.');
+        }
+        $tokens = array_map(fn ($token) => str_replace(['~1', '~0'], ['/', '~'], $token), explode('/', substr($path, 1)));
+
+        return $this->walk($value, $tokens);
+    }
+
+    protected function walk($value, array $tokens)
+    {
+        if (!$tokens) {
+            return $value;
+        }
+        $token = array_shift($tokens);
+        if (is_object($value)) {
+            $value = (array) $value;
+        }
+        if (is_array($value) && array_is_list($value) && ($token === '*' || ctype_digit($token))) {
+            if ($token !== '*') {
+                if (!array_key_exists((int) $token, $value)) {
+                    throw new MethodError('invalidResultReference', 'No item '.$token.'.');
+                }
+
+                return $this->walk($value[(int) $token], $tokens);
+            }
+            $results = [];
+            foreach ($value as $item) {
+                $result = $this->walk($item, $tokens);
+                if (is_array($result) && array_is_list($result)) {
+                    array_push($results, ...$result);
+                } else {
+                    $results[] = $result;
+                }
+            }
+
+            return $results;
+        }
+        if (is_array($value) && array_key_exists($token, $value)) {
+            return $this->walk($value[$token], $tokens);
+        }
+
+        throw new MethodError('invalidResultReference', 'Nothing at '.$token.'.');
+    }
+
+    /**
+     * A request-level error (RFC 8620 3.6.1).
+     */
+    protected function problem($type, $detail, array $extra = [])
+    {
+        return [400, array_merge(['type' => $type, 'status' => 400, 'detail' => $detail], $extra)];
+    }
+}

@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Jmap;
+
+use App\User;
+
+/**
+ * Tallport's JMAP session (RFC 8620 2): the core capability with its limits, Tallport's own
+ * capability (its types: App\Jmap\Api::METHODS) and one account, the help desk. What a user may
+ * see in it is theirs (mailboxes, "only assigned"), as in the app.
+ *
+ * The URLs for blobs (uploadUrl, downloadUrl) and push (eventSourceUrl) come with the steps that
+ * add them.
+ */
+class Session
+{
+    const CORE = 'urn:ietf:params:jmap:core';
+
+    /**
+     * Tallport's types: Conversation, Folder, Mailbox, User.
+     */
+    const TALLPORT = 'https://github.com/Tallport-Support/tallport/jmap';
+
+    const ACCOUNT_ID = 'helpdesk';
+
+    const MAX_CALLS_IN_REQUEST = 64;
+    const MAX_OBJECTS_IN_GET = 500;
+    const MAX_SIZE_REQUEST = 10000000;
+
+    public static function capabilities()
+    {
+        return [
+            self::CORE => [
+                // Nothing is uploaded or set yet.
+                'maxSizeUpload'         => 0,
+                'maxConcurrentUpload'   => 0,
+                'maxSizeRequest'        => self::MAX_SIZE_REQUEST,
+                'maxConcurrentRequests' => 4,
+                'maxCallsInRequest'     => self::MAX_CALLS_IN_REQUEST,
+                'maxObjectsInGet'       => self::MAX_OBJECTS_IN_GET,
+                'maxObjectsInSet'       => 0,
+                'collationAlgorithms'   => [],
+            ],
+            self::TALLPORT => new \stdClass(),
+        ];
+    }
+
+    public static function resource(User $user)
+    {
+        $session = [
+            'capabilities' => self::capabilities(),
+            'accounts'     => [
+                self::ACCOUNT_ID => [
+                    'name'                => (string) config('app.name'),
+                    'isPersonal'          => false,
+                    'isReadOnly'          => false,
+                    'accountCapabilities' => [self::TALLPORT => new \stdClass()],
+                ],
+            ],
+            'primaryAccounts' => [self::TALLPORT => self::ACCOUNT_ID],
+            'username'        => (string) $user->email,
+            'apiUrl'          => route('jmap.api'),
+        ];
+        $session['state'] = self::stateOf($session);
+
+        return $session;
+    }
+
+    /**
+     * Each response's sessionState: when it changes, a client fetches the session again.
+     */
+    public static function state(User $user)
+    {
+        return self::resource($user)['state'];
+    }
+
+    protected static function stateOf(array $session)
+    {
+        return substr(sha1(json_encode($session)), 0, 16);
+    }
+}

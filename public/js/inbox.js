@@ -1,23 +1,28 @@
 /*
- * The local inbox: a copy of the inbox's list rows in the browser (IndexedDB), kept up to date
- * from the server (App\Inbox\Sync, /inbox/sync). A folder opened in place draws its list from it
- * at once (conversations.js), until the server's list is there.
+ * The local inbox: a copy of the user's conversations in the browser (IndexedDB), kept up to
+ * date through the API (JMAP, App\Jmap): Conversation/query for what's kept, Conversation/changes
+ * for what changed since, with the folders, mailboxes and people the lists show. A folder opened
+ * in place draws its list from it at once (conversations.js), until the server's list is there.
  *
- * - What's kept: unread conversations, those assigned to the user and not closed, and the last
- *   few days of everything (the server sends a row's "keep"); rows fetched besides go after 3 days.
- * - Encrypted: each row's contents with the session's key (AES-GCM, not extractable); only IDs,
- *   timestamps and folder keys stay readable, for the indexes. A new session can't read an old
- *   copy, which is wiped and synced anew; logging out deletes it.
+ * - What's kept: unread conversations, those assigned to the user and open, starred, open, and
+ *   the last few days of everything, each up to a ceiling; others fetched besides go after 3 days.
+ * - Encrypted: each conversation with the session's key (AES-GCM, not extractable); only IDs,
+ *   dates and folder IDs stay readable, for the indexes. A new session can't read an old copy,
+ *   which is wiped and synced anew; logging out deletes it.
  * - One tab syncs (Web Locks); the server's hint on the realtime channel (or a minute) says when.
  */
 (function () {
     'use strict';
 
-    var VERSION = 2;
+    var VERSION = 3;
     var PANES = 200;
     var TEMPORARY_DAYS = 3;
     var POLL_MS = 60000;
     var PAGE_PAUSE_MS = 250;
+    // Conversations a Conversation/get (the server's maxObjectsInGet), and changes a sync.
+    var PAGE = 500;
+    // A list row's dates (conversations.js) by the conversation's.
+    var DATES = { lastActivityAt: 'last_activity', lastReplyAt: 'last_reply', lastSentAt: 'last_sent', updatedAt: 'updated', closedAt: 'closed', userUpdatedAt: 'user_updated', createdAt: 'created' };
 
     var config = null;
     var dbName = null;
@@ -53,17 +58,17 @@
             var req = indexedDB.open(dbName, VERSION);
             req.onupgradeneeded = function (event) {
                 var db = req.result;
-                if (event.oldVersion < 1) {
-                    var rows = db.createObjectStore('rows', { keyPath: 'id' });
-                    rows.createIndex('mailbox', 'mailbox_id');
-                    rows.createIndex('folders', 'folders', { multiEntry: true });
-                    rows.createIndex('activity', 'last_activity');
-                    db.createObjectStore('meta', { keyPath: 'k' });
-                }
+                // Before the API (version 3): list rows by number IDs. From the start.
+                Array.prototype.slice.call(db.objectStoreNames).forEach(function (name) {
+                    db.deleteObjectStore(name);
+                });
+                var conversations = db.createObjectStore('conversations', { keyPath: 'id' });
+                conversations.createIndex('mailbox', 'mailbox_id');
+                conversations.createIndex('folders', 'folders', { multiEntry: true });
+                conversations.createIndex('activity', 'last_activity');
+                db.createObjectStore('meta', { keyPath: 'k' });
                 // Snapshots of conversations as they were shown (conversations.js).
-                if (event.oldVersion < 2) {
-                    db.createObjectStore('panes', { keyPath: 'id' }).createIndex('saved', 'saved');
-                }
+                db.createObjectStore('panes', { keyPath: 'id' }).createIndex('saved', 'saved');
             };
             dbPromise = request(req);
         }
@@ -106,8 +111,8 @@
     /** Everything gone (a new session, another scope, a cursor too old): synced anew. */
     function wipe() {
         return open().then(function (db) {
-            var tx = db.transaction(['rows', 'meta', 'panes'], 'readwrite');
-            tx.objectStore('rows').clear();
+            var tx = db.transaction(['conversations', 'meta', 'panes'], 'readwrite');
+            tx.objectStore('conversations').clear();
             tx.objectStore('meta').clear();
             tx.objectStore('panes').clear();
             return new Promise(function (resolve) { tx.oncomplete = resolve; tx.onerror = resolve; });
@@ -126,33 +131,40 @@
         });
     }
 
+    /** The start of the days kept whatever else, as the API writes dates. */
     function recentFrom() {
-        return Date.now() / 1000 - config.recent_days * 86400;
+        return new Date(Date.now() - config.recent_days * 86400000).toISOString().replace(/\.\d+Z$/, 'Z');
+    }
+
+    /** Kept whatever its age: unread, open, or starred. */
+    function kept(conversation) {
+        var open = (conversation.status == 1 || conversation.status == 2) && conversation.state == 2;
+        return !conversation.keywords.$seen || open || !!conversation.keywords.$flagged;
     }
 
     /**
-     * Rows as stored: readable ID, mailbox, folders, activity, "keep" and when fetched; the rest
-     * encrypted. Kept: what the server says to keep, the recent, and rows already here.
+     * Conversations as stored: readable ID, mailbox, folders, activity, "keep" and when fetched;
+     * the rest encrypted. Kept: what's kept, the recent, and those already here.
      */
-    function put(rows, onlyKept) {
-        if (!rows.length) {
+    function put(conversations, onlyKept) {
+        if (!conversations.length) {
             return Promise.resolve();
         }
         var now = Date.now() / 1000;
-        return Promise.all(rows.map(function (row) {
-            return encrypt(row).then(function (box) {
+        return Promise.all(conversations.map(function (conversation) {
+            return encrypt(conversation).then(function (box) {
                 return {
-                    id: row.id,
-                    mailbox_id: row.mailbox_id,
-                    folders: row.folders,
-                    last_activity: row.last_activity || 0,
-                    keep: row.keep ? 1 : 0,
+                    id: conversation.id,
+                    mailbox_id: conversation.mailboxId,
+                    folders: Object.keys(conversation.folderIds || {}),
+                    last_activity: conversation.lastActivityAt || '',
+                    keep: kept(conversation) ? 1 : 0,
                     fetched: now,
                     box: box,
                 };
             });
         })).then(function (entries) {
-            return store('rows', 'readwrite').then(function (s) {
+            return store('conversations', 'readwrite').then(function (s) {
                 return Promise.all(entries.map(function (entry) {
                     if (!onlyKept || entry.keep || entry.last_activity >= recentFrom()) {
                         return request(s.put(entry));
@@ -170,16 +182,16 @@
         if (!ids.length) {
             return Promise.resolve();
         }
-        return store('rows', 'readwrite').then(function (s) {
+        return store('conversations', 'readwrite').then(function (s) {
             return Promise.all(ids.map(function (id) { return request(s.delete(id)); }));
         });
     }
 
-    /** Rows no longer kept, fetched more than a few days ago, go. */
+    /** Conversations no longer kept, fetched more than a few days ago, go. */
     function purge() {
         var from = recentFrom();
         var fetchedBefore = Date.now() / 1000 - TEMPORARY_DAYS * 86400;
-        return store('rows', 'readwrite').then(function (s) {
+        return store('conversations', 'readwrite').then(function (s) {
             return new Promise(function (resolve) {
                 var cursor = s.index('activity').openCursor(IDBKeyRange.upperBound(from, true));
                 cursor.onsuccess = function () {
@@ -197,80 +209,157 @@
         });
     }
 
-    function get(params) {
-        var url = config.url + '?' + new URLSearchParams(params).toString();
-        return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }).then(function (response) {
+    /** API method calls ([name, arguments, id]) in one request: their responses by ID. */
+    function api(calls) {
+        calls.forEach(function (call) {
+            call[1].accountId = config.account;
+        });
+        return fetch(config.url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': Tallport.csrf() },
+            body: JSON.stringify({ using: config.using, methodCalls: calls }),
+        }).then(function (response) {
             if (!response.ok) {
                 throw new Error('sync ' + response.status);
             }
             return response.json();
+        }).then(function (data) {
+            var responses = {};
+            data.methodResponses.forEach(function (response) {
+                responses[response[2]] = response;
+            });
+            return responses;
         });
+    }
+
+    /** A call's result; its error (a type) thrown. */
+    function result(responses, id) {
+        var response = responses[id];
+        if (!response || response[0] == 'error') {
+            var error = new Error('sync ' + id);
+            error.type = response ? response[1].type : null;
+            throw error;
+        }
+        return response[1];
+    }
+
+    /** What the lists show besides conversations, each time: folders, mailboxes and people. */
+    var OTHERS = { folders: 'Folder/get', mailboxes: 'Mailbox/get', users: 'User/get' };
+    function others() {
+        return Object.keys(OTHERS).map(function (id) { return [OTHERS[id], { ids: null }, id]; });
+    }
+
+    function saveOthers(responses) {
+        return Promise.all(Object.keys(OTHERS).map(function (id) {
+            var byId = {};
+            result(responses, id).list.forEach(function (object) {
+                byId[object.id] = object;
+            });
+            return encrypt(byId).then(function (box) { return setMeta(id, box); });
+        }));
     }
 
     function pause(ms) {
         return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }
 
-    /** The folder in view (the list's), whose rows come first in a first sync. */
+    /** The folder in view (the list's), whose conversations come first in a first sync. */
     function folderInView() {
         var params = new URLSearchParams(location.search);
         var list = document.querySelector('.table-conversations');
         return params.get('folder_id') || (list && list.getAttribute('data-folder_id')) || '';
     }
 
-    /** A first sync: the folder in view, then the rest, quietly, a page at a time. */
+    /**
+     * A first sync: the IDs of the folder in view and of what's kept (newest first, each up to a
+     * ceiling), then those conversations, quietly, a page at a time.
+     */
     function full() {
-        var page = 0;
-        var cursor = null;
-        var scope = null;
-        var next = function () {
-            return get(page == 0 ? { page: 0, folder: folderInView() } : { page: page }).then(function (data) {
-                if (page == 0) {
-                    cursor = data.cursor;
-                    scope = data.scope;
-                } else if (data.scope !== scope) {
-                    // What they may see changed meanwhile: from the start.
-                    return wipe().then(checkKey).then(full);
-                }
-                return put(data.rows, false).then(function () {
-                    return data.lists ? setMeta('lists', data.lists) : null;
-                }).then(function () {
-                    return data.folders ? encrypt(data.folders).then(function (box) { return setMeta('folders', box); }) : null;
-                }).then(function () {
-                    if (data.more) {
-                        page++;
-                        return pause(PAGE_PAUSE_MS).then(next);
+        var user = String(config.user);
+        var calls = [];
+        var folder = folderInView();
+        if (folder) {
+            calls.push(['Conversation/query', { filter: { folderId: String(folder) }, limit: 50 }, 'view']);
+        }
+        var keeps = [
+            [{ isUnread: true }, 1000],
+            [{ assigneeId: user, isOpen: true }, 1000],
+            [{ isStarred: true }, 1000],
+            // Open in a shared folder (Unassigned, Assigned): their lists draw from the copy too.
+            [{ isOpen: true }, 2000],
+            [{ lastActivityAfter: recentFrom() }, 2000],
+        ];
+        keeps.forEach(function (keep, i) {
+            calls.push(['Conversation/query', { filter: keep[0], sort: [{ property: 'lastActivityAt', isAscending: false }], limit: keep[1] }, 'kept' + i]);
+        });
+        return api(calls.concat(others())).then(function (responses) {
+            var state = null;
+            var ids = [];
+            var seen = {};
+            calls.forEach(function (call) {
+                var query = result(responses, call[2]);
+                // The first (oldest): what changes after it comes again.
+                state = state || query.queryState;
+                query.ids.forEach(function (id) {
+                    if (!seen[id]) {
+                        seen[id] = true;
+                        ids.push(id);
                     }
-                    return setMeta('scope', scope).then(function () { return setMeta('cursor', cursor); });
                 });
             });
-        };
-        return next();
+            var page = function (offset) {
+                if (offset >= ids.length) {
+                    return Promise.resolve();
+                }
+                return api([['Conversation/get', { ids: ids.slice(offset, offset + PAGE) }, 'get']]).then(function (responses) {
+                    return put(result(responses, 'get').list, false);
+                }).then(function () {
+                    return offset + PAGE < ids.length ? pause(PAGE_PAUSE_MS).then(function () { return page(offset + PAGE); }) : null;
+                });
+            };
+            return saveOthers(responses).then(function () {
+                return page(0);
+            }).then(function () {
+                return setMeta('state', state);
+            });
+        });
     }
 
-    /** What changed since the cursor; a new scope or a cursor too old: from the start. */
-    function since(cursor, scope) {
-        return get({ cursor: cursor }).then(function (data) {
-            if (data.restart || data.scope !== scope) {
-                return wipe().then(checkKey).then(full);
+    /** What changed since the state; one the server can't tell (what they may see changed, too old): from the start. */
+    function since(state) {
+        var changed = function (path) {
+            return { resultOf: 'changes', name: 'Conversation/changes', path: path };
+        };
+        return api([
+            ['Conversation/changes', { sinceState: state, maxChanges: PAGE }, 'changes'],
+            ['Conversation/get', { '#ids': changed('/created') }, 'created'],
+            ['Conversation/get', { '#ids': changed('/updated') }, 'updated'],
+        ].concat(others())).then(function (responses) {
+            var changes;
+            try {
+                changes = result(responses, 'changes');
+            } catch (e) {
+                if (e.type == 'cannotCalculateChanges') {
+                    return wipe().then(checkKey).then(full);
+                }
+                throw e;
             }
-            return put(data.rows, true).then(function () {
-                return remove(data.removed);
+            return put(result(responses, 'created').list.concat(result(responses, 'updated').list), true).then(function () {
+                return remove(changes.destroyed);
             }).then(function () {
-                return data.lists ? setMeta('lists', data.lists) : null;
+                return saveOthers(responses);
             }).then(function () {
-                return data.folders ? encrypt(data.folders).then(function (box) { return setMeta('folders', box); }) : null;
+                return setMeta('state', changes.newState);
             }).then(function () {
-                return setMeta('cursor', data.cursor);
-            }).then(function () {
-                return data.more ? since(data.cursor, scope) : null;
+                return changes.hasMoreChanges ? since(changes.newState) : null;
             });
         });
     }
 
     function sync() {
-        return Promise.all([getMeta('cursor'), getMeta('scope')]).then(function (meta) {
-            return meta[0] === undefined ? full() : since(meta[0], meta[1]);
+        return getMeta('state').then(function (state) {
+            return state === undefined ? full() : since(state);
         }).then(function () {
             if (channel) {
                 channel.postMessage('changed');
@@ -300,45 +389,107 @@
         });
     }
 
-    /** A row's field to order by: null first going up, last going down (as the database). */
-    function compare(a, b, order) {
-        for (var i = 0; i < order.length; i++) {
-            var field = order[i][0];
-            var x = a[field];
-            var y = b[field];
+    /** In a folder's order (Folder.sort): null first going up, last going down (as the database). */
+    function compare(a, b, sort) {
+        for (var i = 0; i < sort.length; i++) {
+            var property = sort[i].property;
+            var x = a[property];
+            var y = b[property];
             if (x === y) {
                 continue;
             }
-            var result = x === null || x === undefined ? -1 : (y === null || y === undefined ? 1 : (typeof x == 'string' ? x.localeCompare(y) : x - y));
+            var result = x === null || x === undefined ? -1 : (y === null || y === undefined ? 1 : (property == 'subject' ? String(x).localeCompare(y) : (x < y ? -1 : 1)));
             if (result) {
-                return order[i][1] == 'desc' ? -result : result;
+                return sort[i].isAscending ? result : -result;
             }
         }
         return 0;
     }
 
+    /** A translation with plural forms (|), as trans_choice() picks one (Laravel's MessageSelector). */
+    function choose(line, number) {
+        var parts = line.split('|');
+        var condition = /^[\{\[]([^\[\]\{\}]*)[\}\]]/;
+        for (var i = 0; i < parts.length; i++) {
+            var match = parts[i].match(/^[\{\[]([^\[\]\{\}]*)[\}\]]([\s\S]*)/);
+            if (!match) {
+                continue;
+            }
+            var range = match[1].split(',');
+            if (range.length > 1 ? ((range[1] == '*' && number >= range[0]) || (range[0] == '*' && number <= range[1]) || (number >= range[0] && number <= range[1])) : range[0] == number) {
+                return match[2].trim();
+            }
+        }
+        parts = parts.map(function (part) { return part.replace(condition, ''); });
+        var index = window.Lang && Lang._getPluralForm ? Lang._getPluralForm(number, config.locale) : (number == 1 ? 0 : 1);
+        return (parts.length == 1 || parts[index] === undefined ? parts[0] : parts[index]).trim();
+    }
+
+    /** A conversation as a list row (conversations.js), with its mailbox and assignee. */
+    function row(conversation, mailboxes, users) {
+        var mailbox = mailboxes[conversation.mailboxId] || { name: '', accent: 'blue' };
+        var assignee = conversation.assigneeId && conversation.assigneeId != String(config.user) ? users[conversation.assigneeId] : null;
+        var drawn = {
+            id: conversation.id,
+            number: conversation.number,
+            status: conversation.status,
+            state: conversation.state,
+            type: conversation.type,
+            channel: conversation.channel,
+            channel_name: conversation.channelName,
+            mark: [mailbox.accent, config.labels.mailbox.replace(':name', mailbox.name)],
+            unread: !conversation.keywords.$seen,
+            starred: !!conversation.keywords.$flagged,
+            customer: conversation.customer,
+            subject: conversation.subject,
+            translated_subject: conversation.translatedSubject,
+            list_preview: conversation.listPreview,
+            assignee: assignee ? assignee.name : null,
+            attachments: conversation.hasAttachment,
+        };
+        Object.keys(DATES).forEach(function (property) {
+            drawn[DATES[property]] = conversation[property] ? Date.parse(conversation[property]) / 1000 : null;
+        });
+        return drawn;
+    }
+
+    function decryptMeta(name) {
+        return getMeta(name).then(function (box) { return box ? decrypt(box) : null; });
+    }
+
     /**
-     * A folder's first page from the copy, in its list's order (App\Inbox\Sync::lists()), or
-     * null when the copy may not have all of it: the server's list then.
+     * A folder's first page from the copy, in its list's order (Folder.sort), or null when the
+     * copy may not have all of it: the server's list then.
      */
     function list(folder_id, size) {
         if (!dbName) {
             return Promise.resolve(null);
         }
-        return getMeta('lists').then(function (lists) {
-            var spec = lists && lists[folder_id];
-            if (!spec) {
+        folder_id = String(folder_id);
+        return Promise.all([decryptMeta('folders'), decryptMeta('mailboxes'), decryptMeta('users')]).then(function (meta) {
+            var folder = meta[0] && meta[0][folder_id];
+            if (!folder || !folder.sort) {
                 return null;
             }
-            return store('rows').then(function (s) {
-                return request(s.index('folders').getAll(IDBKeyRange.only(parseInt(folder_id))));
+            var total = folder.totalConversations || 0;
+            return store('conversations').then(function (s) {
+                return request(s.index('folders').getAll(IDBKeyRange.only(folder_id)));
             }).then(function (entries) {
-                if (entries.length < Math.min(size, spec.total)) {
+                if (entries.length < Math.min(size, total)) {
                     return null;
                 }
-                return Promise.all(entries.map(function (entry) { return decrypt(entry.box); })).then(function (rows) {
-                    rows.sort(function (a, b) { return compare(a, b, spec.order); });
-                    return { rows: rows.slice(0, size), spec: spec, config: config };
+                return Promise.all(entries.map(function (entry) { return decrypt(entry.box); })).then(function (conversations) {
+                    conversations.sort(function (a, b) { return compare(a, b, folder.sort); });
+                    return {
+                        rows: conversations.slice(0, size).map(function (conversation) { return row(conversation, meta[1] || {}, meta[2] || {}); }),
+                        spec: {
+                            type: folder.type,
+                            time: DATES[folder.timeProperty] || 'last_reply',
+                            total: total,
+                            count: choose(config.labels.conversations, total).replace(':count', total),
+                        },
+                        config: config,
+                    };
                 });
             });
         }).catch(function () {
@@ -356,7 +507,7 @@
         }
         return encrypt(parts).then(function (box) {
             return store('panes', 'readwrite').then(function (s) {
-                return request(s.put({ id: parseInt(id), version: version, saved: Date.now(), box: box })).then(function () {
+                return request(s.put({ id: String(id), version: version, saved: Date.now(), box: box })).then(function () {
                     return request(s.count());
                 }).then(function (count) {
                     if (count <= PANES) {
@@ -382,23 +533,23 @@
     }
 
     /**
-     * A conversation's snapshot, when it still shows what the conversation has (its row's
-     * version is the same); else null.
+     * A conversation's snapshot, when it still shows what the conversation has (its
+     * paneVersion is the same); else null.
      */
     function pane(id) {
         if (!dbName) {
             return Promise.resolve(null);
         }
-        id = parseInt(id);
+        id = String(id);
         return Promise.all([
             store('panes').then(function (s) { return request(s.get(id)); }),
-            store('rows').then(function (s) { return request(s.get(id)); }),
+            store('conversations').then(function (s) { return request(s.get(id)); }),
         ]).then(function (found) {
             if (!found[0] || !found[1]) {
                 return null;
             }
-            return decrypt(found[1].box).then(function (row) {
-                return row.pane === found[0].version ? decrypt(found[0].box) : null;
+            return decrypt(found[1].box).then(function (conversation) {
+                return conversation.paneVersion === found[0].version ? decrypt(found[0].box) : null;
             });
         }).catch(function () {
             return null;
@@ -406,23 +557,24 @@
     }
 
     /**
-     * The version to fetch a conversation ahead in (its row's), when its snapshot is missing or
-     * of another; else null (or when it isn't in the copy).
+     * The version to fetch a conversation ahead in (its paneVersion), when its snapshot is
+     * missing or of another; else null (or when it isn't in the copy).
      */
     function paneWanted(id) {
         if (!dbName) {
             return Promise.resolve(null);
         }
-        id = parseInt(id);
+        id = String(id);
         return Promise.all([
             store('panes').then(function (s) { return request(s.get(id)); }),
-            store('rows').then(function (s) { return request(s.get(id)); }),
+            store('conversations').then(function (s) { return request(s.get(id)); }),
         ]).then(function (found) {
             if (!found[1]) {
                 return null;
             }
-            return decrypt(found[1].box).then(function (row) {
-                return row.pane && (!found[0] || found[0].version !== row.pane) ? row.pane : null;
+            return decrypt(found[1].box).then(function (conversation) {
+                var version = conversation.paneVersion;
+                return version && (!found[0] || found[0].version !== version) ? version : null;
             });
         }).catch(function () {
             return null;

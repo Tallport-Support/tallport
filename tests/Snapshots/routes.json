@@ -3,6 +3,21 @@
         "methods": [
             "GET"
         ],
+        "uri": ".well-known/jmap",
+        "name": "jmap.discover",
+        "action": "JmapController@discover",
+        "middleware": [
+            "web",
+            "auth"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": ".well-known/nostr.json",
         "name": "nostr.nip05",
         "action": "NostrController@nip05",
@@ -1074,21 +1089,6 @@
         "methods": [
             "GET"
         ],
-        "uri": "inbox/sync",
-        "name": "inbox.sync",
-        "action": "InboxController@sync",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "GET"
-        ],
         "uri": "install",
         "name": "LaravelInstaller::welcome",
         "action": "Install\\WelcomeController@welcome",
@@ -1230,6 +1230,36 @@
         "middleware": [
             "web",
             "App\\Http\\Middleware\\CanInstall"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "POST"
+        ],
+        "uri": "jmap",
+        "name": "jmap.api",
+        "action": "JmapController@api",
+        "middleware": [
+            "web",
+            "auth"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "GET"
+        ],
+        "uri": "jmap/session",
+        "name": "jmap.session",
+        "action": "JmapController@session",
+        "middleware": [
+            "web",
+            "auth"
         ],
         "where": {
             "id": "[0-9]+"
