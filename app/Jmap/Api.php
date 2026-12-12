@@ -19,6 +19,7 @@ class Api
         'Conversation/get'     => [Types\Conversations::class, 'get', Session::TALLPORT],
         'Conversation/changes' => [Types\Conversations::class, 'changes', Session::TALLPORT],
         'Conversation/query'   => [Types\Conversations::class, 'query', Session::TALLPORT],
+        'Conversation/set'     => [Types\Conversations::class, 'set', Session::TALLPORT],
         'Folder/get'           => [Types\Folders::class, 'get', Session::TALLPORT],
         'Mailbox/get'          => [Types\Mailboxes::class, 'get', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],

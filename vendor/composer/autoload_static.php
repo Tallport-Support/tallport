@@ -1041,6 +1041,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Api' => __DIR__ . '/../..' . '/app/Jmap/Api.php',
         'App\\Jmap\\MethodError' => __DIR__ . '/../..' . '/app/Jmap/MethodError.php',
         'App\\Jmap\\Session' => __DIR__ . '/../..' . '/app/Jmap/Session.php',
+        'App\\Jmap\\SetError' => __DIR__ . '/../..' . '/app/Jmap/SetError.php',
         'App\\Jmap\\Types\\Conversations' => __DIR__ . '/../..' . '/app/Jmap/Types/Conversations.php',
         'App\\Jmap\\Types\\Folders' => __DIR__ . '/../..' . '/app/Jmap/Types/Folders.php',
         'App\\Jmap\\Types\\Mailboxes' => __DIR__ . '/../..' . '/app/Jmap/Types/Mailboxes.php',

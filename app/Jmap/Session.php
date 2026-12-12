@@ -25,20 +25,21 @@ class Session
 
     const MAX_CALLS_IN_REQUEST = 64;
     const MAX_OBJECTS_IN_GET = 500;
+    const MAX_OBJECTS_IN_SET = 500;
     const MAX_SIZE_REQUEST = 10000000;
 
     public static function capabilities()
     {
         return [
             self::CORE => [
-                // Nothing is uploaded or set yet.
+                // Nothing is uploaded yet.
                 'maxSizeUpload'         => 0,
                 'maxConcurrentUpload'   => 0,
                 'maxSizeRequest'        => self::MAX_SIZE_REQUEST,
                 'maxConcurrentRequests' => 4,
                 'maxCallsInRequest'     => self::MAX_CALLS_IN_REQUEST,
                 'maxObjectsInGet'       => self::MAX_OBJECTS_IN_GET,
-                'maxObjectsInSet'       => 0,
+                'maxObjectsInSet'       => self::MAX_OBJECTS_IN_SET,
                 'collationAlgorithms'   => [],
             ],
             self::TALLPORT => new \stdClass(),

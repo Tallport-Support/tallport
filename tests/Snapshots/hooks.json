@@ -657,7 +657,6 @@
         "arguments": 3,
         "files": [
             "app/Conversation.php",
-            "app/Misc/ConversationActions.php",
             "app/Misc/ConversationReplies.php"
         ]
     },

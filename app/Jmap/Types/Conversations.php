@@ -8,6 +8,7 @@ use App\Folder;
 use App\Inbox\Changes;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
+use App\Jmap\SetError;
 use App\Misc\AllMailboxes;
 
 /**
@@ -155,6 +156,199 @@ class Conversations extends Type
             'total'               => $total,
             'limit'               => isset($arguments['limit']) && $arguments['limit'] > $limit ? $limit : null,
         ], fn ($value) => $value !== null);
+    }
+
+    /**
+     * What the user changes (/set), each as the app does it (its lineitem, notifications, hooks):
+     * read and starred for them (keywords $seen, $flagged), status, assignee, and to the Deleted
+     * folder and back (state). Destroyed: deleted forever, only from Deleted. Each update is whole
+     * or not at all. New conversations aren't made here.
+     */
+    public function set(array $arguments)
+    {
+        foreach (['create', 'update'] as $name) {
+            if (isset($arguments[$name]) && (!is_array($arguments[$name]) || ($arguments[$name] && array_is_list($arguments[$name])))) {
+                throw new MethodError('invalidArguments', $name.' is an object.');
+            }
+        }
+        $create = $arguments['create'] ?? [];
+        $update = $arguments['update'] ?? [];
+        $destroy = $arguments['destroy'] ?? [];
+        if (!is_array($destroy) || !array_is_list($destroy) || array_filter($destroy, fn ($id) => !is_string($id))) {
+            throw new MethodError('invalidArguments', 'destroy is a list of IDs.');
+        }
+        if (count($create) + count($update) + count($destroy) > Session::MAX_OBJECTS_IN_SET) {
+            throw new MethodError('requestTooLarge', 'At most '.Session::MAX_OBJECTS_IN_SET.' objects.');
+        }
+        $old_state = $this->state();
+        if (isset($arguments['ifInState']) && $arguments['ifInState'] !== $old_state) {
+            throw new MethodError('stateMismatch');
+        }
+
+        $not_created = [];
+        foreach (array_keys($create) as $creation_id) {
+            $not_created[$creation_id] = (new SetError('forbidden', 'Conversations are started as new conversations, not here.'))->toArray();
+        }
+        $update_ids = array_map('strval', array_keys($update));
+        $ids = array_filter(array_merge($update_ids, $destroy), fn ($id) => ctype_digit($id));
+        $conversations = $ids ? $this->visible(Conversation::whereIn('id', $ids))->get()->keyBy('id') : collect();
+        $before = $this->objects($update_ids);
+
+        $updated = [];
+        $not_updated = [];
+        foreach ($update as $id => $patch) {
+            $id = (string) $id;
+            try {
+                $updated[$id] = $this->update($conversations->get((int) $id), $patch);
+            } catch (SetError $e) {
+                $not_updated[$id] = $e->toArray();
+            }
+        }
+        // What changed besides what was asked (closing takes it, folders follow): the client's copy follows.
+        $after = $this->objects(array_map('strval', array_keys($updated)));
+        foreach ($updated as $id => $patched) {
+            $changed = [];
+            foreach ($after[$id] ?? [] as $property => $value) {
+                if (!in_array($property, $patched) && $value != ($before[$id][$property] ?? null)) {
+                    $changed[$property] = $value;
+                }
+            }
+            $updated[$id] = $changed ?: null;
+        }
+
+        $destroyed = [];
+        $not_destroyed = [];
+        foreach ($destroy as $id) {
+            try {
+                $this->destroy($conversations->get((int) $id));
+                $destroyed[] = $id;
+            } catch (SetError $e) {
+                $not_destroyed[$id] = $e->toArray();
+            }
+        }
+
+        return [
+            'accountId'    => Session::ACCOUNT_ID,
+            'oldState'     => $old_state,
+            'newState'     => $this->state(),
+            'created'      => null,
+            'updated'      => $updated ?: null,
+            'destroyed'    => $destroyed ?: null,
+            'notCreated'   => $not_created ?: null,
+            'notUpdated'   => $not_updated ?: null,
+            'notDestroyed' => $not_destroyed ?: null,
+        ];
+    }
+
+    /**
+     * A conversation's PatchObject, checked whole before anything changes: the properties it sets.
+     */
+    protected function update($conversation, $patch)
+    {
+        if (!$conversation || !$this->user->can('view', $conversation)) {
+            throw new SetError('notFound');
+        }
+        if (!is_array($patch) || ($patch && array_is_list($patch))) {
+            throw new SetError('invalidPatch', 'A patch is an object.');
+        }
+        $change = [];
+        foreach ($patch as $path => $value) {
+            switch ($path) {
+                case 'keywords':
+                    if (!is_array($value) || array_diff(array_keys($value), ['$seen', '$flagged']) || array_filter($value, fn ($on) => $on !== true)) {
+                        throw new SetError('invalidProperties', 'Keywords: $seen and $flagged.', ['keywords']);
+                    }
+                    $change['seen'] = isset($value['$seen']);
+                    $change['flagged'] = isset($value['$flagged']);
+                    break;
+                case 'keywords/$seen':
+                case 'keywords/$flagged':
+                    if (!in_array($value, [true, false, null], true)) {
+                        throw new SetError('invalidProperties', 'A keyword is true, or null to remove it.', [$path]);
+                    }
+                    $change[$path == 'keywords/$seen' ? 'seen' : 'flagged'] = (bool) $value;
+                    break;
+                case 'status':
+                    if (!is_int($value) || !array_key_exists($value, Conversation::$statuses)) {
+                        throw new SetError('invalidProperties', __('Incorrect status'), ['status']);
+                    }
+                    $change['status'] = $value;
+                    break;
+                case 'assigneeId':
+                    if ($value !== null && (!is_string($value) || !ctype_digit($value))) {
+                        throw new SetError('invalidProperties', 'assigneeId is a user\'s ID, or null.', ['assigneeId']);
+                    }
+                    $change['assignee'] = (int) $value;
+                    break;
+                case 'state':
+                    if (!in_array($value, [Conversation::STATE_PUBLISHED, Conversation::STATE_DELETED], true)
+                        || ($value == Conversation::STATE_PUBLISHED && $conversation->state == Conversation::STATE_DRAFT)
+                    ) {
+                        throw new SetError('invalidProperties', 'state: to the Deleted folder ('.Conversation::STATE_DELETED.') and back ('.Conversation::STATE_PUBLISHED.').', ['state']);
+                    }
+                    $change['state'] = $value;
+                    break;
+                default:
+                    throw new SetError('invalidProperties', 'Not set here.', [$path]);
+            }
+        }
+
+        $user = $this->user;
+        if ((isset($change['status']) || isset($change['assignee'])) && !$user->can('update', $conversation)) {
+            throw new SetError('forbidden', __('Not enough permissions'));
+        }
+        if (isset($change['state']) && $change['state'] != $conversation->state && !$user->can('delete', $conversation)) {
+            throw new SetError('forbidden', __('Not enough permissions'));
+        }
+        if (!empty($change['assignee']) && !$conversation->mailbox->userHasAccess($change['assignee'])) {
+            throw new SetError('invalidProperties', __('Not enough permissions'), ['assigneeId']);
+        }
+        if (isset($change['status']) && $change['status'] != $conversation->status && $conversation->isChatUnavailable()
+            && in_array(Conversation::toMainStatus($change['status']), [Conversation::STATUS_ACTIVE, Conversation::STATUS_PENDING])
+        ) {
+            throw new SetError('forbidden', \App\Misc\ChatConversations::unavailableMessage());
+        }
+
+        // Back from Deleted first, to Deleted last; the assignee after the status (closing takes it).
+        if (($change['state'] ?? null) === Conversation::STATE_PUBLISHED && $conversation->state == Conversation::STATE_DELETED) {
+            $conversation->restoreFromFolder($user);
+        }
+        if (isset($change['status']) && $change['status'] != $conversation->status) {
+            $conversation->changeStatus($change['status'], $user);
+        }
+        if (isset($change['assignee']) && $change['assignee'] != (int) $conversation->user_id) {
+            $conversation->changeUser($change['assignee'] ?: -1, $user);
+        }
+        if (($change['state'] ?? null) === Conversation::STATE_DELETED && $conversation->state != Conversation::STATE_DELETED) {
+            $conversation->deleteToFolder($user);
+        }
+        if (isset($change['seen'])) {
+            $change['seen'] ? ConversationRead::markRead($conversation->id, $user) : ConversationRead::markUnread($conversation->id, $user);
+        }
+        if (isset($change['flagged']) && $change['flagged'] != $conversation->isStarredByUser($user->id)) {
+            $change['flagged'] ? $conversation->star($user) : $conversation->unstar($user);
+        }
+
+        return array_values(array_unique(array_map(fn ($path) => explode('/', $path)[0], array_keys($patch))));
+    }
+
+    /**
+     * Deleted forever: from the Deleted folder only, as the app.
+     */
+    protected function destroy($conversation)
+    {
+        if (!$conversation || !$this->user->can('view', $conversation)) {
+            throw new SetError('notFound');
+        }
+        if (!$this->user->can('delete', $conversation)) {
+            throw new SetError('forbidden', __('Not enough permissions'));
+        }
+        if ($conversation->state != Conversation::STATE_DELETED) {
+            throw new SetError('forbidden', __('Only deleted conversations can be deleted forever.'));
+        }
+        $mailbox = $conversation->mailbox;
+        $conversation->deleteForever();
+        $mailbox->updateFoldersCounters();
     }
 
     /**
