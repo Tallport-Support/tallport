@@ -1,0 +1,50 @@
+{
+    "preact": {
+        "version": "11.3.0",
+        "integrity": "sha512-wVrk8JgYg6prRFvdGssPI+ZDFNKc5sAlihtovQ/9ZiLYgqctQMGCzlXuPUeYuAO7WwjTPLhvsrD+xMrHZqdKfg==",
+        "files": {
+            "dist/preact.mjs": "preact.js",
+            "hooks/dist/hooks.mjs": "hooks.js",
+            "LICENSE": "LICENSE"
+        },
+        "imports": {
+            "preact": "preact.js",
+            "preact/hooks": "hooks.js"
+        }
+    },
+    "@preact/signals-core": {
+        "version": "1.15.0",
+        "integrity": "sha512-iYhZ8rLdxFjzrBhQol4fKeSgYUJzjVEqeYeIJdT6EbcFSOpbMtA6org/SdJ2mBxVqvRJVdRD67SH+kKGpNTlMg==",
+        "files": {
+            "dist/signals-core.mjs": "signals-core.js",
+            "LICENSE": "LICENSE"
+        },
+        "imports": {
+            "@preact/signals-core": "signals-core.js"
+        }
+    },
+    "@preact/signals": {
+        "version": "2.12.0",
+        "integrity": "sha512-7WhK67IFwHdzpKZftNpzRZWMXq27+sJoP7MtlepdZAMB6UW2U2hQc7mJ5RbtbJem5zzd5EM4+MA/S7Nmu8iQig==",
+        "files": {
+            "dist/signals.mjs": "signals.js",
+            "LICENSE": "LICENSE"
+        },
+        "imports": {
+            "@preact/signals": "signals.js"
+        }
+    },
+    "htm": {
+        "version": "3.1.1",
+        "integrity": "sha512-983Vyg8NwUE7JkZ6NmOqpCZ+sh1bKv2iYTlUkzlWmA5JD2acKoxd4KVxbMmxX/85mtfdnDmTFoNKcg5DGAvxNQ==",
+        "files": {
+            "dist/htm.mjs": "htm.js",
+            "preact/index.mjs": "preact.js",
+            "LICENSE": "LICENSE"
+        },
+        "imports": {
+            "htm": "htm.js",
+            "htm/preact": "preact.js"
+        }
+    }
+}
