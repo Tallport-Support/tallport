@@ -352,14 +352,15 @@ class NostrMessagesTest extends FeatureTestCase
     {
         $this->cfg->enabled = false;
         $this->cfg->save();
-        \Option::set('fetch_emails_last_run', time() - 600);
+        $last_run = time() - 600;
+        \Option::set('fetch_emails_last_run', $last_run);
 
         $summary = ListenerStatus::forMailbox($this->cfg);
 
         $this->assertSame('disabled', $summary['state']);
         $this->assertSame(['state' => 'none'], $summary['relays'][self::UNREACHABLE]);
         $this->assertFalse($summary['cron_ok']);
-        $this->assertSame(time() - 600, $summary['cron_last_run']);
+        $this->assertSame($last_run, $summary['cron_last_run']);
 
         // The end of the log, from a whole line.
         $storage = sys_get_temp_dir().'/tallport-nostr-log-'.getmypid();
