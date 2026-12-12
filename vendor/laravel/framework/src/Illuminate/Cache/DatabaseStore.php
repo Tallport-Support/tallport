@@ -80,7 +80,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * Create a new database store.
      *
-     * @param  \Illuminate\Database\ConnectionInterface  $connection
      * @param  string  $table
      * @param  string  $prefix
      * @param  string  $lockTable
@@ -182,7 +181,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * Store multiple items in the cache for a given number of seconds.
      *
-     * @param  array  $values
      * @param  int  $seconds
      * @return bool
      */
@@ -267,7 +265,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
      *
      * @param  string  $key
      * @param  int|float  $value
-     * @param  \Closure  $callback
      * @return int|false
      */
     protected function incrementOrDecrement($key, $value, Closure $callback)
@@ -332,6 +329,25 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
+     * Store multiple items in the cache indefinitely with one upsert per chunk.
+     *
+     * @return array<array-key, bool>
+     *
+     * @internal
+     */
+    public function foreverMany(array $values)
+    {
+        $results = [];
+
+        // Chunks keep each query under the bound parameter limits of SQL Server and older SQLite versions...
+        foreach (array_chunk($values, 250, true) as $chunk) {
+            $results += array_fill_keys(array_keys($chunk), $this->putMany($chunk, 315360000));
+        }
+
+        return $results;
+    }
+
+    /**
      * Get a lock instance.
      *
      * @param  string  $name
@@ -391,6 +407,22 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     }
 
     /**
+     * Remove multiple items from the cache with one query per chunk.
+     *
+     * @return list<bool>
+     *
+     * @internal
+     */
+    public function forgetManyKeys(array $keys)
+    {
+        foreach (array_chunk(array_values(array_unique($keys)), 250) as $chunk) {
+            $this->forgetMany($chunk);
+        }
+
+        return array_fill(0, count($keys), true);
+    }
+
+    /**
      * Remove an item from the cache if it is expired.
      *
      * @param  string  $key
@@ -404,7 +436,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * Remove all items from the cache.
      *
-     * @param  array  $keys
      * @return bool
      */
     protected function forgetMany(array $keys)
@@ -420,8 +451,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
     /**
      * Remove all expired items from the given set from the cache.
      *
-     * @param  array  $keys
-     * @param  bool  $prefixed
      * @return bool
      */
     protected function forgetManyIfExpired(array $keys, bool $prefixed = false)
@@ -454,8 +483,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Remove all locks from the store.
-     *
-     * @return bool
      *
      * @throws \RuntimeException
      */
@@ -599,8 +626,6 @@ class DatabaseStore implements CanFlushLocks, LockProvider, Store
 
     /**
      * Determine if the lock store is separate from the cache store.
-     *
-     * @return bool
      */
     public function hasSeparateLockStore(): bool
     {

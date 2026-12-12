@@ -20,7 +20,7 @@ final class Create
      *
      * @param TValue|TPromise $value Promise or value.
      *
-     * @return ($value is PromiseInterface ? TPromise : FulfilledPromise<TValue, mixed>)
+     * @return ($value is PromiseInterface ? TPromise : FulfilledPromise<TValue, never>)
      */
     public static function promiseFor($value): PromiseInterface
     {
@@ -33,7 +33,15 @@ final class Create
             $wfn = method_exists($value, 'wait') ? [$value, 'wait'] : null;
             $cfn = method_exists($value, 'cancel') ? [$value, 'cancel'] : null;
             $promise = new Promise($wfn, $cfn);
-            $value->then([$promise, 'resolve'], [$promise, 'reject']);
+            try {
+                $value->then([$promise, 'resolve'], [$promise, 'reject']);
+            } catch (\Throwable $e) {
+                if (State::isPending($promise)) {
+                    // The thenable may still hold the callbacks.
+                    $promise = new Promise();
+                    $promise->reject($e);
+                }
+            }
 
             return $promise;
         }
@@ -46,7 +54,7 @@ final class Create
      * promise for plain reasons.
      *
      * @template TReason
-     * @template TValue = mixed
+     * @template TValue = never
      * @template TPromise of PromiseInterface<mixed, mixed> = PromiseInterface<mixed, mixed>
      *
      * @param TReason|TPromise $reason Promise or reason.

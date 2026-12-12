@@ -11,7 +11,7 @@ namespace GuzzleHttp\Promise;
  * immediately and ignore other callbacks.
  *
  * @template TValue = mixed
- * @template TReason = mixed
+ * @template TReason = never
  *
  * @implements PromiseInterface<TValue, TReason>
  *
@@ -60,10 +60,12 @@ class FulfilledPromise implements PromiseInterface
         $p = new Promise([$queue, 'run']);
         $value = $this->value;
         $queue->add(static function () use ($p, $value, $onFulfilled): void {
-            if (Is::pending($p)) {
-                try {
+            try {
+                if (State::isPending($p)) {
                     $p->resolve($onFulfilled($value));
-                } catch (\Throwable $e) {
+                }
+            } catch (\Throwable $e) {
+                if (State::isPending($p)) {
                     $p->reject($e);
                 }
             }

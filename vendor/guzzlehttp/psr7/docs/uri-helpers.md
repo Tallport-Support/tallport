@@ -20,6 +20,10 @@ be divided into several forms according to
 - absolute-path references, e.g. `/path`
 - relative-path references, e.g. `subpath`
 
+Passing a string that starts with a host and port, such as
+`example.com:8080/path`, to `GuzzleHttp\Psr7\Uri` is deprecated and will be
+rejected in 4.0. Start it with a scheme or with `//`.
+
 The following methods can be used to identify the type of the URI.
 
 ### `GuzzleHttp\Psr7\Uri::isAbsolute`
@@ -98,9 +102,18 @@ policy used throughout the library. RFC 6874 IPv6 zone identifiers (for example
 Registered names are otherwise intentionally permissive: single-label hosts such
 as `localhost`, underscores, sub-delims, and raw or percent-encoded non-ASCII
 (IDN) data are accepted and preserved as given, with no punycode conversion.
-IDNA is treated as a client concern. Consumers that need DNS IDNs must perform
-the conversion themselves, for example via Guzzle's `idn_conversion` request
-option.
+Consumers that need DNS IDNs must perform the conversion themselves, with
+`GuzzleHttp\Psr7\Idna`. Passing non-ASCII data in a host to
+`GuzzleHttp\Psr7\Uri`, raw or percent-encoded, is deprecated and will be
+rejected in 4.0.
+
+Validity here is a statement about URI syntax only. It does not imply that the
+host resolves or that a client will interpret it exactly as written. A PSR-7 URI
+object does not know which resolver or transport will consume it, so it cannot
+establish destination identity. Consumers that restrict the destination must
+enforce that policy at the client or transport boundary and ensure the
+connection uses an approved address; checking the spelling or a separate DNS
+lookup is insufficient.
 
 ### `GuzzleHttp\Psr7\Rfc3986::isValidPort`
 
@@ -144,6 +157,53 @@ limit that category to these layouts; RFC 6052, for example, defines
 `64:ff9b::/96` as a Well-Known Prefix, which this implementation renders in
 pure hexadecimal. The WHATWG URL Standard always emits pure hexadecimal
 fields.
+
+## Internationalized Hosts
+
+`GuzzleHttp\Psr7\Idna` converts internationalized hosts to their ASCII form, the
+A-labels that DNS, TLS, and HTTP `Host` fields carry. `GuzzleHttp\Psr7\Uri` does
+not apply this conversion itself.
+
+```php
+use GuzzleHttp\Psr7\Idna;
+
+echo Idna::uriFor('https://яндекс.рф/'); // https://xn--d1acpjx3f.xn--p1ai/
+```
+
+### `GuzzleHttp\Psr7\Idna::toAscii`
+
+`public static function toAscii(string $host, ?int $options = null): string`
+
+Returns the ASCII form of a URI host.
+
+A host with no non-ASCII data, raw or percent-encoded, is returned unchanged.
+Any other host is converted to A-labels with the
+[UTS #46 ToASCII](https://www.unicode.org/reports/tr46/#ToASCII) operation, by
+default non-transitionally and with the STD3 ASCII rules and the bidi and joiner
+checks. `$options` replaces that default with `IDNA_*` constants. Whatever the
+options, a converted host must be a valid ASCII host that is neither bracketed
+nor percent-encoded.
+
+Conversion maps characters, so fullwidth digits can become an IPv4 address.
+Apply any destination policy to the returned host, not to the input.
+
+An `\InvalidArgumentException` is thrown if the host cannot be converted or
+decodes to more than 1024 characters, and a `\RuntimeException` if the intl
+extension is not available.
+
+### `GuzzleHttp\Psr7\Idna::uriFor`
+
+`public static function uriFor(string $uri, ?int $options = null): UriInterface`
+
+Returns a URI for a string whose host may be internationalized.
+
+The string is parsed exactly as `new Uri($uri)` parses it, except that a host
+containing non-ASCII data is converted with `toAscii()` and the given
+`$options`.
+
+A `GuzzleHttp\Psr7\Exception\MalformedUriException` is thrown if the URI cannot
+be parsed or its host cannot be converted, and a `\RuntimeException` if the intl
+extension is not available.
 
 ## URI Components
 
@@ -248,6 +308,10 @@ the current request URI.
 
 Converts the relative URI into a new URI that is resolved against the base URI.
 
+When the resolved path is a relative-path reference whose first segment contains
+a colon, which would be mistaken for a scheme name (RFC 3986 Section 4.2), it is
+prefixed with `./`, e.g. `./a:b`.
+
 ### `GuzzleHttp\Psr7\UriResolver::removeDotSegments`
 
 `public static function removeDotSegments(string $path): string`
@@ -313,6 +377,13 @@ means the URIs `/?#` and `/` are treated equivalent which is not necessarily
 true according to RFC 3986. But that difference is highly uncommon in reality.
 So this potential normalization is implied in PSR-7 as well.
 
+A path the URI cannot hold, such as a `//`-leading path without an authority or
+a relative-path reference whose first segment contains a colon, is prefixed with
+`/.` or `./` respectively instead of throwing, as `UriResolver::resolve()` does.
+The percent-encoding normalizations only do so where they rewrote the path. For
+example, decoding `a%41:` yields `./aA:`, since `aA:` would be an absolute URI
+with the scheme `aa`.
+
 The following normalizations are available:
 
 - `UriNormalizer::PRESERVING_NORMALIZATIONS`
@@ -369,7 +440,11 @@ The following normalizations are available:
     `file:///myfile`, and `file://localhost/myfile` are equivalent according to
     RFC 3986.
 
-    Example: `file://localhost/myfile` → `file:///myfile`
+    When removing the host leaves a URI without an authority whose path begins
+    with `//`, the path is serialized with a `/.` prefix.
+
+    Example: `file://localhost/myfile` → `file:///myfile`,
+    `file://localhost//x` → `file:///.//x`
 
 - `UriNormalizer::REMOVE_DEFAULT_PORT`
 

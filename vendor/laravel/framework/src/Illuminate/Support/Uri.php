@@ -37,7 +37,27 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
      */
     public function __construct(UriInterface|Stringable|string $uri = '')
     {
-        $this->uri = $uri instanceof UriInterface ? $uri : LeagueUri::new((string) $uri);
+        $this->uri = $uri instanceof UriInterface ? $uri : LeagueUri::new(static::normalizeAuthorityBackslashes((string) $uri));
+    }
+
+    /**
+     * Convert backslashes delimiting the URI authority into forward slashes, as browsers do.
+     */
+    protected static function normalizeAuthorityBackslashes(string $uri): string
+    {
+        if (! str_contains($uri, '\\')) {
+            return $uri;
+        }
+
+        return preg_replace_callback(
+            '/^((?:https?|wss?|ftp):)([\/\\\\]+)([^\/\\\\?#]*)(\\\\?)/i',
+            fn ($matches) => $matches[1]
+                .(str_contains($matches[2], '\\') ? '//' : $matches[2])
+                .$matches[3]
+                .($matches[4] === '' ? '' : '/'),
+            $uri,
+            1,
+        );
     }
 
     /**
@@ -62,7 +82,6 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
      * @param  \BackedEnum|string  $name
      * @param  mixed  $parameters
      * @param  bool  $absolute
-     * @return static
      *
      * @throws \Symfony\Component\Routing\Exception\RouteNotFoundException|\InvalidArgumentException
      */
@@ -78,7 +97,6 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
      * @param  mixed  $parameters
      * @param  \DateTimeInterface|\DateInterval|int|null  $expiration
      * @param  bool  $absolute
-     * @return static
      *
      * @throws \InvalidArgumentException
      */
@@ -94,7 +112,6 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
      * @param  \DateTimeInterface|\DateInterval|int  $expiration
      * @param  array  $parameters
      * @param  bool  $absolute
-     * @return static
      */
     public static function temporarySignedRoute($name, $expiration, $parameters = [], $absolute = true): static
     {
@@ -107,7 +124,6 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
      * @param  string|array  $action
      * @param  mixed  $parameters
      * @param  bool  $absolute
-     * @return static
      *
      * @throws \InvalidArgumentException
      */
@@ -469,8 +485,6 @@ class Uri implements Htmlable, JsonSerializable, Responsable, Stringable
 
     /**
      * Convert the object into a value that is JSON serializable.
-     *
-     * @return string
      */
     public function jsonSerialize(): string
     {

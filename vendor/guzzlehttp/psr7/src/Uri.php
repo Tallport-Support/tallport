@@ -69,7 +69,7 @@ class Uri implements UriInterface, \JsonSerializable
         if ($uri !== '') {
             $parts = UriParser::parse($uri);
             if ($parts === false) {
-                throw new MalformedUriException(\sprintf('Unable to parse URI: %s', DiagnosticValue::escape($uri)));
+                throw new MalformedUriException(\sprintf('Unable to parse URI: %s', UriRedactor::redactUriStringForMessage($uri)));
             }
             try {
                 $this->applyParts($parts);
@@ -77,6 +77,14 @@ class Uri implements UriInterface, \JsonSerializable
                 throw $e;
             } catch (\InvalidArgumentException $e) {
                 throw new MalformedUriException($e->getMessage(), 0, $e);
+            }
+
+            if ($this->scheme === '' && $this->host !== '' && !str_starts_with($uri, '//')) {
+                \trigger_deprecation(
+                    'guzzlehttp/psr7',
+                    '3.6',
+                    'Passing a URI string that starts with a host and port, such as "example.com:8080", is deprecated; guzzlehttp/psr7 4.0 rejects it. Start the string with a scheme or with "//".'
+                );
             }
         }
     }
@@ -356,6 +364,22 @@ class Uri implements UriInterface, \JsonSerializable
         }
     }
 
+    /**
+     * @internal
+     */
+    public static function deprecateNonAsciiHost(string $host): void
+    {
+        if (preg_match('/[\x80-\xFF]|%[89A-Fa-f][0-9A-Fa-f]/', $host) === 1) {
+            \trigger_deprecation(
+                'guzzlehttp/psr7',
+                '3.6',
+                'Passing a URI host with non-ASCII data, raw or percent-encoded, is deprecated; guzzlehttp/psr7 4.0 requires URI hosts to be ASCII. Convert internationalized hosts with %s::toAscii() or %s::uriFor() first.',
+                Idna::class,
+                Idna::class
+            );
+        }
+    }
+
     public function getScheme(): string
     {
         return $this->scheme;
@@ -411,7 +435,10 @@ class Uri implements UriInterface, \JsonSerializable
      * components, including the leading slash the string form adds to a
      * rootless path when an authority is present; for subclasses and other
      * implementations the path is split from the string form per RFC 3986
-     * Appendix B, without validating or decoding any other component.
+     * Appendix B, without validating or decoding any other component. The
+     * scheme is only split off when the instance reports one, as a relative
+     * reference can begin with a segment containing a colon that the Appendix
+     * B expression would otherwise read as a scheme.
      *
      * @throws \RuntimeException If the path cannot be split from the string form.
      *
@@ -429,7 +456,10 @@ class Uri implements UriInterface, \JsonSerializable
             return $uri->path;
         }
 
-        $count = preg_match('%^(?:[^:/?#]+:)?(?://[^/?#]*)?([^?#]*)%', (string) $uri, $matches);
+        $pattern = $uri->getScheme() === ''
+            ? '%^(?://[^/?#]*)?([^?#]*)%'
+            : '%^(?:[^:/?#]+:)?(?://[^/?#]*)?([^?#]*)%';
+        $count = preg_match($pattern, (string) $uri, $matches);
 
         if ($count === false) {
             throw new \RuntimeException('Unable to read the URI path: '.preg_last_error_msg());
@@ -642,6 +672,7 @@ class Uri implements UriInterface, \JsonSerializable
             throw new \RuntimeException('Unable to normalize URI host percent-encoding: '.\preg_last_error_msg());
         }
         self::assertValidHost($filtered);
+        self::deprecateNonAsciiHost($filtered);
 
         if (str_starts_with($filtered, '[') && !str_starts_with($filtered, '[v')) {
             // assertValidHost() accepted this bracketed value with the same
