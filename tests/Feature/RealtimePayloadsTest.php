@@ -106,9 +106,13 @@ class RealtimePayloadsTest extends FeatureTestCase
         $this->assertSame(0, \DB::table('polycast_events')->count());
     }
 
-    public function testNewThreadInAMailboxRefreshesItsFolders()
+    /**
+     * The mailbox's list refreshes for those who may see it; the sidebar's counts come from the
+     * local inbox's sync (Folder/get), not with every new message.
+     */
+    public function testNewThreadInAMailboxReachesThoseWhoSeeIt()
     {
-        $conversation = $this->receiveCustomerEmail();
+        $this->receiveCustomerEmail();
         $event = 'App\Events\RealtimeMailboxNewThread';
 
         $payloads = $this->payloadsOf($this->poll($this->agent, ['mailbox.'.$this->mailbox->id => [$event]]), $event);
@@ -116,27 +120,11 @@ class RealtimePayloadsTest extends FeatureTestCase
         $this->assertNotEmpty($payloads);
         $payload = $payloads[0]['payload'];
         $this->assertSame($this->mailbox->id, $payload['mailbox_id']);
-        $this->assertStringContainsString(url('/mailbox/'.$this->mailbox->slug), $payload['folders_html']);
-        $unassigned = $this->mailbox->folders()->where('type', \App\Folder::TYPE_UNASSIGNED)->first();
-        $this->assertSame(1, $payload['sidebar_counts']['folders'][$unassigned->id]);
-        $this->assertSame(1, $payload['sidebar_counts']['mailboxes'][$this->mailbox->id]);
-        $this->assertStringContainsString('data-folder_id="'.$unassigned->id.'" data-unread-count="1"', $payload['folders_html']);
+        $this->assertArrayNotHasKey('sidebar_counts', $payload);
+        $this->assertArrayNotHasKey('folders_html', $payload);
 
         $payloads = $this->payloadsOf($this->poll($this->outsider, ['mailbox.'.$this->mailbox->id => [$event]]), $event);
         $this->assertSame([], $payloads[0]['payload']);
-    }
-
-    public function testMailboxPayloadAlsoRefreshesAllMailboxes()
-    {
-        $this->createMailbox([$this->agent], ['name' => 'Sales']);
-        $this->receiveCustomerEmail();
-        $event = 'App\\Events\\RealtimeMailboxNewThread';
-
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['mailbox.'.$this->mailbox->id => [$event]]), $event);
-        $payload = $payloads[0]['payload'];
-
-        $this->assertSame(1, $payload['sidebar_counts']['folders'][-\App\Folder::TYPE_UNASSIGNED]);
-        $this->assertStringContainsString('data-folder_id="-1" data-mailbox_id="-1" data-unread-count="1"', $payload['all_folders_html']);
     }
 
     public function testOthersSeeWhoIsViewingAndReplying()

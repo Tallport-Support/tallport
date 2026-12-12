@@ -116,7 +116,6 @@ class ConversationToolbar extends Component
         }
         \Session::forget('flash_success_floating');
         Fruit::toast(__('Conversation deleted'), 'success');
-        $this->dispatch('sidebar-counts', counts: \App\Misc\Sidebar::unreadCounts(auth()->user()));
         $this->dispatch('conversations-changed');
         if ($next) {
             $this->dispatch('conversation-next', id: $next->id);
@@ -143,7 +142,6 @@ class ConversationToolbar extends Component
         \Session::forget('flash_success_floating');
         Fruit::toast($result['msg'], 'success');
         $conversation = $this->conversation();
-        $this->dispatch('sidebar-counts', counts: \App\Misc\Sidebar::unreadCounts(auth()->user()));
         $this->dispatch('conversation-changed', ids: [$conversation->id]);
         $this->dispatch('conversations-changed');
         $url = $result['redirect_url'] ?? $conversation->url();

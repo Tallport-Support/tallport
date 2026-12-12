@@ -4,7 +4,6 @@ namespace App\Livewire;
 
 use App\Conversation;
 use App\Misc\ConversationActions;
-use App\Misc\Sidebar;
 use FruitUI\Fruit;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -49,7 +48,6 @@ class ConversationSubject extends Component
         } else {
             $conversation->unstar($user);
         }
-        $this->dispatch('sidebar-counts', counts: Sidebar::unreadCounts($user));
         Fruit::toast($starred ? __('Starred') : __('Unstarred'));
     }
 

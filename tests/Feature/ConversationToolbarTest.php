@@ -39,10 +39,9 @@ class ConversationToolbarTest extends FeatureTestCase
     {
         // The current status checked in the menu.
         $this->assertMatchesRegularExpression('/aria-checked="true"[^>]*data-status="'.$this->conversation->status.'"/', $this->toolbar()->html());
-        // In place (shown at once in the browser): the conversation, the list and the counters follow.
+        // In place (shown at once in the browser): the conversation and the list follow.
         $this->toolbar()->call('assign', $this->agent->id)->assertNoRedirect()->assertToasted('Assignee updated')
-            ->assertDispatched('conversation-changed', ids: [$this->conversation->id])->assertDispatched('conversations-changed')
-            ->assertDispatched('sidebar-counts');
+            ->assertDispatched('conversation-changed', ids: [$this->conversation->id])->assertDispatched('conversations-changed');
         $this->assertSame($this->agent->id, $this->conversation->fresh()->user_id);
         $this->assertNull(session('flash_success_floating'), 'No page load to show it on.');
 
@@ -150,13 +149,12 @@ class ConversationToolbarTest extends FeatureTestCase
         $heading = Livewire::actingAs($this->agent)->test(ConversationSubject::class, ['conversation' => $this->conversation])
             ->assertSee('Broken zipper')->assertSee('aria-pressed="false"', false);
 
-        // The sidebar's unread Starred count follows (public/js/tallport.js).
+        // The sidebar's unread Starred count follows (the local inbox's sync).
         $starred = $this->mailbox->folders()->where('type', \App\Folder::TYPE_STARRED)->where('user_id', $this->agent->id)->first();
-        $heading->call('star')->assertSee('aria-pressed="true"', false)->assertToasted('Starred')
-            ->assertDispatched('sidebar-counts');
+        $heading->call('star')->assertSee('aria-pressed="true"', false)->assertToasted('Starred');
         $this->assertSame(1, \App\Misc\Sidebar::unreadCounts($this->agent)['folders'][$starred->id]);
         $this->assertTrue($this->conversation->isStarredByUser($this->agent->id));
-        $heading->call('star')->assertToasted('Unstarred')->assertDispatched('sidebar-counts');
+        $heading->call('star')->assertToasted('Unstarred');
         $this->assertSame(0, \App\Misc\Sidebar::unreadCounts($this->agent)['folders'][$starred->id]);
         $heading->call('star');
 

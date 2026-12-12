@@ -91,7 +91,6 @@ class ConversationPane extends Component
         if (\App\ConversationRead::unreadIds([$conversation], $user)) {
             \App\ConversationRead::markRead($conversation->id, $user);
             $this->dispatch('conversations-changed');
-            $this->dispatch('sidebar-counts', counts: \App\Misc\Sidebar::unreadCounts($user));
         }
         session()->put('folder_conversation.'.$this->folder_id, $conversation->id);
         \Eventy::action('conversation.view.start', $conversation, request());

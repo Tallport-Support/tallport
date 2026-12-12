@@ -8,6 +8,7 @@ use App\Folder;
 use App\Inbox\Changes;
 use App\Jmap\Session;
 use App\Misc\ConversationListQuery;
+use App\Misc\Sidebar;
 use App\User;
 use Tests\FeatureTestCase;
 
@@ -392,6 +393,56 @@ class JmapTest extends FeatureTestCase
      * The mailboxes the user may see, and the people of them (by ID also an assignee without access
      * now).
      */
+    /**
+     * Folders and mailboxes count what's unread for the user as the sidebar does, and say where
+     * active conversations wait for them (its dot): the sidebar's counts come from them.
+     */
+    public function testFoldersAndMailboxesCountWhatsUnreadForTheUser()
+    {
+        $teammate = $this->createUser(['first_name' => 'Sam']);
+        $this->mailbox->users()->attach($teammate->id);
+        $this->createMailbox([$this->agent], ['name' => 'Sales']);
+        $conversation = $this->conversation('Question');
+        $unassigned = (string) $this->folder(Folder::TYPE_UNASSIGNED)->id;
+        $mailbox = (string) $this->mailbox->id;
+        $get = function () {
+            $responses = $this->jmap([['Folder/get', ['ids' => null], 'f'], ['Mailbox/get', ['ids' => null], 'm']]);
+
+            return [collect($responses['f'][1]['list'])->keyBy('id'), collect($responses['m'][1]['list'])->keyBy('id'), $responses['f'][1]['state']];
+        };
+
+        [$folders, $mailboxes, $state] = $get();
+        $this->assertSame(1, $folders[$unassigned]['unreadConversations']);
+        $this->assertSame(1, $folders[(string) -Folder::TYPE_UNASSIGNED]['unreadConversations'], 'All Mailboxes too.');
+        $this->assertTrue($folders[$unassigned]['hasActiveForUser']);
+        $this->assertSame(1, $mailboxes[$mailbox]['unreadConversations']);
+        $this->assertTrue($mailboxes[$mailbox]['hasActiveForUser']);
+        $counts = Sidebar::unreadCounts($this->agent);
+        foreach ($counts['folders'] as $id => $count) {
+            $this->assertSame($count, $folders[(string) $id]['unreadConversations'], 'As the sidebar counts folder '.$id);
+            $this->assertSame(!empty($counts['for_you']['folders'][$id]), $folders[(string) $id]['hasActiveForUser'], 'As the sidebar dots folder '.$id);
+        }
+
+        // Read: not counted, the dot stays (active, for them); a new state.
+        Changes::forget();
+        ConversationRead::markRead($conversation->id, $this->agent);
+        [$folders, $mailboxes, $read_state] = $get();
+        $this->assertNotSame($state, $read_state);
+        $this->assertSame(0, $folders[$unassigned]['unreadConversations']);
+        $this->assertSame(0, $mailboxes[$mailbox]['unreadConversations']);
+        $this->assertTrue($folders[$unassigned]['hasActiveForUser']);
+        $this->assertSame(1, collect($this->result('Folder/get', ['ids' => [$unassigned]], $teammate)['list'])->first()['unreadConversations'], 'Still unread for the teammate.');
+
+        // Someone else's: not for them.
+        Changes::forget();
+        $conversation->changeUser($teammate->id, $this->agent);
+        [$folders, $mailboxes] = $get();
+        $this->assertFalse($folders[$unassigned]['hasActiveForUser']);
+        $this->assertFalse($folders[(string) $this->folder(Folder::TYPE_ASSIGNED)->id]['hasActiveForUser'], 'Assigned has no dot.');
+        $this->assertFalse($mailboxes[$mailbox]['hasActiveForUser']);
+        $this->assertSame(['id' => $mailbox, 'unreadConversations' => 0], $this->result('Mailbox/get', ['ids' => [$mailbox], 'properties' => ['unreadConversations']])['list'][0]);
+    }
+
     public function testMailboxesAndUsers()
     {
         $other = $this->createUser(['first_name' => 'Sam', 'last_name' => 'Agent']);

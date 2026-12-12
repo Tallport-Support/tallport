@@ -4,9 +4,7 @@
  */
 namespace App\Events;
 
-use App\Conversation;
 use App\Mailbox;
-use App\Folder;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -79,6 +77,10 @@ class RealtimeMailboxNewThread implements ShouldBroadcastNow
         event(new \App\Events\RealtimeMailboxNewThread($notification_data));
     }
 
+    /**
+     * Only for those who may see the mailbox: its list refreshes (public/js/realtime.js). The
+     * sidebar's counts come from the local inbox's sync (public/js/inbox.js).
+     */
     public static function processPayload($payload)
     {
         $user = auth()->user();
@@ -87,44 +89,6 @@ class RealtimeMailboxNewThread implements ShouldBroadcastNow
         // Check if user can listen to this event.
         if (!$user || !$mailbox || !$user->can('viewCached', $mailbox)) {
             return [];
-        }
-
-        $folder = null;
-        $foler_id = Conversation::getFolderParam();
-        if ($foler_id) {
-            $folder = Folder::find($foler_id);
-        }
-        // Just in case.
-        if (!$folder) {
-            $folder = new Folder();
-        }
-        $template_data = [
-            'folders' => $mailbox->getAssesibleFolders(),
-            'folder'  => $folder,
-            'mailbox' => $mailbox,
-        ];
-
-        $counts_key = 'realtime_sidebar_counts_'.$user->id;
-        $payload->sidebar_counts = request()->attributes->get($counts_key);
-        if (!$payload->sidebar_counts) {
-            $payload->sidebar_counts = \App\Misc\Sidebar::unreadCounts($user);
-            request()->attributes->set($counts_key, $payload->sidebar_counts);
-        }
-
-        $payload->folders_html = \View::make('partials/app_sidebar_folders')->with([
-            'sidebar_mailbox'           => $mailbox,
-            'sidebar_folders'           => $template_data['folders'],
-            'sidebar_current_folder_id' => $folder->mailbox_id == $mailbox->id ? $folder->id : null,
-            'sidebar_counts'            => $payload->sidebar_counts,
-        ])->render();
-
-        if (\App\Misc\AllMailboxes::isAvailable($user)) {
-            $payload->all_folders_html = \View::make('partials/app_sidebar_folders')->with([
-                'sidebar_mailbox'           => \App\Misc\AllMailboxes::mailbox(),
-                'sidebar_folders'           => \App\Misc\AllMailboxes::folders($user),
-                'sidebar_current_folder_id' => null,
-                'sidebar_counts'            => $payload->sidebar_counts,
-            ])->render();
         }
 
         return $payload;

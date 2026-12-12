@@ -11,12 +11,14 @@ use App\Misc\AllMailboxes;
  * The folders the user sees: their mailboxes' folders and their own personal ones (Mine,
  * Starred), and All Mailboxes' (negative IDs). Each says how its list is sorted (sort: as
  * Conversation/query's comparators; null when a client can't sort a copy so, Sent), which date
- * its rows show (timeProperty) and how many its list has (totalConversations). Type is the app's
- * code (Folder::TYPE_*).
+ * its rows show (timeProperty) and how many its list has (totalConversations); for the user, how
+ * many of those are unread (unreadConversations, as the sidebar counts them) and whether active
+ * ones wait for them, assigned to them or to nobody (hasActiveForUser: the sidebar's dot). Type
+ * is the app's code (Folder::TYPE_*).
  */
 class Folders extends Type
 {
-    const PROPERTIES = ['id', 'mailboxId', 'userId', 'type', 'name', 'sort', 'timeProperty', 'totalConversations'];
+    const PROPERTIES = ['id', 'mailboxId', 'userId', 'type', 'name', 'sort', 'timeProperty', 'totalConversations', 'unreadConversations', 'hasActiveForUser'];
 
     public function get(array $arguments)
     {
@@ -37,6 +39,7 @@ class Folders extends Type
         }
         $properties = array_flip(Conversations::SORT);
         $totals = $this->totals($folders);
+        $counts = $this->unreadCounts();
         $objects = [];
         foreach ($folders as $folder) {
             $sort = [];
@@ -48,14 +51,16 @@ class Folders extends Type
             $sorting = Conversation::getConvTableSorting(null, $folder);
             $time = Conversation::SORT_COLUMNS[$sorting['sort_by']] ?? $folder->getWaitingSinceField();
             $objects[$folder->id] = [
-                'id'                 => (string) $folder->id,
-                'mailboxId'          => $folder->id < 0 ? null : (string) $folder->mailbox_id,
-                'userId'             => $folder->user_id ? (string) $folder->user_id : null,
-                'type'               => (int) $folder->type,
-                'name'               => (string) $folder->getTypeName(),
-                'sort'               => $sort && !in_array(null, array_column($sort, 'property'), true) ? $sort : null,
-                'timeProperty'       => $properties[$time] ?? 'lastReplyAt',
-                'totalConversations' => $totals[$folder->id] ?? null,
+                'id'                  => (string) $folder->id,
+                'mailboxId'           => $folder->id < 0 ? null : (string) $folder->mailbox_id,
+                'userId'              => $folder->user_id ? (string) $folder->user_id : null,
+                'type'                => (int) $folder->type,
+                'name'                => (string) $folder->getTypeName(),
+                'sort'                => $sort && !in_array(null, array_column($sort, 'property'), true) ? $sort : null,
+                'timeProperty'        => $properties[$time] ?? 'lastReplyAt',
+                'totalConversations'  => $totals[$folder->id] ?? null,
+                'unreadConversations' => (int) ($counts['folders'][$folder->id] ?? 0),
+                'hasActiveForUser'    => !empty($counts['for_you']['folders'][$folder->id]),
             ];
         }
 

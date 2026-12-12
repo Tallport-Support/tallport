@@ -2,8 +2,10 @@
 
 namespace App\Jmap\Types;
 
+use App\Inbox\Changes;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
+use App\Misc\Sidebar;
 use App\User;
 
 /**
@@ -100,5 +102,16 @@ abstract class Type
         }
 
         return $this->mailbox_ids;
+    }
+
+    /**
+     * The sidebar's numbers for the user (Sidebar::unreadCounts()): unread conversations by folder
+     * and mailbox, and where active ones wait for them; until the next change.
+     */
+    protected function unreadCounts()
+    {
+        $scope = (new Conversations($this->user))->scope();
+
+        return \Cache::remember('jmap_unread_'.$this->user->id.'_'.Changes::latest().'_'.$scope, 60, fn () => Sidebar::unreadCounts($this->user));
     }
 }

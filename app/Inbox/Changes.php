@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Cache;
 /**
  * The local inbox's change log (inbox_changes): every change to what a conversation's list row
  * shows, from wherever it happens (observers and the few query-builder updates). A change to who
- * may see what isn't logged: the sync's scope (App\Inbox\Sync::scope()) changes, and the browser
- * starts over. Browsers sync from it (App\Inbox\Sync), told by a hint on the mailbox's realtime
- * channel (App\Events\RealtimeInboxChanged), with no data in it.
+ * may see what isn't logged: the API's scope (App\Jmap\Types\Conversations::scope()) changes, and
+ * the browser starts over. Browsers sync from it (Conversation/changes), told by a hint on the
+ * mailbox's realtime channel (App\Events\RealtimeInboxChanged), with no data in it.
  */
 class Changes
 {

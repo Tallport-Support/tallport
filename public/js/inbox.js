@@ -10,6 +10,8 @@
  *   dates and folder IDs stay readable, for the indexes. A new session can't read an old copy,
  *   which is wiped and synced anew; logging out deletes it.
  * - One tab syncs (Web Locks); the server's hint on the realtime channel (or a minute) says when.
+ * - The sidebar's counts come from its syncs, in every tab (sidebar()); a browser that can't keep
+ *   the copy fetches the folders and mailboxes alone for them.
  */
 (function () {
     'use strict';
@@ -29,11 +31,14 @@
     var dbPromise = null;
     var keyPromise = null;
     var channel = null;
-    var wake = null;
+    // This tab syncs; something changed while it did (once more after); the wait between syncs ended.
+    var leading = false;
+    var again = false;
+    var waiting = null;
 
     function read() {
         var body = document.body;
-        if (!body || !body.dataset.inbox || !window.indexedDB || !window.crypto || !crypto.subtle || !navigator.locks) {
+        if (!body || !body.dataset.inbox) {
             return null;
         }
         try {
@@ -44,6 +49,11 @@
         } catch (e) {
             return null;
         }
+    }
+
+    /** Whether this browser can keep the copy; without, only the sidebar's counts follow. */
+    function canKeep() {
+        return !!(window.indexedDB && window.crypto && crypto.subtle && navigator.locks);
     }
 
     function request(req) {
@@ -250,14 +260,51 @@
         return Object.keys(OTHERS).map(function (id) { return [OTHERS[id], { ids: null }, id]; });
     }
 
+    function byId(responses, id) {
+        var objects = {};
+        result(responses, id).list.forEach(function (object) {
+            objects[object.id] = object;
+        });
+        return objects;
+    }
+
     function saveOthers(responses) {
+        var objects = {};
         return Promise.all(Object.keys(OTHERS).map(function (id) {
-            var byId = {};
-            result(responses, id).list.forEach(function (object) {
-                byId[object.id] = object;
-            });
-            return encrypt(byId).then(function (box) { return setMeta(id, box); });
-        }));
+            objects[id] = byId(responses, id);
+            return encrypt(objects[id]).then(function (box) { return setMeta(id, box); });
+        })).then(function () {
+            sidebar(objects.folders, objects.mailboxes);
+        });
+    }
+
+    /**
+     * The sidebar's counts (tallportSidebarCounts(), tallport.js) from the folders and mailboxes the
+     * API gave: unread, the dot, and the totals that show Drafts and Deleted; here and in the other
+     * tabs, which don't sync. Only from a sync, never from the copy: the page's are newer.
+     */
+    function sidebar(folders, mailboxes) {
+        var counts = { folders: {}, mailboxes: {}, totals: {}, for_you: { folders: {}, mailboxes: {} } };
+        Object.keys(folders).forEach(function (id) {
+            counts.folders[id] = folders[id].unreadConversations;
+            counts.totals[id] = folders[id].totalConversations;
+            counts.for_you.folders[id] = folders[id].hasActiveForUser;
+        });
+        Object.keys(mailboxes).forEach(function (id) {
+            counts.mailboxes[id] = mailboxes[id].unreadConversations;
+            counts.for_you.mailboxes[id] = mailboxes[id].hasActiveForUser;
+        });
+        window.tallportSidebarCounts(counts);
+        if (channel) {
+            channel.postMessage({ sidebar: counts });
+        }
+    }
+
+    /** Without a copy (canKeep()): the folders and mailboxes alone, for the sidebar. */
+    function refresh() {
+        return api([['Folder/get', { ids: null }, 'folders'], ['Mailbox/get', { ids: null }, 'mailboxes']]).then(function (responses) {
+            sidebar(byId(responses, 'folders'), byId(responses, 'mailboxes'));
+        }).catch(function () {});
     }
 
     function pause(ms) {
@@ -373,20 +420,45 @@
      */
     function lead() {
         navigator.locks.request(dbName, function () {
+            leading = true;
             return checkKey().then(purge).then(function loop() {
+                again = false;
                 return sync().catch(function () {
                     // Offline, signed out or a server error: the next hint or minute tries again.
                 }).then(function () {
                     return new Promise(function (resolve) {
-                        var timer = setTimeout(resolve, POLL_MS);
-                        wake = function () {
+                        if (again) {
+                            resolve();
+                            return;
+                        }
+                        var timer = setTimeout(function () { waiting(); }, POLL_MS);
+                        waiting = function () {
                             clearTimeout(timer);
+                            waiting = null;
                             resolve();
                         };
                     });
                 }).then(loop);
             });
         });
+    }
+
+    /**
+     * Something changed (the server's hint, or here): the tab that syncs does, once more after the
+     * sync it's in; without a copy, the sidebar's counts.
+     */
+    function changed() {
+        if (!dbName) {
+            refresh();
+        } else if (!leading) {
+            if (channel) {
+                channel.postMessage('sync');
+            }
+        } else if (waiting) {
+            waiting();
+        } else {
+            again = true;
+        }
     }
 
     /** In a folder's order (Folder.sort): null first going up, last going down (as the database). */
@@ -616,13 +688,7 @@
     var soon = null;
     function syncSoon() {
         clearTimeout(soon);
-        soon = setTimeout(function () {
-            if (wake) {
-                wake();
-            } else if (channel) {
-                channel.postMessage('sync');
-            }
-        }, 300);
+        soon = setTimeout(changed, 100);
     }
 
     /** Signed out: the copy goes (the session's key with it). */
@@ -642,28 +708,28 @@
         if (!config) {
             return;
         }
+        // The server's hint (realtime.js).
+        window.addEventListener('tallport:inbox-changed', changed);
+        if (!canKeep()) {
+            return;
+        }
         dbName = 'tallport-inbox-' + config.install + '-' + config.user;
         channel = 'BroadcastChannel' in window ? new BroadcastChannel(dbName) : null;
         if (channel) {
             channel.onmessage = function (event) {
-                if (event.data === 'sync' && wake) {
-                    wake();
+                if (event.data === 'sync' && leading) {
+                    changed();
+                } else if (event.data && event.data.sidebar) {
+                    window.tallportSidebarCounts(event.data.sidebar);
                 }
             };
         }
-        // The server's hint (realtime.js): whichever tab syncs, does.
-        window.addEventListener('tallport:inbox-changed', function () {
-            if (wake) {
-                wake();
-            } else if (channel) {
-                channel.postMessage('sync');
-            }
-        });
         lead();
     }
 
     window.TallportInbox = {
         forget: function () { return dbName ? forget() : Promise.resolve(); },
+        changed: syncSoon,
         list: list,
         pane: pane,
         paneWanted: paneWanted,

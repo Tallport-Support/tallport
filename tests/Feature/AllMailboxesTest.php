@@ -216,6 +216,25 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertMatchesRegularExpression('#<details class="f-sidebar__group app-sidebar__more" open="open">#', $html);
     }
 
+    /**
+     * Drafts and Deleted are there when empty too, hidden, for the local inbox's sync to show
+     * when something is in them (tallportSidebarCounts(), public/js/tallport.js); open, shown.
+     */
+    public function testEmptyDraftsAndDeletedAreHidden()
+    {
+        $this->actingAs($this->agent);
+        $html = $this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
+        foreach ([Folder::TYPE_DRAFTS, Folder::TYPE_DELETED] as $type) {
+            $folder = $this->support->folders()->where('type', $type)->first();
+            $this->assertMatchesRegularExpression('#data-hide-empty="1" hidden\s+data-folder_id="'.$folder->id.'"#', $html, 'Folder '.$type);
+        }
+        $unassigned = $this->support->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
+        $this->assertMatchesRegularExpression('#all read" data-folder_id="'.$unassigned->id.'"#', $html);
+
+        $html = $this->get(route('mailboxes.view.folder', ['id' => $this->support->id, 'folder_id' => $folder->id]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#data-hide-empty="1"\s+data-folder_id="'.$folder->id.'"#', $html);
+    }
+
     public function testSettingsPagesListTheSettingsInTheSidebar()
     {
         $admin = $this->createAdmin();

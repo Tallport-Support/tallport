@@ -302,7 +302,9 @@ window.tallportRowLabel = function (row) {
 	}
 };
 // Counts are per user: a new message, a read, or a star can change several folders. With nothing
-// unread, a dot where active conversations for the user are all read (counts.for_you).
+// unread, a dot where active conversations for the user are all read (counts.for_you). They come
+// from the local inbox's sync (inbox.js), the page's own until then; with the folders' totals,
+// Drafts and Deleted show only with something in them, or open (Sidebar::visibleFolders()).
 window.tallportSidebarCounts = function (counts) {
 	var for_you = counts.for_you || {};
 	// A folder's or mailbox's row: its count, its dot, or nothing; and its name for screen readers.
@@ -340,15 +342,21 @@ window.tallportSidebarCounts = function (counts) {
 		var id = group.getAttribute('data-mailbox_id');
 		badge(group.querySelector('summary'), '.app-sidebar__mailbox-count', 'f-badge app-sidebar__mailbox-count', parseInt((counts.mailboxes || {})[id] || 0), !!(for_you.mailboxes || {})[id]);
 	});
+	if (counts.totals) {
+		document.querySelectorAll('.app-folder-link[data-hide-empty]').forEach(function (link) {
+			var id = link.getAttribute('data-folder_id');
+			link.hidden = !counts.totals[id] && !parseInt((counts.folders || {})[id] || 0) && link.getAttribute('aria-current') != 'page';
+		});
+		document.querySelectorAll('.app-sidebar__more').forEach(function (more) {
+			more.hidden = !more.querySelector('.app-folder-link:not([hidden])');
+		});
+	}
 	var current = document.querySelector('.app-folder-link[aria-current="page"]');
 	if (current && !document.body.getAttribute('data-conversation_id')) {
 		var count = parseInt(current.getAttribute('data-unread-count') || 0);
 		document.title = (count ? '('+count+') ' : '')+document.title.replace(/^\(\d+\) /, '');
 	}
 };
-window.addEventListener('sidebar-counts', function (event) {
-	window.tallportSidebarCounts(event.detail.counts);
-});
 
 // Back to a page from the browser's cache: nothing is busy any more.
 window.addEventListener('pageshow', function (event) {

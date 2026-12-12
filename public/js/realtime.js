@@ -210,31 +210,6 @@ function maybeShowConnectionRestored()
 		return true;
 	};
 
-	var markCurrentFolder = function () {
-		document.querySelectorAll('.app-sidebar__folders a[data-folder_id]').forEach(function (item) {
-			if (item.getAttribute('data-folder_id') == attr('folder_id')) {
-				item.setAttribute('aria-current', 'page');
-				// Spam or Deleted: their More group open.
-				var more = item.closest('.app-sidebar__more');
-				if (more) {
-					more.open = true;
-				}
-			} else {
-				item.removeAttribute('aria-current');
-			}
-		});
-	};
-
-	// A mailbox's folders, fresh from the server; More stays open if it was.
-	var replaceFolders = function (folders, html) {
-		var open = !!folders.querySelector('.app-sidebar__more[open]');
-		folders.innerHTML = html;
-		var more = folders.querySelector('.app-sidebar__more');
-		if (more && open) {
-			more.open = true;
-		}
-	};
-
 	// After missed events: what could have changed, refreshed (also a page that was
 	// prefetched a while before it was shown: tallport.js).
 	var catchUp = window.tallportCatchUp = function () {
@@ -244,34 +219,15 @@ function maybeShowConnectionRestored()
 		if (document.querySelector('.table-conversations') && !document.querySelector('.table-conversations .conv-checkbox:checked')) {
 			Livewire.dispatch('conversations-changed');
 		}
-		if (!document.querySelector('.app-sidebar__folders[data-mailbox_id]')) {
+		// The sidebar's counts: the local inbox syncs (inbox.js).
+		window.dispatchEvent(new Event('tallport:inbox-changed'));
+		if (!document.querySelector('.app-team-chat-link')) {
 			return;
 		}
 		fetch(window.location.href, {credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}}).then(function (response) {
 			return response.ok ? response.text() : '';
 		}).then(function (html) {
 			var page = new DOMParser().parseFromString(html, 'text/html');
-			if (!page.querySelector('.app-sidebar__folders[data-mailbox_id]')) {
-				return;
-			}
-			page.querySelectorAll('.app-sidebar__folders[data-mailbox_id]').forEach(function (fresh) {
-				var folders = document.querySelector('.app-sidebar__folders[data-mailbox_id="'+fresh.getAttribute('data-mailbox_id')+'"]');
-				if (folders) {
-					replaceFolders(folders, fresh.innerHTML);
-				}
-			});
-			var counts = {folders: {}, mailboxes: {}, for_you: {folders: {}, mailboxes: {}}};
-			page.querySelectorAll('.app-folder-link[data-folder_id]').forEach(function (link) {
-				counts.folders[link.getAttribute('data-folder_id')] = parseInt(link.getAttribute('data-unread-count') || 0);
-				counts.for_you.folders[link.getAttribute('data-folder_id')] = link.getAttribute('data-for-you') == '1';
-			});
-			page.querySelectorAll('.app-sidebar__mailbox[data-mailbox_id]').forEach(function (group) {
-				var summary = group.querySelector('summary');
-				counts.mailboxes[group.getAttribute('data-mailbox_id')] = parseInt(summary.getAttribute('data-unread-count') || 0);
-				counts.for_you.mailboxes[group.getAttribute('data-mailbox_id')] = summary.getAttribute('data-for-you') == '1';
-			});
-			markCurrentFolder();
-			window.tallportSidebarCounts(counts);
 			var fresh = page.querySelector('.app-team-chat-link');
 			var link = document.querySelector('.app-team-chat-link');
 			if (fresh && link) {
@@ -524,8 +480,8 @@ function maybeShowConnectionRestored()
 		// Opened in place (public/js/conversations.js).
 		document.addEventListener('tallport:conversation-opened', subscribeConversation);
 
-		// New messages: the sidebar's folders (of every mailbox) and the conversations list;
-		// each mailbox subscribed once, when its folders are first on a page.
+		// New messages: the conversations list; changes: the local inbox syncs (inbox.js), and
+		// the sidebar's counts with it. Each mailbox subscribed once, when its folders are first on a page.
 		var subscribed_mailboxes = {};
 		var subscribeMailboxes = function () {
 			document.querySelectorAll('.app-sidebar__folders[data-mailbox_id]').forEach(function (element) {
@@ -540,19 +496,6 @@ function maybeShowConnectionRestored()
 				poly.subscribe('mailbox.'+folders_mailbox_id).on('App\\Events\\RealtimeMailboxNewThread', function (data) {
 					if (!data || data.mailbox_id != folders_mailbox_id) {
 						return;
-					}
-					// Looked up now: wire:navigate may have replaced the page since.
-					var folders = document.querySelector('.app-sidebar__folders[data-mailbox_id="'+folders_mailbox_id+'"]');
-					if (folders && data.folders_html) {
-						replaceFolders(folders, data.folders_html);
-					}
-					var all_folders = document.querySelector('.app-sidebar__folders[data-mailbox_id="-1"]');
-					if (all_folders && data.all_folders_html) {
-						replaceFolders(all_folders, data.all_folders_html);
-					}
-					markCurrentFolder();
-					if (data.sidebar_counts) {
-						window.tallportSidebarCounts(data.sidebar_counts);
 					}
 					// The list of this mailbox, or of All Mailboxes; not while conversations are selected.
 					var list = document.querySelector('.table-conversations');

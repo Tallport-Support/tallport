@@ -223,9 +223,6 @@ class ConversationList extends Component
             ->filter(fn ($conversation) => $user->can('view', $conversation))->pluck('id')->all();
         $read ? ConversationRead::markRead($ids, $user) : ConversationRead::markUnread($ids, $user);
         unset($this->params['opening_id']);
-        if ($ids) {
-            $this->dispatch('sidebar-counts', counts: \App\Misc\Sidebar::unreadCounts($user));
-        }
     }
 
     /**
@@ -335,7 +332,6 @@ class ConversationList extends Component
         Fruit::toast($message, 'success');
         // Those it acted on are no longer selected (a row outside the selection leaves it as it is).
         $this->selected = array_values(array_filter((array) $this->selected, fn ($id) => !in_array((int) $id, $ids)));
-        $this->dispatch('sidebar-counts', counts: \App\Misc\Sidebar::unreadCounts(auth()->user()));
         $this->dispatch('conversation-changed', ids: array_values($ids));
     }
 

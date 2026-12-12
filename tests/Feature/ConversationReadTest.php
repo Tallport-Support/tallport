@@ -54,10 +54,11 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertTrue($this->unread($conversation, $this->teammate));
 
         // Shown after wire:navigate.
-        $viewed = $this->postAjax($this->teammate, '/conversation/ajax', ['action' => 'viewed', 'conversation_id' => $conversation->id])->assertJson(['status' => 'success']);
-        $unassigned = $this->mailbox->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
-        $this->assertSame(0, $viewed->json('sidebar_counts.folders.'.$unassigned->id));
+        $viewed = ['action' => 'viewed', 'conversation_id' => $conversation->id];
+        // It was unread: the browser's local inbox syncs (the sidebar's counts with it).
+        $this->postAjax($this->teammate, '/conversation/ajax', $viewed)->assertJson(['status' => 'success', 'changed' => true]);
         $this->assertFalse($this->unread($conversation, $this->teammate));
+        $this->postAjax($this->teammate, '/conversation/ajax', $viewed)->assertJson(['status' => 'success', 'changed' => false]);
     }
 
     public function testOwnRepliesAndEventsDontMakeItUnread()
@@ -150,7 +151,7 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertSame(1, $counts['folders'][$folder_ids[Folder::TYPE_DELETED]]);
         $this->assertSame(1, $counts['folders'][$folder_ids[Folder::TYPE_STARRED]], 'The mailbox Starred list includes deleted conversations.');
         Folder::whereKey($folder_ids[Folder::TYPE_DELETED])->update(['total_count' => 0]);
-        $this->assertStringContainsString('data-folder_id="'.$folder_ids[Folder::TYPE_DELETED].'"', $this->actingAs($this->agent)->get('/?dashboard=1')->assertOk()->getContent(), 'An unread folder stays visible before background totals catch up.');
+        $this->assertMatchesRegularExpression('#data-hide-empty="1"\s+data-folder_id="'.$folder_ids[Folder::TYPE_DELETED].'"#', $this->actingAs($this->agent)->get('/?dashboard=1')->assertOk()->getContent(), 'An unread folder stays visible (not hidden) before background totals catch up.');
     }
 
     /**
@@ -272,7 +273,7 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertSame(2, substr_count($list->html(), 'f-item-row__unread'));
         // The row menu's label follows the row (tallportRowMenu).
         $this->assertMatchesRegularExpression('#data-conversation_id="'.$first->id.'"[^>]*data-unread#', $list->html());
-        $list->call('rowRead', $first->id, 1)->assertDispatched('sidebar-counts');
+        $list->call('rowRead', $first->id, 1);
         $this->assertSame(1, substr_count($list->html(), 'f-item-row__unread'));
         $this->assertDoesNotMatchRegularExpression('#data-conversation_id="'.$first->id.'"[^>]*data-unread#', $list->html());
         $this->assertFalse($this->unread($first, $this->agent));

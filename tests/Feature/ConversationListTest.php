@@ -301,9 +301,9 @@ class ConversationListTest extends FeatureTestCase
             ->assertSeeHtml('conv-status-dot--mixed')->assertDontSeeHtml('aria-label="Status: Active"');
         $this->assertDoesNotMatchRegularExpression('/aria-checked="true"[^>]*data-status=/', $list->html());
 
-        // Shown anew in place (no reload): the counters and the open conversation follow.
+        // Shown anew in place (no reload): the open conversation follows (the counters: the local inbox's sync).
         $list->call('changeStatus', Conversation::STATUS_PENDING)->assertToasted('Status updated')->assertNoRedirect()
-            ->assertSet('selected', [])->assertDispatched('sidebar-counts')
+            ->assertSet('selected', [])
             ->assertDispatched('conversation-changed', ids: [$first->id, $second->id]);
         $this->assertSame([Conversation::STATUS_PENDING, Conversation::STATUS_PENDING], [$first->fresh()->status, $second->fresh()->status]);
 
