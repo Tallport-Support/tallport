@@ -3,7 +3,8 @@
  * Alpine, for markup a script draws, such as the Preact components. The behaviour gets what it uses
  * of Alpine: `$el` and `$nextTick`. State it sets, such as a context menu's `target`, is reported to
  * `onChange(name, value)`; `nextTick` waits until the host has drawn that change (by default the
- * next task, after a Preact render). Returns `destroy()`, which ends it.
+ * next task, after a Preact render). Returns `destroy()`, which ends it, and `state`, the behaviour
+ * itself, whose methods (Show More's toggle, a history's jumpToLatest) the host may call.
  */
 export function attach(element, behaviour, { onChange, nextTick = callback => setTimeout(callback, 0) } = {}) {
   if (!(element instanceof Element)) throw new Error('FruitUI attach needs an element.');
@@ -25,6 +26,7 @@ export function attach(element, behaviour, { onChange, nextTick = callback => se
   scope.init?.();
   let attached = true;
   return {
+    state: scope,
     destroy() {
       if (!attached) return;
       attached = false;
