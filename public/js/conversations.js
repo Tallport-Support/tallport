@@ -57,8 +57,8 @@ var conversationOpenLink = function (link) {
  * its copy too: quick steps go on from what's shown, not from what the server last answered.
  */
 window.tallportNeighbour = function (step) {
-	var list = document.querySelector('.conv-list-local') || document.querySelector('.conv-list-host');
-	if (!list || list.hidden) {
+	var list = document.querySelector('.conv-list-host');
+	if (!list) {
 		return null;
 	}
 	var links = Array.prototype.filter.call(list.querySelectorAll('li.conv-row a.conv-row__link'), function (link) {
@@ -155,16 +155,18 @@ document.addEventListener('click', function (e) {
 
 /**
  * Another folder opens in place beside an open conversation (its sidebar link, a
- * wire:navigate link): the list, its toolbar and the conversation it opens at
- * (App\Livewire\ConversationList, ConversationListToolbar, ConversationPane…).
+ * wire:navigate link): the list at once (the app's, public/js/app/list.js), its toolbar
+ * and the conversation it opens at (ConversationListToolbar, ConversationPane…).
  * The sidebar stays, with the folder marked; an empty folder shows without a
  * conversation.
  */
 var folderOpen = function (folder_id, conversation_id) {
 	folderMark(folder_id);
-	var drawn = listFromCopy(folder_id, conversation_id);
+	var opened = window.TallportApp ? TallportApp.openFolder(folder_id, {wanted: conversation_id, remembered: listOpened(folder_id), onlyKnown: offline()}) : null;
+	var drawn = besideFolder(opened);
 	// Offline: the browser's copy alone (or nothing to show).
 	if (offline()) {
+		listDrawing = opened ? folder_id : null;
 		drawn.then(function (shown) {
 			document.getElementById('app-content').removeAttribute('aria-busy');
 			if (!shown) {
@@ -175,7 +177,38 @@ var folderOpen = function (folder_id, conversation_id) {
 		});
 		return;
 	}
-	openLater(drawn, 'folder-open', {folder_id: parseInt(folder_id), conversation_id: conversation_id || null});
+	// The conversation it opens at, as the list has it; else the server's choice.
+	openLater(drawn, 'folder-open', {folder_id: parseInt(folder_id), conversation_id: opened && opened.id ? parseInt(opened.id) : null});
+};
+/**
+ * Beside a folder's list drawn at once ({id, url}: the conversation it opens at, id 0: none), that
+ * conversation from the browser's copy: true when the list shows, its address when the
+ * conversation shows offline; false when nothing could be shown.
+ */
+var besideFolder = function (opened) {
+	if (!opened) {
+		return Promise.resolve(false);
+	}
+	var pane = document.querySelector('.conv-pane');
+	// Empty: no conversation beside it (as the server shows it, App\Livewire\ConversationPane).
+	if (!opened.id) {
+		var parts = document.getElementById('conv-row-parts');
+		var none = parts && parts.content.querySelector('[data-part="pane-none"]');
+		if (pane && none) {
+			paneDraw({'.conv-pane': none.outerHTML});
+		}
+		return Promise.resolve(true);
+	}
+	if (!pane) {
+		return Promise.resolve(true);
+	}
+	return paneFromCopy(opened.id).then(function (shown) {
+		if (shown && offline() && opened.url) {
+			document.body.setAttribute('data-conversation_id', opened.id);
+			return opened.url;
+		}
+		return true;
+	});
 };
 
 /**
@@ -240,12 +273,6 @@ var openIsStale = function (component) {
 };
 /** An answer set aside: the live parts stay hidden behind the copies. */
 var openSetAside = function () {
-	if (document.querySelector('.conv-list-local')) {
-		var host = document.querySelector('.conv-list-host');
-		if (host) {
-			host.hidden = true;
-		}
-	}
 	if (document.querySelector('.pane-local')) {
 		PANE_PARTS.forEach(function (selector) {
 			var real = document.querySelector(selector);
@@ -285,48 +312,6 @@ var folderMark = function (folder_id) {
 	document.body.setAttribute('data-folder_id', folder_id);
 };
 
-/**
- * A folder's list at once from the browser's copy (public/js/inbox.js), until the server's
- * list (or page) is there.
- */
-var listWanted = null;
-var listFromCopy = function (folder_id, conversation_id) {
-	listWanted = folder_id;
-	if (!window.TallportInbox || !document.querySelector('.conv-list-host')) {
-		return Promise.resolve(false);
-	}
-	return Promise.all([TallportInbox.list(folder_id, 50), TallportInbox.header(folder_id)]).then(function (found) {
-		var list = found[0];
-		if (!list || listWanted !== folder_id) {
-			return false;
-		}
-		list.header = found[1];
-		var opened_id = listDraw(folder_id, list, conversation_id || listOpened(folder_id));
-		listDrawing = folder_id;
-		// Empty: no conversation beside it (as the server shows it, App\Livewire\ConversationPane).
-		if (!list.rows.length) {
-			var parts = document.getElementById('conv-row-parts');
-			var none = parts && parts.content.querySelector('[data-part="pane-none"]');
-			if (document.querySelector('.conv-pane') && none) {
-				paneDraw({'.conv-pane': none.outerHTML});
-			}
-			return true;
-		}
-		// Beside it, the conversation it opens at (offline: at its address).
-		if (opened_id && document.querySelector('.conv-pane')) {
-			// Shown: its address, for the page (offline).
-			return paneFromCopy(opened_id).then(function (shown) {
-				var row = document.querySelector('.conv-list-local a.conv-row__link[data-conversation_id="'+opened_id+'"]');
-				if (shown && offline() && row) {
-					document.body.setAttribute('data-conversation_id', opened_id);
-					return row.href;
-				}
-				return true;
-			});
-		}
-		return true;
-	});
-};
 /** The conversation last opened in a folder, which it opens at again (as the server remembers). */
 var listOpened = function (folder_id, conversation_id) {
 	try {
@@ -341,219 +326,13 @@ var listOpened = function (folder_id, conversation_id) {
 	}
 };
 
-/**
- * A folder's list drawn from the browser's copy as conversations_table draws it (its rows'
- * main parts; the server's list, with the rest, replaces it in a moment).
- */
+/** A folder drawn offline (from the browser's copy): opened on the server once back online. */
 var listDrawing = null;
-var listTime = function (timestamp, config) {
-	if (!timestamp) {
-		return '';
-	}
-	var seconds = Math.floor(Date.now() / 1000) - timestamp;
-	if (seconds <= 60) {
-		return config.labels.just_now;
-	}
-	var days = Math.floor(seconds / 86400);
-	if (days > 7) {
-		var parts = {};
-		new Intl.DateTimeFormat(config.locale, {timeZone: config.timezone, month: 'short', day: 'numeric', year: 'numeric'}).formatToParts(new Date(timestamp * 1000)).forEach(function (part) {
-			parts[part.type] = part.value;
-		});
-		var this_year = new Intl.DateTimeFormat('en', {timeZone: config.timezone, year: 'numeric'}).format(new Date());
-		return parts.month+' '+parts.day+(parts.year != this_year ? ', '+parts.year : '');
-	}
-	if (days) {
-		return config.times.d[days];
-	}
-	var hours = Math.floor(seconds / 3600);
-	return hours ? config.times.h[hours] : config.times.m[Math.floor(seconds / 60)];
-};
-var listDraw = function (folder_id, list, opened_id) {
-	var host = document.querySelector('.conv-list-host');
-	var parts = document.getElementById('conv-row-parts');
-	var folder_link = document.querySelector('.app-sidebar a[data-folder_id="'+folder_id+'"]');
-	if (!host || !parts || !folder_link) {
-		return;
-	}
-	var config = list.config;
-	var type = list.spec.type;
-	var all = parseInt(folder_id) < 0;
-	var el = function (tag, class_name, text) {
-		var node = document.createElement(tag);
-		if (class_name) {
-			node.className = class_name;
-		}
-		if (text) {
-			node.textContent = text;
-		}
-		return node;
-	};
-	var part = function (name, label) {
-		var node = parts.content.querySelector('[data-part="'+name+'"]').cloneNode(true);
-		node.removeAttribute('data-part');
-		if (label) {
-			node.setAttribute('aria-label', label);
-			node.setAttribute('title', label);
-		}
-		return node;
-	};
-	var section = el('section', 'table-conversations conv-list conv-list-local'+(all ? ' show-mailbox' : ''));
-	section.setAttribute('aria-busy', 'true');
-	// Empty: as conversations_table shows it.
-	if (!list.rows.length) {
-		section = el('div', 'conv-list-local');
-		section.appendChild(part('empty'));
-	}
-	if (list.rows.length) {
-		// The folder's own sort and filter (as the server last showed them), else the list's before.
-		var header = null;
-		if (list.header) {
-			var header_template = document.createElement('template');
-			header_template.innerHTML = list.header;
-			header = header_template.content.firstElementChild;
-		}
-		if (!header) {
-			header = host.querySelector('.conv-list__header');
-			header = header ? header.cloneNode(true) : part('header');
-		}
-		header.inert = true;
-		section.appendChild(header);
-	}
-	var scroll = el('div', 'f-pane__scroll split-view__list');
-	var items = el('ul', 'f-item-list conv-list__items');
-	items.setAttribute('role', 'list');
-	// It opens at the conversation last opened in it, else its first.
-	var current = list.rows.some(function (row) { return row.id == opened_id; }) ? opened_id : (list.rows[0] && list.rows[0].id);
-	list.rows.forEach(function (row) {
-		if (row.id == current && document.querySelector('.conv-pane')) {
-			row.unread = false;
-		}
-		var li = el('li', 'conv-row'+(row.status == 1 ? ' conv-active' : '')+(row.status == 4 ? ' conv-spam' : ''));
-		li.setAttribute('data-conversation_id', row.id);
-		var link = el('a', 'f-item-row conv-row__link');
-		link.href = folder_link.href+'/'+row.number;
-		link.setAttribute('data-conversation_id', row.id);
-		if (row.id == current && document.querySelector('.conv-pane')) {
-			link.setAttribute('aria-current', 'page');
-		}
-		if (all) {
-			link.setAttribute('data-fruit-mark', row.mark[0]);
-		}
-		if (row.unread) {
-			li.setAttribute('data-unread', '');
-			link.setAttribute('data-unread', '');
-		}
-		var top = el('span', 'f-item-row__top');
-		top.appendChild(el('span', 'f-item-row__title', row.customer.name || row.customer.email));
-		top.appendChild(el('span', 'f-item-row__time', listTime(row[list.spec.time] || row.updated, config)));
-		if (row.unread) {
-			top.appendChild(el('span', 'f-item-row__unread')).setAttribute('aria-hidden', 'true');
-			top.appendChild(el('span', 'f-sr-only', config.labels.unread));
-		}
-		link.appendChild(top);
-		var subtitle = el('span', 'f-item-row__subtitle');
-		if (row.status == 3 && type != 60) {
-			subtitle.append(part('closed', config.labels.closed), ' ');
-		}
-		if (row.status == 4 && type != 80) {
-			subtitle.append(part('spam', config.labels.spam), ' ');
-		}
-		if (row.state == 3 && type != 70) {
-			subtitle.append(part('deleted'), ' ');
-		}
-		if (row.state == 1 && type != 30) {
-			subtitle.append(part('drafts', config.labels.drafts), ' ');
-		}
-		if (row.translated_subject) {
-			subtitle.appendChild(el('span', '', row.translated_subject)).title = row.subject;
-		} else {
-			subtitle.append(row.subject);
-		}
-		link.appendChild(subtitle);
-		link.appendChild(el('span', 'f-item-row__preview', row.list_preview));
-		var meta = el('span', 'f-item-row__meta conv-row__meta');
-		if (row.channel || row.type == 2) {
-			var channel = el('span', 'conv-channel');
-			channel.title = row.channel ? row.channel_name : config.labels.phone;
-			channel.append(part(row.channel ? 'chat' : 'phone'), el('span', 'f-sr-only', channel.title));
-			meta.appendChild(channel);
-		}
-		if (row.assignee) {
-			var owner = el('span', 'conv-owner-name');
-			owner.append(part('user'), ' ', el('span', 'conv-owner-name__text', row.assignee));
-			meta.appendChild(owner);
-		}
-		if (row.attachments) {
-			meta.appendChild(part('attachments', config.labels.attachments));
-		}
-		if (type != 60 && type != 80 && row.status != 1 && config.statuses[row.status]) {
-			var status = el('span', 'conv-row__status');
-			var dot = el('span', 'f-badge f-badge--'+config.statuses[row.status][1]+' conv-status-dot');
-			dot.setAttribute('aria-hidden', 'true');
-			status.append(dot, config.statuses[row.status][0]);
-			meta.appendChild(status);
-		}
-		if (meta.childNodes.length) {
-			link.appendChild(meta);
-		}
-		if (all) {
-			link.appendChild(el('span', 'f-sr-only', row.mark[1]));
-		}
-		li.appendChild(link);
-		items.appendChild(li);
-	});
-	scroll.appendChild(items);
-	if (list.rows.length) {
-		section.appendChild(scroll);
-	}
-	listUndraw();
-	host.after(section);
-	host.hidden = true;
-	document.documentElement.classList.add('inbox-copy');
-	// The list's heading: the folder, its mailbox and how many.
-	var heading = document.querySelector('.app-list-title');
-	if (heading) {
-		var group = folder_link.closest('.app-sidebar__folders');
-		var mailbox_name = ((all ? group && group.previousElementSibling : group && group.closest('details') && group.closest('details').querySelector('.mailbox-name')) || {textContent: ''}).textContent.trim();
-		heading.querySelector('h1').textContent = folder_link.querySelector('.f-sidebar__identity').textContent.trim();
-		heading.querySelector('p').textContent = mailbox_name+' · '+list.spec.count;
-	}
-
-	return current;
-};
-/**
- * A folder's list header as the server shows it (no filter, nothing selected), for the next
- * time its list is drawn from the copy.
- */
-var headerSave = function () {
-	var host = document.querySelector('.conv-list-host');
-	var list = host && !host.hidden ? host.querySelector('.table-conversations[data-folder_id]') : null;
-	var header = list && list.querySelector('.conv-list__header');
-	if (!window.TallportInbox || !header || header.querySelector('.conv-list__filter.filtered') || host.querySelector('.conv-checkbox:checked')) {
-		return;
-	}
-	var copy = header.cloneNode(true);
-	copy.querySelectorAll('details[open]').forEach(function (details) {
-		details.removeAttribute('open');
-	});
-	TallportInbox.saveHeader(list.getAttribute('data-folder_id'), paneClean(copy, false));
-};
 /** No copy shown any more: the page's own loading bar again (style.css). */
 var copyGone = function () {
-	if (!document.querySelector('.conv-list-local, .pane-local')) {
+	if (!document.querySelector('.pane-local')) {
 		document.documentElement.classList.remove('inbox-copy');
 	}
-};
-var listUndraw = function () {
-	document.querySelectorAll('.conv-list-local').forEach(function (section) {
-		section.remove();
-	});
-	var host = document.querySelector('.conv-list-host');
-	if (host) {
-		host.hidden = false;
-	}
-	copyGone();
 };
 // Livewire's loading bar (page loads): not read out (its role is one ARIA doesn't have).
 document.addEventListener('livewire:navigate', function () {
@@ -567,17 +346,14 @@ document.addEventListener('livewire:navigate', function () {
 	});
 });
 document.addEventListener('livewire:navigated', function () {
-	setTimeout(headerSave, 300);
 	document.documentElement.classList.remove('inbox-copy');
 	listDrawing = null;
-	listWanted = null;
 	paneDrawing = null;
 	paneWanted = null;
 	paneUndraw();
 });
-// The server's list is there (or didn't come): it shows.
 document.addEventListener('livewire:init', function () {
-	// The live conversation (or list) shown again, by whichever request: no copy beside it.
+	// The live conversation shown again, by whichever request: no copy beside it.
 	Livewire.hook('morphed', function (hook) {
 		var name = hook.component && hook.component.name;
 		if (openIsStale(hook.component)) {
@@ -595,15 +371,6 @@ document.addEventListener('livewire:init', function () {
 					navFocus = null;
 				}, 0);
 			}
-		} else if (name == 'conversation-list') {
-			listDrawing = null;
-			listWanted = null;
-			listUndraw();
-			// A late answer may mark an earlier conversation: the one opened last.
-			if (conversationMarked) {
-				conversationMark(conversationMarked);
-			}
-			setTimeout(headerSave, 100);
 		}
 	});
 	// A change shown at once that failed: undone with a message (rowUndo()), not Livewire's error page
@@ -616,9 +383,14 @@ document.addEventListener('livewire:init', function () {
 		});
 	});
 	Livewire.hook('commit', function (hook) {
-		// A change shown at once (tallportRowMenu.rowNow()): kept when saved, undone if not.
+		// A change shown at once (tallportRowMenu.rowNow(), the toolbar's): kept when saved, undone if not.
 		if (['conversation-list', 'conversation-toolbar', 'conversation-subject'].indexOf(hook.component.name) >= 0) {
 			hook.succeed(function () {
+				rowPending.forEach(function (was) {
+					if (was.settle) {
+						was.settle();
+					}
+				});
 				rowPending = [];
 				clearTimeout(rowPendingTimer);
 			});
@@ -635,18 +407,6 @@ document.addEventListener('livewire:init', function () {
 			};
 			hook.succeed(pane_done);
 			hook.fail(pane_done);
-		}
-		if (hook.component.name == 'conversation-list') {
-			var done = function () {
-				if (openIsStale(hook.component)) {
-					return;
-				}
-				listDrawing = null;
-				listWanted = null;
-				listUndraw();
-			};
-			hook.succeed(done);
-			hook.fail(done);
 		}
 	});
 });
@@ -669,11 +429,13 @@ document.addEventListener('click', function (e) {
 	// Offline: only what the browser's copy has; else nothing moves.
 	if (offline()) {
 		var offline_folder = link.getAttribute('data-folder_id');
-		listFromCopy(offline_folder).then(function (shown) {
+		var opened = window.TallportApp ? TallportApp.openFolder(offline_folder, {remembered: listOpened(offline_folder), onlyKnown: true}) : null;
+		besideFolder(opened).then(function (shown) {
 			if (!shown) {
 				offlineToast('unavailable');
 				return;
 			}
+			listDrawing = offline_folder;
 			window.history.pushState({tallport_folder: {folder_id: offline_folder}}, '', typeof shown == 'string' ? shown : link.href);
 			folderMark(offline_folder);
 		});
@@ -683,7 +445,9 @@ document.addEventListener('click', function (e) {
 		// The list at once too.
 		folderMark(link.getAttribute('data-folder_id'));
 		folderFocus = document.activeElement === link ? link.getAttribute('data-folder_id') : null;
-		listFromCopy(link.getAttribute('data-folder_id'));
+		if (window.TallportApp && document.querySelector('[data-app-list]')) {
+			TallportApp.openFolder(link.getAttribute('data-folder_id'), {});
+		}
 		Livewire.navigate(link.href);
 		return;
 	}
@@ -694,10 +458,19 @@ document.addEventListener('click', function (e) {
 var conversationMarked = null;
 var conversationMark = function (id) {
 	conversationMarked = id;
+	// The app's list (public/js/app/list.js) marks it itself; a Livewire list here.
+	if (window.TallportApp) {
+		TallportApp.current(id);
+	}
 	document.querySelectorAll('a.conv-row__link[aria-current]').forEach(function (row) {
-		row.removeAttribute('aria-current');
+		if (!row.closest('[data-app-list]')) {
+			row.removeAttribute('aria-current');
+		}
 	});
 	document.querySelectorAll('a.conv-row__link').forEach(function (row) {
+		if (row.closest('[data-app-list]')) {
+			return;
+		}
 		var row_open = conversationOpenLink(row);
 		if (row_open && row_open.id == id) {
 			row.setAttribute('aria-current', 'page');
@@ -757,19 +530,28 @@ var rowUndo = function () {
 };
 /**
  * The open conversation changed from its toolbar (status, assignee, star): shown at once in the
- * toolbar and its row (out of the list when it leaves the folder), undone as rowUndo() says;
- * refused, the server shows them as they are (ConversationToolbar::changed()).
+ * toolbar and its row (the app's list: out of it when it leaves the folder), undone as rowUndo()
+ * says; refused, the server shows them as they are (ConversationToolbar::changed()).
  */
 var nowPending = function (undo) {
 	rowPending.push({undo: undo});
 	clearTimeout(rowPendingTimer);
 	rowPendingTimer = setTimeout(rowUndo, navigator.onLine === false ? 0 : 10000);
 };
-var nowRow = function () {
-	var row = document.querySelector('.conv-list-host li.conv-row[data-conversation_id="'+document.body.getAttribute('data-conversation_id')+'"]');
-	var list = row && row.closest('[data-folder-type]');
-	return row ? {li: row, type: list ? parseInt(list.dataset.folderType) : 0} : null;
+/** Its row (public/js/app/list.js): the change shown until the server's answer, which it then shows. */
+var nowRow = function (patch) {
+	var id = document.body.getAttribute('data-conversation_id');
+	if (!id || !window.TallportApp) {
+		return;
+	}
+	var done = TallportApp.preview(id, patch);
+	rowPending.push({undo: done, settle: function () {
+		TallportApp.refresh([id]).then(done, done);
+	}});
+	clearTimeout(rowPendingTimer);
+	rowPendingTimer = setTimeout(rowUndo, navigator.onLine === false ? 0 : 10000);
 };
+/** A row of a Livewire list (search) out of it at once. */
 var nowLeave = function (row) {
 	rowPending.push({li: row.li, html: row.li.innerHTML, hidden: row.li.hidden, unread: 'unread' in row.li.dataset});
 	row.li.hidden = true;
@@ -791,14 +573,11 @@ document.addEventListener('click', function (e) {
 		return;
 	}
 	var undos = [];
-	var row = nowRow();
 	if (item.matches('.conv-star')) {
 		var starred = item.getAttribute('aria-pressed') != 'true';
 		undos.push(nowAttributes(item, ['aria-pressed']));
 		item.setAttribute('aria-pressed', starred ? 'true' : 'false');
-		if (row && !starred && row.type == 25) {
-			nowLeave(row);
-		}
+		nowRow({'keywords/$flagged': starred ? true : null});
 	} else if (item.hasAttribute('data-status')) {
 		var status = parseInt(item.getAttribute('data-status'));
 		var menu = item.closest('#conv-status');
@@ -831,39 +610,9 @@ document.addEventListener('click', function (e) {
 		trigger.setAttribute('aria-label', prefix+': '+name);
 		trigger.setAttribute('title', prefix+': '+name);
 		// Its row: out of a folder it leaves (Closed, Spam, the open ones), else its status shown.
-		if (row) {
-			var closing = status == 3 || status == 4;
-			if (([1, 20, 40].indexOf(row.type) >= 0 && closing) || (row.type == 60 && status != 3) || (row.type == 80 && status != 4)) {
-				nowLeave(row);
-			} else {
-				rowPending.push({li: row.li, html: row.li.innerHTML, hidden: row.li.hidden, unread: 'unread' in row.li.dataset});
-				var shown = row.li.querySelector('.conv-row__status');
-				if (status == 1) {
-					if (shown) {
-						shown.remove();
-					}
-				} else if (row.type != 60 && row.type != 80) {
-					// At the end of its meta line, as conversations_table shows it.
-					if (!shown) {
-						var link = row.li.querySelector('a.conv-row__link');
-						var meta = link.querySelector('.conv-row__meta');
-						if (!meta) {
-							meta = document.createElement('span');
-							meta.className = 'f-item-row__meta conv-row__meta';
-							link.appendChild(meta);
-						}
-						shown = document.createElement('span');
-						shown.className = 'conv-row__status';
-						meta.appendChild(shown);
-					}
-					shown.innerHTML = '';
-					shown.append(item_dot.cloneNode(true), name);
-				}
-			}
-		}
+		nowRow({status: status});
 	} else {
 		var user_id = parseInt(item.getAttribute('data-user_id'));
-		var me = parseInt(document.body.getAttribute('data-auth_user_id'));
 		var user_trigger = item.closest('#conv-assignee').querySelector('summary');
 		var user_label = user_trigger.querySelector('.conv-info-val span');
 		var was_name = user_label ? user_label.textContent : '';
@@ -882,23 +631,23 @@ document.addEventListener('click', function (e) {
 		}
 		var user_prefix = (user_trigger.getAttribute('title') || '').split(': ')[0];
 		user_trigger.setAttribute('title', user_prefix+': '+item.textContent.trim());
-		if (row && ((row.type == 1 && user_id != -1) || (row.type == 20 && user_id != me) || (row.type == 40 && (user_id == -1 || user_id == me)))) {
-			nowLeave(row);
-		}
+		nowRow({assigneeId: user_id > 0 ? String(user_id) : null});
 	}
 	undos.forEach(nowPending);
 }, true);
 /**
- * Deleted (ConversationToolbar::delete(), the selection's Delete): out of the list at once,
- * undone as rowUndo() says. $selected: the selected rows, else the open conversation's.
+ * Deleted (ConversationToolbar::delete(), a Livewire list's selection's Delete): out of the list
+ * at once, undone as rowUndo() says. $selected: the selected rows, else the open conversation.
  */
 window.tallportLeaveNow = function (selected) {
-	var rows = selected
-		? Array.prototype.filter.call(document.querySelectorAll('.conv-list-host li.conv-row'), function (li) {
-			var box = li.querySelector('input.conv-checkbox');
-			return box && box.checked;
-		}).map(function (li) { return {li: li}; })
-		: [nowRow()].filter(Boolean);
+	if (!selected) {
+		nowRow({state: 3});
+		return;
+	}
+	var rows = Array.prototype.filter.call(document.querySelectorAll('.conv-list-host li.conv-row'), function (li) {
+		var box = li.querySelector('input.conv-checkbox');
+		return box && box.checked;
+	}).map(function (li) { return {li: li}; });
 	rows.forEach(nowLeave);
 	if (rows.length) {
 		clearTimeout(rowPendingTimer);
@@ -951,8 +700,8 @@ window.addEventListener('offline', function () {
 });
 window.addEventListener('online', function () {
 	offlineDisable();
-	// The live list and conversation in place of the copies.
-	if (listDrawing !== null && document.querySelector('.conv-list-local')) {
+	// The live toolbar and conversation in place of the copies (for a folder opened offline).
+	if (listDrawing !== null) {
 		Livewire.dispatch('folder-open', {folder_id: parseInt(listDrawing), conversation_id: paneDrawing || null});
 	} else if (paneDrawing !== null && document.querySelector('.pane-local')) {
 		Livewire.dispatch('conversation-open', {id: paneDrawing, folder_id: document.body.getAttribute('data-folder_id') || ''});

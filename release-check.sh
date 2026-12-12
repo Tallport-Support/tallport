@@ -11,6 +11,8 @@ php dev/removed-files.php --check
 
 # The browser libraries in public/js/lib, against their npm packages.
 php dev/js-libs.php --check
+# The browser app's icons, against the Blade icons.
+php dev/js-icons.php --check
 
 checkout_dir=$(mktemp -d "${TMPDIR:-/tmp}/tallport-release-check.XXXXXX")
 cleanup() {

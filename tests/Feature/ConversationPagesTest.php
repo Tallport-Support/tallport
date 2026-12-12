@@ -83,21 +83,24 @@ class ConversationPagesTest extends FeatureTestCase
             $noah->id => ['t' => now()->toDateTimeString(), 'r' => (int) $noah_replying],
         ]], 60);
 
+        // In its row (public/js/app/list.js: "Noah is replying · Mia is viewing", replying first).
+        $viewers = function () use ($conversation) {
+            $presence = collect($this->listData($this->getPage($this->agent, '/mailbox/'.$this->mailbox->id))['presence']['list'])->firstWhere('id', (string) $conversation->id);
+
+            return collect($presence['viewers'])->sortBy('userId')->values()->all();
+        };
         $open(true);
-        $list = $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id)->getContent();
-        $this->assertMatchesRegularExpression('/<span class="conv-presence" data-viewers="[^"]*"\s+data-replying\s*>.*<span class="conv-presence__text">Noah is replying · Mia is viewing<\/span>/s', $list);
-        $this->assertStringContainsString('<template id="conv-presence-template">', $list);
+        $this->assertEquals(collect([['userId' => (string) $mia->id, 'isReplying' => false], ['userId' => (string) $noah->id, 'isReplying' => true]])->sortBy('userId')->values()->all(), $viewers());
         // Without Livewire's block markers (CSS's :empty ignores them).
         $page = preg_replace('/<!--\[if (END)?BLOCK\]><!\[endif\]-->/', '', $this->getPage($this->agent, '/conversation/'.$conversation->id)->getContent());
         $this->assertMatchesRegularExpression('/id="conv-presence" class="conv-presence-line"[^>]*data-replying.*<span class="conv-presence-line__text">Noah Williams is replying, Mia Patel is viewing<\/span>/s', $page);
         $this->assertMatchesRegularExpression('/<p role="status" [^>]*id="conv-typing"[^>]*><span class="f-typing__dots" aria-hidden="true">.*<\/span>Noah Williams is writing a reply<\/p>/', $page);
 
         $open(false);
-        $list = $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id)->getContent();
-        $this->assertMatchesRegularExpression('/<span class="conv-presence" data-viewers="[^"]*"\s*>.*<span class="conv-presence__text">Mia is viewing · Noah is viewing<\/span>/s', $list);
+        $this->assertSame([false, false], array_column($viewers(), 'isReplying'));
         $page = preg_replace('/<!--\[if (END)?BLOCK\]><!\[endif\]-->/', '', $this->getPage($this->agent, '/conversation/'.$conversation->id)->getContent());
         $this->assertMatchesRegularExpression('/<p role="status" [^>]*id="conv-typing"[^>]*><\/p>/', $page);
-        $this->assertStringNotContainsString('is replying', $page);
+        $this->assertDoesNotMatchRegularExpression('/<span class="conv-presence-line__text">[^<]*is replying/', $page);
     }
 
     public function testConversationPageListsItsFolderBesideIt()
@@ -107,12 +110,12 @@ class ConversationPagesTest extends FeatureTestCase
 
         $response = $this->getPage($this->agent, '/conversation/'.$first->id);
 
-        $response->assertSee('split-view__list', false);
-        $response->assertSee('Second question');
-        preg_match_all('/<a [^>]*conv-row__link[^>]*>/', $response->getContent(), $rows);
-        $current = array_values(array_filter($rows[0], fn ($row) => str_contains($row, 'aria-current="page"')));
-        $this->assertCount(1, $current);
-        $this->assertStringContainsString('href="'.\App\Misc\Addresses::conversationUrl($first->folder, $first).'"', $current[0], 'Its folder\'s address.');
+        // The list beside it, drawn by the browser: the folder's conversations, this one marked.
+        $this->assertMatchesRegularExpression('/data-app-list data-folder-id="'.$first->folder_id.'"\s+data-current-id="'.$first->id.'"/', $response->getContent());
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], $this->listedIds($response));
+        $this->assertSame('Second question', $this->listed($response, $second->id)['subject']);
+        $folder = collect($this->listData($response)['folders']['list'])->firstWhere('id', (string) $first->folder_id);
+        $this->assertSame(\App\Misc\Addresses::conversationUrl($first->folder, $first), $folder['url'].'/'.$first->number, 'Its folder\'s address.');
     }
 
     public function testUserWithoutAccessCannotSeeMailboxOrConversation()

@@ -155,7 +155,7 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertSame([$mine->id], $ids(Folder::TYPE_STARRED));
         $this->assertSame([$theirs->id], $ids(AllMailboxes::TYPE_SENT));
 
-        $this->get(route('mailboxes.all', ['folder_id' => -AllMailboxes::TYPE_SENT]))->assertOk()->assertSee('data-conversation_id="'.$theirs->id.'"', false)->assertDontSee('data-conversation_id="'.$mine->id.'"', false);
+        $this->assertSame([$theirs->id], $this->listedIds($this->get(route('mailboxes.all', ['folder_id' => -AllMailboxes::TYPE_SENT]))->assertOk()));
         $this->get(route('mailboxes.all', ['folder_id' => -999]))->assertNotFound();
     }
 

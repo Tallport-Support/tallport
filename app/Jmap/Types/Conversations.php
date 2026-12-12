@@ -26,7 +26,7 @@ class Conversations extends Type
     const PROPERTIES = [
         'id', 'number', 'mailboxId', 'folderIds', 'status', 'state', 'type', 'channel', 'channelName',
         'assigneeId', 'customer', 'subject', 'translatedSubject', 'preview', 'listPreview', 'keywords',
-        'messageCount', 'hasAttachment', 'lastActivityAt', 'lastReplyAt', 'lastSentAt', 'closedAt',
+        'messageCount', 'hasAttachment', 'isExpired', 'createdBy', 'lastReplyBy', 'lastActivityAt', 'lastReplyAt', 'lastSentAt', 'closedAt',
         'updatedAt', 'userUpdatedAt', 'createdAt', 'paneVersion',
     ];
 
@@ -124,10 +124,15 @@ class Conversations extends Type
             throw new MethodError('invalidArguments', 'anchor is not supported.');
         }
         $state = $this->state();
-        $folder_only = is_array($filter) && array_keys($filter) === ['folderId'] && !$sort;
+        // A folder's list (with other conditions, its filters), unsorted: in the folder's own order.
+        $folder_only = is_array($filter) && isset($filter['folderId']) && !array_key_exists('operator', $filter) && !$sort;
         if ($folder_only) {
             $folder = $this->folder($filter['folderId']);
             $query = $folder ? $folder->queryAddOrderBy($this->visible($this->folderQuery($folder))) : Conversation::whereRaw('0 = 1');
+            $conditions = array_diff_key($filter, ['folderId' => true]);
+            if ($folder && $conditions) {
+                $this->filter($query, $conditions);
+            }
         } else {
             $query = $this->visible(Conversation::query());
             if ($filter !== null) {
@@ -433,6 +438,12 @@ class Conversations extends Type
                 case 'mailboxId':
                     $query->where('conversations.mailbox_id', is_string($value) ? (int) $value : 0);
                     break;
+                case 'status':
+                    if (!is_int($value) || !array_key_exists($value, Conversation::$statuses)) {
+                        throw new MethodError('invalidArguments', 'status is a conversation status.');
+                    }
+                    $query->where('conversations.status', $value);
+                    break;
                 case 'assigneeId':
                     $value === null ? $query->whereNull('conversations.user_id') : $query->where('conversations.user_id', is_string($value) ? (int) $value : 0);
                     break;
@@ -536,6 +547,11 @@ class Conversations extends Type
                 'keywords'          => (object) array_filter(['$seen' => !isset($unread[$id]), '$flagged' => in_array($this->starredFolderId($conversation->mailbox_id), $folders, true)]),
                 'messageCount'      => (int) $conversation->threads_count,
                 'hasAttachment'     => (bool) $conversation->has_attachments,
+                // Who started it and who replied last: customer or user.
+                'createdBy'         => Conversation::$persons[$conversation->source_via] ?? null,
+                'lastReplyBy'       => Conversation::$persons[$conversation->last_reply_from] ?? null,
+                // Deleted for good at retention unless restored (or the customer writes again).
+                'isExpired'         => $conversation->expired_at !== null && $conversation->state == Conversation::STATE_DELETED,
                 'lastActivityAt'    => self::date($conversation->last_activity_at),
                 'lastReplyAt'       => self::date($conversation->last_reply_at),
                 'lastSentAt'        => self::date($conversation->last_sent_at),

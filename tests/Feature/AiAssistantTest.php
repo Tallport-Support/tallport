@@ -474,7 +474,8 @@ class AiAssistantTest extends FeatureTestCase
 
         ThreadTranslator::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, '<subject>') && str_contains($prompt->prompt, 'Mijn bestelling') && $prompt->agent->subject);
         $this->assertSame([$conversation->id => 'My order'], Translations::subjects([$conversation], $this->agent));
-        $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id)->assertSee('<span title="Mijn bestelling">My order</span>', false);
+        $listed = $this->listed($this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id), $conversation->id);
+        $this->assertSame(['Mijn bestelling', 'My order'], [$listed['subject'], $listed['translatedSubject']]);
     }
 
     public function testCustomerMessageIsSummarizedAndTranslated()

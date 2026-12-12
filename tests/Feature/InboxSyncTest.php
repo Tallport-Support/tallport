@@ -160,7 +160,7 @@ class InboxSyncTest extends FeatureTestCase
     }
 
     /**
-     * The page gives the browser's copy its key (one a session), the API and how a list row is drawn.
+     * The page gives the browser's copy its key (one a session) and the API.
      */
     public function testThePagesConfigAndTheSessionsKey()
     {
@@ -170,12 +170,11 @@ class InboxSyncTest extends FeatureTestCase
         // Offline (public/js/conversations.js): its notice, hidden until then, and what it says.
         $this->assertMatchesRegularExpression('/class="f-alert f-alert--warning app-offline"[^>]*hidden/', $page);
         $this->assertStringContainsString('data-unavailable="Not available offline."', $page);
-        // Times as the list writes them (User::dateDiffForHumans()).
         $config = Sync::config($this->agent);
         $this->assertSame(route('jmap.api'), $config['url']);
-        $this->assertSame(':name mailbox', $config['labels']['mailbox']);
-        $this->assertSame('5m', $config['times']['m'][5]);
-        $this->assertSame('1w', $config['times']['d'][7]);
+        // Times as the lists write them (User::dateDiffForHumans()), for the app (BrowserApp::config()).
+        $this->assertSame('5m', Sync::times('en')['m'][5]);
+        $this->assertSame('1w', Sync::times('en')['d'][7]);
         $this->assertSame(Sync::sessionKey(), Sync::sessionKey());
         $this->assertSame(32, strlen(base64_decode(Sync::sessionKey())));
     }

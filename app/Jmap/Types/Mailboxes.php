@@ -7,11 +7,12 @@ use App\Mailbox;
 /**
  * The mailboxes the user may see (a JMAP Mailbox is a folder; Tallport's are Folder): their name,
  * address and color; for the user, how many conversations are unread (unreadConversations) and
- * whether active ones wait for them (hasActiveForUser), as the sidebar shows them.
+ * whether active ones wait for them (hasActiveForUser), as the sidebar shows them; whom its
+ * conversations can be assigned to (assignableUserIds, by name).
  */
 class Mailboxes extends Type
 {
-    const PROPERTIES = ['id', 'name', 'email', 'accent', 'unreadConversations', 'hasActiveForUser'];
+    const PROPERTIES = ['id', 'name', 'email', 'accent', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds'];
 
     public function get(array $arguments)
     {
@@ -27,6 +28,7 @@ class Mailboxes extends Type
                 'accent'              => $mailbox->accent ?: 'blue',
                 'unreadConversations' => (int) ($counts['mailboxes'][$mailbox->id] ?? 0),
                 'hasActiveForUser'    => !empty($counts['for_you']['mailboxes'][$mailbox->id]),
+                'assignableUserIds'   => \App\User::sortUsers($mailbox->usersAssignable())->map(fn ($user) => (string) $user->id)->values()->all(),
             ];
         }
 

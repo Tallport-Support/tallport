@@ -1,0 +1,84 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Misc\BrowserApp;
+use Tests\FeatureTestCase;
+
+/**
+ * The app the browser runs (public/js/app): what a page gives it to start (its modules, what it
+ * needs to know, a folder's first conversations) and the words and icons it shows.
+ */
+class BrowserAppTest extends FeatureTestCase
+{
+    public function testThePageStartsTheApp()
+    {
+        $agent = $this->createUser();
+        $mailbox = $this->createMailbox([$agent]);
+        $page = $this->actingAs($agent)->get('/mailbox/'.$mailbox->id)->assertOk()->getContent();
+
+        // The libraries, FruitUI's components and the app's own modules, each versioned by its file.
+        $this->assertTrue((bool) preg_match('#<script type="importmap"[^>]*>(.*?)</script>#s', $page, $match));
+        $imports = json_decode($match[1], true)['imports'];
+        foreach (['preact', 'preact/hooks', '@preact/signals', 'htm/preact', 'fruitui/preact'] as $module) {
+            $this->assertArrayHasKey($module, $imports);
+        }
+        $this->assertStringContainsString('/vendor/fruitui/preact.js?v=', $imports['fruitui/preact']);
+        $this->assertSame(asset('js/app/list.js').'?v='.filemtime(public_path('js/app/list.js')), $imports[asset('js/app/list.js')]);
+        $this->assertStringContainsString('<link rel="modulepreload" href="'.$imports['preact'].'"', $page);
+        $this->assertStringContainsString('<script type="module" src="'.BrowserApp::entry().'"', $page);
+
+        // Who the user is, their words, the API.
+        $this->assertTrue((bool) preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page, $match));
+        $config = json_decode($match[1], true);
+        $this->assertSame((string) $agent->id, $config['user']);
+        $this->assertSame(route('jmap.api'), $config['api']['url']);
+        $this->assertFalse($config['may_delete'], 'An agent may not delete conversations by default.');
+        $this->assertSame(url('/conversation/0'), $config['share_url']);
+        $this->assertSame('5m', $config['times']['m'][5]);
+
+        // A folder's list starts with the API's answers (an empty folder: none).
+        $this->assertSame([], $this->listedIds($this->actingAs($agent)->get('/mailbox/'.$mailbox->id)));
+    }
+
+    /**
+     * Its words in each language (the app's, or FruitUI's for its own components).
+     */
+    public function testItsWordsAreTranslated()
+    {
+        $fruit = fn ($locale) => json_decode((string) @file_get_contents(base_path('vendor/fruitui/fruitui/lang/'.$locale.'.json')), true) ?: [];
+        foreach (config('app.locales') as $locale) {
+            if ($locale == 'en') {
+                continue;
+            }
+            $lines = (json_decode((string) file_get_contents(resource_path('lang/'.$locale.'.json')), true) ?: []) + $fruit($locale);
+            foreach (BrowserApp::LABELS as $key => $text) {
+                $this->assertArrayHasKey($text, $lines, $locale.': '.$key);
+            }
+        }
+        app()->setLocale('nl');
+        $this->assertSame(__('Undo'), BrowserApp::config($this->createUser())['labels']['undo']);
+    }
+
+    /**
+     * The icons it draws are among those dev/js-icons.php made from resources/views/components/icon,
+     * which is current.
+     */
+    public function testItsIconsExist()
+    {
+        $icons = file_get_contents(public_path('js/app/icons.js'));
+        $used = [];
+        foreach (glob(public_path('js/app/*.js')) as $file) {
+            preg_match_all('/<\$\{Icon\} name=(?:"([a-z0-9-]+)"|\$\{[^}]*\? \'([a-z0-9-]+)\' : \'([a-z0-9-]+)\'\})/', file_get_contents($file), $matches);
+            $used = array_merge($used, array_filter(array_merge($matches[1], $matches[2], $matches[3])));
+        }
+        $this->assertContains('trash-2', $used);
+        $this->assertContains('message-square', $used);
+        foreach (array_unique($used) as $name) {
+            $this->assertStringContainsString('"'.$name.'": "', $icons, $name);
+        }
+
+        exec(PHP_BINARY.' '.escapeshellarg(base_path('dev/js-icons.php')).' --check 2>&1', $output, $status);
+        $this->assertSame(0, $status, implode("\n", $output));
+    }
+}

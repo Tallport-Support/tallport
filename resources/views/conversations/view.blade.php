@@ -21,7 +21,7 @@
     @endsection
     @section('list')
         @include('mailboxes/partials/list_search', ['mailbox' => $list['mailbox']])
-        <livewire:conversation-list :conversations="$list['conversations']" :folder="$folder" :mailbox="$list['mailbox']" :params="$list['params'] + ['current_conversation_id' => $conversation->id]" page-param="list_page" />
+        @include('conversations/partials/app_list', ['folder' => $folder, 'current_id' => $conversation->id])
     @endsection
 @endif
 

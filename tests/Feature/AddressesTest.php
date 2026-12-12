@@ -91,8 +91,10 @@ class AddressesTest extends FeatureTestCase
         $page->assertSee('Where is my order?')->assertSee('data-folder_id="'.$starred->id.'"', false)
             ->assertSee('data-focus-thread="'.$thread->id.'"', false)
             ->assertSee('data-page-url="'.url('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id).'"', false);
-        // Its rows link to addresses beside the folder too.
-        $page->assertSee('href="'.url('/mailbox/support/starred/'.$conversation->number).'"', false);
+        // Its rows link to addresses beside the folder too (public/js/app/list.js: the folder's, then the number).
+        $folder = collect($this->listData($page)['folders']['list'])->firstWhere('id', (string) $starred->id);
+        $this->assertSame(url('/mailbox/support/starred'), $folder['url']);
+        $this->assertSame($conversation->number, $this->listed($page, $conversation->id)['number']);
 
         $this->actingAs($this->agent)->get('/mailbox/support/starred/999999')->assertNotFound();
 

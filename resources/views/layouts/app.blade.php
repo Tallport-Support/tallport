@@ -41,6 +41,13 @@
          the Content-Security-Policy allows), taken from this style. --}}
     @livewireStyles(['nonce' => \Helper::cspNonce()])
     @action('layout.after_stylesheets')
+    @if (Auth::user())
+        {{-- The app the browser runs (App\Misc\BrowserApp): where its modules are, fetched at once. --}}
+        <script type="importmap" {!! \Helper::cspNonceAttr() !!}>{!! json_encode(App\Misc\BrowserApp::importMap(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+        @foreach (App\Misc\BrowserApp::preloads() as $module_url)
+            <link rel="modulepreload" href="{{ $module_url }}">
+        @endforeach
+    @endif
 </head>
 <body class="fruit-ui locale-{{ app()->getLocale() }} @if (Helper::isLocaleRtl()) rtl @endif @if (!Auth::user()) user-is-guest @endif @if (Auth::user() && Auth::user()->isAdmin()) user-is-admin @endif @yield('body_class') @action('body.class')" @yield('body_attrs') @if (Auth::user()) data-auth_user_id="{{ Auth::user()->id }}" data-rendered-at="{{ time() }}" data-send-keys="{{ json_encode(App\Misc\KeyboardShortcuts::SEND) }}" data-inbox="{{ json_encode(App\Inbox\Sync::config(Auth::user())) }}" @endif @if (Auth::user() && Auth::user()->hasKeyboardShortcuts()) data-keyboard-shortcuts="1" @endif>
 <div id="app">
@@ -221,5 +228,9 @@
         @include('partials/keyboard_shortcuts')
     @endif
     @livewireScripts(['nonce' => \Helper::cspNonce()])
+    @if (Auth::user())
+        <script type="application/json" id="app-config">{!! json_encode(App\Misc\BrowserApp::config(Auth::user()), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+        <script type="module" src="{{ App\Misc\BrowserApp::entry() }}" {!! \Helper::cspNonceAttr() !!} data-navigate-once></script>
+    @endif
 </body>
 </html>

@@ -196,4 +196,45 @@ abstract class FeatureTestCase extends TestCase
 
         return array_map(fn ($json) => array_intersect_key(json_decode($json, true)['body'], array_flip(['type', 'content', 'mode', 'name'])), $matches[0]);
     }
+
+    /**
+     * What a page's list is drawn from (conversations/partials/app_list: the API's answers the
+     * browser draws it from, App\Misc\BrowserApp::listData()): each call's result by its ID
+     * (folders, mailboxes, users, query, conversations, presence).
+     */
+    protected function listData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-list-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has a list.'
+        );
+        $results = [];
+        foreach (json_decode($match[1], true) as [$name, $result, $id]) {
+            $this->assertNotSame('error', $name, $id);
+            $results[$id] = $result;
+        }
+
+        return $results;
+    }
+
+    /**
+     * The conversations a page's list starts with, in order: their IDs.
+     */
+    protected function listedIds($response)
+    {
+        return array_map('intval', $this->listData($response)['query']['ids']);
+    }
+
+    /**
+     * A conversation in a page's list, as the browser draws it (Conversation/get's object).
+     */
+    protected function listed($response, $conversation_id)
+    {
+        foreach ($this->listData($response)['conversations']['list'] as $object) {
+            if ($object['id'] === (string) $conversation_id) {
+                return $object;
+            }
+        }
+        $this->fail('Conversation '.$conversation_id.' is in the list.');
+    }
 }

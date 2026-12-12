@@ -1,0 +1,54 @@
+import { appConfig } from './config.js';
+
+/*
+ * The app's API (App\Jmap, JMAP): method calls in one request, each able to use an earlier one's
+ * result (ref()).
+ */
+
+/** Method calls ([name, arguments, id]) in one request: their responses by ID. A failed request throws. */
+export async function api(calls) {
+    const settings = appConfig().api;
+    const response = await fetch(settings.url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': window.Tallport && Tallport.csrf ? Tallport.csrf() : '',
+        },
+        body: JSON.stringify({
+            using: settings.using,
+            methodCalls: calls.map(([name, args, id]) => [name, { accountId: settings.account, ...args }, id]),
+        }),
+    });
+    if (!response.ok) {
+        throw new Error('API ' + response.status);
+    }
+    return byId((await response.json()).methodResponses);
+}
+
+/** Responses ([name, result, id]) by ID. */
+export function byId(responses) {
+    const found = {};
+    for (const response of responses || []) {
+        found[response[2]] = response;
+    }
+    return found;
+}
+
+/** A call's result; its error thrown, with its type. */
+export function result(responses, id) {
+    const response = responses[id];
+    if (!response || response[0] === 'error') {
+        const error = new Error('API ' + id);
+        error.type = response ? response[1].type : null;
+        throw error;
+    }
+    return response[1];
+}
+
+/** A result reference: an argument taken from an earlier call's response. */
+export function ref(resultOf, name, path) {
+    return { resultOf, name, path };
+}

@@ -108,8 +108,16 @@ function maybeShowConnectionRestored()
 		element.hidden = !viewers.length;
 	};
 	var presence = function (data, finished) {
-		// Its list row ("Noah is replying · Mia is viewing"), its last line made if it had none.
+		// The app's list (public/js/app/store.js).
+		window.dispatchEvent(new CustomEvent('tallport:presence', {detail: {
+			conversationId: data.conversation_id, userId: data.user_id, firstName: decode(data.user_first_name || data.user_name),
+			replying: !!data.replying, finished: finished
+		}}));
+		// A Livewire list's row ("Noah is replying · Mia is viewing"), its last line made if it had none.
 		document.querySelectorAll('.conv-row[data-conversation_id="'+data.conversation_id+'"] .conv-row__link').forEach(function (link) {
+			if (link.closest('[data-app-list]')) {
+				return;
+			}
 			var element = link.querySelector('.conv-presence');
 			var viewers = withViewer(element ? viewersOf(element) : [], data, finished);
 			var template = document.getElementById('conv-presence-template');

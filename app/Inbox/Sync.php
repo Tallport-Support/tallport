@@ -2,7 +2,6 @@
 
 namespace App\Inbox;
 
-use App\Conversation;
 use App\User;
 
 /**
@@ -41,14 +40,28 @@ class Sync
     }
 
     /**
-     * What the page gives the browser's copy (public/js/inbox.js): the API, and how it draws a list
-     * row as the server does (conversations_table): the time shown ("3h", in the user's language,
-     * as User::dateDiffForHumans() writes it), names and labels.
+     * What the page gives the browser's copy (public/js/inbox.js): its key, the API and what it keeps.
      */
     public static function config(User $user)
     {
-        $locale = app()->getLocale();
-        $times = \Cache::rememberForever('inbox_times_'.$locale, function () {
+        return [
+            'key'         => self::sessionKey(),
+            'user'        => $user->id,
+            'install'     => substr(sha1(config('app.url').config('app.key')), 0, 12),
+            'url'         => route('jmap.api'),
+            'account'     => \App\Jmap\Session::ACCOUNT_ID,
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'pane_url'    => url('/inbox/pane'),
+            'recent_days' => self::RECENT_DAYS,
+        ];
+    }
+
+    /**
+     * How long ago, as lists say it in a language ("5m", "3h", "2d"): [m|h|d => [count => text]].
+     */
+    public static function times($locale)
+    {
+        return \Cache::rememberForever('inbox_times_'.$locale, function () {
             $short = fn ($ago) => now()->sub($ago)->diffForHumans(['short' => true, 'syntax' => \Carbon\CarbonInterface::DIFF_ABSOLUTE]);
             $times = [];
             foreach (['m' => [59, 'minutes'], 'h' => [23, 'hours'], 'd' => [7, 'days']] as $unit => [$max, $name]) {
@@ -59,38 +72,6 @@ class Sync
 
             return $times;
         });
-        $statuses = [];
-        foreach (array_keys(Conversation::STATUS_TONES) as $status) {
-            $statuses[$status] = [Conversation::statusCodeToName($status), Conversation::STATUS_TONES[$status]];
-        }
-
-        return [
-            'key'         => self::sessionKey(),
-            'user'        => $user->id,
-            'install'     => substr(sha1(config('app.url').config('app.key')), 0, 12),
-            'url'         => route('jmap.api'),
-            'account'     => \App\Jmap\Session::ACCOUNT_ID,
-            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
-            'pane_url'    => url('/inbox/pane'),
-            'recent_days' => self::RECENT_DAYS,
-            'locale'      => $locale,
-            'timezone'    => $user->timezone ?: config('app.timezone'),
-            'times'       => $times,
-            'statuses'    => $statuses,
-            'labels'      => [
-                'just_now'      => __('Just now'),
-                'unread'        => __('Unread'),
-                'phone'         => __('Phone'),
-                'attachments'   => __('Attachments'),
-                'closed'        => __('Closed'),
-                'spam'          => __('Spam'),
-                'deleted'       => __('Deleted'),
-                'drafts'        => __('Drafts'),
-                // With :name and :count put in by the browser (Lang's plural forms, as trans_choice()).
-                'mailbox'       => __(':name mailbox'),
-                'conversations' => __(':count conversation|:count conversations'),
-            ],
-        ];
     }
 
     /**

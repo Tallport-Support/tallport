@@ -85,7 +85,7 @@ class RetentionTest extends FeatureTestCase
         $this->assertSame(1, \Option::get(Retention::LAST_RUN_OPTION)['expired']);
 
         // In the Deleted folder, marked Expired.
-        $this->actingAs($this->admin)->get($old->folder->url($this->mailbox->id))->assertSee('conv-expired', false);
+        $this->assertTrue($this->listed($this->actingAs($this->admin)->get($old->folder->url($this->mailbox->id)), $old->id)['isExpired']);
     }
 
     public function testTheMaximumAgeAppliesToCustomersWhoStillWrite()

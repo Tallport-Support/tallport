@@ -17,7 +17,7 @@ class Session
     const CORE = 'urn:ietf:params:jmap:core';
 
     /**
-     * Tallport's types: Conversation, Folder, Mailbox, User.
+     * Tallport's types: Conversation, Folder, Mailbox, User, Presence.
      */
     const TALLPORT = 'https://github.com/Tallport-Support/tallport/jmap';
 
@@ -55,7 +55,11 @@ class Session
                     'name'                => (string) config('app.name'),
                     'isPersonal'          => false,
                     'isReadOnly'          => false,
-                    'accountCapabilities' => [self::TALLPORT => new \stdClass()],
+                    // Who the user is in it, and what they may do there.
+                    'accountCapabilities' => [self::TALLPORT => [
+                        'userId'                 => (string) $user->id,
+                        'mayDeleteConversations' => $user->can('delete', new \App\Conversation()),
+                    ]],
                 ],
             ],
             'primaryAccounts' => [self::TALLPORT => self::ACCOUNT_ID],

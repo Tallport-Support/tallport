@@ -27,7 +27,7 @@
         @endphp
         @include('partials/flash_messages')
     </div>
-    <livewire:conversation-list :conversations="$conversations" :folder="$folder" :mailbox="$mailbox" :params="$params ?? []" page-param="page" />
+    @include('conversations/partials/app_list', ['folder' => $folder])
 @endsection
 
 @section('toolbar')

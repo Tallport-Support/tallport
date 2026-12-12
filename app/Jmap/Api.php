@@ -21,8 +21,10 @@ class Api
         'Conversation/query'   => [Types\Conversations::class, 'query', Session::TALLPORT],
         'Conversation/set'     => [Types\Conversations::class, 'set', Session::TALLPORT],
         'Folder/get'           => [Types\Folders::class, 'get', Session::TALLPORT],
+        'Folder/set'           => [Types\Folders::class, 'set', Session::TALLPORT],
         'Mailbox/get'          => [Types\Mailboxes::class, 'get', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
+        'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
     ];
 
     protected $user;
