@@ -21,6 +21,8 @@ Breaking changes in this pass, with migration:
 
 Added:
 
+- **Preact components.** `fruitui/preact` (`build/preact.js`, an ES module leaving Preact and htm to the host) draws the Blade components' markup for screens a script draws: Button, Badge, Checkbox, Item List and Item Link, List Header, Selection Bar, Menu and its items, Context Menu and Empty State, with the same behaviours. `attach()` runs a behaviour without Alpine. `preact` and `htm` are optional peers.
+- **Toast actions from the browser.** `toast(message, { action: { label, run } })` and `$toast(…)` show a button, such as Undo, that closes the toast and calls `run`. The toaster renders it (`actionLabel`, `runAction()`); a plain-HTML outlet adds the button to use it. Server toasts stay text only.
 - Blade adapters for Avatar, Badge, Tooltip, Sidebar (`sidebar`, `sidebar-group`, `sidebar-item`) and a managed `toaster` outlet.
 - Named dialogs (`name`) opened and closed by `fruit-dialog-open`/`fruit-dialog-close` events; `fruitToast({ message })` initial messages.
 - `FruitUI\Fruit::toast()`, `flashToast()`, `openDialog()` and `closeDialog()`, callable from components, form objects, actions and controllers.

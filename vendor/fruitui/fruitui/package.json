@@ -19,7 +19,8 @@
     "./mail.css": "./src/mail.css",
     "./editor.css": "./src/editor.css",
     "./dist/*": "./build/*",
-    "./layout.css": "./src/layout.css"
+    "./layout.css": "./src/layout.css",
+    "./preact": "./src/preact/index.js"
   },
   "files": [
     "src/css",
@@ -30,7 +31,8 @@
     "CHANGELOG.md",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
-    "AGENTS.md"
+    "AGENTS.md",
+    "src/preact"
   ],
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -56,8 +58,10 @@
     "alpinejs": "^3.17.4",
     "eslint": "^10.12.0",
     "globals": "^17.13.0",
+    "htm": "^3.1.1",
     "marked": "^17.0.6",
     "postcss": "^8.5.8",
+    "preact": "^11.3.0",
     "prettier": "^3.9.9",
     "vite": "^8.3.2"
   },
@@ -66,7 +70,9 @@
     "@lezer/markdown": "^1.8.0",
     "@tiptap/core": "^3.31.4",
     "@tiptap/pm": "^3.31.4",
-    "@tiptap/starter-kit": "^3.31.4"
+    "@tiptap/starter-kit": "^3.31.4",
+    "preact": "^11.3.0",
+    "htm": "^3.1.1"
   },
   "peerDependenciesMeta": {
     "@lezer/markdown": {
@@ -79,6 +85,12 @@
       "optional": true
     },
     "@tiptap/starter-kit": {
+      "optional": true
+    },
+    "preact": {
+      "optional": true
+    },
+    "htm": {
       "optional": true
     }
   }

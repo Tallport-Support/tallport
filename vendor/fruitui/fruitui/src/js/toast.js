@@ -1,12 +1,21 @@
 const TONES = ['neutral', 'success', 'danger'];
 
+// An event's action: a label to show and a function to call, such as { label: 'Undo', run: undo }.
+const isAction = action =>
+  typeof action?.label === 'string' && action.label.trim() !== '' && typeof action.run === 'function';
+
 /**
  * Announce a message on the page's toast outlet (x-fruit::toaster or an element with x-data="fruitToast").
  * `tone` is neutral (default), success or danger; danger toasts are announced assertively and stay longer.
+ * `action` is an optional `{ label, run }`: a button on the toast, such as Undo, that closes it and calls `run`.
  */
-export function toast(message, { tone = 'neutral' } = {}) {
+export function toast(message, { tone = 'neutral', action = null } = {}) {
   if (!TONES.includes(tone)) throw new Error(`FruitUI toast tone must be one of: ${TONES.join(', ')}.`);
-  window.dispatchEvent(new CustomEvent('fruit-toast', { detail: { message, tone } }));
+  if (action !== null && !isAction(action))
+    throw new Error('FruitUI toast action must be { label, run } with a label and a function.');
+  window.dispatchEvent(
+    new CustomEvent('fruit-toast', { detail: action ? { message, tone, action } : { message, tone } }),
+  );
 }
 
 /**
@@ -19,6 +28,7 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
     throw new Error('FruitUI Toast duration must be a nonnegative number of milliseconds.');
   let timer,
     started,
+    run = null,
     remaining = duration;
   const controller = new AbortController();
   const clear = () => {
@@ -30,6 +40,7 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
   return {
     notice: '',
     showAction: false,
+    actionLabel: '',
     init() {
       const options = { signal: controller.signal };
       if (this.$el.classList.contains('f-toast') && typeof this.$el.showPopover === 'function')
@@ -37,7 +48,7 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
       this.$el.setAttribute('aria-live', 'polite');
       window.addEventListener(
         'fruit-toast',
-        event => this.notify(event.detail?.message ?? '', event.detail?.tone),
+        event => this.notify(event.detail?.message ?? '', event.detail?.tone, event.detail?.action ?? false),
         options,
       );
       for (const name of ['mouseenter', 'focusin']) this.$el.addEventListener(name, () => this.pauseNotice(), options);
@@ -66,6 +77,7 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
       );
       if (message) this.notify(message, tone, action);
     },
+    // `action` is true for the outlet's own initial action, or an event's { label, run }.
     notify(text, tone = 'neutral', action = false) {
       clear();
       if (!TONES.includes(tone)) tone = 'neutral';
@@ -74,7 +86,9 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
       if (tone === 'neutral') delete this.$el.dataset.tone;
       else this.$el.dataset.tone = tone;
       this.notice = String(text);
-      this.showAction = Boolean(action && this.notice);
+      this.showAction = action === true && Boolean(this.notice);
+      run = isAction(action) && this.notice ? action.run : null;
+      this.actionLabel = run ? action.label : '';
       remaining = lifetime(tone);
       if (this.$el.popover) {
         // Reopen so the toast stacks above anything that entered the top layer since.
@@ -83,10 +97,18 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
       }
       this.resumeNotice();
     },
+    // Closed first, so a toast the action sends stays.
+    runAction() {
+      const action = run;
+      this.dismissNotice();
+      action?.();
+    },
     dismissNotice() {
       clear();
       this.notice = '';
       this.showAction = false;
+      this.actionLabel = '';
+      run = null;
       remaining = 0;
       if (this.$el.popover && this.$el.matches(':popover-open')) this.$el.hidePopover();
     },

@@ -54,6 +54,20 @@ Without a bundler, `build/livewire.global.js` self-registers like the Livewire e
 
 Core installs no editor packages. To import the source `fruitui/editor` module, install its optional peers (`@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, compatible 3.x) in the host. Alternatively, `fruitui/dist/editor.js` bundles those dependencies; `editor.global.js` exposes `FruitEditor(Alpine)`. Register fruitUI first, then fruitEditor on that same instance (in `alpine:init` with injected Livewire scripts), and load Editor CSS. Core registers a quiet native Editor fallback; the optional plugin replaces it before Alpine starts. Without it, Editor remains a native textarea; Token Field and Combobox also preserve editable native fallbacks without Alpine.
 
+### Preact
+
+Screens a script draws use the Preact components from `fruitui/preact` (the ES module `build/preact.js`, or `src/preact/index.js` with a bundler): `Button`, `Badge`, `Checkbox`, `ItemList`, `ItemLink`, `ListHeader`, `SelectionBar`, `Menu` with `MenuItem`, `MenuLink`, `MenuRadio`, `MenuCheckbox`, `MenuGroup` and `MenuSeparator`, `ContextMenu` and `EmptyState`. They draw the Blade components' markup and run the same behaviours, without Alpine, through `attach()`; they also export `toast`, `confirm` and `dialog`. Install `preact` (11) and `htm` (3), optional peers: the build leaves them to the host, so a page has one Preact. Without a bundler, map them in an import map:
+
+```html
+<script type="importmap">
+  { "imports": { "preact": "/js/preact.js", "preact/hooks": "/js/hooks.js", "htm/preact": "/js/htm-preact.js", "fruitui/preact": "/vendor/fruitui/preact.js" } }
+</script>
+```
+
+Props follow the Blade props. A Blade slot is a prop holding nodes (`title`, `trailing`, `meta`, `selection`, `trigger`…), and its attributes, where Blade takes them, an entry in `slots` (`slots={{ trailing: { title: 'Waiting since' } }}`) or `triggerProps`. Every other prop goes to the element, as Blade's attributes do: a Checkbox's to its input. Text is the host's, in its language: `unreadLabel`, a Selection Bar's `template` (`:count selected`, with plural forms after `|`) and `label` are props, in English by default. An Item List with `selection="multiple"` checks its items' checkboxes; keep their state in the application, through each checkbox's `onChange`. A Context Menu with `targets` calls `onTarget(element)` before it shows, so its items can follow the row it opened for.
+
+`attach(element, behaviour, { onChange, nextTick })` runs any behaviour (`fruitMenu`, `fruitContextMenu`, `fruitListSelection`…) on an element without Alpine: it gets `$el` and `$nextTick`, reports the state it sets to `onChange(name, value)` and returns `destroy()`. The Preact components use it through `useBehaviour(ref, behaviour, onChange)`.
+
 All form names, IDs, validation and models belong to the canonical select/textarea. Only generated presentation containers use `wire:ignore`; never ignore the whole control wrapper. Editor sends `input` during editing and one `change` when focus leaves the widget, including its toolbar; it forwards native `focus`/`blur`. Discrete option/token commits send `input` and `change`. An unchanged value sends no duplicate events. Resets and external value updates do not emit user edit events.
 
 Livewire 4 uses `.live.change`/`.live.blur` to send network updates on change/blur. FruitUI forwards events without changing those semantics. Server HTML sanitization, recipient validation, permission checks and upload transport stay with the application.
@@ -104,7 +118,7 @@ Text is rendered as text, with no HTML interpolation. For pluralization, set the
 
 ## Shared notices
 
-A page has one toast outlet: `<x-fruit::toaster />`, or in HTML `<div class="f-toast" role="status" x-data="fruitToast" x-show="notice" x-text="notice" x-cloak></div>`. Send messages with `Fruit::toast()`, `$toast('…')` in Alpine expressions and component methods, or `toast()` from `fruitui/alpine`. `fruitToast({ duration: 4000 })` replaces the current message and cancels its timer; duration zero keeps it until replaced. `$toast('Could not connect.', { tone: 'danger' })` shows an error: an icon, an assertive announcement and twice the duration. Ask before an action with one `<x-fruit::confirmer />` and `$confirm({ title, message, confirm, tone })`, which resolves true or false. For messages requiring a response, use a persistent Alert or a Dialog. See [server feedback](components.md#server-feedback-dialogs-toasts-and-confirmations).
+A page has one toast outlet: `<x-fruit::toaster />`, or in HTML `<div class="f-toast" role="status" x-data="fruitToast" x-show="notice" x-text="notice" x-cloak></div>`. Send messages with `Fruit::toast()`, `$toast('…')` in Alpine expressions and component methods, or `toast()` from `fruitui/alpine`. `fruitToast({ duration: 4000 })` replaces the current message and cancels its timer; duration zero keeps it until replaced. `$toast('Could not connect.', { tone: 'danger' })` shows an error: an icon, an assertive announcement and twice the duration. `$toast('Conversation closed.', { action: { label: 'Undo', run: reopen } })` adds a button that closes the toast and calls `run`. Ask before an action with one `<x-fruit::confirmer />` and `$confirm({ title, message, confirm, tone })`, which resolves true or false. For messages requiring a response, use a persistent Alert or a Dialog. See [server feedback](components.md#server-feedback-dialogs-toasts-and-confirmations).
 
 ## Compatibility and upgrades
 

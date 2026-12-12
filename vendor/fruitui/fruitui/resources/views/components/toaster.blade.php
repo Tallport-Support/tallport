@@ -7,4 +7,7 @@
     @isset($action)
         <div class="f-toast__action" x-show="showAction">{{ $action }}</div>
     @endisset
+    <div class="f-toast__action" x-show="actionLabel">
+        <button type="button" class="f-button f-button--ghost f-button--small" x-text="actionLabel" x-on:click="runAction()"></button>
+    </div>
 </div>
