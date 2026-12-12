@@ -439,10 +439,11 @@ class IncomingEmailEdgeCasesTest extends FeatureTestCase
         $this->assertNull(\App\Email::where('email', 'casey@customer.example.org')->first()->delivery_problem);
         $this->assertCount(0, $this->sentEmails(), 'No auto reply or notification.');
 
-        $this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $conversation->id]))
-            ->assertSee('thread-delivery-notice', false)->assertSee(__('Delivered'));
-        $this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $thread->conversation_id]))
-            ->assertSee('data-kind="delivered"', false)->assertSee('#'.$conversation->number, false);
+        $notice = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $conversation->id])), $reply->id)['deliveryNotice'];
+        $this->assertSame(['delivered', __('Delivered')], [$notice['kind'], $notice['text']]);
+        $report = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $thread->conversation_id])), $thread->id)['deliveryReport'];
+        $this->assertSame('delivered', $report['kind']);
+        $this->assertSame(['conversationId' => (string) $conversation->id, 'number' => (int) $conversation->number, 'messageId' => (string) $reply->id], $report['reportFor']);
     }
 
     public function testCustomerNameFromEncodedHeader()

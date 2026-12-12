@@ -2964,7 +2964,7 @@ h1.settings-toolbar__title {
     overflow-wrap: anywhere;
     cursor: text;
 }
-/* ConversationSubject's root: its parts are the heading's. */
+/* The heading's top (public/js/app/pane.js): its parts are the heading's. */
 .conv-heading__top {
     display: contents;
 }
@@ -3049,8 +3049,18 @@ h1.settings-toolbar__title {
 }
 .conv-thread-host,
 .conv-pane,
+.conv-app-pane,
+.conv-pane-slot,
 .conv-list-toolbar-host {
     display: contents;
+}
+/* The server's part (the composer) until the browser puts it in its place (public/js/app/pane.js). */
+.conv-app-pane ~ [data-app-server-pane] {
+    display: none;
+}
+/* What the composer shows while sending (conversations.js), above the history. */
+.conv-sending-host:empty {
+    display: none;
 }
 .conv-history {
     flex: 1;
@@ -3487,7 +3497,7 @@ body.fruit-ui {
     display: none;
 }
 
-/* A translation on its way, in the message's footer (conversations/partials/thread). */
+/* A translation on its way, in the message's footer (public/js/app/pane.js). */
 .ai-translation-waiting {
     display: inline-flex;
     align-items: center;

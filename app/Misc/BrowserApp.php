@@ -88,6 +88,16 @@ class BrowserApp
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
                 'deleted' => Folder::TYPE_DELETED, 'spam' => Folder::TYPE_SPAM, 'known' => array_keys(Folder::$types),
             ],
+            'is_admin'  => $user->isAdmin(),
+            'may_delete_attachments' => \App\Http\Controllers\AttachmentsController::canDelete($user),
+            'translation_chars' => \App\Ai\Summaries::MAX_THREAD_CHARS,
+            // Addresses with :name for each value.
+            'urls'      => [
+                'conversation'       => route('conversations.view', ['id' => ':id']),
+                'ajax_html'          => route('conversations.ajax_html', ['action' => ':action']),
+                'new_conversation'   => route('conversations.create', ['mailbox_id' => ':mailbox']),
+                'clone_conversation' => route('conversations.clone_conversation.submit', ['mailbox_id' => ':mailbox', 'from_thread_id' => ':thread']),
+            ],
             'labels'    => self::labels(),
         ];
     }
@@ -116,6 +126,28 @@ class BrowserApp
         'created_by' => 'Created by :person', 'last_reply_by' => 'Last reply by :person',
         'customer' => 'Customer', 'user' => 'User', 'just_now' => 'Just now', 'count' => ':count conversation|:count conversations',
         'error' => 'Error occurred. Please try again later.',
+        // The open conversation (js/app/pane.js).
+        'star_conversation' => 'Star Conversation', 'unstar_conversation' => 'Unstar Conversation', 'subject' => 'Subject', 'save' => 'Save',
+        'summary' => 'Summary', 'conversation_history' => 'Conversation History', 'jump_to_latest' => 'Jump to Latest', 'today' => 'Today',
+        'yesterday' => 'Yesterday', 'received' => 'Received: :date', 'sent' => 'Sent: :date', 'outgoing_emails' => 'Outgoing Emails',
+        'more_actions' => 'More Actions', 'auto_reply' => 'Auto Reply', 'message_actions' => 'Message actions', 'event_actions' => 'Event actions',
+        'show_more' => 'Show More', 'show_less' => 'Show Less', 'signature' => 'Signature', 'you' => 'you', 'assigned' => 'Assigned to',
+        'unassigned' => 'Unassigned', 'sent_in' => 'Sent to the customer in :language', 'as_sent' => 'As sent to the customer',
+        'translated_from' => 'Translated from :language', 'as_written' => 'As the customer wrote it', 'not_translated' => 'Not translated',
+        'not_sent' => 'Message not sent to customer', 'bounced' => 'Message bounced (:link)', 'retry' => 'Retry', 'log' => 'Log', 'view_log' => 'View log',
+        'translating' => 'Translating…', 'customer_viewed' => 'Customer viewed :when', 'draft' => 'Draft', 'are_forwarding' => 'are forwarding',
+        'note' => 'Note', 'forward' => 'Forward', 'bounce_for' => 'This is a bounce message for :link', 'bounce' => 'This is a bounce message.',
+        'forwarded' => 'This is a forwarded conversation.', 'original_conversation' => 'Original conversation: :forward_parent_conversation_number',
+        'forwarded_by' => ':person forwarded this conversation. Forwarded conversation: :forward_child_conversation_number',
+        'only_first' => 'Only the first :count characters were translated.', 'edited_by' => 'Edited by :whom :when', 'edited' => 'Edited :when',
+        'hide' => 'Hide', 'show_before_editing' => 'Show Before Editing', 'workflow' => 'Triggered by the :workflow workflow', 'from' => 'From',
+        'to' => 'To', 'cc' => 'Cc', 'bcc' => 'Bcc', 'attachment_actions' => 'Attachment actions', 'download_all' => 'Download all',
+        'delete_file' => 'Delete :file_name?', 'show_images' => 'Show Images', 'always_show_images' => 'Always Show Images from :customer',
+        'images_not_shown' => 'Images from other servers are not shown.', 'other_conversations' => 'Other conversations: :count',
+        'other_channels' => 'Other channels: :channels', 'delivery_notice_for' => 'Delivery notice for :link', 'original_message' => 'Original Message',
+        'date' => 'Date', 'delivery_report' => 'Delivery Report', 'edit' => 'Edit', 'discard_draft' => 'Discard this draft?', 'discard' => 'Discard',
+        'sender_time' => 'Sent at :time their time (GMT:offset)', 'translate' => 'Translate', 'new_conversation' => 'New Conversation',
+        'clone_conversation' => 'Clone Conversation', 'show_original' => 'Show Original', 'print' => 'Print',
     ];
 
     protected static function labels()
@@ -140,6 +172,25 @@ class BrowserApp
                 ['Conversation/query', $account + ['filter' => ['folderId' => (string) $folder->id], 'limit' => 100, 'calculateTotal' => true], 'query'],
                 ['Conversation/get', $account + ['#ids' => $ids], 'conversations'],
                 ['Presence/get', $account + ['#ids' => $ids], 'presence'],
+            ],
+        ]));
+
+        return $status == 200 ? $response['methodResponses'] : [];
+    }
+
+    /**
+     * The open conversation and its messages as the API gives them, for the page to draw at once
+     * (js/app/messages.js seed()).
+     */
+    public static function paneData(User $user, Conversation $conversation)
+    {
+        $account = ['accountId' => Session::ACCOUNT_ID];
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Conversation/get', $account + ['ids' => [(string) $conversation->id]], 'c'],
+                ['Message/query', $account + ['filter' => ['conversationId' => (string) $conversation->id]], 'q0'],
+                ['Message/get', $account + ['#ids' => ['resultOf' => 'q0', 'name' => 'Message/query', 'path' => '/ids']], 'g0'],
             ],
         ]));
 

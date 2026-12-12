@@ -114,14 +114,7 @@ class RealtimeConvNewThread implements ShouldBroadcastNow
             return [];
         }
 
-        // Add thread html to the payload.
-        $template_data = [
-            'conversation' => $conversation,
-            'mailbox'      => $conversation->mailbox,
-            'threads'      => [$thread],
-        ];
-
-        $payload->thread_html = \View::make('conversations/partials/threads')->with($template_data)->render();
+        // The message itself the browser asks the API for (public/js/app/messages.js).
         $payload->conversation_user_id = $conversation->user_id;
         $payload->conversation_status = $conversation->status;
         $payload->conversation_status_class = Conversation::$status_classes[$conversation->status];

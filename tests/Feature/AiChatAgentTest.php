@@ -426,7 +426,9 @@ class AiChatAgentTest extends FeatureTestCase
         for ($i = 0; $i < 3 && $page->isRedirect(); $i++) {
             $page = $this->actingAs($this->agent)->get($page->headers->get('Location'));
         }
-        $page->assertSee('Before I hand this over to my human colleagues, please tell me what you need.')->assertSee('Sent to the customer in Japanese');
+        $translation = $this->paneMessage($page, $thread->id)['translation'];
+        $this->assertStringContainsString('Before I hand this over to my human colleagues, please tell me what you need.', $translation['html']);
+        $this->assertSame(['written', 'Japanese'], [$translation['mode'], $translation['otherLanguageName']], 'Sent to the customer in Japanese.');
     }
 
     /**

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\Folder;
 use App\Livewire\ConversationList;
-use App\Livewire\ConversationThread;
 use App\Misc\ConversationActions;
 use App\Thread;
 use App\User;
@@ -69,13 +68,12 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $this->sendReply($this->admin, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Admin note</p>', 'is_note' => 1]);
         $note = $conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
 
-        // One's own note: its editor; a customer's message: none, admins too.
-        Livewire::actingAs($this->admin)->test(ConversationThread::class, ['conversation' => $conversation])
-            ->call('edit', $note->id)->assertSet('editing', $note->id)->assertSee('thread-editor-'.$note->id, false)->assertSee('Admin note')
-            ->call('edit', $thread->id)->assertSet('editing', $note->id);
+        // One's own note: its editor in a dialog (saved through the API); a customer's message: none, admins too.
+        $editor = fn ($user, $thread_id) => $this->actingAs($user)->get(route('conversations.ajax_html', ['action' => 'edit_thread', 'thread_id' => $thread_id]));
+        $editor($this->admin, $note->id)->assertOk()->assertSee('thread-editor-'.$note->id, false)->assertSee('Admin note')->assertSee('thread-edit-save', false);
+        $editor($this->admin, $thread->id)->assertForbidden();
         // Agents may not edit others' notes.
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $conversation])
-            ->call('edit', $note->id)->assertSet('editing', null);
+        $editor($this->agent, $note->id)->assertForbidden();
     }
 
     public function testRetrySendWithoutFailedJob()

@@ -2,15 +2,31 @@ import { render } from 'preact';
 import { html } from 'htm/preact';
 import * as store from './store.js';
 import { List, view, current, openFolder, refreshSoon, seedList, start, rowIds } from './list.js';
+import { Pane } from './pane.js';
+import * as messages from './messages.js';
 
 /*
- * The app the browser runs (App\Misc\BrowserApp): for now a folder's list of conversations, drawn
- * here on the mailbox and conversation pages (conversations/partials/app_list). The page's other
- * parts (Livewire, conversations.js) reach it through window.TallportApp.
+ * The app the browser runs (App\Misc\BrowserApp): for now a folder's list of conversations
+ * (conversations/partials/app_list) and the open conversation beside it, drawn here on the mailbox
+ * and conversation pages. The page's other parts (Livewire, conversations.js) reach it through
+ * window.TallportApp.
  */
 
 let mounted = null;
+let paneMounted = null;
 let started = false;
+let aheadTimer = null;
+
+/** The messages of the conversations the user may open next: the next in the list and the top of it. */
+function aheadSoon() {
+    clearTimeout(aheadTimer);
+    aheadTimer = setTimeout(() => {
+        const open = current.value ? String(current.value) : null;
+        const rows = rowIds().map(String);
+        const next = open ? rows[rows.indexOf(open) + 1] : null;
+        messages.ahead([next].concat(rows.slice(0, 10)).filter(id => id && id !== open));
+    }, 1500);
+}
 
 function once() {
     if (started) {
@@ -18,6 +34,7 @@ function once() {
     }
     started = true;
     store.listen();
+    messages.listen();
     start();
     // The browser's copy, read once inbox.js has started (the page loaded): lists it holds whole
     // are then drawn from it.
@@ -32,7 +49,21 @@ function once() {
         });
         // New messages (realtime.js), a conversation read by opening it (ConversationPane).
         window.Livewire.on('conversations-changed', refreshSoon);
+        // A message sent or arrived, a translation or summary ready (the composer, realtime.js): the open conversation's messages anew.
+        window.Livewire.on('conversation-thread-created', () => {
+            if (current.value) {
+                messages.refresh(current.value).catch(() => {});
+            }
+        });
+        // Followed or not (the toolbar): its heading says so.
+        window.Livewire.on('conversation-followed', () => {
+            if (current.value) {
+                store.refresh([String(current.value)]);
+            }
+        });
     };
+    // Opened in place (conversations.js): the ones after it fetched ahead.
+    document.addEventListener('tallport:conversation-opened', aheadSoon);
     if (window.Livewire) {
         livewire();
     } else {
@@ -70,6 +101,33 @@ function mount() {
     mounted = host;
 }
 
+/** The open conversation on this page, from the page's answers (BrowserApp::paneData()) at once. */
+function mountPane() {
+    const host = document.querySelector('[data-app-pane]');
+    if (paneMounted && paneMounted !== host) {
+        render(null, paneMounted);
+        paneMounted = null;
+    }
+    if (!host || host === paneMounted) {
+        return;
+    }
+    once();
+    const data = document.querySelector('.app-pane-data');
+    try {
+        messages.seed(data ? JSON.parse(data.textContent) : []);
+    } catch (error) {
+        // The messages come from the copy or the API.
+    }
+    // Without a list (a narrow window), the page's conversation.
+    if (!mounted) {
+        current.value = document.body.getAttribute('data-conversation_id') || null;
+    }
+    host.textContent = '';
+    render(html`<${Pane} />`, host);
+    paneMounted = host;
+    aheadSoon();
+}
+
 window.TallportApp = {
     /** Another folder in place: the conversation it opens at ({ id, url }, id 0: none), or null when not known yet. */
     openFolder: (folderId, options) => openFolder(folderId, options || {}),
@@ -86,4 +144,8 @@ window.TallportApp = {
 };
 
 mount();
-document.addEventListener('livewire:navigated', mount);
+mountPane();
+document.addEventListener('livewire:navigated', () => {
+    mount();
+    mountPane();
+});

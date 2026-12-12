@@ -75,7 +75,8 @@ class RealtimePayloadsTest extends FeatureTestCase
         $payload = $payloads[0]['payload'];
         $this->assertSame($thread->id, $payload['thread_id']);
         $this->assertSame($this->mailbox->id, $payload['mailbox_id']);
-        $this->assertStringContainsString('Where is my parcel?', $payload['thread_html']);
+        // The message itself the browser asks the API for.
+        $this->assertArrayNotHasKey('thread_html', $payload);
         $this->assertEquals(Conversation::STATUS_ACTIVE, $payload['conversation_status']);
         $this->assertSame(Conversation::$status_classes[Conversation::STATUS_ACTIVE], $payload['conversation_status_class']);
         $this->assertSame(Conversation::$status_icons[Conversation::STATUS_ACTIVE], $payload['conversation_status_icon']);

@@ -82,6 +82,30 @@ class AiAssistantTest extends FeatureTestCase
         return $response;
     }
 
+    /**
+     * The conversation and its messages (oldest first) as its page carries them for the browser
+     * (App\Misc\BrowserApp::paneData()), opened as the user opens it: what's missing is asked for.
+     */
+    protected function pane($user, Conversation $conversation)
+    {
+        return $this->paneData($this->getConversationPage($user, $conversation)->assertOk());
+    }
+
+    /**
+     * Calls to the API as the user (JMAP), their responses by call ID.
+     */
+    protected function jmap($user, array $calls)
+    {
+        foreach ($calls as $i => $call) {
+            $calls[$i][1] = ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $call[1];
+        }
+        $responses = $this->actingAs($user)->postJson(route('jmap.api'), [
+            'using' => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT], 'methodCalls' => $calls,
+        ])->assertOk()->json('methodResponses');
+
+        return array_column($responses, 1, 2);
+    }
+
     // Settings.
 
     public function testSettingsPageRenders()
@@ -449,7 +473,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->fakeAi();
 
         $conversation = $this->receiveCustomerEmail();
-        $this->getConversationPage($this->agent, $conversation)->assertStatus(200)->assertDontSee('f-message__translation', false);
+        $this->assertNull($this->pane($this->agent, $conversation)['messages'][0]['translation']);
 
         ConversationSummarizer::assertNeverPrompted();
         ThreadTranslator::assertNeverPrompted();
@@ -499,15 +523,13 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame("Hello,\n\nWhere is my order?", Translations::get($thread, 'en'));
         $this->assertFalse(Translations::isMissing($thread, 'en'));
 
-        $this->getConversationPage($this->agent, $conversation)
-            ->assertStatus(200)
-            // No background: the sentence alone, not a disclosure.
-            ->assertSee('<span class="ai-summary-line__text">Customer asks where the order is</span>', false)
-            ->assertDontSee('f-disclosure--quiet ai-summary-line__text', false)
-            // In the heading: the status and mailbox, the subject, then the summary; the messages follow.
-            ->assertSeeInOrder(['conv-heading__overline-start', 'conv-heading__mailbox', '<h2', 'ai-summary-line', 'id="conv-layout-main"'], false)
-            // Read in the agent's language: the translation is the message, the original folded below it.
-            ->assertSeeInOrder(['Where is my order?', 'f-message__original', 'Translated from'], false);
+        $pane = $this->pane($this->agent, $conversation);
+        // No background: the sentence alone.
+        $this->assertSame(['Customer asks where the order is', []], [$pane['conversation']['summary']['oneLiner'], $pane['conversation']['summary']['background']]);
+        // Read in the agent's language: the translation is the message, the original (Translated from Dutch) folded below it.
+        $translation = $pane['messages'][0]['translation'];
+        $this->assertSame(['read', 'en', 'nl', 'Dutch'], [$translation['mode'], $translation['language'], $translation['otherLanguage'], $translation['otherLanguageName']]);
+        $this->assertStringContainsString('Where is my order?', $translation['html']);
         $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id)
             ->assertSee('Customer asks where the order is');
 
@@ -531,18 +553,18 @@ class AiAssistantTest extends FeatureTestCase
         $reply = \App\Thread::createExtended(['type' => \App\Thread::TYPE_MESSAGE, 'body' => '<p>Uw bestelling is onderweg.</p>', 'created_by_user_id' => $this->agent->id], $conversation, $conversation->customer);
         $note = \App\Thread::createExtended(['type' => \App\Thread::TYPE_NOTE, 'body' => '<p>Intern</p>', 'created_by_user_id' => $this->agent->id], $conversation, $conversation->customer);
 
-        $thread = \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationThread::class, ['conversation' => $conversation])
-            ->assertSee('translate('.$reply->id.')', false)
-            ->assertDontSee('translate('.$note->id.')', false);
+        $shown = fn () => collect($this->pane($this->agent, $conversation)['messages'])->keyBy('id');
+        $this->assertTrue($shown()[(string) $reply->id]['mayTranslate']);
+        $this->assertFalse($shown()[(string) $note->id]['mayTranslate']);
 
         ThreadTranslator::fake([['translation' => 'Your order is on its way.', 'same_language' => false, 'detected_language' => 'nl']]);
-        $thread->call('translate', $reply->id)
-            ->assertSee('Your order is on its way.')
-            ->assertDontSee('translate('.$reply->id.')', false);
+        $this->assertSame([(string) $reply->id], $this->jmap($this->agent, [['Message/translate', ['ids' => [(string) $reply->id]], 't']])['t']['translated']);
         $this->assertSame('Your order is on its way.', Translations::get($reply->fresh(), 'en'));
+        $this->assertStringContainsString('Your order is on its way.', $shown()[(string) $reply->id]['translation']['html']);
+        $this->assertFalse($shown()[(string) $reply->id]['mayTranslate']);
 
         // Notes stay untranslated, even when asked.
-        $thread->call('translate', $note->id);
+        $this->assertSame('forbidden', $this->jmap($this->agent, [['Message/translate', ['ids' => [(string) $note->id]], 't']])['t']['notTranslated'][$note->id]['type']);
         $this->assertNull(Translations::get($note->fresh(), 'en'));
     }
 
@@ -565,10 +587,10 @@ class AiAssistantTest extends FeatureTestCase
         });
         $this->assertTrue(Translations::isHtml($thread->fresh(), 'en'));
 
-        $this->getConversationPage($this->agent, $conversation)
-            ->assertSee('<a href="https://acme.test/card"', false)
-            ->assertSee('My business card')
-            ->assertDontSee('alert(2)', false);
+        $html = collect($this->pane($this->agent, $conversation)['messages'])->firstWhere('id', (string) $thread->id)['translation']['html'];
+        $this->assertStringContainsString('<a href="https://acme.test/card"', $html);
+        $this->assertStringContainsString('My business card', $html);
+        $this->assertStringNotContainsString('alert(2)', $html);
     }
 
     /**
@@ -603,7 +625,7 @@ class AiAssistantTest extends FeatureTestCase
 
         $conversation = $this->receiveCustomerEmail();
         ThreadTranslator::assertNeverPrompted();
-        $this->getConversationPage($this->agent, $conversation)->assertSee('f-message__original', false)->assertSee('Not translated')->assertSee('This mailbox has used its AI tokens for today.');
+        $this->assertSame('This mailbox has used its AI tokens for today.', $this->pane($this->agent, $conversation)['messages'][0]['untranslated']);
         $this->postAjax($this->agent, route('ai.drafts.store', ['id' => $conversation->id]), [])->assertStatus(429);
         // System Status says which mailboxes.
         $problems = collect(\App\Http\Controllers\SystemController::problems(\App\Http\Controllers\SystemController::statusData()))->keyBy(0);
@@ -622,7 +644,7 @@ class AiAssistantTest extends FeatureTestCase
         Option::$cache = [];
         $flood = $this->receiveCustomerEmail("Hallo,\n\nNog een vraag.");
         ThreadTranslator::assertPromptedTimes(1);
-        $this->getConversationPage($this->agent, $flood)->assertSee('Not translated')->assertSee('This customer sent more messages in the last hour than are translated.');
+        $this->assertSame('This customer sent more messages in the last hour than are translated.', $this->pane($this->agent, $flood)['messages'][0]['untranslated']);
     }
 
     public function testMessageInTheTargetLanguageIsNotTranslated()
@@ -638,7 +660,8 @@ class AiAssistantTest extends FeatureTestCase
 
         $this->assertNull(Translations::get($thread, 'nl'));
         $this->assertFalse(Translations::isMissing($thread->fresh(), 'nl'));
-        $this->getConversationPage($this->agent, $conversation)->assertDontSee('f-message__translation', false)->assertDontSee('Not translated');
+        $message = $this->pane($this->agent, $conversation)['messages'][0];
+        $this->assertSame([null, null], [$message['translation'], $message['untranslated']]);
         ThreadTranslator::assertPromptedTimes(1);
     }
 
@@ -668,8 +691,7 @@ class AiAssistantTest extends FeatureTestCase
         // Taken to be in the language already, in another one.
         ThreadTranslator::fake([['translation' => '', 'same_language' => true, 'detected_language' => 'nl']]);
         $conversation = $this->receiveCustomerEmail();
-        $this->getConversationPage($this->agent, $conversation)
-            ->assertSee('Not translated')->assertSee('The AI took this message to be in English already, though it detected Dutch.');
+        $this->assertSame('The AI took this message to be in English already, though it detected Dutch.', $this->pane($this->agent, $conversation)['messages'][0]['untranslated']);
 
         // Failed: tried again when opened.
         ThreadTranslator::fake(function () {
@@ -680,17 +702,19 @@ class AiAssistantTest extends FeatureTestCase
         [$kind, $message] = Translations::reason($thread->fresh(), 'en');
         $this->assertSame('error', $kind);
         $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $message);
-        $this->getConversationPage($this->agent, $conversation)
-            ->assertSee('Not translated')->assertSee('The AI failed ('.$message.'). It tries again when the conversation is opened.');
+        // (Opening it tried again, and failed again.)
+        $this->assertMatchesRegularExpression('/^The AI failed \(Error occurred \(ID: [A-F0-9]{12}\)\)\. It tries again when the conversation is opened\.$/', $this->pane($this->agent, $conversation)['messages'][0]['untranslated']);
         ThreadTranslator::fake([['translation' => 'Another question.', 'same_language' => false, 'detected_language' => 'nl']]);
         $this->getConversationPage($this->agent, $conversation);
-        $this->getConversationPage($this->agent, $conversation)->assertSee('Another question.')->assertDontSee('Not translated');
+        $shown = $this->pane($this->agent, $conversation)['messages'][0];
+        $this->assertStringContainsString('Another question.', $shown['translation']['html']);
+        $this->assertNull($shown['untranslated']);
         $this->assertArrayNotHasKey('errors', \App\Ai\Summaries::data($thread->fresh()));
 
         // Only the start of a long message.
         ThreadTranslator::fake([['translation' => 'Long', 'same_language' => false, 'detected_language' => 'nl']]);
         $conversation = $this->receiveCustomerEmail(str_repeat('Waar blijft mijn bestelling? ', 200));
-        $this->getConversationPage($this->agent, $conversation)->assertSee('Only the first 4000 characters were translated.');
+        $this->assertTrue($this->pane($this->agent, $conversation)['messages'][0]['translation']['truncated'], 'Only the first 4000 characters were translated.');
 
         // Nothing to translate.
         $thread = $conversation->threads()->first();
@@ -717,9 +741,9 @@ class AiAssistantTest extends FeatureTestCase
 
         // The first view asks for them (queued), later views show them.
         $this->getConversationPage($this->agent, $conversation)->assertStatus(200);
-        $this->getConversationPage($this->agent, $conversation)
-            ->assertSee('Kunde fragt nach der Bestellung')
-            ->assertSee('Wo bleibt meine Bestellung?');
+        $pane = $this->pane($this->agent, $conversation);
+        $this->assertSame('Kunde fragt nach der Bestellung', $pane['conversation']['summary']['oneLiner']);
+        $this->assertStringContainsString('Wo bleibt meine Bestellung?', $pane['messages'][0]['translation']['html']);
         $this->assertNotNull(Summaries::get($conversation->fresh(), 'en'));
     }
 
@@ -800,7 +824,7 @@ class AiAssistantTest extends FeatureTestCase
         ]);
 
         // The one-liner shows; the old chronological summary doesn't, and it's made again.
-        $this->getConversationPage($this->agent, $conversation)->assertStatus(200)->assertSee('Old one-liner')->assertDontSee('Old summary');
+        $this->assertSame(['Old one-liner', []], array_values(array_intersect_key($this->pane($this->agent, $conversation)['conversation']['summary'], ['oneLiner' => 1, 'background' => 1])));
         $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id)->assertSee('Old one-liner');
         $this->assertTrue(Summaries::isStale($conversation->fresh(), 'en'));
     }
@@ -816,8 +840,7 @@ class AiAssistantTest extends FeatureTestCase
         $conversation = $this->receiveCustomerEmail();
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
 
-        $this->getConversationPage($this->agent, $conversation)->assertStatus(200)
-            ->assertSee('ai-translation-waiting', false)->assertDontSee('Waiting for the AI');
+        $this->assertTrue($this->pane($this->agent, $conversation)['messages'][0]['isTranslating']);
 
         $broadcast = [];
         \Event::listen(\App\Events\RealtimeConvNewThread::class, function ($event) use (&$broadcast) {
@@ -827,7 +850,32 @@ class AiAssistantTest extends FeatureTestCase
         (new \App\Jobs\AiTranslateThread($thread->id, 'en'))->handle();
 
         $this->assertContains($thread->id, array_column(array_filter($broadcast, fn ($data) => !empty($data['ai_updated'])), 'thread_id'));
-        $this->getConversationPage($this->agent, $conversation)->assertSee('Where is my order?')->assertDontSee('ai-translation-waiting', false);
+        $shown = $this->pane($this->agent, $conversation)['messages'][0];
+        $this->assertStringContainsString('Where is my order?', $shown['translation']['html']);
+        $this->assertFalse($shown['isTranslating']);
+    }
+
+    /**
+     * Opened in place (another conversation in the column), as when its page loads: the AI is
+     * asked for what's missing in the user's language; the history itself (the API) never asks.
+     */
+    public function testOpeningInPlaceAsksForWhatsMissing()
+    {
+        // Arrived before the AI was set up: nothing asked yet.
+        $first = $this->receiveCustomerEmail();
+        $second = $this->receiveCustomerEmail("Hallo,\n\nNog een vraag.");
+        $this->configureAi();
+        \Queue::fake([\App\Jobs\AiTranslateThread::class, \App\Jobs\AiSummarizeConversation::class]);
+        $thread = $second->threads()->first();
+
+        $this->jmap($this->agent, [['Message/query', ['filter' => ['conversationId' => (string) $second->id]], 'q'], ['Message/get', ['#ids' => ['resultOf' => 'q', 'name' => 'Message/query', 'path' => '/ids']], 'g']]);
+        \Queue::assertNothingPushed();
+
+        Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationPane::class, ['conversation' => $first, 'folder' => $first->folder])
+            ->dispatch('conversation-open', id: $second->id, folder_id: $first->folder_id);
+        \Queue::assertPushed(\App\Jobs\AiTranslateThread::class, fn ($job) => $job->thread_id == $thread->id);
+        \Queue::assertPushed(\App\Jobs\AiSummarizeConversation::class, fn ($job) => $job->conversation_id == $second->id);
+        \Queue::assertNotPushed(\App\Jobs\AiTranslateThread::class, fn ($job) => $job->thread_id != $thread->id);
     }
 
     public function testTerminalTranslationFailureReplacesWaitingState()
@@ -841,7 +889,9 @@ class AiAssistantTest extends FeatureTestCase
         $reason = Translations::reason($thread->fresh(), 'en');
         $this->assertSame('error', $reason[0]);
         $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $reason[1]);
-        $this->getConversationPage($this->agent, $conversation)->assertSee('Not translated')->assertSee('The AI failed')->assertDontSee('ai-translation-waiting', false);
+        $shown = $this->pane($this->agent, $conversation)['messages'][0];
+        $this->assertStringStartsWith('The AI failed', $shown['untranslated']);
+        $this->assertFalse($shown['isTranslating']);
     }
 
     public function testTerminalSummaryFailureIsReported()
@@ -878,25 +928,26 @@ class AiAssistantTest extends FeatureTestCase
         Summaries::summarize($conversation->fresh(), 'en');
         ConversationSummarizer::assertPrompted(fn ($prompt) => $prompt->agent->with_background === true);
 
-        $this->getConversationPage($this->agent, $conversation)->assertStatus(200)
-            ->assertSeeInOrder(['f-disclosure f-disclosure--quiet', '<summary>Long one</summary>', 'Restarting did not help', 'Still open: other users'], false);
+        $summary = $this->pane($this->agent, $conversation)['conversation']['summary'];
+        $this->assertSame(['Long one', ['Restarting did not help', 'Still open: other users']], [$summary['oneLiner'], $summary['background']]);
     }
 
     /**
-     * The heading's summary follows a new one: the realtime update (conversation-thread-created) re-renders it.
+     * The heading's summary follows a new one: the realtime update (conversation-thread-created)
+     * has the browser fetch the conversation again (public/js/app/main.js).
      */
     public function testTheHeadingsSummaryFollowsANewOne()
     {
         $this->configureAi();
         $conversation = $this->receiveCustomerEmail();
+        $summary = fn () => $this->jmap($this->agent, [['Conversation/get', ['ids' => [(string) $conversation->id], 'properties' => ['summary']], 'c']])['c']['list'][0]['summary'];
         ConversationSummarizer::fake([['one_liner' => 'Order is missing', 'background' => '', 'memory' => 'Order is missing']]);
         Summaries::summarize($conversation, 'en');
-        $heading = \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationSubject::class, ['conversation' => $conversation->fresh()])
-            ->assertSee('Order is missing');
+        $this->assertSame('Order is missing', $summary()['oneLiner']);
 
         ConversationSummarizer::fake([['one_liner' => 'Order found', 'background' => '', 'memory' => 'Order found']]);
         Summaries::summarize($conversation->fresh(), 'en');
-        $heading->dispatch('conversation-thread-created')->assertSee('Order found')->assertDontSee('Order is missing');
+        $this->assertSame('Order found', $summary()['oneLiner']);
     }
 
     public function testSummariesInDifferentLanguagesAreKeptTogether()

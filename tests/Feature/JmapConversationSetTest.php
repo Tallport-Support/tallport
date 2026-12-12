@@ -169,10 +169,10 @@ class JmapConversationSetTest extends FeatureTestCase
 
         $result = $this->change([
             'create' => ['new' => ['subject' => 'Hello']],
-            'update' => [$id => ['subject' => 'Changed', 'status' => Conversation::STATUS_ACTIVE]],
+            'update' => [$id => ['number' => 5, 'status' => Conversation::STATUS_ACTIVE]],
         ]);
         $this->assertSame('forbidden', $result['notCreated']['new']['type']);
-        $this->assertSame(['subject'], $result['notUpdated'][$id]['properties']);
+        $this->assertSame(['number'], $result['notUpdated'][$id]['properties']);
         foreach ([['status' => 99], ['keywords' => ['$draft' => true]], ['keywords/$seen' => 'yes'], ['assigneeId' => 5], ['state' => Conversation::STATE_DRAFT]] as $patch) {
             $this->assertSame('invalidProperties', $this->change(['update' => [$id => $patch]])['notUpdated'][$id]['type'], json_encode($patch));
         }

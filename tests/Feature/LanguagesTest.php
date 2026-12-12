@@ -9,11 +9,9 @@ use App\AutoReply\AutoReplies;
 use App\Conversation;
 use App\Customer;
 use App\Events\RealtimeConvTranslating;
-use App\Livewire\ConversationThread;
 use App\MailboxAutoReply;
 use App\Option;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -57,6 +55,21 @@ class LanguagesTest extends FeatureTestCase
     }
 
     /**
+     * The customer's first message's translation as the user reads it (the API), or null.
+     */
+    protected function translation($user, Conversation $conversation)
+    {
+        \Cache::store('array')->flush();
+        $id = (string) $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first()->id;
+        $answer = $this->actingAs($user)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Message/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [$id], 'properties' => ['translation']], 'g']],
+        ])->assertOk()->json('methodResponses.0.1.list.0.translation');
+
+        return $answer ? $answer['html'] : null;
+    }
+
+    /**
      * A message in a language the agent reads isn't translated for them (on request it is);
      * other agents still get the translation.
      */
@@ -68,12 +81,12 @@ class LanguagesTest extends FeatureTestCase
 
         $other = $this->createUser();
         $this->mailbox->users()->attach($other->id);
-        $this->page($other, $conversation)->assertSee('Where is my order?');
+        $this->assertStringContainsString('Where is my order?', $this->translation($other, $conversation));
 
         $this->agent->languages = ['nl', 'de'];
         $this->agent->save();
         $this->assertFalse(Translations::forThread($thread->fresh(), $this->agent)['wanted']);
-        $this->page($this->agent, $conversation)->assertDontSee('Where is my order?');
+        $this->assertNull($this->translation($this->agent, $conversation));
 
         // Not while it's written either.
         $payload = fn () => json_decode(json_encode(['conversation_id' => $conversation->id, 'language' => 'en', 'translations' => [['thread_id' => $thread->id, 'text' => 'Where is', 'html' => false]]]));
@@ -84,9 +97,12 @@ class LanguagesTest extends FeatureTestCase
 
         // Asked for from the message's menu: shown.
         $this->assertTrue(Translations::canForce($thread->fresh(), $this->agent));
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $conversation])->call('translate', $thread->id);
+        $this->assertSame([(string) $thread->id], $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Message/translate', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [(string) $thread->id]], 't']],
+        ])->assertOk()->json('methodResponses.0.1.translated'));
         $this->assertFalse(Translations::canForce($thread->fresh(), $this->agent));
-        $this->page($this->agent, $conversation)->assertSee('Where is my order?');
+        $this->assertStringContainsString('Where is my order?', $this->translation($this->agent, $conversation));
     }
 
     /**

@@ -166,6 +166,14 @@ class AttachmentImagesTest extends FeatureTestCase
         $this->assertFalse(AttachmentImages::hasThumbnail($large));
     }
 
+    /**
+     * The message as the conversation's page carries it for the browser.
+     */
+    protected function historyOf(Thread $thread)
+    {
+        return $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$thread->conversation_id)->assertOk(), $thread->id);
+    }
+
     public function testMessageListShowsThumbnailsForImages()
     {
         $thread = $this->threadWithFiles([
@@ -174,12 +182,11 @@ class AttachmentImagesTest extends FeatureTestCase
         ]);
         $attachments = $thread->attachments()->get()->keyBy('file_name');
 
-        $html = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$thread->conversation_id)->assertOk()->getContent();
+        $files = collect($this->historyOf($thread)['attachments'])->keyBy('name');
 
-        $this->assertSame(1, substr_count($html, 'conv-attachment--thumbnail'));
-        $this->assertMatchesRegularExpression('#<img\s+src="'.preg_quote(e(AttachmentImages::thumbnailUrl($attachments['screenshot.png'])), '#').'"\s+alt=""#', $html);
-        $this->assertStringNotContainsString(e(AttachmentImages::thumbnailUrl($attachments['invoice.pdf'])), $html);
-        $this->assertStringContainsString('invoice.pdf', $html);
+        $this->assertSame(AttachmentImages::thumbnailUrl($attachments['screenshot.png']), $files['screenshot.png']['thumbnailUrl']);
+        $this->assertNull($files['invoice.pdf']['thumbnailUrl']);
+        $this->assertSame($attachments['invoice.pdf']->url(), $files['invoice.pdf']['url']);
     }
 
     public function testDeletingAnAttachmentDeletesItsPictures()
@@ -224,9 +231,10 @@ class AttachmentImagesTest extends FeatureTestCase
         }, 1);
         $this->get(route('attachments.converted', ['id' => $attachment->id, 'token' => 'wrong']))->assertForbidden();
 
-        $html = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$thread->conversation_id)->assertOk()->getContent();
-        $this->assertStringContainsString('data-converted-url="'.e(AttachmentImages::convertedUrl($attachment)).'"', $html);
-        $this->assertSame(2, substr_count($html, 'conv-attachment--thumbnail'));
+        $files = collect($this->historyOf($thread)['attachments'])->keyBy('name');
+        $this->assertSame(AttachmentImages::convertedUrl($attachment), $files['IMG_0001.HEIC']['convertedUrl']);
+        $this->assertNotNull($files['IMG_0001.HEIC']['thumbnailUrl']);
+        $this->assertNotNull($files['IMG_0002.heif']['thumbnailUrl']);
     }
 
     public function testHeicPhotosWithoutAConverterAreLeftToTheBrowser()
@@ -241,10 +249,10 @@ class AttachmentImagesTest extends FeatureTestCase
         // Nothing remembered: a converter installed later is used.
         $this->assertFalse(Attachment::getDisk()->exists(AttachmentImages::paths($attachment)[0]));
 
-        $html = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$thread->conversation_id)->assertOk()->getContent();
-        $this->assertStringContainsString('data-heic', $html);
-        $this->assertStringNotContainsString('data-converted-url', $html);
-        $this->assertMatchesRegularExpression('#f-attachment__thumbnail[^>]*>.*?<img\s+alt=""#s', $html);
+        $file = $this->historyOf($thread)['attachments'][0];
+        $this->assertTrue($file['isHeic'], 'The browser makes its thumbnail.');
+        $this->assertNull($file['convertedUrl']);
+        $this->assertNull($file['thumbnailUrl']);
     }
 
     public function testRealHeicConversion()

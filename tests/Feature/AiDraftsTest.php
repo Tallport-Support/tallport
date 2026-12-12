@@ -513,7 +513,10 @@ class AiDraftsTest extends FeatureTestCase
 
         $reply = Thread::where('conversation_id', $this->conversation->id)->where('type', Thread::TYPE_MESSAGE)->first();
         $this->assertSame('Hello <b>Casey</b>', json_decode($reply->ai_assistant, true)['translations']['en']);
-        $this->getConversationPage($this->agent)->assertSeeInOrder(['Hello <b>Casey</b>', 'f-message__original', 'As sent to the customer', 'Hallo Casey'], false);
+        $message = $this->paneMessage($this->getConversationPage($this->agent), $reply->id);
+        $this->assertStringContainsString('Hello <b>Casey</b>', $message['translation']['html']);
+        $this->assertSame('written', $message['translation']['mode'], 'As sent to the customer, folded:');
+        $this->assertStringContainsString('Hallo Casey', $message['bodyHtml']);
     }
 
     // Customer context settings.

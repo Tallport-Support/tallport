@@ -108,11 +108,11 @@ class ConversationExtrasTest extends FeatureTestCase
         $thread = $conversation->threads()->first();
         \Session::start();
 
-        $this->actingAs($this->agent)->get($conversation->url())->assertOk()
-            ->assertSee('action="'.route('conversations.clone_conversation.submit', [
-                'mailbox_id' => $this->mailbox->id,
-                'from_thread_id' => $thread->id,
-            ]).'"', false);
+        // Its menu posts to the address the page gives for it (public/js/app/pane.js).
+        $page = $this->actingAs($this->agent)->get($conversation->url())->assertOk();
+        $this->assertSame(1, preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page->getContent(), $match));
+        $address = str_replace([':mailbox', ':thread'], [$this->mailbox->id, $thread->id], json_decode($match[1], true)['urls']['clone_conversation']);
+        $this->assertSame(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]), $address);
 
         $this->actingAs($this->agent)->get(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]).'?_token='.csrf_token())->assertStatus(405);
         $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());

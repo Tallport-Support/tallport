@@ -31,9 +31,21 @@ class JmapController extends Controller
 
     public function api(Request $request)
     {
-        [$status, $data] = (new Api($request->user()))->handle($request->getContent());
+        $api = new Api($request->user());
+        [$status, $data] = $api->request($request->getContent());
+        if ($status) {
+            return response()->json($data, $status, ['Content-Type' => 'application/problem+json'])->header('Cache-Control', 'no-store');
+        }
+        if (Api::waits($data)) {
+            // Spaces before the JSON while the AI works keep the request open: proxies close quiet ones.
+            return response()->stream(function () use ($api, $data) {
+                echo json_encode($api->run($data, function () {
+                    echo ' ';
+                    flush();
+                })[1]);
+            }, 200, ['Content-Type' => 'application/json', 'Cache-Control' => 'no-store', 'X-Accel-Buffering' => 'no']);
+        }
 
-        return response()->json($data, $status, $status == 200 ? [] : ['Content-Type' => 'application/problem+json'])
-            ->header('Cache-Control', 'no-store');
+        return response()->json($api->run($data)[1])->header('Cache-Control', 'no-store');
     }
 }

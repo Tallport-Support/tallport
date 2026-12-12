@@ -45,5 +45,7 @@
 @endsection
 
 @section('content')
+    {{-- A conversation opened in place, drawn by the browser (public/js/app/pane.js) around the server's part. --}}
+    <div class="conv-app-pane" data-app-pane></div>
     <livewire:conversation-pane :folder="$folder" />
 @endsection

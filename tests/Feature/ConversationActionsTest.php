@@ -7,7 +7,6 @@ use App\Folder;
 use App\Livewire\ConversationComposer;
 use App\Livewire\ConversationInspector;
 use App\Livewire\ConversationList;
-use App\Livewire\ConversationSubject;
 use App\Misc\ConversationActions;
 use App\Thread;
 use App\User;
@@ -263,12 +262,16 @@ class ConversationActionsTest extends FeatureTestCase
         $starred = Folder::where('mailbox_id', $this->mailbox->id)
             ->where('type', Folder::TYPE_STARRED)->where('user_id', $this->agent->id)->first();
 
-        $heading = Livewire::actingAs($this->agent)->test(ConversationSubject::class, ['conversation' => $conversation]);
-        $heading->call('star');
+        // The heading's star (the API: keywords/$flagged, per user).
+        $star = fn ($starred) => $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Conversation/set', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'update' => [(string) $conversation->id => ['keywords/$flagged' => $starred ?: null]]], 's']],
+        ])->assertOk();
+        $star(true);
         $this->assertTrue(\DB::table('conversation_folder')->where(['conversation_id' => $conversation->id, 'folder_id' => $starred->id])->exists());
         $this->assertEquals(Folder::TYPE_UNASSIGNED, $this->folderType($conversation), 'Starring does not move the conversation.');
 
-        $heading->call('star');
+        $star(false);
         $this->assertFalse(\DB::table('conversation_folder')->where(['conversation_id' => $conversation->id, 'folder_id' => $starred->id])->exists());
     }
 

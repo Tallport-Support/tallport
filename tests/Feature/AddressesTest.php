@@ -125,7 +125,8 @@ class AddressesTest extends FeatureTestCase
         $page = $this->page('/conversation/'.$conversation->id.'/'.$thread->id);
         $page->assertSee('data-focus-thread="'.$thread->id.'"', false)
             ->assertSee('data-page-url="'.url('/mailbox/support/unassigned/'.$conversation->number.'/'.$thread->id).'"', false);
-        $this->assertStringContainsString('copyToClipboard('.\Illuminate\Support\Js::from(url('/conversation/'.$conversation->id.'/'.$thread->id)).')', $page->getContent(), 'Copy Link.');
+        $this->assertSame(1, preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page->getContent(), $match));
+        $this->assertSame(url('/conversation/0'), json_decode($match[1], true)['share_url'], 'Copy Link: the ID in place of 0, then the message.');
     }
 
     /**

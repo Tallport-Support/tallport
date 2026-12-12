@@ -295,7 +295,7 @@ class MailboxesTest extends FeatureTestCase
         // Only its permissions: its menu's Mailbox Settings leads there, and the list holds no other row.
         $this->actingAs($manager)->get(route('mailboxes.view', ['id' => 'support']))->assertOk()->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
         $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']))->assertOk()
-            ->assertSee('>Permissions</h1>', false)->assertDontSee('>General<', false)->assertDontSee('Auto Reply');
+            ->assertSee('>Permissions</h1>', false)->assertDontSee('>General<', false)->assertDontSee('>Auto Reply<', false);
         $this->actingAs($manager)->get(route('mailboxes.update', ['id' => 'support']))->assertRedirect();
     }
 

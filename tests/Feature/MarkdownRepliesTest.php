@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Livewire\ConversationComposer;
-use App\Livewire\ConversationThread;
 use App\Thread;
 use Livewire\Livewire;
 use Tests\FeatureTestCase;
@@ -64,9 +63,15 @@ class MarkdownRepliesTest extends FeatureTestCase
         // Edited in Markdown.
         $this->agent->permissions = [\App\User::PERM_EDIT_CONVERSATIONS => true];
         $this->agent->save();
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation])
-            ->call('edit', $note->id)->assertSet('editing', $note->id)->assertSee('data-fruit-mode="markdown"', false)->assertSee('Ask **Casey**')
-            ->call('saveEdit', $note->id, 'Ask *Casey*');
+        $this->actingAs($this->agent)->get(route('conversations.ajax_html', ['action' => 'edit_thread', 'thread_id' => $note->id]))->assertOk()
+            ->assertSee('data-fruit-mode="markdown"', false)->assertSee('Ask **Casey**');
+        $jmap = fn ($calls) => $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using' => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT], 'methodCalls' => $calls,
+        ])->assertOk()->json('methodResponses.0.1');
+        $account = ['accountId' => \App\Jmap\Session::ACCOUNT_ID];
+        $this->assertSame("Ask **Casey**\n- size", $jmap([['Message/get', $account + ['ids' => [(string) $note->id], 'properties' => ['bodyMarkdown']], 'g']])['list'][0]['bodyMarkdown']);
+        $this->assertSame('invalidProperties', $jmap([['Message/set', $account + ['update' => [(string) $note->id => ['bodyHtml' => '<p>Ask</p>']]], 's']])['notUpdated'][$note->id]['type'], 'Edited as it was written.');
+        $jmap([['Message/set', $account + ['update' => [(string) $note->id => ['bodyMarkdown' => 'Ask *Casey*']]], 's']]);
         $note->refresh();
         $this->assertSame('Ask *Casey*', $note->body_markdown);
         $this->assertSame('<p>Ask <em>Casey</em></p>', $note->body);

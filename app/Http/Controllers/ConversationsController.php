@@ -80,6 +80,7 @@ class ConversationsController extends Controller
         // The customer's photo looked up online, when there's none (any more).
         \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
         \Eventy::action('conversation.view.start', $conversation, $request);
+        \App\Ai\Summaries::opened($conversation, $user);
 
         // The folder's conversations beside the conversation (split view).
         $list = null;
@@ -898,9 +899,27 @@ class ConversationsController extends Controller
                 return $this->ajaxHtmlMoveConv();
             case 'merge_conv':
                 return $this->ajaxHtmlMergeConv();
+            case 'edit_thread':
+                return $this->ajaxHtmlEditThread();
         }
 
         abort(404);
+    }
+
+    /**
+     * A note in the editor, to edit (saved through the API: Message/set).
+     */
+    public function ajaxHtmlEditThread()
+    {
+        $thread = Thread::find(request()->input('thread_id'));
+        if (!$thread || !$thread->conversation) {
+            abort(404);
+        }
+        if (!auth()->user()->can('view', $thread->conversation) || !auth()->user()->can('edit', $thread)) {
+            abort(403);
+        }
+
+        return view('conversations/ajax_html/edit_thread', ['thread' => $thread]);
     }
 
     /**

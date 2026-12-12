@@ -27,9 +27,10 @@ class SenderTimeTest extends FeatureTestCase
         $this->assertSame('-05:00', SenderTime::offset($conversation));
         $this->assertSame('09:14', SenderTime::format(SenderTime::sentAt($thread), '-05:00'));
 
-        $this->actingAs($admin)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
-            ->assertSeeInOrder(['Local time', '07:00 (GMT-05:00)'])
-            ->assertSee('Sent at 09:14 their time (GMT-05:00)');
+        $page = $this->actingAs($admin)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
+            ->assertSeeInOrder(['Local time', '07:00 (GMT-05:00)']);
+        // Its message's menu: "Sent at 09:14 their time (GMT-05:00)".
+        $this->assertSame(['time' => '09:14', 'offset' => '-05:00'], $this->paneMessage($page, $thread->id)['senderTime']);
 
         // Not from an email (Telegram, Nostr, phone): nothing to say.
         $thread->headers = null;

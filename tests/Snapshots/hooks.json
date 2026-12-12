@@ -314,24 +314,8 @@
     },
     {
         "type": "action",
-        "name": "conversation.after_subject",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-pane.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.after_subject_block",
         "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-pane.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.after_threads",
-        "arguments": 1,
         "files": [
             "resources/views/livewire/conversation-pane.blade.php"
         ]
@@ -358,14 +342,6 @@
         "arguments": 3,
         "files": [
             "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.before_threads",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/conversation-pane.blade.php"
         ]
     },
     {
@@ -785,7 +761,7 @@
         "arguments": 1,
         "files": [
             "app/Http/Controllers/ConversationsController.php",
-            "app/Livewire/ConversationThread.php"
+            "app/Jmap/Types/Messages.php"
         ]
     },
     {
@@ -2073,6 +2049,7 @@
         "name": "nostr.message_source",
         "arguments": 2,
         "files": [
+            "app/Jmap/Types/Messages.php",
             "resources/views/nostr/partials/thread_sender.blade.php"
         ]
     },
@@ -2666,62 +2643,6 @@
     },
     {
         "type": "action",
-        "name": "thread.after_header",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.after_person_action",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.after_recipients",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.attachment_append",
-        "arguments": 4,
-        "files": [
-            "resources/views/conversations/partials/thread_attachments.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.attachments_list_append",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/partials/thread_attachments.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.before_body",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.before_recipients",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "thread.before_save_from_request",
         "arguments": 2,
         "files": [
@@ -2734,8 +2655,8 @@
         "arguments": 4,
         "files": [
             "app/Http/Controllers/ExternalImagesController.php",
-            "app/Misc/MessageBody.php",
-            "resources/views/conversations/partials/delivery_report.blade.php"
+            "app/Jmap/Types/Messages.php",
+            "app/Misc/MessageBody.php"
         ]
     },
     {
@@ -2752,38 +2673,6 @@
         "arguments": 1,
         "files": [
             "app/Observers/ThreadObserver.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.info.prepend",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.menu",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.menu.append",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "thread.meta",
-        "arguments": 5,
-        "files": [
-            "resources/views/conversations/partials/thread.blade.php"
         ]
     },
     {

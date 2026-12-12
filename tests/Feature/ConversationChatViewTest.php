@@ -4,15 +4,14 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Livewire\ConversationComposer;
-use App\Livewire\ConversationThread;
 use App\Telegram\Telegram;
 use App\Thread;
 use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
- * The chat view of a channel's conversation (Telegram, Nostr; email shows as email):
- * the history oldest first under day dividers, the composer docked and open.
+ * The chat view of a channel's conversation (Telegram, Nostr; email shows as email): the composer
+ * docked and open. The browser draws the history (public/js/app/pane.js) from the API.
  */
 class ConversationChatViewTest extends FeatureTestCase
 {
@@ -34,45 +33,20 @@ class ConversationChatViewTest extends FeatureTestCase
 
     public function testEmailShowsAsEmailAndChannelsAsChats()
     {
-        // Email: the email view.
+        // Email: the email view (the composer opens on request).
         $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()
-            ->assertDontSee('conv-chat ', false)->assertSee('conv-heading__top', false);
+            ->assertSee('data-app-server-pane', false)->assertDontSee('conv-composer-docked', false);
 
-        // Telegram: the chat view.
+        // Telegram: the chat view, its composer docked below the history.
         $this->conversation->channel = Telegram::CHANNEL;
         $this->conversation->save();
         $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()
-            ->assertSee('conv-chat ', false)->assertSee('f-history', false)->assertSee('conv-composer-docked', false);
-    }
-
-    public function testTheHistoryRunsOldestFirstUnderDayDividers()
-    {
-        $first = $this->conversation->threads()->first();
-        $first->created_at = now()->subDays(3);
-        $first->save();
-        $this->sendReply($this->agent, [
-            'mailbox_id' => $this->mailbox->id, 'conversation_id' => $this->conversation->id,
-            'body'   => '<p>Checked the logs.</p>', 'is_note' => 1,
-        ]);
-        $reply = $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->orderBy('id', 'desc')->first();
-
-        $html = Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation, 'chat' => true])->html();
-        $this->assertStringContainsString('f-history', $html);
-        $this->assertLessThan(strpos($html, 'thread-'.$reply->id.'"'), strpos($html, 'thread-'.$first->id.'"'));
-        // A divider and a list for each day.
-        $this->assertSame(2, substr_count($html, 'f-divider'));
-        $this->assertSame(2, preg_match_all('#<ol role="list" class="f-thread f-thread--compact"#', $html));
-        // The component's root is its own element, not a day's list.
-        $this->assertMatchesRegularExpression('#^\s*<div [^>]*wire:id="[^"]+"[^>]*class="conv-thread-host"#', preg_replace('#<!--.*?-->#s', '', $html));
-        $this->assertStringContainsString('Today', $html);
-        // Just the name and time: no sender and recipient lines.
-        $this->assertStringNotContainsString('thread-recipients', $html);
-
-        // The email view: newest first, no dividers.
-        $html = Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation])->html();
-        $this->assertGreaterThan(strpos($html, 'thread-'.$reply->id.'"'), strpos($html, 'thread-'.$first->id.'"'));
-        $this->assertStringNotContainsString('f-divider', $html);
-        $this->assertStringContainsString('thread-recipients', $html);
+            ->assertSee('data-app-server-pane', false)->assertSee('conv-composer-docked', false);
+        // The browser takes the view from the conversation's channel.
+        $this->assertSame(Telegram::CHANNEL, $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Conversation/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [(string) $this->conversation->id], 'properties' => ['channel']], 'c']],
+        ])->json('methodResponses.0.1.list.0.channel'));
     }
 
     public function testTheComposerStaysOpenAndSwitches()
@@ -107,12 +81,6 @@ class ConversationChatViewTest extends FeatureTestCase
             ->set('body', '<p>Half a reply</p>')->call('saveDraft');
         $draft = $this->conversation->threads()->where('state', Thread::STATE_DRAFT)->first();
         $this->assertNotNull($draft);
-
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation, 'chat' => true])
-            ->assertDontSee('Half a reply');
-        // The email view still lists it.
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation])
-            ->assertSee('Half a reply');
 
         Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $this->conversation->fresh(), 'chat' => true])
             ->assertSet('thread_id', $draft->id)->assertSet('body', '<p>Half a reply</p>');
@@ -173,11 +141,6 @@ class ConversationChatViewTest extends FeatureTestCase
         $second = $this->conversation->threads()->orderBy('id', 'desc')->first();
         $this->assertSame($this->conversation->id, $second->conversation_id);
         $this->assertTrue(Thread::continues($second, $first));
-
-        $html = Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation, 'chat' => true])->html();
-        $this->assertSame(1, substr_count($html, 'f-message--continued'));
-        // The time shows once per run: none on hover beside the continued message.
-        $this->assertSame(1, substr_count($html, 'class="thread-date"'));
 
         // Not after a gap.
         $second->created_at = $first->created_at->copy()->addMinutes(10);

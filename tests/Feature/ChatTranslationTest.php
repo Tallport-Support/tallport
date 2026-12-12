@@ -143,8 +143,10 @@ class ChatTranslationTest extends FeatureTestCase
         $this->assertSame('<p>I will look into it.</p>', Translations::get($reply, 'en'));
 
         // Shown as written: the agent's text is the message, what the customer got beside it.
-        $html = $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->getContent();
-        $this->assertMatchesRegularExpression('#thread-content[^>]*>(?:\s|<!--.*?-->|<[^>]+>)*I will look into it\..*?f-message__original.*?Sent to the customer in Dutch.*?Ik zoek het voor u uit\.#s', $html);
+        $message = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url()), $reply->id);
+        $this->assertStringContainsString('I will look into it.', $message['translation']['html']);
+        $this->assertSame(['written', 'Dutch'], [$message['translation']['mode'], $message['translation']['otherLanguageName']], 'Sent to the customer in Dutch:');
+        $this->assertStringContainsString('Ik zoek het voor u uit.', $message['bodyHtml']);
         $this->assertSame(320, (int) \App\Ai\Usage::where('conversation_id', $this->conversation->id)->where('feature', 'reply_translation')->sum(\DB::raw('input_tokens + output_tokens')));
     }
 

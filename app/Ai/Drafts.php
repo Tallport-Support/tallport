@@ -88,7 +88,7 @@ class Drafts
         $data['translations'][$language] = mb_substr($translation, 0, 20000);
         $data['html'] = array_values(array_unique(array_merge((array) ($data['html'] ?? []), [$language])));
         // The agent's own version (written, or read in the draft): shown as the message, the
-        // version sent beside it (conversations/partials/thread).
+        // version sent beside it (App\Jmap\Types\Messages::translation()).
         $data['written_in'] = $language;
         $data['sent_in'] = $data['sent_in'] ?? ChatTranslation::customerLanguage($thread->conversation);
         $thread->ai_assistant = json_encode($data, JSON_UNESCAPED_UNICODE);

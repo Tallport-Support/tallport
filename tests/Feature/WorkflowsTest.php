@@ -81,8 +81,9 @@ class WorkflowsTest extends FeatureTestCase
         $conversation->changeStatus(Conversation::STATUS_ACTIVE, $this->agent);
         $this->assertSame(1, $conversation->threads()->where('action_type', Thread::ACTION_TYPE_WORKFLOW_AUTOMATIC)->count());
 
-        $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
-            ->assertSee('Triggered by the <strong>Test</strong> workflow', false);
+        // Its note: "Triggered by the Test workflow".
+        $message = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk(), $note->id);
+        $this->assertSame(['id' => (string) $workflow->id, 'name' => 'Test'], $message['workflow']);
     }
 
     public function testEmailActions()

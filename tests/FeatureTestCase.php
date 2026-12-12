@@ -237,4 +237,37 @@ abstract class FeatureTestCase extends TestCase
         }
         $this->fail('Conversation '.$conversation_id.' is in the list.');
     }
+
+    /**
+     * What a conversation's page draws its heading and history from (App\Misc\BrowserApp::paneData():
+     * the API's answers): the conversation (Conversation/get's object) and its messages, oldest first
+     * (Message/get's objects).
+     */
+    protected function paneData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-pane-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has a conversation.'
+        );
+        $results = [];
+        foreach (json_decode($match[1], true) as [$name, $result, $id]) {
+            $this->assertNotSame('error', $name, $id.': '.json_encode($result));
+            $results[$id] = $result;
+        }
+
+        return ['conversation' => $results['c']['list'][0], 'messages' => $results['g0']['list']];
+    }
+
+    /**
+     * A message in a conversation page's history, as the browser draws it (Message/get's object).
+     */
+    protected function paneMessage($response, $thread_id)
+    {
+        foreach ($this->paneData($response)['messages'] as $object) {
+            if ($object['id'] === (string) $thread_id) {
+                return $object;
+            }
+        }
+        $this->fail('Message '.$thread_id.' is in the history.');
+    }
 }

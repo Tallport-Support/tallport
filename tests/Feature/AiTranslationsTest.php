@@ -9,7 +9,6 @@ use App\Ai\Summaries;
 use App\Ai\Translations;
 use App\Conversation;
 use App\Livewire\ConversationComposer;
-use App\Livewire\ConversationThread;
 use App\Option;
 use App\Telegram\Telegram;
 use App\Thread;
@@ -367,28 +366,38 @@ class AiTranslationsTest extends FeatureTestCase
         Option::set('aiassistant.mailbox_chat_translation', []);
         Option::$cache = [];
         $thread = $this->first();
-        $history = fn () => Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation]);
+        $refused = fn () => $this->translate($thread)->json('methodResponses.0.1.notTranslated.'.$thread->id);
 
         \Log::spy();
         ThreadTranslator::fake(function () {
             throw new \RuntimeException('Service unavailable');
         });
-        $history()->call('translate', $thread->id)->assertDispatched('fruit-toast', fn ($name, $params) => ($params['tone'] ?? '') === 'danger'
-            && preg_match('/^Could not translate the message: Error occurred \(ID: [A-F0-9]{12}\)$/', $params['message'] ?? ''));
+        $this->assertSame('serverFail', $refused()['type']);
+        $this->assertMatchesRegularExpression('/^Could not translate the message: Error occurred \(ID: [A-F0-9]{12}\)$/', $refused()['description']);
         \Log::shouldHaveReceived('error')->withArgs(fn ($message) => str_contains($message, 'Translation of thread '.$thread->id.':') && str_contains($message, 'Service unavailable'));
 
         // The AI unavailable (an error page from Cloudflare in front of it): it says so.
         ThreadTranslator::fake(function () {
             throw \Laravel\Ai\Exceptions\ProviderOverloadedException::forProvider('xai');
         });
-        $history()->call('translate', $thread->id)->assertDispatched('fruit-toast', fn ($name, $params) => ($params['tone'] ?? '') === 'danger'
-            && preg_match('/^Could not translate the message: The AI isn’t answering right now \(ID: [A-F0-9]{12}\)$/u', $params['message'] ?? ''));
+        $this->assertMatchesRegularExpression('/^Could not translate the message: The AI isn’t answering right now \(ID: [A-F0-9]{12}\)$/u', $refused()['description']);
 
         Option::set('aiassistant.daily_tokens', 1);
         Option::$cache = [];
         \App\Ai\Usage::create(['mailbox_id' => $this->mailbox->id, 'feature' => 'summary', 'input_tokens' => 5]);
         ThreadTranslator::fake()->preventStrayPrompts();
-        $history()->call('translate', $thread->id)->assertToasted('This mailbox has used its AI tokens for today.', 'danger');
+        $this->assertSame(['type' => 'overQuota', 'description' => 'This mailbox has used its AI tokens for today.'], $refused());
+    }
+
+    /**
+     * Message/translate as the user (the request the message's Translate makes).
+     */
+    protected function translate(Thread $thread)
+    {
+        return $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Message/translate', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [(string) $thread->id]], 't']],
+        ])->assertOk();
     }
 
     /**
@@ -405,8 +414,10 @@ class AiTranslationsTest extends FeatureTestCase
 
             return ['translation' => 'Where is my order?', 'same_language' => false, 'detected_language' => 'nl'];
         });
-        $streamed = $this->streamed(fn () => Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $this->conversation])->call('translate', $thread->id));
-        $this->assertSame([['type' => 'directive', 'content' => '', 'mode' => 'default', 'name' => 'keep-alive']], $streamed);
+        $response = $this->translate($thread);
+        // A space while it waits, which JSON allows before the answer.
+        $this->assertSame(' {', substr($response->streamedContent(), 0, 2));
+        $this->assertSame([(string) $thread->id], $response->json('methodResponses.0.1.translated'));
         $this->assertSame('Where is my order?', Translations::get($thread->fresh(), 'en'));
     }
 

@@ -395,15 +395,14 @@ class FetchEmailsProcessMessageTest extends FeatureTestCase
     {
         [$conversation] = $this->receiveFromCustomer(['date' => now()->subDays(3)->format('r')]);
         $thread = $conversation->threads()->first();
-        $both = e(__('Received: :date', ['date' => \App\User::dateFormat($thread->created_at)])."\n".__('Sent: :date', ['date' => \App\User::dateFormat($thread->sent_at)]));
+        $history = fn ($conversation) => $this->paneData($this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $conversation->id])))['messages'];
 
-        $this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $conversation->id]))
-            ->assertSee('title="'.$both.'"', false);
+        // (public/js/app/pane.js: its title, "Received: …" and "Sent: …".)
+        $message = $history($conversation)[0];
+        $this->assertSame([$thread->created_at->toIso8601ZuluString(), $thread->sent_at->toIso8601ZuluString()], [$message['createdAt'], $message['sentAt']]);
 
         [$conversation] = $this->receiveFromCustomer(['message_id' => 'now@customer.example.org', 'subject' => 'Just sent', 'date' => now()->format('r')]);
-        $this->actingAs($this->agent)->followingRedirects()->get(route('conversations.view', ['id' => $conversation->id]))
-            ->assertSee('title="'.e(\App\User::dateFormat($conversation->threads()->first()->created_at)).'"', false)
-            ->assertDontSee(e(__('Received: :date', ['date' => ''])), false);
+        $this->assertNull($history($conversation)[0]['sentAt']);
     }
 
     /**

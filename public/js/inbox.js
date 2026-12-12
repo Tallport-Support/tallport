@@ -17,7 +17,7 @@
 (function () {
     'use strict';
 
-    var VERSION = 3;
+    var VERSION = 4;
     var PANES = 200;
     var TEMPORARY_DAYS = 3;
     var POLL_MS = 60000;
@@ -67,7 +67,7 @@
             var req = indexedDB.open(dbName, VERSION);
             req.onupgradeneeded = function (event) {
                 var db = req.result;
-                // Before the API (version 3): list rows by number IDs. From the start.
+                // Before the API (version 3): list rows by number IDs; before messages (4). From the start.
                 Array.prototype.slice.call(db.objectStoreNames).forEach(function (name) {
                     db.deleteObjectStore(name);
                 });
@@ -78,6 +78,8 @@
                 db.createObjectStore('meta', { keyPath: 'k' });
                 // Snapshots of conversations as they were shown (conversations.js).
                 db.createObjectStore('panes', { keyPath: 'id' }).createIndex('saved', 'saved');
+                // Conversations' messages (Message/get), as the app draws them (public/js/app/messages.js).
+                db.createObjectStore('messages', { keyPath: 'id' }).createIndex('saved', 'saved');
             };
             dbPromise = request(req);
         }
@@ -120,10 +122,11 @@
     /** Everything gone (a new session, another scope, a cursor too old): synced anew. */
     function wipe() {
         return open().then(function (db) {
-            var tx = db.transaction(['conversations', 'meta', 'panes'], 'readwrite');
+            var tx = db.transaction(['conversations', 'meta', 'panes', 'messages'], 'readwrite');
             tx.objectStore('conversations').clear();
             tx.objectStore('meta').clear();
             tx.objectStore('panes').clear();
+            tx.objectStore('messages').clear();
             return new Promise(function (resolve) { tx.oncomplete = resolve; tx.onerror = resolve; });
         });
     }
@@ -511,11 +514,32 @@
      * what it showed (App\Inbox\Sync::paneVersions()); the most recent few hundred.
      */
     function savePane(id, version, parts) {
+        return saveRecent('panes', id, version, parts);
+    }
+
+    /** A conversation's messages, with the paneVersion they are of; the most recent few hundred. */
+    function saveMessages(id, version, list) {
+        return saveRecent('messages', id, version, list);
+    }
+
+    /** A conversation's messages as kept ({version, list}), or null. */
+    function messages(id) {
+        if (!dbName) {
+            return Promise.resolve(null);
+        }
+        return store('messages').then(function (s) { return request(s.get(String(id))); }).then(function (found) {
+            return found ? decrypt(found.box).then(function (list) { return { version: found.version, list: list }; }) : null;
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    function saveRecent(name, id, version, value) {
         if (!dbName || !version) {
             return Promise.resolve();
         }
-        return encrypt(parts).then(function (box) {
-            return store('panes', 'readwrite').then(function (s) {
+        return encrypt(value).then(function (box) {
+            return store(name, 'readwrite').then(function (s) {
                 return request(s.put({ id: String(id), version: version, saved: Date.now(), box: box })).then(function () {
                     return request(s.count());
                 }).then(function (count) {
@@ -659,6 +683,8 @@
         paneWanted: paneWanted,
         fetchPane: fetchPane,
         savePane: savePane,
+        messages: messages,
+        saveMessages: saveMessages,
     };
 
     // Livewire starts before the page is loaded.

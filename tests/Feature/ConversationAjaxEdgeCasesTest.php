@@ -7,7 +7,6 @@ use App\Conversation;
 use App\Folder;
 use App\Livewire\ConversationComposer;
 use App\Livewire\ConversationList;
-use App\Livewire\ConversationThread;
 use App\SendLog;
 use App\Thread;
 use App\User;
@@ -192,10 +191,8 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
 
     public function testEditingAMissingThread()
     {
-        $conversation = $this->receiveConversation();
-
-        Livewire::actingAs($this->agent)->test(ConversationThread::class, ['conversation' => $conversation])
-            ->call('edit', 999999)->assertSet('editing', null);
+        $this->actingAs($this->agent)->get(route('conversations.ajax_html', ['action' => 'edit_thread', 'thread_id' => 999999]))->assertNotFound();
+        $this->actingAs($this->agent)->get(route('conversations.ajax_html', ['action' => 'edit_thread']))->assertNotFound();
     }
 
     // Empty folder.

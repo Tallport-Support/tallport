@@ -27,7 +27,7 @@ class Conversations extends Type
         'id', 'number', 'mailboxId', 'folderIds', 'status', 'state', 'type', 'channel', 'channelName',
         'assigneeId', 'customer', 'subject', 'translatedSubject', 'preview', 'listPreview', 'keywords',
         'messageCount', 'hasAttachment', 'isExpired', 'createdBy', 'lastReplyBy', 'lastActivityAt', 'lastReplyAt', 'lastSentAt', 'closedAt',
-        'updatedAt', 'userUpdatedAt', 'createdAt', 'paneVersion',
+        'updatedAt', 'userUpdatedAt', 'createdAt', 'paneVersion', 'summary', 'isFollowing',
     ];
 
     /**
@@ -165,7 +165,7 @@ class Conversations extends Type
 
     /**
      * What the user changes (/set), each as the app does it (its lineitem, notifications, hooks):
-     * read and starred for them (keywords $seen, $flagged), status, assignee, and to the Deleted
+     * read and starred for them (keywords $seen, $flagged), status, assignee, subject, and to the Deleted
      * folder and back (state). Destroyed: deleted forever, only from Deleted. Each update is whole
      * or not at all. New conversations aren't made here.
      */
@@ -293,13 +293,19 @@ class Conversations extends Type
                     }
                     $change['state'] = $value;
                     break;
+                case 'subject':
+                    if (!is_string($value) || trim($value) === '') {
+                        throw new SetError('invalidProperties', 'subject is text.', ['subject']);
+                    }
+                    $change['subject'] = trim($value);
+                    break;
                 default:
                     throw new SetError('invalidProperties', 'Not set here.', [$path]);
             }
         }
 
         $user = $this->user;
-        if ((isset($change['status']) || isset($change['assignee'])) && !$user->can('update', $conversation)) {
+        if ((isset($change['status']) || isset($change['assignee']) || isset($change['subject'])) && !$user->can('update', $conversation)) {
             throw new SetError('forbidden', __('Not enough permissions'));
         }
         if (isset($change['state']) && $change['state'] != $conversation->state && !$user->can('delete', $conversation)) {
@@ -326,6 +332,9 @@ class Conversations extends Type
         }
         if (($change['state'] ?? null) === Conversation::STATE_DELETED && $conversation->state != Conversation::STATE_DELETED) {
             $conversation->deleteToFolder($user);
+        }
+        if (isset($change['subject']) && $change['subject'] !== $conversation->getSubject()) {
+            $conversation->changeSubject($change['subject'], $user);
         }
         if (isset($change['seen'])) {
             $change['seen'] ? ConversationRead::markRead($conversation->id, $user) : ConversationRead::markUnread($conversation->id, $user);
@@ -517,12 +526,15 @@ class Conversations extends Type
         // As the list shows them: in the user's language.
         $subjects = \App\Ai\Translations::subjects($conversations, $this->user);
         $previews = \App\Ai\Translations::previews($conversations, $this->user);
+        $following = array_flip(\App\Follower::where('user_id', $this->user->id)->whereIn('conversation_id', $conversations->pluck('id'))->pluck('conversation_id')->all());
         foreach ($conversations as $conversation) {
             $id = $conversation->id;
             $open = in_array($conversation->status, [Conversation::STATUS_ACTIVE, Conversation::STATUS_PENDING]) && $conversation->state == Conversation::STATE_PUBLISHED;
             $folders = array_merge($this->folderIds($conversation, $conversation->user_id == $this->user->id && $open, $indirect[$id] ?? collect()), $all[$id] ?? []);
             $customer = $conversation->customer;
-            $one_liner = \App\Ai\Summaries::getAny($conversation, \App\Ai\Settings::language($conversation->mailbox_cached, $this->user))['one_liner'] ?? '';
+            $language = \App\Ai\Settings::language($conversation->mailbox_cached, $this->user);
+            $summary = \App\Ai\Summaries::get($conversation, $language) ?: \App\Ai\Summaries::getAny($conversation, $language);
+            $one_liner = trim($summary['one_liner'] ?? '');
             $objects[$id] = [
                 'id'                => (string) $id,
                 'number'            => (int) $conversation->number,
@@ -535,9 +547,11 @@ class Conversations extends Type
                 'channelName'       => $conversation->hasChannel() ? ($conversation->getChannelName() ?: __('Chat')) : null,
                 'assigneeId'        => $conversation->user_id ? (string) $conversation->user_id : null,
                 'customer'          => [
-                    'id'    => $conversation->customer_id ? (string) $conversation->customer_id : null,
-                    'name'  => $customer ? $customer->getFullName(true) : (string) $conversation->customer_email,
-                    'email' => (string) $conversation->customer_email,
+                    'id'       => $conversation->customer_id ? (string) $conversation->customer_id : null,
+                    'name'     => $customer ? $customer->getFullName(true) : (string) $conversation->customer_email,
+                    'email'    => (string) $conversation->customer_email,
+                    'initials' => $customer ? (mb_strtoupper(mb_substr((string) $customer->first_name, 0, 1).mb_substr((string) $customer->last_name, 0, 1)) ?: mb_strtoupper(mb_substr((string) $customer->getMainEmail(), 0, 1))) : '',
+                    'photoUrl' => $customer && $customer->photo_url ? $customer->getPhotoUrl() : null,
                 ],
                 'subject'           => (string) $conversation->getSubject(),
                 'translatedSubject' => $subjects[$id] ?? null,
@@ -561,6 +575,15 @@ class Conversations extends Type
                 'createdAt'         => self::date($conversation->created_at),
                 // What its pane shows, in short (the browser's snapshots of it: App\Inbox\Sync::paneVersions()).
                 'paneVersion'       => $panes[$id] ?? null,
+                // The AI's summary (App\Ai\Summaries) in their language, else another: where it stands, and
+                // for a long one what's been tried and what's open.
+                'summary'           => $one_liner !== '' ? [
+                    'oneLiner'   => $one_liner,
+                    'background' => array_values(array_filter(array_map(fn ($line) => trim(preg_replace('/^[-*]\s+/', '', trim($line))), preg_split('/\r\n|\r|\n/', trim($summary['background'] ?? ''))), fn ($line) => $line !== '')),
+                    'at'         => self::date($summary['at'] ?? null),
+                ] : null,
+                // The user follows it (its notifications).
+                'isFollowing'       => isset($following[$id]),
             ];
         }
 

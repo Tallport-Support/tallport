@@ -70,21 +70,20 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertSame('suppressed', $email->delivery_problem['kind']);
         $this->assertSame($thread->id, $email->delivery_problem['thread_id']);
 
-        $this->viewConversation($conversation)
-            ->assertSee('class="delivery-report__recipient">jamie.doe@customer.example.org</a>', false)
-            ->assertSee('Not sent to')
-            ->assertSee('Suppressed by Amazon SES')
-            ->assertSee("The address is on the sending service's suppression list")
-            ->assertSee('Other conversations: 1')
-            // The original, to read in place.
-            ->assertSee('Payment Confirmation for Your Example Shop Service')
-            ->assertSee('Invoice Number: 100001')
-            ->assertSee('Invoice-100001.pdf')
-            // The report itself, collapsed.
-            ->assertSee('Delivery Report')
-            ->assertSee('Feedback-Type: abuse')
-            // The customer's profile.
-            ->assertSee('Bounced '.date('M j, Y', strtotime('now')).' (Suppressed)', false);
+        $page = $this->viewConversation($conversation);
+        $report = $this->paneMessage($page, $thread->id)['deliveryReport'];
+        $this->assertStringContainsString('Not sent to <a href="'.e($conversation->customer->url()).'" class="delivery-report__recipient">jamie.doe@customer.example.org</a>', $report['headlineHtml']);
+        $this->assertSame('Suppressed by Amazon SES', $report['reporter']);
+        $this->assertStringContainsString("The address is on the sending service's suppression list", $report['reason']);
+        $this->assertSame(1, $report['otherConversations']['count']);
+        // The original, to read in place.
+        $this->assertSame('Payment Confirmation for Your Example Shop Service', $report['original']['subject']);
+        $this->assertStringContainsString('Invoice Number: 100001', $report['originalBodyHtml']);
+        $this->assertSame(['Invoice-100001.pdf'], array_column($report['originalAttachments'], 'name'));
+        // The report itself, collapsed.
+        $this->assertStringContainsString('Feedback-Type: abuse', $report['details']);
+        // The customer's profile.
+        $page->assertSee('Bounced '.date('M j, Y', strtotime('now')).' (Suppressed)', false);
     }
 
     /**
@@ -115,14 +114,15 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertSame($reply->id, $bounce_thread->getSendStatusData()['bounce_for_thread']);
         $this->assertSame('5.1.1', $bounce_thread->getSendStatusData()['status_code']);
 
-        $this->viewConversation($bounce)
-            ->assertSee('Not delivered to')
-            ->assertSee('The address does not exist.')
-            ->assertSee('Reported by Gmail')
-            ->assertSeeInOrder(['<code>5.1.1</code>', '550-5.1.1 The email account that you tried to reach does not exist.'], false)
-            ->assertSee('#thread-'.$reply->id, false)
-            ->assertSee('We sent you a new link.');
-        $this->viewConversation($conversation)->assertSee('Message not sent to customer')->assertSee('#thread-id='.$bounce_thread->id, false);
+        $report = $this->paneMessage($this->viewConversation($bounce), $bounce_thread->id)['deliveryReport'];
+        $this->assertStringContainsString('Not delivered to', $report['headlineHtml']);
+        $this->assertSame(['The address does not exist.', 'Reported by Gmail', '5.1.1'], [$report['reason'], $report['reporter'], $report['status']]);
+        $this->assertStringContainsString('550-5.1.1 The email account that you tried to reach does not exist.', $report['diagnostic']);
+        $this->assertSame(['conversationId' => (string) $conversation->id, 'number' => (int) $conversation->number, 'messageId' => (string) $reply->id], $report['reportFor']);
+        $this->assertStringContainsString('We sent you a new link.', $report['originalBodyHtml']);
+        // Message not sent to customer (Message bounced (#…)).
+        $error = $this->paneMessage($this->viewConversation($conversation), $reply->id)['sendError'];
+        $this->assertSame(['conversationId' => (string) $bounce->id, 'number' => (int) $bounce->number, 'messageId' => (string) $bounce_thread->id], $error['bouncedBy']);
     }
 
     /**
@@ -196,11 +196,10 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertSame('complaint', $reply->getSendStatusData()['complaint']['kind']);
         $this->assertSame($report->id, $reply->getSendStatusData()['complaint']['conversation_id']);
         $this->assertSame(1, SendLog::where('thread_id', $reply->id)->where('status', SendLog::STATUS_COMPLAINED)->where('email', 'casey.jones@mail.example.org')->count());
-        $this->viewConversation($conversation)
-            ->assertSee('Reported as spam by the recipient')
-            ->assertSee('#thread-'.$report->threads()->first()->id, false)
-            ->assertDontSee('Message not sent to customer')
-            ->assertDontSee('btn-thread-retry', false);
+        $message = $this->paneMessage($this->viewConversation($conversation), $reply->id);
+        $this->assertSame(['complaint', 'Reported as spam by the recipient'], [$message['deliveryNotice']['kind'], $message['deliveryNotice']['text']]);
+        $this->assertStringContainsString('#thread-'.$report->threads()->first()->id.'"', $message['deliveryNotice']['detailsHtml']);
+        $this->assertNull($message['sendError'], 'Not "Message not sent to customer", nor Retry.');
     }
 
     /**
@@ -221,16 +220,16 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertEquals($status, $reply->send_status);
         $this->assertSame('delayed', $reply->getSendStatusData()['delivery_delayed']['kind']);
         $this->assertTrue(SendLog::where('thread_id', $reply->id)->where('status', SendLog::STATUS_ACCEPTED)->where('status_message', 'like', 'Delivery delayed%')->exists());
-        $this->viewConversation($conversation)
-            ->assertSee('Delivery delayed (')
-            ->assertDontSee('Message not sent to customer');
+        $message = $this->paneMessage($this->viewConversation($conversation), $reply->id);
+        $this->assertSame('Delivery delayed', $message['deliveryNotice']['text']);
+        $this->assertNull($message['sendError']);
 
         $this->receiveEmail($this->mailbox, str_replace('TP_reply-123-0123456789abcdef@help.example.net', $message_id, file_get_contents(__DIR__.'/../Messages/delivery-report-tallport-reply.eml')));
 
         $this->assertEquals(SendLog::STATUS_DELIVERY_ERROR, $reply->fresh()->send_status);
-        $this->viewConversation($conversation)
-            ->assertSee('Message not sent to customer')
-            ->assertDontSee('Delivery delayed (');
+        $message = $this->paneMessage($this->viewConversation($conversation), $reply->id);
+        $this->assertNotNull($message['sendError'], 'Message not sent to customer.');
+        $this->assertNull($message['deliveryNotice']);
     }
 
     /**

@@ -117,7 +117,7 @@ class Translations
 
     /**
      * A message in a notification email as the user reads it on the page
-     * (conversations/partials/thread): its translation and a note saying what it is, the
+     * (as the app shows it, App\Jmap\Types\Messages): its translation and a note saying what it is, the
      * original left out. Null: read as written. Asks for no translation.
      *
      * @return array|null html, note

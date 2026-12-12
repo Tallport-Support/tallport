@@ -15,10 +15,13 @@ use App\Workflows\Conditions;
 use App\Workflows\Runner;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 class DatabaseSeederTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $sample_storage;
 
     protected function setUp(): void
@@ -205,11 +208,8 @@ class DatabaseSeederTest extends FeatureTestCase
         $agent->locale = 'de';
         $this->actingAs($agent);
         $thread = Thread::where('type', Thread::TYPE_CUSTOMER)->first();
-        $html = view('conversations.partials.ai_translation', [
-            'thread' => $thread,
-            'conversation' => $thread->conversation,
-        ])->render();
-        $this->assertStringContainsString('Sample translation (Deutsch)', $html);
+        $translation = $this->result('Message/get', ['ids' => [(string) $thread->id], 'properties' => ['translation']], $agent)['list'][0]['translation'];
+        $this->assertStringContainsString('Sample translation (Deutsch)', $translation['html']);
         $before = $this->snapshot();
         $this->artisan('db:seed', ['--force' => true])->assertExitCode(0);
         $this->assertSame($before, $this->snapshot());
@@ -522,9 +522,9 @@ class DatabaseSeederTest extends FeatureTestCase
                 $this->assertStringContainsString('https://images.example.invalid/', $thread->body_original);
                 $source = \App\Incoming\Parser::parse(\App\Incoming\RawSources::get($thread));
                 $this->assertStringContainsString('<img src="https://images.example.invalid/', $source->htmlBody());
-                $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
-                    ->assertSee('Images from other servers are not shown.')
-                    ->assertSee('data-blocked-src="https://images.example.invalid/', false);
+                $message = $this->paneMessage($this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk(), $thread->id);
+                $this->assertSame(1, $message['externalImages']['count'], 'Images from other servers are not shown.');
+                $this->assertStringContainsString('data-blocked-src="https://images.example.invalid/', $message['bodyHtml']);
             }
         }
         $before = $this->snapshot();

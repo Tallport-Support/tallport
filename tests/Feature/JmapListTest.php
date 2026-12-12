@@ -118,7 +118,7 @@ class JmapListTest extends FeatureTestCase
         $mailbox = $this->result('Mailbox/get', ['ids' => [(string) $this->mailbox->id]])['list'][0];
         $this->assertSame([(string) $this->agent->id, (string) $bea->id, (string) $zoe->id], $mailbox['assignableUserIds'], 'By name; not a hidden admin.');
         $users = collect($this->result('User/get', ['ids' => [(string) $zoe->id]])['list']);
-        $this->assertSame([['id' => (string) $zoe->id, 'name' => 'Zoe Zed', 'firstName' => 'Zoe']], $users->all());
+        $this->assertSame([['id' => (string) $zoe->id, 'name' => 'Zoe Zed', 'firstName' => 'Zoe', 'initials' => 'ZZ', 'photoUrl' => null]], $users->all());
     }
 
     public function testConversationsByStatusAndExpired()

@@ -11,7 +11,7 @@ use App\User;
  */
 class Users extends Type
 {
-    const PROPERTIES = ['id', 'name', 'firstName'];
+    const PROPERTIES = ['id', 'name', 'firstName', 'initials', 'photoUrl'];
 
     public function get(array $arguments)
     {
@@ -29,7 +29,13 @@ class Users extends Type
         }
         $objects = [];
         foreach ($users as $user) {
-            $objects[$user->id] = ['id' => (string) $user->id, 'name' => (string) $user->getFullName(), 'firstName' => (string) $user->getFirstName()];
+            $objects[$user->id] = [
+                'id'        => (string) $user->id,
+                'name'      => (string) $user->getFullName(),
+                'firstName' => (string) $user->getFirstName(),
+                'initials'  => (string) $user->getInitials(),
+                'photoUrl'  => $user->getPhotoUrl(false) ?: null,
+            ];
         }
 
         return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));

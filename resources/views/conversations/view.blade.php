@@ -42,5 +42,9 @@
 @section('content')
     @include('partials/flash_messages')
 
+    {{-- The conversation, drawn by the browser (public/js/app/pane.js) from the API's answers given
+         here (App\Misc\BrowserApp::paneData()), around the server's part: its composer. --}}
+    <div class="conv-app-pane" data-app-pane></div>
+    <script type="application/json" class="app-pane-data">{!! json_encode(App\Misc\BrowserApp::paneData(Auth::user(), $conversation), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
     <livewire:conversation-pane :conversation="$conversation" :folder="$folder" />
 @endsection

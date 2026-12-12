@@ -114,12 +114,6 @@ class Runner
                 echo view('workflows/partials/run_menu', ['workflows' => $workflows])->render();
             }
         }, 20, 2);
-
-        \Eventy::addAction('thread.meta', function ($thread) {
-            if ($thread->type != Thread::TYPE_LINEITEM && ($workflow_id = $thread->getMeta(Actions::META_WORKFLOW))) {
-                echo view('workflows/partials/thread_meta', ['workflow' => Workflow::find($workflow_id)])->render();
-            }
-        }, 20, 1);
     }
 
     /**

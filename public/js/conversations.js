@@ -885,9 +885,9 @@ var paneDraw = function (parts) {
 	});
 	// The copy can be scrolled with the keyboard (it's inert: nothing in it takes focus).
 	var scroll = document.getElementById('app-content-scroll');
-	var heading = document.querySelector('.conv-pane.pane-local #conv-subject h2, .conv-pane.pane-local .conv-heading__customer');
-	// (A chat's copy: its history is the region that scrolls, and takes the focus itself.)
-	if (scroll && !scroll.hasAttribute('tabindex') && !document.querySelector('.conv-pane.pane-local .f-history')) {
+	var heading = document.querySelector('#conv-subject h2, .conv-heading--chat .conv-heading__customer');
+	// (A chat: its history is the region that scrolls, and takes the focus itself.)
+	if (scroll && !scroll.hasAttribute('tabindex') && !document.querySelector('.conv-chat .f-history')) {
 		scroll.setAttribute('tabindex', '0');
 		scroll.setAttribute('role', 'region');
 		scroll.setAttribute('aria-label', heading ? heading.textContent.trim() : document.title);
@@ -1040,19 +1040,7 @@ document.addEventListener('livewire:navigated', function () {
 			}
 		});
 	}
-	// The message its address names (/mailbox/support/drafts/1042/58231): in view, marked a moment.
-	var focus_thread = document.body.getAttribute('data-focus-thread');
-	var focused = focus_thread ? document.getElementById('thread-'+focus_thread) : null;
-	if (focused) {
-		focused.scrollIntoView({block: 'center'});
-		// Keyboard and screen readers start there too.
-		focused.setAttribute('tabindex', '-1');
-		focused.focus({preventScroll: true});
-		focused.classList.add('thread-focused');
-		setTimeout(function () {
-			focused.classList.remove('thread-focused');
-		}, 3000);
-	}
+	// (The message its address names is brought into view by the app: public/js/app/pane.js.)
 	// After a message sent in the chat view, the next one can be typed right away.
 	if (sessionStorageGet('tallport_chat_focus') == document.body.getAttribute('data-conversation_id')) {
 		sessionStorageSet('tallport_chat_focus', '');
@@ -1345,11 +1333,10 @@ document.addEventListener('alpine:init', function () {
 			},
 
 			// The message, shown while it's sent: at the end of the chat's history, or above the
-			// email view's messages. The history's next render replaces it.
+			// email view's messages, in the list the history keeps for it (public/js/app/pane.js),
+			// which empties it when the history next changes.
 			showSending: function (html) {
-				var list = chat
-					? Array.prototype.slice.call(document.querySelectorAll('.conv-history .f-thread')).pop()
-					: document.getElementById('conv-layout-main');
+				var list = document.querySelector('[data-sending-host]');
 				if (!list || !stripTags(html).trim()) {
 					return null;
 				}
@@ -1395,11 +1382,7 @@ document.addEventListener('alpine:init', function () {
 				message.appendChild(header);
 				message.appendChild(body);
 				item.appendChild(message);
-				if (chat) {
-					list.appendChild(item);
-				} else {
-					list.insertBefore(item, list.firstChild);
-				}
+				list.appendChild(item);
 				return item;
 			},
 

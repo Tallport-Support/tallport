@@ -126,20 +126,10 @@ class ExternalImages
     }
 
     /**
-     * The conversation view: the body without them, and a notice above it.
+     * The conversation view: the body without them (the API counts them: blockedCount()).
      */
     public static function listen()
     {
-        \Eventy::addAction('thread.before_body', function ($thread) {
-            if (!self::appliesTo($thread)) {
-                return;
-            }
-            [, $count] = self::checked($thread);
-            if ($count) {
-                echo view('conversations/partials/external_images_notice', ['thread' => $thread])->render();
-            }
-        }, 17, 1);
-
         \Eventy::addFilter('thread.body_output', function ($body, $thread) {
             if (!self::appliesTo($thread)) {
                 return $body;
@@ -157,6 +147,15 @@ class ExternalImages
         $html = $thread->getCleanBodyOriginal();
 
         return self::appliesTo($thread) ? self::block($html)[0] : $html;
+    }
+
+    /**
+     * How many images the conversation view leaves out of a thread's body (0: none, or it
+     * applies to none).
+     */
+    public static function blockedCount(Thread $thread)
+    {
+        return self::appliesTo($thread) ? self::checked($thread)[1] : 0;
     }
 
     protected static function checked(Thread $thread, $body = null)

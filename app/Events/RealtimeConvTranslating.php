@@ -55,7 +55,7 @@ class RealtimeConvTranslating implements ShouldBroadcastNow
 
     /**
      * For users who can see the conversation and read it in that language: the translations made
-     * safe to show, as the message's translation is (conversations/partials/ai_translation).
+     * safe to show, as the message's translation is (App\Jmap\Types\Messages::translation()).
      */
     public static function processPayload($payload)
     {

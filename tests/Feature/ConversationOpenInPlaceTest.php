@@ -46,9 +46,9 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         ]);
 
         $pane = Livewire::actingAs($this->agent)->test(ConversationPane::class, ['conversation' => $first, 'folder' => $first->folder])
-            ->assertSee('Broken zipper')
+            ->assertSet('conversation_id', $first->id)
             ->dispatch('conversation-open', id: $second->id, folder_id: $first->folder_id)
-            ->assertSee('Lost parcel')->assertDontSee('Broken zipper')
+            ->assertSet('conversation_id', $second->id)
             // At the folder it was opened from (App\Misc\Addresses).
             ->assertDispatched('conversation-opened', id: $second->id, url: url('/mailbox/'.$second->mailbox->slug.'/unassigned/'.$second->number))
             // No build of the styles to compare where minifying is off (tests).
@@ -116,10 +116,6 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         // Shown anew only when it's this one.
         $this->assertArrayNotHasKey('html', $pane->dispatch('conversation-changed', ids: [$conversation->id + 1000])->effects);
         $this->assertArrayHasKey('html', $pane->dispatch('conversation-changed', ids: [$conversation->id])->effects);
-        Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationSubject::class, ['conversation' => $conversation])
-            ->tap(fn () => \App\Conversation::where('id', $conversation->id)->update(['status' => Conversation::STATUS_CLOSED]))
-            ->dispatch('conversation-changed', ids: [$conversation->id + 1000])->assertDontSee('Closed')
-            ->dispatch('conversation-changed', ids: [$conversation->id])->assertSee('Closed');
     }
 
     public function testAnotherFolderOpensInPlace()
@@ -144,14 +140,14 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
             ->dispatch('folder-open', folder_id: $mine_folder->id)->assertSee($mine_folder->getTypeName());
         Livewire::actingAs($this->agent)->test(ConversationPane::class, ['conversation' => $unassigned, 'folder' => $unassigned->folder])
             ->dispatch('folder-open', folder_id: $mine_folder->id)
-            ->assertSee('Lost parcel')->assertDispatched('conversation-opened', id: $mine->id, folder_id: $mine_folder->id)
+            ->assertSet('conversation_id', $mine->id)->assertDispatched('conversation-opened', id: $mine->id, folder_id: $mine_folder->id)
             // An empty folder: without a conversation, in place too.
             ->dispatch('folder-open', folder_id: $closed_folder->id)
-            ->assertNoRedirect()->assertSet('conversation_id', null)->assertSee('No conversation selected')->assertDontSee('Lost parcel')
+            ->assertNoRedirect()->assertSet('conversation_id', null)->assertSee('No conversation selected')
             ->assertDispatched('conversation-opened', id: null, folder_id: $closed_folder->id, mailbox_id: $this->mailbox->id, url: \App\Misc\Addresses::folderUrl($closed_folder))
             // And from there another folder again.
             ->dispatch('folder-open', folder_id: $mine_folder->id)
-            ->assertSee('Lost parcel')->assertDispatched('conversation-opened', id: $mine->id);
+            ->assertSet('conversation_id', $mine->id)->assertDispatched('conversation-opened', id: $mine->id);
 
         // A narrow window, where the list goes first: the folder's page.
         Livewire::withCookie('tallport_narrow', '1')->actingAs($this->agent)->test(ConversationPane::class, ['conversation' => $unassigned, 'folder' => $unassigned->folder])
@@ -180,10 +176,10 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         Livewire::actingAs($this->agent)->test(ConversationPane::class, ['folder' => $closed_folder])
             ->assertSee('No conversation selected')
             ->dispatch('folder-open', folder_id: $unassigned->folder_id)
-            ->assertSee('Broken zipper')->assertDispatched('conversation-opened', id: $unassigned->id);
+            ->assertSet('conversation_id', $unassigned->id)->assertDispatched('conversation-opened', id: $unassigned->id);
         Livewire::actingAs($this->agent)->test(ConversationPane::class, ['folder' => $closed_folder])
             ->dispatch('conversation-open', id: $unassigned->id, folder_id: $unassigned->folder_id)
-            ->assertSee('Broken zipper')->assertDispatched('conversation-opened', id: $unassigned->id);
+            ->assertSet('conversation_id', $unassigned->id)->assertDispatched('conversation-opened', id: $unassigned->id);
         Livewire::actingAs($this->agent)->test(ConversationToolbar::class, ['folder' => $closed_folder])
             ->assertDontSeeHtml('conv-actions')
             ->dispatch('conversation-open', id: $unassigned->id, folder_id: $unassigned->folder_id)->assertSeeHtml('conv-actions');

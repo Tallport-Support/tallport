@@ -63,6 +63,23 @@ class Summaries
     }
 
     /**
+     * What opening a conversation asks of the AI, in the user's language, as showing it did: its
+     * summary when stale, and the translations of customers' messages still missing.
+     */
+    public static function opened(Conversation $conversation, $user)
+    {
+        $language = Settings::language($conversation->mailbox, $user);
+        if (self::isWanted($conversation) && self::isStale($conversation, $language)) {
+            \App\Jobs\AiSummarizeConversation::request($conversation, $language);
+        }
+        $threads = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->where('state', '!=', Thread::STATE_DRAFT)->get();
+        foreach ($threads as $thread) {
+            $thread->setRelation('conversation', $conversation);
+            Translations::forThread($thread, $user);
+        }
+    }
+
+    /**
      * Make (or remake) the summary in a language.
      */
     public static function summarize(Conversation $conversation, $language)

@@ -217,14 +217,14 @@ class NostrTest extends FeatureTestCase
     public function testMessageSenderShowsBeforeTheDeviceHasAName()
     {
         $cfg = $this->setUpNostr();
-        $page = '/conversation/'.$this->receive($cfg, 'Hello')->conversation_id;
+        $thread = $this->receive($cfg, 'Hello');
+        $sender = fn () => $this->paneMessage($this->actingAs($this->agent)->get('/conversation/'.$thread->conversation_id)->assertStatus(200), $thread->id)['nostrSender'];
 
         // Empty until a module names the device, which fills it in on the open page.
-        $device = '<span class="nostr-device-label" data-nostr-pubkey="'.$this->customer_pubkey.'">';
-        $this->actingAs($this->agent)->get($page)->assertStatus(200)->assertSee($device.'</span>', false);
+        $this->assertSame(['pubkey' => $this->customer_pubkey, 'label' => '', 'source' => ''], $sender());
 
         \Eventy::addFilter('nostr.message_source', fn () => 'Windows · 12VPX Neo 26.11.5');
-        $this->actingAs($this->agent)->get($page)->assertSee($device.'</span>', false)->assertSee('Windows · 12VPX Neo 26.11.5');
+        $this->assertSame('Windows · 12VPX Neo 26.11.5', $sender()['source']);
     }
 
     public function testCustomersKeysAndMerging()

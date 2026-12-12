@@ -427,7 +427,7 @@ class JmapTest extends FeatureTestCase
         $this->assertFalse($users->has((string) $stranger->id), 'Not of their mailboxes.');
         $this->assertFalse($users->has((string) $other->id));
         $assignee = $this->result('User/get', ['ids' => [(string) $other->id, (string) $stranger->id]]);
-        $this->assertSame([['id' => (string) $other->id, 'name' => 'Sam Agent', 'firstName' => 'Sam']], $assignee['list'], 'An assignee without access now.');
+        $this->assertSame([['id' => (string) $other->id, 'name' => 'Sam Agent', 'firstName' => 'Sam', 'initials' => 'SA', 'photoUrl' => null]], $assignee['list'], 'An assignee without access now.');
         $this->assertSame([(string) $stranger->id], $assignee['notFound']);
         $this->assertSame($users->count(), count($this->result('User/get', [])['list']), 'No ids: all.');
     }

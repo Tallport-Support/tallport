@@ -23,6 +23,11 @@ class Api
         'Folder/get'           => [Types\Folders::class, 'get', Session::TALLPORT],
         'Folder/set'           => [Types\Folders::class, 'set', Session::TALLPORT],
         'Mailbox/get'          => [Types\Mailboxes::class, 'get', Session::TALLPORT],
+        'Message/get'          => [Types\Messages::class, 'get', Session::TALLPORT],
+        'Message/query'        => [Types\Messages::class, 'query', Session::TALLPORT],
+        'Message/set'          => [Types\Messages::class, 'set', Session::TALLPORT],
+        'Message/retry'        => [Types\Messages::class, 'retry', Session::TALLPORT],
+        'Message/translate'    => [Types\Messages::class, 'translate', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
     ];
@@ -30,9 +35,20 @@ class Api
     protected $user;
 
     /**
+     * Methods that wait for the AI: a request with one is answered as a stream (JmapController),
+     * kept open by spaces before its JSON.
+     */
+    const WAITING = ['Message/translate'];
+
+    /**
      * The types made for this request, each once.
      */
     protected $types = [];
+
+    /**
+     * Sends something now and then while a method waits (WAITING).
+     */
+    protected $keep_alive = null;
 
     public function __construct(User $user)
     {
@@ -43,6 +59,16 @@ class Api
      * The response to a request's body: [HTTP status, data].
      */
     public function handle($body)
+    {
+        [$status, $request] = $this->request($body);
+
+        return $status ? [$status, $request] : $this->run($request);
+    }
+
+    /**
+     * A request's body checked: [null, the request], or a problem: [400, data].
+     */
+    public function request($body)
     {
         if (strlen($body) > Session::MAX_SIZE_REQUEST) {
             return $this->problem('urn:ietf:params:jmap:error:limit', 'The request is too large.', ['limit' => 'maxSizeRequest']);
@@ -72,6 +98,24 @@ class Api
             return $this->problem('urn:ietf:params:jmap:error:limit', 'Too many method calls.', ['limit' => 'maxCallsInRequest']);
         }
 
+        return [null, $request];
+    }
+
+    /**
+     * Whether a checked request has a method that waits for the AI.
+     */
+    public static function waits(array $request)
+    {
+        return (bool) array_intersect(array_column($request['methodCalls'], 0), self::WAITING);
+    }
+
+    /**
+     * A checked request's response, its calls in order: [200, data]. $keep_alive is called now
+     * and then while a method waits.
+     */
+    public function run(array $request, ?callable $keep_alive = null)
+    {
+        $this->keep_alive = $keep_alive;
         $responses = [];
         foreach ($request['methodCalls'] as [$name, $arguments, $call_id]) {
             try {
@@ -109,6 +153,9 @@ class Api
         }
         if (!isset($this->types[$method[0]])) {
             $this->types[$method[0]] = new $method[0]($this->user);
+        }
+        if (in_array($name, self::WAITING)) {
+            $this->types[$method[0]]->keepAlive($this->keep_alive);
         }
 
         return $this->types[$method[0]]->{$method[1]}($arguments);

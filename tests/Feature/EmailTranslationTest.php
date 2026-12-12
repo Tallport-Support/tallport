@@ -144,9 +144,12 @@ class EmailTranslationTest extends FeatureTestCase
         $this->streamed(fn () => $composer->call('previewTranslation', $markdown));
         $composer->call('sendTranslation', $markdown)->assertReturned('sent');
 
-        $html = $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->getContent();
+        $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
+        $message = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url()), $reply->id);
         // The picture right after the text, a thumbnail; what the customer got folded beside it.
-        $this->assertMatchesRegularExpression('#thread-content.*?See <strong>this</strong>:</p>\s*<p><a class="f-message__image attachment-link"[^>]*data-attachment-id="'.$attachment->id.'".*?f-message__original.*?Sent to the customer in Dutch.*?Zie <strong>dit</strong>#s', $html);
+        $this->assertMatchesRegularExpression('#See <strong>this</strong>:</p>\s*<p><a class="f-message__image attachment-link"[^>]*data-attachment-id="'.$attachment->id.'"#', $message['translation']['html']);
+        $this->assertSame(['written', 'Dutch'], [$message['translation']['mode'], $message['translation']['otherLanguageName']], 'Sent to the customer in Dutch:');
+        $this->assertStringContainsString('Zie <strong>dit</strong>', $message['bodyHtml']);
     }
 
     /**

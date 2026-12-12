@@ -148,8 +148,17 @@ class InboxSyncTest extends FeatureTestCase
         });
         $response = $this->actingAs($this->agent)->getJson(route('inbox.pane', ['id' => $conversation->id]))->assertOk()
             ->assertJsonPath('version', Sync::paneVersions([$conversation->fresh()])[$conversation->id]);
-        $this->assertStringContainsString('Waar is mijn bestelling?', $response->json('parts')['.conv-pane']);
+        $this->assertStringContainsString('data-app-server-pane', $response->json('parts')['.conv-pane']);
         $this->assertStringContainsString('conv-toolbar', $response->json('parts')['#conv-toolbar']);
+        // Its history, fetched ahead the same way (public/js/app/messages.js).
+        $history = $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [
+                ['Message/query', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'filter' => ['conversationId' => (string) $conversation->id]], 'q'],
+                ['Message/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, '#ids' => ['resultOf' => 'q', 'name' => 'Message/query', 'path' => '/ids']], 'g'],
+            ],
+        ])->assertOk()->json('methodResponses.1.1.list');
+        $this->assertStringContainsString('Where is my order?', $history[0]['bodyHtml']);
 
         \Queue::assertNothingPushed();
         $this->assertSame([], $writes, 'Nothing written.');

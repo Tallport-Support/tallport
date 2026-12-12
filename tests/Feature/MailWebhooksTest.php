@@ -130,14 +130,21 @@ class MailWebhooksTest extends FeatureTestCase
         $this->assertTrue(SendLog::where('thread_id', $reply->id)->where('status', SendLog::STATUS_COMPLAINED)->exists());
         $this->assertNotEquals(SendLog::STATUS_DELIVERY_ERROR, $reply->fresh()->send_status, 'A complaint means it was delivered.');
         $this->assertSame('Postmark', $reply->fresh()->getSendStatusData()['complaint']['reporter']);
-        $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->assertOk()
-            ->assertSee('Reported as spam by the recipient (Postmark, '.date('M j, Y').')', false)
-            ->assertDontSee('Message not sent to customer')
-            ->assertDontSee('btn-thread-retry', false);
+        $message = $this->replyAsShown($reply);
+        $this->assertSame(['Reported as spam by the recipient', 'Postmark, '.date('M j, Y')], [$message['deliveryNotice']['text'], $message['deliveryNotice']['detailsHtml']]);
+        $this->assertNull($message['sendError'], 'Not "Message not sent to customer", nor Retry.');
 
         // Sent again: recorded once.
         $this->postWebhook('postmark', $complaint)->assertOk();
         $this->assertSame(1, SendLog::where('thread_id', $reply->id)->where('status', SendLog::STATUS_COMPLAINED)->count());
+    }
+
+    /**
+     * The reply as the conversation's page carries it for the browser.
+     */
+    protected function replyAsShown($reply)
+    {
+        return $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->assertOk(), $reply->id);
     }
 
     protected function postmarkBounce($type)
@@ -164,16 +171,16 @@ class MailWebhooksTest extends FeatureTestCase
         $this->assertSame('delayed', $reply->getSendStatusData()['delivery_delayed']['kind']);
         $this->assertNull(Email::where('email', 'casey@customer.example.org')->first()->delivery_problem);
         $this->assertSame(1, SendLog::where('thread_id', $reply->id)->where('status_message', 'like', 'Delivery delayed%')->count(), 'Recorded once.');
-        $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->assertOk()
-            ->assertSee('Delivery delayed (Postmark, '.date('M j, Y').')', false)
-            ->assertDontSee('Message not sent to customer');
+        $message = $this->replyAsShown($reply);
+        $this->assertSame(['Delivery delayed', 'Postmark, '.date('M j, Y')], [$message['deliveryNotice']['text'], $message['deliveryNotice']['detailsHtml']]);
+        $this->assertNull($message['sendError']);
 
         $this->postWebhook('postmark', $this->postmarkBounce('HardBounce'))->assertOk();
 
         $this->assertEquals(SendLog::STATUS_DELIVERY_ERROR, $reply->fresh()->send_status);
-        $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->assertOk()
-            ->assertSee('Message not sent to customer')
-            ->assertDontSee('Delivery delayed (Postmark', false);
+        $message = $this->replyAsShown($reply);
+        $this->assertNotNull($message['sendError'], 'Message not sent to customer.');
+        $this->assertNull($message['deliveryNotice']);
 
         // A delay after the bounce doesn't change it back.
         SendLog::where('thread_id', $reply->id)->where('status_message', 'like', 'Delivery delayed%')->delete();

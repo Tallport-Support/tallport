@@ -74,15 +74,16 @@ class ExternalImagesTest extends FeatureTestCase
         $conversation = Conversation::where('mailbox_id', $mailbox->id)->first();
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
 
-        $page = $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk();
-        $page->assertSee('Images from other servers are not shown.')->assertSee('data-blocked-src="https://tracker.example/p.gif"', false)
-            ->assertDontSee('<img src="https://tracker.example/p.gif"', false);
+        $message = fn () => $this->paneMessage($this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk(), $thread->id);
+        $this->assertSame(['count' => 1, 'customerName' => 'Casey'], $message()['externalImages'], 'Images from other servers are not shown.');
+        $this->assertStringContainsString('data-blocked-src="https://tracker.example/p.gif"', $message()['bodyHtml']);
+        $this->assertStringNotContainsString('<img src="https://tracker.example/p.gif"', $message()['bodyHtml']);
 
         // This message.
         $response = $this->postAjax($agent, route('conversations.external_images'), ['action' => 'display', 'thread_id' => $thread->id]);
         $response->assertJsonPath('status', 'success');
         $this->assertStringContainsString('src="https://tracker.example/p.gif"', $response->json('html'));
-        $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertDontSee('Images from other servers are not shown.');
+        $this->assertNull($message()['externalImages']);
 
         // Always for the customer, and hidden again.
         $this->postAjax($agent, route('conversations.external_images'), ['action' => 'display_customer', 'thread_id' => $thread->id])->assertJsonPath('reload', true);

@@ -409,11 +409,12 @@ class NotificationAndAutoReplyJobsTest extends FeatureTestCase
         $this->assertTrue($line->isAutoReply());
         $this->assertSame('<p>Hi Casey,</p><p>We will answer within a day.</p>', $line->body);
 
-        $page = $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk();
-        $html = $page->getContent();
-        $this->assertMatchesRegularExpression('/<article[^>]*f-message--outgoing[^>]*thread-auto-reply[^>]*id="thread-'.$line->id.'"/', $html);
-        $page->assertSeeInOrder(['thread-auto-reply', 'Shop Support', 'Auto Reply', 'f-more', 'Hi Casey,', 'We will answer within a day.'], false);
-        $page->assertDontSee('sent the auto reply');
+        // A message from the mailbox (public/js/app/pane.js: outgoing, marked Auto Reply), not an event.
+        $message = $this->paneMessage($this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk(), $line->id);
+        $this->assertTrue($message['isAutoReply']);
+        $this->assertSame(['mailbox', 'Shop Support'], [$message['author']['type'], $message['author']['name']]);
+        $this->assertMatchesRegularExpression('#<p>Hi Casey,</p>\s*<p>We will answer within a day.</p>#', $message['bodyHtml']);
+        $this->assertNull($message['eventHtml'], 'Not "sent the auto reply".');
 
         $messages = \App\Ai\ConversationContext::history($conversation)['messages'];
         $this->assertSame(['customer_to_staff', 'auto_reply'], array_column($messages, 'type'));

@@ -3,7 +3,7 @@
 namespace App\Misc;
 
 /**
- * A message's body as the agent sees it (conversations/partials/thread): without the empty
+ * A message's body as the agent sees it (the API's Message bodyHtml, App\Jmap\Types\Messages): without the empty
  * space emails pile up (tidy()), and with the sender's signature apart (signature()), shown
  * folded. The email as sent and as stored is untouched.
  */

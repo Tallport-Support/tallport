@@ -68,9 +68,9 @@ function maybeShowConnectionRestored()
 	};
 
 	// Who else has a conversation open (App\Events\RealtimeConvView, ...Finish), replying first:
-	// in its list row (conversations/partials/presence), and for the open one in its heading
-	// (presence_line) and the line above its composer (typing_line). Each keeps its viewers in
-	// data-viewers, from the page and then from these events.
+	// in its list row (conversations/partials/presence), and for the open one the line above its
+	// composer (typing_line); the app's list and heading from tallport:presence. Each keeps its
+	// viewers in data-viewers, from the page and then from these events.
 	var decode = function (text) {
 		var area = document.createElement('textarea');
 		area.innerHTML = text || '';
@@ -143,41 +143,21 @@ function maybeShowConnectionRestored()
 		if (data.conversation_id != attr('conversation_id')) {
 			return;
 		}
-		// The open conversation's heading: their faces and full names.
-		var line = document.getElementById('conv-presence');
-		if (!line) {
+		// Above the composer: who is writing a reply (the heading's faces are the app's, public/js/app/pane.js).
+		var typing = document.getElementById('conv-typing');
+		if (!typing) {
 			return;
 		}
-		var viewers = withViewer(viewersOf(line), data, finished);
-		showViewers(line, viewers);
-		var faces = line.querySelector('.conv-presence-line__faces');
-		faces.textContent = '';
-		viewers.forEach(function (viewer) {
-			var face = document.createElement('span');
-			face.className = 'f-avatar conv-presence-line__face';
-			if (viewer.photo) {
-				var photo = document.createElement('img');
-				photo.src = viewer.photo;
-				photo.alt = '';
-				face.appendChild(photo);
-			} else {
-				face.textContent = viewer.initials;
-			}
-			faces.appendChild(face);
-		});
-		line.querySelector('.conv-presence-line__text').textContent = presenceText(viewers, true);
-		// Above the composer: who is writing a reply.
-		var typing = document.getElementById('conv-typing');
+		var viewers = withViewer(viewersOf(typing), data, finished);
+		typing.setAttribute('data-viewers', JSON.stringify(viewers));
 		var writer = viewers.filter(function (viewer) { return viewer.replying; })[0];
-		if (typing) {
-			typing.textContent = '';
-			if (writer) {
-				var dots = document.createElement('span');
-				dots.className = 'f-typing__dots';
-				dots.setAttribute('aria-hidden', 'true');
-				dots.innerHTML = '<span></span><span></span><span></span>';
-				typing.append(dots, Lang.get('messages.user_writing_reply', {user: writer.name}));
-			}
+		typing.textContent = '';
+		if (writer) {
+			var dots = document.createElement('span');
+			dots.className = 'f-typing__dots';
+			dots.setAttribute('aria-hidden', 'true');
+			dots.innerHTML = '<span></span><span></span><span></span>';
+			typing.append(dots, Lang.get('messages.user_writing_reply', {user: writer.name}));
 		}
 	};
 
@@ -417,22 +397,14 @@ function maybeShowConnectionRestored()
 		// Customers' messages being translated (App\Events\RealtimeConvTranslating): the
 		// translation so far in place of "Translating…" (the finished one follows, ai_updated),
 		// polled every second while they come in.
-		var translating_at = {};
 		var translating_poll = null;
 		var showTranslating = function (data) {
 			if (!data || data.conversation_id != attr('conversation_id') || !data.translations) {
 				return;
 			}
+			// The app shows it (public/js/app/messages.js).
 			data.translations.forEach(function (translation) {
-				var waiting = document.querySelector('#thread-'+translation.thread_id+' .ai-translation-waiting');
-				if (!waiting || (translating_at[translation.thread_id] || 0) > data.at) {
-					return;
-				}
-				translating_at[translation.thread_id] = data.at;
-				waiting.removeAttribute('role');
-				waiting.setAttribute('aria-busy', 'true');
-				waiting.classList.add('ai-translation-waiting--writing');
-				waiting.innerHTML = translation.content;
+				window.dispatchEvent(new CustomEvent('tallport:translating', {detail: {messageId: translation.thread_id, content: translation.content, at: data.at}}));
 			});
 			clearTimeout(translating_poll);
 			translating_poll = setTimeout(function () {
@@ -459,7 +431,7 @@ function maybeShowConnectionRestored()
 				if (data.send_failed || data.ai_updated) {
 					Livewire.dispatch('conversation-thread-created');
 				}
-				if (data.thread_html && !document.getElementById('thread-'+data.thread_id)) {
+				if (data.thread_id && !document.getElementById('thread-'+data.thread_id)) {
 					Livewire.dispatch('conversation-thread-created');
 					blinkTitle('✉ '+Lang.get('messages.new_message'));
 				}

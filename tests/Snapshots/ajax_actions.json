@@ -9,6 +9,7 @@
     ],
     "ConversationsController@ajaxHtml": [
         "change_customer",
+        "edit_thread",
         "merge_conv",
         "move_conv",
         "send_log",

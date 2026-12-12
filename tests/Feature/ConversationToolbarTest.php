@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Livewire\ConversationSubject;
 use App\Livewire\ConversationToolbar;
 use Livewire\Livewire;
 use Tests\FeatureTestCase;
@@ -98,22 +97,38 @@ class ConversationToolbarTest extends FeatureTestCase
 
     public function testTheHeadingNamesTheChannel()
     {
-        // The page's text, without Livewire's markers.
-        $page = fn () => preg_replace('#<!--.*?-->#s', '', $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()->getContent());
+        // The heading the browser draws (public/js/app/pane.js): the mailbox's address for email,
+        // the channel for a chat, led by the customer's picture and name.
+        $heading = fn () => $this->jmap([
+            ['Conversation/get', ['ids' => [(string) $this->conversation->id], 'properties' => ['mailboxId', 'channel', 'channelName', 'customer']], 'c'],
+            ['Mailbox/get', ['ids' => [(string) $this->mailbox->id]], 'm'],
+        ]);
+        $answer = $heading();
+        $this->assertSame([null, null], [$answer['c']['list'][0]['channelName'], $answer['c']['list'][0]['channel']]);
+        $this->assertSame([$this->mailbox->name, $this->mailbox->email], [$answer['m']['list'][0]['name'], $answer['m']['list'][0]['email']]);
 
-        // Email: the mailbox's address.
-        $this->assertStringContainsString($this->mailbox->name.' · '.$this->mailbox->email, $page());
-
-        // A channel (its chat view): led by the customer's picture and name, then the
-        // channel and the mailbox; no Cc/Bcc or Merge.
         $this->conversation->channel = \App\Telegram\Telegram::CHANNEL;
         $this->conversation->save();
-        $html = $page();
-        $this->assertStringContainsString('Telegram · '.$this->mailbox->name, $html);
-        $this->assertStringContainsString('f-avatar conv-heading__avatar', $html);
-        $this->assertStringNotContainsString($this->mailbox->name.' · '.$this->mailbox->email, $html);
-        $this->assertStringNotContainsString('id="toggle-cc"', $html);
+        $conversation = $heading()['c']['list'][0];
+        $this->assertSame('Telegram', $conversation['channelName']);
+        $this->assertSame(['CC', 'Casey Customer'], [$conversation['customer']['initials'], $conversation['customer']['name']]);
+        // The composer: no Cc/Bcc in a chat.
+        $this->assertStringNotContainsString('id="toggle-cc"', $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()->getContent());
         $this->assertTrue($this->conversation->hasChannel());
+    }
+
+    /**
+     * Calls to the API as the agent (JMAP), their results by call ID.
+     */
+    protected function jmap(array $calls, $user = null)
+    {
+        foreach ($calls as $i => $call) {
+            $calls[$i][1] = ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $call[1];
+        }
+
+        return array_column($this->actingAs($user ?: $this->agent)->postJson(route('jmap.api'), [
+            'using' => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT], 'methodCalls' => $calls,
+        ])->assertOk()->json('methodResponses'), 1, 2);
     }
 
     public function testFollowsAndDeletes()
@@ -141,27 +156,32 @@ class ConversationToolbarTest extends FeatureTestCase
     public function testOutsiderIsForbidden()
     {
         Livewire::actingAs($this->createUser())->test(ConversationToolbar::class, ['conversation' => $this->conversation])->assertForbidden();
-        Livewire::actingAs($this->createUser())->test(ConversationSubject::class, ['conversation' => $this->conversation])->assertForbidden();
+        $outsider = $this->createUser();
+        $this->assertSame([(string) $this->conversation->id], $this->jmap([['Conversation/get', ['ids' => [(string) $this->conversation->id]], 'c']], $outsider)['c']['notFound']);
+        $this->assertSame('notFound', $this->jmap([['Conversation/set', ['update' => [(string) $this->conversation->id => ['subject' => 'Mine now']]], 's']], $outsider)['s']['notUpdated'][$this->conversation->id]['type']);
     }
 
     public function testStarsAndRenames()
     {
-        $heading = Livewire::actingAs($this->agent)->test(ConversationSubject::class, ['conversation' => $this->conversation])
-            ->assertSee('Broken zipper')->assertSee('aria-pressed="false"', false);
+        // The heading's star and subject (public/js/app/pane.js) change it through the API.
+        $id = (string) $this->conversation->id;
+        $set = fn ($patch) => $this->jmap([['Conversation/set', ['update' => [$id => $patch]], 's'], ['Conversation/get', ['ids' => [$id], 'properties' => ['subject', 'keywords', 'isFollowing']], 'c']]);
+        $this->assertArrayNotHasKey('$flagged', $set([])['c']['list'][0]['keywords']);
 
         // The sidebar's unread Starred count follows (the local inbox's sync).
         $starred = $this->mailbox->folders()->where('type', \App\Folder::TYPE_STARRED)->where('user_id', $this->agent->id)->first();
-        $heading->call('star')->assertSee('aria-pressed="true"', false)->assertToasted('Starred');
+        $this->assertTrue($set(['keywords/$flagged' => true])['c']['list'][0]['keywords']['$flagged']);
         $this->assertSame(1, \App\Misc\Sidebar::unreadCounts($this->agent)['folders'][$starred->id]);
         $this->assertTrue($this->conversation->isStarredByUser($this->agent->id));
-        $heading->call('star')->assertToasted('Unstarred');
+        $set(['keywords/$flagged' => null]);
         $this->assertSame(0, \App\Misc\Sidebar::unreadCounts($this->agent)['folders'][$starred->id]);
-        $heading->call('star');
 
-        $heading->call('saveSubject', 'Zipper replaced')->assertSee('Zipper replaced');
+        $this->assertSame('Zipper replaced', $set(['subject' => 'Zipper replaced'])['c']['list'][0]['subject']);
         $this->assertSame('Zipper replaced', $this->conversation->fresh()->subject);
+        $this->assertSame(['subject'], $set(['subject' => '  '])['s']['notUpdated'][$id]['properties']);
 
+        $this->assertFalse($set([])['c']['list'][0]['isFollowing']);
         $this->agent->followConversation($this->conversation->id);
-        $heading->dispatch('conversation-followed', following: true)->assertSee('conv-following', false);
+        $this->assertTrue($set([])['c']['list'][0]['isFollowing']);
     }
 }

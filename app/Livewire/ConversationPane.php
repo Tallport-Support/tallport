@@ -94,6 +94,7 @@ class ConversationPane extends Component
         }
         session()->put('folder_conversation.'.$this->folder_id, $conversation->id);
         \Eventy::action('conversation.view.start', $conversation, request());
+        \App\Ai\Summaries::opened($conversation, $user);
 
         // The page around it follows (public/js/conversations.js); loaded anew if its styles
         // changed since (an update), so the new markup doesn't meet the old styles.
