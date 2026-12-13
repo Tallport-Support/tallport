@@ -36,7 +36,6 @@
         "command": "artisan tallport:nostr-listen",
         "expression": "* * * * *",
         "timezone": "UTC",
-        "without_overlapping": true,
         "run_in_background": true
     },
     {

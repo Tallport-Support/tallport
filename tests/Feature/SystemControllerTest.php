@@ -171,6 +171,33 @@ class SystemControllerTest extends FeatureTestCase
     }
 
     /**
+     * The Nostr listener's line comes from its heartbeat: running, or restarting as planned,
+     * whatever processes there are this moment; gone, it's not running since its last heartbeat.
+     */
+    public function testNostrListenerIsReportedFromItsHeartbeat()
+    {
+        $cfg = \App\Nostr\NostrMailbox::forMailbox($this->createMailbox()->id);
+        $cfg->setPrivateKey(\App\Nostr\Keys::generatePrivateKey());
+        $cfg->enabled = true;
+        $cfg->save();
+
+        \App\Nostr\ListenerStatus::write(['pid' => 1, 'stopped_at' => null, 'stop_reason' => null]);
+        $listener = $this->command(SystemController::statusData(), 'tallport:nostr-listen');
+        $this->assertSame(['name' => 'tallport:nostr-listen', 'status' => 'success', 'status_text' => 'Running'], $listener);
+
+        \App\Nostr\ListenerStatus::write(['pid' => 1, 'stopped_at' => time(), 'stop_reason' => 'lifetime']);
+        $this->assertSame('success', $this->command(SystemController::statusData(), 'tallport:nostr-listen')['status']);
+
+        $heartbeat = time() - 600;
+        Option::set(\App\Nostr\ListenerStatus::OPTION, ['pid' => 1, 'heartbeat_at' => $heartbeat]);
+        $data = SystemController::statusData();
+        $listener = $this->command($data, 'tallport:nostr-listen');
+        $this->assertSame('error', $listener['status']);
+        $this->assertSame($heartbeat, $listener['last_run']->getTimestamp());
+        $this->assertContains('Nostr Listener isn\'t running', array_column(SystemController::problems($data), 1));
+    }
+
+    /**
      * Two fetch commands at once: the extra one is named, with the command that stops it.
      */
     public function testCommandRunningTwiceIsReported()

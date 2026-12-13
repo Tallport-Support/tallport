@@ -117,15 +117,23 @@ class Listener
     }
 
     /**
-     * Only one listener per installation. FreeScout clears its cache (and with it the
-     * scheduler's mutex) when a module is updated, so a second listener can be started
-     * while the old one still runs. The newcomer asks the old one to stop and takes over.
+     * The lock that keeps one listener per installation (the scheduler starts one only while
+     * it's free: ListenerStatus::needsStart()).
+     */
+    public static function lockPath()
+    {
+        return storage_path('app/nostr-listen.lock');
+    }
+
+    /**
+     * Only one listener per installation. One started while another holds the lock (which
+     * stopped beating, or started by hand) asks it to stop and takes over.
      */
     protected function acquireLock()
     {
         $this->stopOtherListeners();
 
-        $path = storage_path('app/nostr-listen.lock');
+        $path = self::lockPath();
         $this->lockHandle = @fopen($path, 'c+');
         if (!$this->lockHandle) {
             $this->log('cannot open '.$path.', running without the single instance lock');

@@ -149,6 +149,12 @@ class SystemController extends Controller
             // No Nostr tables yet.
         }
         foreach ($commands_list as $command_identifier => $command_name) {
+            // The Nostr listener says how it is (its heartbeat): its processes alone would catch it
+            // between its planned restarts, or two during a handover.
+            if ($command_name == 'tallport:nostr-listen') {
+                $commands[] = self::nostrListenerStatus();
+                continue;
+            }
             $status_texts = [];
 
             // Check if command is running now
@@ -391,6 +397,27 @@ class SystemController extends Controller
         ];
 
         return $tasks[$command] ?? [$command, ''];
+    }
+
+    /**
+     * The Nostr listener's line in Background Tasks, from its heartbeat (App\Nostr\ListenerStatus):
+     * running, or restarting as planned; otherwise not running since its last heartbeat.
+     */
+    protected static function nostrListenerStatus()
+    {
+        $status = \App\Nostr\ListenerStatus::read();
+        if (in_array(\App\Nostr\ListenerStatus::state($status), ['running', 'restarting'], true)) {
+            return ['name' => 'tallport:nostr-listen', 'status' => 'success', 'status_text' => __h('Running')];
+        }
+        $heartbeat = !empty($status['heartbeat_at']) ? Carbon::createFromTimestamp($status['heartbeat_at']) : null;
+
+        return [
+            'name'                => 'tallport:nostr-listen',
+            'status'              => 'error',
+            'status_text'         => '',
+            'last_run'            => $heartbeat,
+            'last_successful_run' => $heartbeat,
+        ];
     }
 
     /**

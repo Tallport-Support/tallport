@@ -342,6 +342,7 @@ class NostrMessagesTest extends FeatureTestCase
         return [
             'running' => [10, null, null, 'running'],
             'restarting after its lifetime' => [10, 10, 'lifetime', 'restarting'],
+            'restarting after an update' => [10, 10, 'update', 'restarting'],
             'stopped by a signal' => [10, 10, 'signal', 'stopped'],
             'not restarted after its lifetime' => [500, 400, 'lifetime', 'stopped'],
             'no heartbeat' => [200, null, null, 'stale'],

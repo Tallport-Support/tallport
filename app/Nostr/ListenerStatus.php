@@ -32,6 +32,50 @@ class ListenerStatus
     }
 
     /**
+     * How the listener is, from its heartbeat: running; restarting (it exited as planned, at the
+     * end of its lifetime or after an update, and the scheduler starts the next within a
+     * minute); stale (no heartbeat, gone without a word); stopped; or never (none yet).
+     */
+    public static function state($status)
+    {
+        if (!$status) {
+            return 'never';
+        }
+        $now = time();
+        $heartbeat = (int) ($status['heartbeat_at'] ?? 0);
+        $stopped = (int) ($status['stopped_at'] ?? 0);
+        if ($stopped && $stopped >= $heartbeat) {
+            $scheduled = in_array($status['stop_reason'] ?? '', ['lifetime', 'update'], true);
+
+            return ($scheduled && $now - $stopped < self::RESTART_GRACE) ? 'restarting' : 'stopped';
+        }
+
+        return $now - $heartbeat > self::STALE_AFTER ? 'stale' : 'running';
+    }
+
+    /**
+     * Whether the scheduler starts a listener (App\Console\Kernel): none holds the lock, or the
+     * one holding it no longer beats (the new one asks it to stop). The listener's own lock, not
+     * the scheduler's overlap lock in the cache: clearing the cache (an update) took that away
+     * while a listener ran, and the listener stopped next then removed its successor's, so a
+     * new one started, and stopped the last, every minute.
+     */
+    public static function needsStart()
+    {
+        $handle = @fopen(Listener::lockPath(), 'c+');
+        if (!$handle) {
+            return true;
+        }
+        $free = flock($handle, LOCK_EX | LOCK_NB);
+        if ($free) {
+            flock($handle, LOCK_UN);
+        }
+        fclose($handle);
+
+        return $free || !in_array(self::state(self::read()), ['running', 'restarting'], true);
+    }
+
+    /**
      * What the settings page shows for one mailbox.
      *
      * state: disabled | never | running | restarting | stale | stopped
@@ -52,19 +96,8 @@ class ListenerStatus
 
         if (!$cfg->enabled || !$cfg->pubkey || !$cfg->getInboxRelays()) {
             $summary['state'] = 'disabled';
-        } elseif (!$status) {
-            $summary['state'] = 'never';
         } else {
-            $heartbeat = (int) ($status['heartbeat_at'] ?? 0);
-            $stopped = (int) ($status['stopped_at'] ?? 0);
-            if ($stopped && $stopped >= $heartbeat) {
-                $scheduled = ($status['stop_reason'] ?? '') === 'lifetime';
-                $summary['state'] = ($scheduled && $now - $stopped < self::RESTART_GRACE) ? 'restarting' : 'stopped';
-            } elseif ($now - $heartbeat > self::STALE_AFTER) {
-                $summary['state'] = 'stale';
-            } else {
-                $summary['state'] = 'running';
-            }
+            $summary['state'] = self::state($status);
         }
 
         foreach ($cfg->getInboxRelays() as $url) {

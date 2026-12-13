@@ -63,11 +63,12 @@ class ScheduleTest extends FeatureTestCase
         $this->assertStringContainsString('--days=7', $this->event('tallport:check-outgoing')->command);
 
         // Long or frequent ones don't run twice at once.
-        foreach (['tallport:fetch-monitor', 'tallport:check-outgoing', 'tallport:nostr-listen', 'tallport:search-index', 'tallport:workflows', 'queue:work'] as $command) {
+        foreach (['tallport:fetch-monitor', 'tallport:check-outgoing', 'tallport:search-index', 'tallport:workflows', 'queue:work'] as $command) {
             $this->assertTrue($this->event($command)->withoutOverlapping, $command);
         }
+        // The Nostr listener keeps to one by its own lock (testNostrListenerStartsWhenNoneRuns).
+        $this->assertFalse($this->event('tallport:nostr-listen')->withoutOverlapping);
         $this->assertTrue($this->event('tallport:nostr-listen')->runInBackground);
-        $this->assertSame((int) ceil(config('nostr.listener_lifetime') / 60) + 5, $this->event('tallport:nostr-listen')->expiresAt);
         $this->assertSame(storage_path('logs/nostr-listen.log'), $this->event('tallport:nostr-listen')->output);
     }
 
@@ -82,6 +83,43 @@ class ScheduleTest extends FeatureTestCase
         $cfg->save();
 
         $this->assertTrue($event->filtersPass($this->app));
+    }
+
+    /**
+     * A listener starts while none holds the listener's lock, or the one that does no longer
+     * beats. An update clearing the cache doesn't start a second one beside it.
+     */
+    public function testNostrListenerStartsWhenNoneRuns()
+    {
+        $cfg = \App\Nostr\NostrMailbox::forMailbox($this->createMailbox()->id);
+        $cfg->setPrivateKey(\App\Nostr\Keys::generatePrivateKey());
+        $cfg->enabled = true;
+        $cfg->save();
+        $storage = sys_get_temp_dir().'/tallport-schedule-'.getmypid();
+        @mkdir($storage.'/app', 0777, true);
+        $this->app->useStoragePath($storage);
+        $event = $this->event('tallport:nostr-listen');
+        $this->assertTrue($event->filtersPass($this->app));
+
+        $lock = fopen(\App\Nostr\Listener::lockPath(), 'c+');
+        flock($lock, LOCK_EX);
+        try {
+            \App\Nostr\ListenerStatus::write(['pid' => 1, 'stopped_at' => null, 'stop_reason' => null]);
+            \Cache::flush();
+            $this->assertFalse($event->filtersPass($this->app));
+
+            // Exiting at the end of its lifetime, the lock not yet released: the next minute.
+            \App\Nostr\ListenerStatus::write(['pid' => 1, 'stopped_at' => time(), 'stop_reason' => 'lifetime']);
+            $this->assertFalse($event->filtersPass($this->app));
+
+            // Stuck: the new one asks it to stop (App\Nostr\Listener::acquireLock()).
+            \Option::set(\App\Nostr\ListenerStatus::OPTION, ['pid' => 1, 'heartbeat_at' => time() - 200]);
+            $this->assertTrue($event->filtersPass($this->app));
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            @unlink($storage.'/app/nostr-listen.lock');
+        }
     }
 
     public function testSystemProblemsAreCounted()
