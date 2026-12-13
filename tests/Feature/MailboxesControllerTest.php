@@ -128,29 +128,30 @@ PHP;
         $agent = $this->createUser();
         $managed = $this->createMailbox([$agent], ['name' => 'Managed Box']);
         $managed->users()->updateExistingPivot($agent->id, ['access' => json_encode([Mailbox::ACCESS_PERM_EDIT])]);
-        $this->createMailbox([], ['name' => 'Worked Box']);
+        $worked = $this->createMailbox([], ['name' => 'Worked Box']);
+        $worked->state = Mailbox::STATE_ARCHIVED;
+        $worked->save();
 
         $this->actingAs($agent)->get(route('mailboxes'))->assertForbidden();
         $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('href="'.route('mailboxes').'"', false);
 
-        $html = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()
-            ->assertSee('Worked Box')->assertSee($managed->email)
-            ->assertSeeInOrder(['href="'.route('mailboxes.update', ['id' => 'managed-box']).'"', 'Managed Box', 'More for Managed Box',
-                'Mailbox Settings', 'href="'.route('mailboxes.view', ['id' => 'managed-box']).'"', 'Open Mailbox', 'Delete Mailbox…'], false)
-            ->assertSee('A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.')
-            // Deleting asks for the password, in a dialog of the mailbox's own.
-            ->assertSee('Delete the Managed Box mailbox?')->assertSee('id="delete_mailbox_password_'.$managed->id.'"', false)
-            // New Mailbox: its name and address, in a dialog, closed until asked for.
-            ->assertSee('id="new_mailbox_name"', false)->assertDontSee('x-init="$nextTick(() => $dispatch(\'fruit-dialog-open\', { name: \'new-mailbox\' }))"', false)
-            ->getContent();
-        $this->assertStringNotContainsString('Danger Zone', $html);
+        $response = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()->assertSee('data-app-mailboxes', false)->assertSee('data-app-mailbox-new', false);
+        $this->assertStringNotContainsString('Danger Zone', $response->getContent());
+        $data = $this->mailboxesPage($response, 'app-mailboxes-data');
+        $mailboxes = collect($data['mailboxes']['list'])->keyBy('name');
+        $this->assertSame(['managed-box', $managed->email, false], [$mailboxes['Managed Box']['slug'], $mailboxes['Managed Box']['email'], $mailboxes['Managed Box']['isArchived']]);
+        $this->assertTrue($mailboxes['Worked Box']['isArchived']);
+        $this->assertSame(route('mailboxes.update', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['settings']));
+        $this->assertSame(route('mailboxes.view', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['mailbox']));
+        $this->assertSame('A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.', $data['labels']['list_footer']);
+        $this->assertSame('Delete the :mailbox_name mailbox?', $data['labels']['delete_title']);
+        // Deleting asks for the password; New Mailbox is closed until asked for.
+        $this->assertTrue($data['askPassword']);
+        $this->assertFalse($data['openNew']);
 
-        // The older New Mailbox address, and what needs correcting: the dialog, open, with what was entered.
+        // The older New Mailbox address: the dialog, open.
         $this->actingAs($this->admin)->get(route('mailboxes.create'))->assertRedirect(route('mailboxes', ['new' => 1]));
-        $this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1]))->assertSee("name: 'new-mailbox'", false);
-        $this->postForm($this->admin, route('mailboxes.create'), ['name' => 'Billing', 'email' => 'not an address'])
-            ->assertRedirect(route('mailboxes'))->assertSessionHasErrors('email');
-        $this->actingAs($this->admin)->get(route('mailboxes'))->assertSee('value="Billing"', false)->assertSee("name: 'new-mailbox'", false);
+        $this->assertTrue($this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1])), 'app-mailboxes-data')['openNew']);
     }
 
     /**
@@ -170,7 +171,7 @@ PHP;
     }
 
     /**
-     * Email's form refuses a user's email address; General's saves the Chat option (a reply to a
+     * Email's form refuses a user's email address; General saves the Chat option (a reply to a
      * closed chat starts a new conversation).
      */
     public function testSettingsRefuseAUsersEmailAndSaveTheChatOption()
@@ -178,10 +179,8 @@ PHP;
         $user = $this->createUser();
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
         $fields = [
-            'name'            => 'Support',
-            'email'           => $mailbox->email,
-            'from_name'       => Mailbox::FROM_NAME_MAILBOX,
-            'ticket_assignee' => Mailbox::TICKET_ASSIGNEE_ANYONE,
+            'email'     => $mailbox->email,
+            'from_name' => Mailbox::FROM_NAME_MAILBOX,
         ];
 
         $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), array_merge($fields, ['email' => $user->email]))
@@ -189,11 +188,11 @@ PHP;
             ->assertSessionHasErrors('email');
         $this->assertSame($mailbox->email, $mailbox->fresh()->email);
 
-        $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), array_merge($fields, ['chat_start_new' => 1]))
-            ->assertSessionHasNoErrors();
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['chatStartNew' => true]));
         $this->assertTrue($mailbox->fresh()->meta['chat_start_new'] ?? null);
+        $this->assertSame(['chatStartNew'], $this->changeMailbox($this->admin, $mailbox, ['chatStartNew' => 'yes'])['properties']);
 
-        $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), $fields);
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['chatStartNew' => false]));
         $this->assertArrayNotHasKey('chat_start_new', (array) $mailbox->fresh()->meta);
     }
 
@@ -203,69 +202,69 @@ PHP;
     public function testUndoSendIsTheMailboxsChoice()
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
-        $fields = [
-            'name'            => 'Support',
-            'email'           => $mailbox->email,
-            'from_name'       => Mailbox::FROM_NAME_MAILBOX,
-            'ticket_assignee' => Mailbox::TICKET_ASSIGNEE_ANYONE,
-        ];
-        $save = fn (array $data) => $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), array_merge($fields, $data));
         $this->assertSame(\App\Conversation::UNDO_TIMOUT, $mailbox->undoSeconds());
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id]))
-            ->assertSee('Undo Send')->assertSee('<option value="15" selected', false);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
+        $this->assertSame(15, $data['settings']['undoSeconds']);
+        $this->assertSame(Mailbox::UNDO_CHOICES, $data['undoChoices']);
+        $this->assertSame('Undo Send', $data['labels']['undo_send']);
 
-        $save(['undo_seconds' => 5])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['undoSeconds' => 5]));
         $this->assertSame(5, $mailbox->fresh()->undoSeconds());
-        $save(['undo_seconds' => 7])->assertSessionHasErrors('undo_seconds');
+        $this->assertSame(['undoSeconds'], $this->changeMailbox($this->admin, $mailbox, ['undoSeconds' => 7])['properties']);
         $this->assertSame(5, $mailbox->fresh()->undoSeconds());
-        $save([])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['accent' => 'red']));
         $this->assertSame(5, $mailbox->fresh()->undoSeconds());
-        $save(['undo_seconds' => 0])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['undoSeconds' => 0]));
         $this->assertSame(0, $mailbox->fresh()->undoSeconds());
     }
 
     /**
-     * A mailbox's image: uploaded as a square JPEG with the settings, replaced (the old file
-     * goes), refused when it isn't an image, removed, and gone with the mailbox. Every channel
-     * shows it: Nostr's public profile is announced again when it changes.
+     * A mailbox's image: uploaded (jmap.upload) and saved with the settings as a square JPEG,
+     * replaced (the old file goes), refused when it isn't an image, removed, and gone with the
+     * mailbox. Every channel shows it: Nostr's public profile is announced again when it changes.
      */
     public function testTheMailboxsImage()
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
-        $fields = [
-            'name'            => 'Support',
-            'email'           => $mailbox->email,
-            'from_name'       => Mailbox::FROM_NAME_MAILBOX,
-            'ticket_assignee' => Mailbox::TICKET_ASSIGNEE_ANYONE,
-        ];
-        $save = fn (array $data) => $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), array_merge($fields, $data));
+        $upload = fn ($contents, $type) => $this->actingAs($this->admin)->call('POST', route('jmap.upload', ['accountId' => \App\Jmap\Session::ACCOUNT_ID]), [], [], [], ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'], $contents)
+            ->assertCreated()->json('blobId');
+        $image = function ($name, $width, $height) {
+            // Kept while it's read: its temporary file goes with it.
+            $file = \Illuminate\Http\UploadedFile::fake()->image($name, $width, $height);
+
+            return file_get_contents($file->getRealPath());
+        };
+        $save = fn ($blob) => $this->changeMailbox($this->admin, $mailbox, ['photoBlobId' => $blob]);
         $nostr = \App\Nostr\NostrMailbox::forMailbox($mailbox->id);
         $nostr->enabled = true;
         $nostr->pubkey = str_repeat('a', 64);
         $nostr->save();
         \Illuminate\Support\Facades\Bus::fake([\App\Jobs\NostrTask::class]);
 
-        $save(['photo' => \Illuminate\Http\UploadedFile::fake()->image('logo.png', 600, 400)])->assertSessionHasNoErrors();
+        $blob = $upload($image('logo.png', 600, 400), 'image/png');
+        $this->assertNull($save($blob));
+        $this->assertNull(\App\Jmap\Blobs::get($this->admin, $blob), 'The upload is used up.');
         \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\NostrTask::class, fn ($job) => $job->task === 'announce' && $job->params === [$nostr->id]);
         $first = $mailbox->fresh()->photo_url;
         \Storage::disk('local')->assertExists(Mailbox::PHOTO_DIRECTORY.'/'.$first);
         $this->assertSame([Mailbox::PHOTO_SIZE, Mailbox::PHOTO_SIZE, IMAGETYPE_JPEG], array_slice(getimagesize(\Storage::disk('local')->path(Mailbox::PHOTO_DIRECTORY.'/'.$first)), 0, 3));
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertSee($mailbox->fresh()->getPhotoUrl())->assertSee('Replace Image');
+        $this->assertSame($mailbox->fresh()->getPhotoUrl(), $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])))['settings']['photoUrl']);
 
-        $save(['photo' => \Illuminate\Http\UploadedFile::fake()->image('logo.jpg', 300, 300)])->assertSessionHasNoErrors();
+        $this->assertNull($save($upload($image('logo.jpg', 300, 300), 'image/jpeg')));
         $second = $mailbox->fresh()->photo_url;
         $this->assertNotSame($first, $second);
         \Storage::disk('local')->assertMissing(Mailbox::PHOTO_DIRECTORY.'/'.$first);
 
-        $save(['photo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('logo.txt', 'not an image')])->assertSessionHasErrors('photo');
-        $save(['photo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('logo.gif', 'GIF89a')])->assertSessionHasErrors('photo');
+        $this->assertSame(['photoBlobId'], $save($upload('not an image', 'text/plain'))['properties']);
+        $this->assertSame(['photoBlobId'], $save($upload('GIF89a', 'image/gif'))['properties']);
+        $this->assertSame(['photoBlobId'], $save('unknown')['properties']);
         $this->assertSame($second, $mailbox->fresh()->photo_url);
 
-        $save(['photo_remove' => 1])->assertSessionHasNoErrors();
+        $this->assertNull($save(null));
         $this->assertNull($mailbox->fresh()->photo_url);
         \Storage::disk('local')->assertMissing(Mailbox::PHOTO_DIRECTORY.'/'.$second);
 
-        $save(['photo' => \Illuminate\Http\UploadedFile::fake()->image('logo.gif', 100, 100)]);
+        $this->assertNull($save($upload($image('logo.gif', 100, 100), 'image/gif')));
         $third = $mailbox->fresh()->photo_url;
         $mailbox->fresh()->deleteMailbox();
         \Storage::disk('local')->assertMissing(Mailbox::PHOTO_DIRECTORY.'/'.$third);
@@ -291,10 +290,10 @@ PHP;
         $mailbox = $this->createMailbox([$this->admin, $agent]);
         $mailbox->users()->updateExistingPivot($this->admin->id, ['mute' => 1]);
 
-        $this->postForm($this->admin, route('mailboxes.permissions.save', ['id' => $mailbox->id]), [
-            'users'    => [$agent->id],
-            'managers' => [$this->admin->id => ['hide' => 1]],
-        ])->assertRedirect(route('mailboxes.permissions', ['id' => $mailbox->id]));
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, [
+            'access' => [(string) $agent->id],
+            'people' => [['id' => (string) $this->admin->id, 'hideFromAssign' => true, 'permissions' => []]],
+        ]));
 
         $row = \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $this->admin->id])->first();
         $this->assertEquals(1, $row->mute);
@@ -573,7 +572,8 @@ PHP;
         $this->assertSame('success', $this->mailboxAjax($this->admin, ['action' => 'mute', 'mailbox_id' => $mailbox->id, 'mute' => 1])['status']);
         $this->assertEquals(1, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $this->admin->id])->value('mute'));
 
-        $this->assertSame('Mailbox not found', $this->mailboxAjax($this->admin, ['action' => 'delete_mailbox', 'mailbox_id' => 0, 'password' => 'admin-password'])['msg']);
+        $this->assertSame('notFound', $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => ['0'], 'password' => 'admin-password'])['notDestroyed']['0']['type']);
+        $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id])['msg']);
         $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'no_such_action'])['msg']);
     }
 

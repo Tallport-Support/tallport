@@ -256,7 +256,7 @@ class AllMailboxesTest extends FeatureTestCase
         // sidebar); an agent sees only the account.
         $html = $this->get(route('mailboxes.update', ['id' => $this->support->id]))->getContent();
         $this->assertStringNotContainsString('app-sidebar__back', $html);
-        $this->assertStringContainsString('<a wire:navigate class="f-form-row f-form-row--link" href="'.route('mailboxes.permissions', ['id' => $this->support->getSlug()]).'"', $html);
+        $this->assertContains(route('mailboxes.permissions', ['id' => $this->support->getSlug()]), array_column($this->mailboxesPage($this->get(route('mailboxes.update', ['id' => $this->support->id])))['settings']['pages'], 'url'));
         $this->assertStringNotContainsString('<a class="f-sidebar__item" wire:navigate href="'.route('mailboxes.permissions', ['id' => $this->support->id]).'"', $html);
         $html = $this->actingAs($this->agent)->get(route('own.preferences'))->assertOk()->getContent();
         $this->assertStringContainsString('app-sidebar__back', $html);

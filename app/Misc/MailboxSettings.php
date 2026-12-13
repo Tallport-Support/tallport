@@ -164,8 +164,49 @@ class MailboxSettings
         return (string) ob_get_clean();
     }
 
+    /**
+     * Modules' pages of the mailbox as links (their <a>s in mailboxes.settings.menu): label, url,
+     * and whether it's the page open now (the module marks it aria-current).
+     */
+    public static function moduleLinks(Mailbox $mailbox)
+    {
+        preg_match_all('#<a\b([^>]*)>(.*?)</a>#s', self::modulePages($mailbox), $matches, PREG_SET_ORDER);
+        $links = [];
+        foreach ($matches as [, $attributes, $label]) {
+            if (preg_match('#\bhref=(["\'])(.*?)\1#s', $attributes, $href)) {
+                $links[] = [
+                    'label'     => trim(html_entity_decode(strip_tags($label), ENT_QUOTES)),
+                    'url'       => html_entity_decode($href[2], ENT_QUOTES),
+                    'isCurrent' => str_contains($attributes, 'aria-current="page"'),
+                ];
+            }
+        }
+
+        return $links;
+    }
+
+    /**
+     * Which of the user's pages is the route's (its id, the page's first route), else null: a
+     * module's page, or none.
+     */
+    public static function currentPage(Mailbox $mailbox, User $user, $route)
+    {
+        if (in_array($route, ['mailboxes.update', 'mailboxes.general'])) {
+            return 'mailboxes.general';
+        }
+        foreach (self::pages($mailbox, $user) as $page) {
+            foreach ($page['routes'] as $page_route) {
+                if ($route == $page_route || str_starts_with((string) $route, $page_route.'.')) {
+                    return $page['id'];
+                }
+            }
+        }
+
+        return null;
+    }
+
     protected static function page($label, $url, $value = null, $problem = false, array $routes = [], $group = null)
     {
-        return ['label' => $label, 'url' => $url, 'value' => $value, 'problem' => $problem, 'routes' => $routes, 'group' => $group];
+        return ['id' => $routes[0] ?? $url, 'label' => $label, 'url' => $url, 'value' => $value, 'problem' => $problem, 'routes' => $routes, 'group' => $group];
     }
 }

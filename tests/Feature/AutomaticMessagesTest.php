@@ -56,8 +56,9 @@ class AutomaticMessagesTest extends FeatureTestCase
      */
     public function testPagesForTheChannelsTheMailboxHas()
     {
-        $this->actingAs($this->admin)->get($this->url('general'))->assertOk()
-            ->assertSeeInOrder(['Channels', 'Nostr', 'Automatic Messages', 'Greeting', 'Tallport’s', 'Auto Reply', 'Off', 'AI']);
+        $pages = collect($this->mailboxesPage($this->actingAs($this->admin)->get($this->url('general')))['settings']['pages'])->keyBy('label');
+        $this->assertSame(['channels', 'messages', 'messages', null], [$pages['Nostr']['group'], $pages['Greeting']['group'], $pages['Auto Reply']['group'], $pages['AI']['group']]);
+        $this->assertSame(['Tallport’s', 'Off'], [$pages['Greeting']['value'], $pages['Auto Reply']['value']]);
 
         $this->actingAs($this->admin)->get($this->url('auto_reply'))->assertOk()
             ->assertSeeInOrder(['Mailbox Auto Reply', 'Send an Automatic Reply', 'Default', 'For email.', 'id="auto-reply-email"', 'id="auto-reply-webchat"'], false)

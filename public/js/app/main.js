@@ -22,6 +22,7 @@ import { ModuleDetails, ModuleList } from './modules.js';
 import { NewUser, Profile, UserDetails, UserList, UserPermissions } from './accounts.js';
 import { ChangePassword, NotificationSettings, Preferences } from './preferences.js';
 import { ApiKeys, Security } from './security.js';
+import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMenu } from './mailboxsettings.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -208,6 +209,11 @@ function mountAll() {
     mountPart('[data-app-password]', ChangePassword, false);
     mountPart('[data-app-security]', Security, false);
     mountPart('[data-app-api-keys]', ApiKeys, false);
+    mountPart('[data-app-mailboxes]', MailboxList, false);
+    mountPart('[data-app-mailbox-new]', NewMailbox, false);
+    mountPart('[data-app-mailbox-menu]', SettingsMenu, false);
+    mountPart('[data-app-mailbox-general]', MailboxGeneral, false);
+    mountPart('[data-app-mailbox-permissions]', MailboxPermissions, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

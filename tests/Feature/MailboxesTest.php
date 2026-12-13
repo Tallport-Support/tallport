@@ -32,14 +32,6 @@ class MailboxesTest extends FeatureTestCase
         return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
     }
 
-    protected function settingsFields(Mailbox $mailbox, array $changes = [])
-    {
-        return array_merge([
-            'name'            => $mailbox->name,
-            'ticket_assignee' => Mailbox::TICKET_ASSIGNEE_ANYONE,
-        ], $changes);
-    }
-
     /**
      * Its Email's Address tab (mailboxes/email).
      */
@@ -53,41 +45,51 @@ class MailboxesTest extends FeatureTestCase
 
     // Creating.
 
+    /**
+     * New Mailbox: a name is enough (its email and other channels are set up in its settings); it
+     * has its folders, and its General settings open.
+     */
     public function testAdminCreatesMailbox()
     {
-        $agent = $this->createUser();
+        $result = $this->mailboxApi($this->admin, 'Mailbox/set', ['create' => ['new' => ['name' => ' <b>Billing</b> ']]]);
 
-        $response = $this->postForm($this->admin, '/mailbox/new', [
-            'name'  => 'Billing',
-            'email' => 'Billing@Example.org',
-            'users' => [$agent->id],
-        ]);
-
-        $mailbox = Mailbox::where('email', 'billing@example.org')->first();
-        $this->assertNotNull($mailbox, 'The mailbox was not created (or the email not lowercased).');
-        $response->assertRedirect(route('mailboxes.general', ['id' => $mailbox->fresh()->getSlug()]));
+        $mailbox = Mailbox::find($result['created']['new']['id'] ?? 0);
+        $this->assertNotNull($mailbox, json_encode($result));
         $this->assertSame('Billing', $mailbox->name);
-        $this->assertEquals([$agent->id], $mailbox->users()->pluck('users.id')->all());
+        $this->assertSame($mailbox->getSlug(), $result['created']['new']['slug']);
+        $this->assertFalse($mailbox->hasEmail());
         $this->assertEqualsCanonicalizing(
             [Folder::TYPE_UNASSIGNED, Folder::TYPE_DRAFTS, Folder::TYPE_ASSIGNED, Folder::TYPE_CLOSED, Folder::TYPE_SPAM, Folder::TYPE_DELETED],
             Folder::where('mailbox_id', $mailbox->id)->whereNull('user_id')->pluck('type')->all()
         );
         $this->assertEqualsCanonicalizing(
             [Folder::TYPE_MINE, Folder::TYPE_STARRED],
-            Folder::where('mailbox_id', $mailbox->id)->where('user_id', $agent->id)->pluck('type')->all()
+            Folder::where('mailbox_id', $mailbox->id)->where('user_id', $this->admin->id)->pluck('type')->all()
         );
+        $this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => $mailbox->getSlug()]))->assertOk();
     }
 
-    public function testMailboxEmailMustBeUniqueAndNotAUsersEmail()
+    /**
+     * A new mailbox needs a name, and only that; its email is set on its Email page, where it must
+     * be no other mailbox's or user's.
+     */
+    public function testNewMailboxNeedsANameAndAnUnusedEmail()
     {
         $existing = $this->createMailbox();
         $user = $this->createUser();
 
-        $this->postForm($this->admin, '/mailbox/new', ['name' => 'Dup', 'email' => $existing->email])->assertSessionHasErrors('email');
-        $this->postForm($this->admin, '/mailbox/new', ['name' => 'Clash', 'email' => $user->email])->assertSessionHasErrors('email');
-        $this->postForm($this->admin, '/mailbox/new', ['email' => 'nameless@example.org'])->assertSessionHasErrors('name');
+        $result = $this->mailboxApi($this->admin, 'Mailbox/set', ['create' => [
+            'nameless' => ['name' => ''], 'long' => ['name' => str_repeat('a', 41)], 'email' => ['name' => 'Billing', 'email' => 'billing@example.org'],
+        ]]);
+        $this->assertSame(['name'], $result['notCreated']['nameless']['properties']);
+        $this->assertSame(['name'], $result['notCreated']['long']['properties']);
+        $this->assertSame(['email'], $result['notCreated']['email']['properties']);
+        $this->assertNull($result['created']);
 
-        $this->assertSame(0, Mailbox::whereIn('email', [$user->email, 'nameless@example.org'])->count());
+        $mailbox = $this->createMailbox();
+        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), $this->emailFields($mailbox, ['email' => $existing->email]))->assertSessionHasErrors('email');
+        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), $this->emailFields($mailbox, ['email' => $user->email]))->assertSessionHasErrors('email');
+        $this->assertNotContains($mailbox->fresh()->email, [$existing->email, $user->email]);
     }
 
     public function testOnlyAdminsCreateMailboxes()
@@ -95,7 +97,9 @@ class MailboxesTest extends FeatureTestCase
         $agent = $this->createUser();
 
         $this->actingAs($agent)->get('/mailbox/new')->assertStatus(403);
-        $this->postForm($agent, '/mailbox/new', ['name' => 'Mine', 'email' => 'mine@example.org'])->assertStatus(403);
+        $result = $this->mailboxApi($agent, 'Mailbox/set', ['create' => ['new' => ['name' => 'Mine']]]);
+        $this->assertSame('forbidden', $result['notCreated']['new']['type']);
+        $this->assertFalse(Mailbox::where('name', 'Mine')->exists());
     }
 
     // Settings.
@@ -104,8 +108,7 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['name' => 'Customer Support']))
-            ->assertRedirect(route('mailboxes.general', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['name' => 'Customer Support', 'defaultAssignee' => 'replying', 'undoSeconds' => 0]));
         // Its email, a channel of its own: address, aliases, what its emails say.
         $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, [
             'aliases'          => 'help@example.org',
@@ -115,10 +118,16 @@ class MailboxesTest extends FeatureTestCase
         ]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]));
         $mailbox->refresh();
         $this->assertSame('Customer Support', $mailbox->name);
+        $this->assertEquals(Mailbox::TICKET_ASSIGNEE_REPLYING, $mailbox->ticket_assignee);
+        $this->assertSame(0, $mailbox->undoSeconds());
         $this->assertSame('help@example.org', $mailbox->aliases);
         $this->assertEquals(Mailbox::FROM_NAME_CUSTOM, $mailbox->from_name);
         $this->assertSame('The Support Team', $mailbox->from_name_custom);
         $this->assertStringContainsString('Kind regards', $mailbox->signature);
+
+        $refused = $this->changeMailbox($this->admin, $mailbox, ['defaultAssignee' => 'nobody', 'undoSeconds' => 7, 'signature' => 'x']);
+        $this->assertSame('invalidProperties', $refused['type']);
+        $this->assertSame('Customer Support', $mailbox->fresh()->name);
     }
 
     /**
@@ -127,22 +136,20 @@ class MailboxesTest extends FeatureTestCase
     public function testChatSettingsAndChannelLinksAreTogether()
     {
         $mailbox = $this->createMailbox();
-        $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), $this->settingsFields($mailbox, [
-            'chat_reopen_days' => '14', 'chat_start_new' => '1',
-        ]))->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['chatReopenDays' => 14, 'chatStartNew' => true]));
         $this->assertSame(14, $mailbox->fresh()->getMeta('chat_reopen_days'));
         $this->assertTrue($mailbox->fresh()->getMeta('chat_start_new'));
 
-        $response = $this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => $mailbox->getSlug()]))->assertOk();
-        $document = new \DOMDocument();
-        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
-        $xpath = new \DOMXPath($document);
-        $this->assertSame('14', $xpath->evaluate('string(//*[@id="chat"]//input[@name="chat_reopen_days"]/@value)'));
-        $this->assertSame(1, $xpath->query('//*[@id="chat"]//input[@name="chat_start_new"]')->length);
-        $chat = $xpath->query('//*[contains(@class, "mailbox-settings")]//*[contains(@class, "f-form-section")][.//*[normalize-space()="Chat"]]')->item(0);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => $mailbox->getSlug()])));
+        $this->assertSame(14, $data['settings']['chatReopenDays']);
+        $this->assertTrue($data['settings']['chatStartNew']);
+        $channels = array_column(array_filter($data['settings']['pages'], fn ($page) => $page['group'] == 'channels'), 'url');
         foreach (['mailboxes.web_chat', 'mailboxes.telegram', 'mailboxes.matrix', 'mailboxes.nostr'] as $route) {
-            $this->assertSame(1, $xpath->query('.//a[@href="'.route($route, ['id' => $mailbox->getSlug()]).'"]', $chat)->length, $route);
+            $this->assertContains(route($route, ['id' => $mailbox->getSlug()]), $channels, $route);
         }
+
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['chatStartNew' => false]));
+        $this->assertNull($mailbox->fresh()->getMeta('chat_start_new'));
     }
 
     /**
@@ -152,15 +159,15 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox();
         $mailbox->setMetaParam('chat_reopen_days', 14, true);
-        $this->postForm($this->admin, route('mailboxes.update.save', ['id' => $mailbox->id]), $this->settingsFields($mailbox, [
-            'chat_reopen_days' => $value,
-        ]))->assertSessionHasErrors('chat_reopen_days');
+        $refused = $this->changeMailbox($this->admin, $mailbox, ['chatReopenDays' => $value]);
+        $this->assertSame(['chatReopenDays'], $refused['properties']);
+        $this->assertNotEmpty($refused['messages']['chatReopenDays']);
         $this->assertSame(14, $mailbox->fresh()->getMeta('chat_reopen_days'));
     }
 
     public static function invalidChatWindows()
     {
-        return [[''], ['0'], ['3651'], ['1.5'], ['several']];
+        return [[''], [null], [0], [3651], [1.5], ['several']];
     }
 
     /**
@@ -177,15 +184,15 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$this->admin]);
         $this->assertSame(collect(\FruitUI\Fruit::ACCENTS)->first(fn ($accent) => !in_array($accent, $taken)) ?? \FruitUI\Fruit::ACCENTS[0], $mailbox->fresh()->accent);
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['accent' => 'green']))
-            ->assertRedirect(route('mailboxes.general', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['accent' => 'green']));
         $this->assertSame('green', $mailbox->fresh()->accent);
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['accent' => 'chartreuse']))
-            ->assertSessionHasErrors('accent');
+        $this->assertSame(['accent'], $this->changeMailbox($this->admin, $mailbox, ['accent' => 'chartreuse'])['properties']);
         $this->assertSame('green', $mailbox->fresh()->accent);
 
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee('Marks this mailbox&#039;s conversations', false)->assertSee('value="green" checked', false);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
+        $this->assertSame('green', $data['settings']['accent']);
+        $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['accents']);
+        $this->assertStringStartsWith('Marks this mailbox\'s conversations', $data['labels']['color_help']);
         $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
             ->assertSee('data-fruit-mark="green"', false);
     }
@@ -209,7 +216,7 @@ class MailboxesTest extends FeatureTestCase
         $this->actingAs($signer)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->id]));
         $this->actingAs($signer)->get(route('mailboxes.email', ['id' => $mailbox->id]))->assertOk()->assertSee('name="signature_markdown"', false)->assertDontSee('id="email"', false)
             ->assertDontSee('name="aliases"', false);
-        $this->postForm($signer, route('mailboxes.update.save', ['id' => $mailbox->id]), ['name' => 'Hijacked', 'chat_reopen_days' => 7, 'chat_start_new' => 1])->assertForbidden();
+        $this->assertSame('forbidden', $this->changeMailbox($signer, $mailbox, ['name' => 'Hijacked', 'chatReopenDays' => 7, 'chatStartNew' => true])['type']);
         $this->postForm($signer, route('mailboxes.email.save', ['id' => $mailbox->id]), ['email' => 'hijacked@example.org', 'signature' => '<p>Agent</p>']);
         $this->assertNotSame('hijacked@example.org', $mailbox->fresh()->email);
         $this->assertSame('Support', $mailbox->fresh()->name);
@@ -232,39 +239,48 @@ class MailboxesTest extends FeatureTestCase
         $mailbox->save();
         $mailbox->users()->updateExistingPivot($manager->id, ['access' => json_encode([Mailbox::ACCESS_PERM_PERMISSIONS])]);
 
-        $current = fn ($href) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="page"#';
-        $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()
-            ->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
-        $html = $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()
-            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'General', 'Permissions', '2 people',
-                'Channels', 'Email', 'mailbox-pages__problem', 'Needs Attention', 'Website Chat', 'Telegram', 'Matrix', 'Nostr',
-                'Automatic Messages', 'Greeting', 'Tallport’s', 'Auto Reply', 'On', 'AI', 'Documentation', 'Workflows', 'Saved Replies', '>General</h1>'], false)
-            ->assertDontSee('Connection Settings')->assertDontSee('id="email"', false)->assertDontSee('This mailbox can&#039;t receive email yet.', false)
+        $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
+        $this->assertContains(['id' => (string) $mailbox->id, 'name' => 'Support', 'slug' => 'support', 'email' => $mailbox->email, 'accent' => $mailbox->accent, 'isArchived' => false], $list['mailboxes']['list']);
+        $this->assertSame(route('mailboxes.update', ['id' => 'support']), str_replace(':slug', 'support', $list['urls']['settings']));
+
+        $response = $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()
+            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', '>General</h1>', 'data-app-mailbox-general'], false)
+            ->assertDontSee('Connection Settings')->assertDontSee('This mailbox can&#039;t receive email yet.', false)
             // The inbox sidebar, not Settings'.
-            ->assertSee('app-sidebar__mailbox', false)->assertDontSee('id="settings-search"', false)
-            // Saved with its button: the signature and From name go to customers.
-            ->assertSeeInOrder(['id="mailbox-form"', 'Reopen Window', 'Save'], false)->assertDontSee('Delete Mailbox')->getContent();
-        $this->assertDoesNotMatchRegularExpression('/<form id="mailbox-form"[^>]*autoSave/', $html);
-        $this->assertMatchesRegularExpression($current(route('mailboxes.general', ['id' => 'support'])), $html);
+            ->assertSee('app-sidebar__mailbox', false)->assertDontSee('id="settings-search"', false);
+        $data = $this->mailboxesPage($response);
+        $pages = collect($data['settings']['pages'])->keyBy('label');
+        $this->assertSame(['General', 'Permissions', 'Email', 'Website Chat', 'Telegram', 'Matrix', 'Nostr', 'Greeting', 'Auto Reply', 'AI', 'Documentation', 'Workflows', 'Saved Replies'], $pages->keys()->all());
+        $this->assertSame([null, null, 'channels', 'channels', 'channels', 'channels', 'channels', 'messages', 'messages', null, null, null, null], $pages->pluck('group')->all());
+        $this->assertSame('2 people', $pages['Permissions']['value']);
+        $this->assertSame(['Needs Attention', true], [$pages['Email']['value'], $pages['Email']['problem']]);
+        $this->assertSame('Tallport’s', $pages['Greeting']['value']);
+        $this->assertSame('On', $pages['Auto Reply']['value']);
+        $this->assertSame('mailboxes.general', $data['current']);
+        $this->assertSame(route('mailboxes.general', ['id' => 'support']), $pages['General']['url']);
+        // Saved with its button: its name and image go to customers.
+        $this->assertSame('replyingIfUnassigned', $data['settings']['defaultAssignee']);
+        $this->assertTrue($data['settings']['myRights']['mayRename']);
 
         // A further page, by its ID too (an older link): its row current, its title, its address.
-        $html = $this->actingAs($this->admin)->get(route('mailboxes.permissions', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee('>Permissions</h1>', false)->assertSee('data-page-url="'.route('mailboxes.permissions', ['id' => 'support']).'"', false)->getContent();
-        $this->assertMatchesRegularExpression($current(route('mailboxes.permissions', ['id' => 'support'])), $html);
+        $response = $this->actingAs($this->admin)->get(route('mailboxes.permissions', ['id' => $mailbox->id]))->assertOk()
+            ->assertSee('>Permissions</h1>', false)->assertSee('data-page-url="'.route('mailboxes.permissions', ['id' => 'support']).'"', false);
+        $this->assertSame('mailboxes.permissions', $this->mailboxesPage($response)['current']);
 
         // Email, a channel like the others: its tabs (address, sending, fetching), its row current on
         // each; its auto reply is with the other channels'.
-        $html = $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))->assertOk()
+        $current = fn ($href) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="page"#';
+        $response = $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))->assertOk()
             ->assertSeeInOrder(['>Email</h1>', 'Address', 'Sending Emails', 'Fetching Emails', 'id="email"', 'Aliases', 'Emails to Customers', 'From Name', 'Email Signature', 'Save',
-                'Automatic Messages', 'href="'.route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email"', 'Auto Reply', 'The Mailbox’s'], false)->getContent();
-        $this->assertMatchesRegularExpression($current(route('mailboxes.email', ['id' => 'support'])), $html);
+                'Automatic Messages', 'href="'.route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email"', 'Auto Reply', 'The Mailbox’s'], false);
+        $this->assertSame('mailboxes.email', $this->mailboxesPage($response)['current']);
         foreach (['mailboxes.greeting', 'mailboxes.auto_reply'] as $page) {
-            $this->assertMatchesRegularExpression($current(route($page, ['id' => 'support'])), $this->actingAs($this->admin)->get(route($page, ['id' => 'support']))->assertOk()->getContent(), $page);
+            $this->assertSame($page, $this->mailboxesPage($this->actingAs($this->admin)->get(route($page, ['id' => 'support'])))['current'], $page);
         }
         foreach (['mailboxes.connection', 'mailboxes.connection.incoming'] as $tab) {
-            $html = $this->actingAs($this->admin)->get(route($tab, ['id' => 'support']))->assertOk()->assertSee('>Email</h1>', false)->getContent();
-            $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('mailboxes.email', ['id' => 'support']), '#').'")[^>]*aria-current="page"[^>]*>(?!Address)#', $html, $tab);
-            $this->assertMatchesRegularExpression($current(route($tab, ['id' => 'support'])), $html, $tab);
+            $response = $this->actingAs($this->admin)->get(route($tab, ['id' => 'support']))->assertOk()->assertSee('>Email</h1>', false);
+            $this->assertSame('mailboxes.email', $this->mailboxesPage($response)['current'], $tab);
+            $this->assertMatchesRegularExpression($current(route($tab, ['id' => 'support'])), $response->getContent(), $tab);
         }
         $this->actingAs($this->admin)->get('/mailbox/elsewhere/settings/auto-reply')->assertNotFound();
 
@@ -287,15 +303,16 @@ class MailboxesTest extends FeatureTestCase
             ->assertSee('Fetching Emails<span class="f-sr-only">, needs attention</span>', false);
 
         // Workflows and Saved Replies: pages of its settings too.
-        $this->assertMatchesRegularExpression($current(route('mailboxes.workflows', ['mailbox_id' => 'support'])),
-            $this->actingAs($this->admin)->get(route('mailboxes.workflows', ['mailbox_id' => 'support']))->assertOk()->assertSee('>Workflows</h1>', false)->getContent());
-        $this->assertMatchesRegularExpression($current(route('mailboxes.saved_replies', ['id' => 'support'])),
-            $this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => 'support']))->assertOk()->assertSee('>Saved Replies</h1>', false)->getContent());
+        $response = $this->actingAs($this->admin)->get(route('mailboxes.workflows', ['mailbox_id' => 'support']))->assertOk()->assertSee('>Workflows</h1>', false);
+        $this->assertSame('mailboxes.workflows', $this->mailboxesPage($response)['current']);
+        $response = $this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => 'support']))->assertOk()->assertSee('>Saved Replies</h1>', false);
+        $this->assertSame('mailboxes.saved_replies', $this->mailboxesPage($response)['current']);
 
-        // Only its permissions: its menu's Mailbox Settings leads there, and the list holds no other row.
+        // Only its permissions (and the channels anyone managing it sets up): its menu's Mailbox Settings
+        // leads there, and the list holds no General or Auto Reply.
         $this->actingAs($manager)->get(route('mailboxes.view', ['id' => 'support']))->assertOk()->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
-        $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']))->assertOk()
-            ->assertSee('>Permissions</h1>', false)->assertDontSee('>General<', false)->assertDontSee('>Auto Reply<', false);
+        $response = $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']))->assertOk()->assertSee('>Permissions</h1>', false);
+        $this->assertSame(['Permissions', 'Matrix', 'Nostr'], array_column($this->mailboxesPage($response)['settings']['pages'], 'label'));
         $this->actingAs($manager)->get(route('mailboxes.update', ['id' => 'support']))->assertRedirect();
     }
 
@@ -307,13 +324,14 @@ class MailboxesTest extends FeatureTestCase
     {
         $this->createMailbox([], ['name' => 'Support']);
         \Eventy::addAction('mailboxes.settings.menu', function () {
-            echo '<a href="https://tallport.test/mailbox/settings/1/nostr/announcements" aria-current="page">Announcements</a>';
+            echo '<a href="https://tallport.test/mailbox/settings/1/nostr/announcements?a=1&amp;b=2" aria-current="page">Announcements &amp; News</a>';
         });
 
-        $html = $this->actingAs($this->admin)->get(route('mailboxes.nostr', ['id' => 'support']))->assertOk()
-            ->assertSee('>Announcements</h1>', false)
-            ->assertSeeInOrder(['Saved Replies', '<a class="f-form-row f-form-row--link" href="https://tallport.test/mailbox/settings/1/nostr/announcements" aria-current="page">Announcements</a>'], false)->getContent();
-        $this->assertDoesNotMatchRegularExpression('#<a [^>]*href="'.preg_quote(route('mailboxes.nostr', ['id' => 'support']), '#').'"[^>]*aria-current#', $html);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.nostr', ['id' => 'support']))->assertSee('>Announcements &amp; News</h1>', false));
+        $url = 'https://tallport.test/mailbox/settings/1/nostr/announcements?a=1&b=2';
+        $this->assertSame([['label' => 'Announcements & News', 'url' => $url]], $data['settings']['modulePages']);
+        $this->assertSame($url, $data['currentModule']);
+        $this->assertNull($data['current']);
     }
 
     /**
@@ -353,16 +371,13 @@ class MailboxesTest extends FeatureTestCase
     }
 
     /**
-     * A mailbox's settings save as they change, in the background: what's wrong is said (on the
+     * A mailbox's Email and connection settings save in the background: what's wrong is said (on the
      * field's row), nothing saved then; workers restart only for connection settings that changed.
      */
     public function testSettingsSaveAsTheyChange()
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
 
-        $this->postAjax($this->admin, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['name' => 'Help']))
-            ->assertOk()->assertJson(['status' => 'success']);
-        $this->assertSame('Help', $mailbox->fresh()->name);
         $this->postAjax($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox->fresh(), ['email' => 'not an address']))
             ->assertStatus(422)->assertJsonValidationErrors('email');
         $this->assertNotSame('not an address', $mailbox->fresh()->email);
@@ -397,7 +412,8 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent], ['name' => 'Support']);
 
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id.'/settings/general')->assertStatus(403);
-        $this->postForm($agent, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['name' => 'Hijacked']))->assertStatus(403);
+        $this->assertSame('notFound', $this->changeMailbox($agent, $mailbox, ['name' => 'Hijacked'])['type']);
+        $this->assertSame([(string) $mailbox->id], $this->mailboxApi($agent, 'MailboxSettings/get', ['ids' => [(string) $mailbox->id]])['notFound']);
         $this->assertSame('Support', $mailbox->fresh()->name);
     }
 
@@ -407,15 +423,20 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent], ['name' => 'Support']);
         $mailbox->users()->updateExistingPivot($agent->id, ['access' => json_encode([Mailbox::ACCESS_PERM_EDIT])]);
 
-        $this->postForm($agent, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['name' => 'Renamed by manager']))
-            ->assertRedirect(route('mailboxes.general', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertSame('forbidden', $this->changeMailbox($agent, $mailbox, ['name' => 'Renamed by manager'])['type']);
+        $this->assertSame('forbidden', $this->changeMailbox($agent, $mailbox, ['isArchived' => true])['type']);
+        $this->assertNull($this->changeMailbox($agent, $mailbox, ['accent' => 'pink', 'chatReopenDays' => 3]));
         $this->postForm($agent, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, ['email' => 'other@example.org', 'aliases' => 'help@example.org']))
             ->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]));
 
         $mailbox->refresh();
         $this->assertSame('Support', $mailbox->name);
+        $this->assertFalse($mailbox->isArchived());
+        $this->assertSame('pink', $mailbox->accent);
         $this->assertNotSame('other@example.org', $mailbox->email);
         $this->assertSame('help@example.org', $mailbox->aliases);
+        $rights = $this->mailboxesPage($this->actingAs($agent)->get(route('mailboxes.general', ['id' => $mailbox->getSlug()])))['settings']['myRights'];
+        $this->assertSame(['mayChangeGeneral' => true, 'mayRename' => false, 'mayChangePermissions' => false, 'mayChangeOwnPermissions' => false], $rights);
     }
 
     public function testArchivedMailboxIsHiddenFromMembers()
@@ -423,7 +444,7 @@ class MailboxesTest extends FeatureTestCase
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([$agent], ['name' => 'Old mailbox']);
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/general', $this->settingsFields($mailbox, ['state' => 1]));
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['isArchived' => true]));
 
         $this->assertEquals(Mailbox::STATE_ARCHIVED, $mailbox->fresh()->state);
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id)->assertStatus(403);
@@ -432,35 +453,75 @@ class MailboxesTest extends FeatureTestCase
 
     // Access.
 
+    /**
+     * Permissions: who opens the mailbox, and everyone's settings in it; admins open every mailbox
+     * and keep their other settings (mute).
+     */
     public function testPermissionsGrantAndRevokeAccess()
     {
         $staying = $this->createUser();
         $leaving = $this->createUser();
         $mailbox = $this->createMailbox([$leaving]);
+        $this->admin->mailboxes()->syncWithoutDetaching([$mailbox->id => ['mute' => true]]);
 
-        $response = $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/permissions', [
-            'users'    => [$staying->id],
-            'managers' => [$staying->id => ['access' => [Mailbox::ACCESS_PERM_AUTO_REPLIES => Mailbox::ACCESS_PERM_AUTO_REPLIES]]],
-        ]);
+        $this->assertNull($this->changeMailbox($this->admin, $mailbox, [
+            'access' => [(string) $staying->id],
+            'people' => [
+                ['id' => (string) $staying->id, 'hideFromAssign' => true, 'permissions' => [Mailbox::ACCESS_PERM_AUTO_REPLIES]],
+                ['id' => (string) $this->admin->id, 'hideFromAssign' => true, 'permissions' => []],
+            ],
+        ]));
 
-        $response->assertRedirect(route('mailboxes.permissions', ['id' => $mailbox->id]));
         $this->assertTrue($mailbox->userHasAccess($staying->id));
         $this->assertFalse($mailbox->userHasAccess($leaving->id));
         $this->assertTrue($staying->fresh()->hasManageMailboxPermission($mailbox->id, Mailbox::ACCESS_PERM_AUTO_REPLIES));
         $this->assertFalse($staying->fresh()->hasManageMailboxPermission($mailbox->id, Mailbox::ACCESS_PERM_EDIT));
         $this->assertTrue($mailbox->users()->where('users.id', $this->admin->id)->exists(), 'Admins are always attached.');
+        $this->assertEquals(1, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $this->admin->id])->value('mute'));
+        $this->assertEquals(1, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $staying->id])->value('hide'));
+
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.permissions', ['id' => $mailbox->id])));
+        $this->assertSame([(string) $staying->id], $data['settings']['access']);
+        $people = collect($data['settings']['people'])->keyBy('id');
+        $this->assertSame([Mailbox::ACCESS_PERM_AUTO_REPLIES], $people[(string) $staying->id]['permissions']);
+        $this->assertSame(Mailbox::$access_permissions, $people[(string) $this->admin->id]['permissions']);
+        $this->assertTrue($people[(string) $this->admin->id]['isYou']);
+        $this->assertSame('2 people', collect($data['settings']['pages'])->firstWhere('label', 'Permissions')['value']);
+
+        // Not one of the users, or not a permission: nothing changes.
+        foreach ([['access' => [(string) $this->admin->id]], ['access' => ['999999']], ['people' => [['id' => (string) $staying->id, 'permissions' => ['fly']]]]] as $patch) {
+            $this->assertSame('invalidProperties', $this->changeMailbox($this->admin, $mailbox, $patch)['type'], json_encode($patch));
+        }
+        $this->assertTrue($mailbox->userHasAccess($staying->id));
     }
 
+    /**
+     * Someone with the Permissions permission changes who opens the mailbox, but not their own
+     * permissions.
+     */
     public function testOnlyAdminsAndPermissionManagersEditAccess()
     {
         $agent = $this->createUser();
+        $other = $this->createUser();
         $mailbox = $this->createMailbox([$agent]);
 
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id.'/settings/permissions')->assertStatus(403);
+        $this->assertSame('notFound', $this->changeMailbox($agent, $mailbox, ['access' => []])['type']);
 
         $mailbox->users()->updateExistingPivot($agent->id, ['access' => json_encode([Mailbox::ACCESS_PERM_PERMISSIONS])]);
         \Cache::flush();
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id.'/settings/permissions')->assertStatus(200);
+        $this->assertNull($this->changeMailbox($agent, $mailbox, [
+            'access' => [(string) $agent->id, (string) $other->id],
+            'people' => [
+                ['id' => (string) $agent->id, 'hideFromAssign' => false, 'permissions' => Mailbox::$access_permissions],
+                ['id' => (string) $other->id, 'hideFromAssign' => false, 'permissions' => [Mailbox::ACCESS_PERM_EDIT]],
+            ],
+        ]));
+        $this->assertTrue($mailbox->userHasAccess($other->id));
+        $this->assertTrue($other->fresh()->hasManageMailboxPermission($mailbox->id, Mailbox::ACCESS_PERM_EDIT));
+        $this->assertSame([Mailbox::ACCESS_PERM_PERMISSIONS], json_decode(\DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $agent->id])->value('access'), true));
+        $this->assertSame('forbidden', $this->changeMailbox($agent, $mailbox, ['accent' => 'red'])['type']);
     }
 
     // Auto reply.
@@ -608,27 +669,29 @@ class MailboxesTest extends FeatureTestCase
         $this->receiveEmail($mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $mailbox->email]));
         $conversation_id = Conversation::where('mailbox_id', $mailbox->id)->value('id');
 
-        $wrong = $this->postAjax($this->admin, '/mailbox/ajax', ['action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id, 'password' => 'wrong']);
-        $this->assertSame('Please double check your password, and try again', $wrong->json()['msg']);
+        $id = (string) $mailbox->id;
+        foreach ([[], ['password' => 'wrong']] as $password) {
+            $wrong = $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => [$id]] + $password)['notDestroyed'][$id];
+            $this->assertSame('Please double check your password, and try again', $wrong['messages']['password']);
+        }
         $this->assertNotNull(Mailbox::find($mailbox->id));
 
-        $this->assertSame('success', $this->postAjax($this->admin, '/mailbox/ajax', [
-            'action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id, 'password' => 'admin-password',
-        ])->json()['status']);
+        $this->assertSame([$id], $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => [$id], 'password' => 'admin-password'])['destroyed']);
 
         $this->assertNull(Mailbox::find($mailbox->id));
         $this->assertNull(Conversation::find($conversation_id));
         $this->assertSame(0, Folder::where('mailbox_id', $mailbox->id)->count());
+        $this->assertSame('notFound', $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => [$id], 'password' => 'admin-password'])['notDestroyed'][$id]['type']);
     }
 
-    public function testMailboxAjaxIsAdminOnly()
+    public function testDeletingMailboxesIsAdminOnly()
     {
         $agent = $this->createUser(['password' => \Hash::make('agent-password')]);
         $mailbox = $this->createMailbox([$agent]);
+        $id = (string) $mailbox->id;
 
-        $this->assertSame('Not enough permissions', $this->postAjax($agent, '/mailbox/ajax', [
-            'action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id, 'password' => 'agent-password',
-        ])->json()['msg']);
+        $this->assertSame('forbidden', $this->mailboxApi($agent, 'Mailbox/set', ['destroy' => [$id], 'password' => 'agent-password'])['notDestroyed'][$id]['type']);
         $this->assertNotNull(Mailbox::find($mailbox->id));
+        $this->assertSame('forbidden', $this->mailboxApi($agent, 'Mailbox/set', ['update' => [$id => ['name' => 'Mine']]])['notUpdated'][$id]['type']);
     }
 }

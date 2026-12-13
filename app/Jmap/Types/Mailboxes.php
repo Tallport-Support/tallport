@@ -2,18 +2,28 @@
 
 namespace App\Jmap\Types;
 
+use App\Jmap\MethodError;
+use App\Jmap\Session;
+use App\Jmap\SetError;
 use App\Mailbox;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 
 /**
  * The mailboxes the user may see (a JMAP Mailbox is a folder; Tallport's are Folder): their name,
- * address and color; for the user, how many conversations are unread (unreadConversations) and
- * whether active ones wait for them (hasActiveForUser), as the sidebar shows them; whom its
- * conversations can be assigned to (assignableUserIds, by name); whether the user muted its
- * notifications (isMuted) and may open its settings (maySeeSettings).
+ * short name in addresses (slug), address and color, and whether they're archived; for the
+ * user, how many conversations are unread (unreadConversations) and whether active ones wait for
+ * them (hasActiveForUser), as the sidebar shows them; whom its conversations can be assigned to
+ * (assignableUserIds, by name); whether the user muted its notifications (isMuted) and may open its
+ * settings (maySeeSettings). Admins create mailboxes (Mailbox/set create: a name; their email and
+ * other channels are set up in their settings) and delete them (destroy, with their password).
  */
 class Mailboxes extends Type
 {
-    const PROPERTIES = ['id', 'name', 'email', 'accent', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds', 'isMuted', 'maySeeSettings'];
+    const PROPERTIES = [
+        'id', 'name', 'slug', 'email', 'accent', 'isArchived', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds',
+        'isMuted', 'maySeeSettings',
+    ];
 
     public function get(array $arguments)
     {
@@ -26,8 +36,10 @@ class Mailboxes extends Type
             $objects[$mailbox->id] = [
                 'id'                  => (string) $mailbox->id,
                 'name'                => (string) $mailbox->name,
+                'slug'                => $mailbox->getSlug(),
                 'email'               => (string) $mailbox->email,
                 'accent'              => $mailbox->accent ?: 'blue',
+                'isArchived'          => $mailbox->isArchived(),
                 'unreadConversations' => (int) ($counts['mailboxes'][$mailbox->id] ?? 0),
                 'hasActiveForUser'    => !empty($counts['for_you']['mailboxes'][$mailbox->id]),
                 'assignableUserIds'   => \App\User::sortUsers($mailbox->usersAssignable())->map(fn ($user) => (string) $user->id)->values()->all(),
@@ -37,5 +49,73 @@ class Mailboxes extends Type
         }
 
         return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));
+    }
+
+    public function set(array $arguments)
+    {
+        if (isset($arguments['create']) && (!is_array($arguments['create']) || ($arguments['create'] && array_is_list($arguments['create'])))) {
+            throw new MethodError('invalidArguments', 'create is an object.');
+        }
+        $create = $arguments['create'] ?? [];
+        $destroy = $arguments['destroy'] ?? [];
+        if (!is_array($destroy) || !array_is_list($destroy) || array_filter($destroy, fn ($id) => !is_string($id))) {
+            throw new MethodError('invalidArguments', 'destroy is a list of IDs.');
+        }
+        if (count($create) + count($arguments['update'] ?? []) + count($destroy) > Session::MAX_OBJECTS_IN_SET) {
+            throw new MethodError('requestTooLarge', 'At most '.Session::MAX_OBJECTS_IN_SET.' objects.');
+        }
+        $response = ['accountId' => Session::ACCOUNT_ID, 'created' => null, 'updated' => null, 'destroyed' => null, 'notCreated' => null, 'notUpdated' => null, 'notDestroyed' => null];
+
+        foreach ($create as $creation_id => $properties) {
+            try {
+                $response['created'][$creation_id] = $this->create($properties);
+            } catch (SetError $e) {
+                $response['notCreated'][$creation_id] = $e->toArray();
+            }
+        }
+        foreach (array_keys($arguments['update'] ?? []) as $id) {
+            $response['notUpdated'][(string) $id] = (new SetError('forbidden', 'Settings are changed with MailboxSettings/set.'))->toArray();
+        }
+        // Deleting needs the password (unless the user has none of their own yet).
+        $password = $this->user->isDummyPassword() || (is_string($arguments['password'] ?? null) && Hash::check($arguments['password'], $this->user->password));
+        foreach ($destroy as $id) {
+            $mailbox = ctype_digit($id) && in_array((int) $id, $this->mailboxIds()) ? Mailbox::find($id) : null;
+            if (!$mailbox) {
+                $response['notDestroyed'][$id] = (new SetError('notFound'))->toArray();
+            } elseif (!$this->user->can('admin', $mailbox)) {
+                $response['notDestroyed'][$id] = (new SetError('forbidden'))->toArray();
+            } elseif (!$password) {
+                $message = __('Please double check your password, and try again');
+                $response['notDestroyed'][$id] = (new SetError('invalidProperties', '', ['password'], ['password' => $message]))->toArray();
+            } else {
+                $mailbox->deleteMailbox();
+                $response['destroyed'][] = $id;
+            }
+        }
+
+        return $response;
+    }
+
+    /**
+     * A new mailbox by its name: its ID and short name.
+     */
+    protected function create($properties)
+    {
+        if (!$this->user->can('create', Mailbox::class)) {
+            throw new SetError('forbidden');
+        }
+        if (!is_array($properties) || array_diff(array_keys($properties), ['name'])) {
+            throw new SetError('invalidProperties', 'A new mailbox has only a name.', array_values(array_diff(array_keys((array) $properties), ['name'])));
+        }
+        $validator = Validator::make($properties, ['name' => 'required|string|max:40'], [], ['name' => __('Mailbox Name')]);
+        if ($validator->fails()) {
+            throw new SetError('invalidProperties', '', ['name'], ['name' => $validator->errors()->first('name')]);
+        }
+        $mailbox = new Mailbox();
+        $mailbox->name = trim(strip_tags($properties['name']));
+        $mailbox->save();
+        $mailbox->syncPersonalFolders([]);
+
+        return ['id' => (string) $mailbox->id, 'slug' => $mailbox->getSlug()];
     }
 }

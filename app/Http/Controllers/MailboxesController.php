@@ -5,11 +5,9 @@ namespace App\Http\Controllers;
 use App\Conversation;
 use App\Folder;
 use App\Mailbox;
-use App\MailboxUser;
 use App\Thread;
 use App\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Validator;
 
@@ -47,52 +45,6 @@ class MailboxesController extends Controller
 
         // New Mailbox is a dialog of Settings › Mailboxes.
         return redirect()->route('mailboxes', ['new' => 1]);
-    }
-
-    /**
-     * Create new mailbox.
-     *
-     * @param \Illuminate\Http\Request $request
-     */
-    public function createSave(Request $request)
-    {
-        $invalid = false;
-
-        $this->authorize('create', 'App\Mailbox');
-
-        // A name is enough: its email (a channel like the others) is set up in its settings.
-        $validator = Validator::make($request->all(), [
-            'email' => 'nullable|string|email|max:128|unique:mailboxes',
-            'name'  => 'required|string|max:40',
-        ]);
-
-        if ($request->filled('email') && Mailbox::userEmailExists($request->email)) {
-            $invalid = true;
-            $validator->errors()->add('email', __('There is a user with such email. Users and mailboxes can not have the same email addresses.'));
-        }
-
-        if ($invalid || $validator->fails()) {
-            return redirect()->route('mailboxes')
-                        ->withErrors($validator)
-                        ->withInput();
-        }
-
-        $request_data = [
-            'email' => $request->email,
-            'name'  => trim(strip_tags($request->name)),
-        ];
-
-        $mailbox = new Mailbox();
-        $mailbox->fill($request_data);
-
-        $mailbox->save();
-
-        $mailbox->users()->sync($request->users ?: []);
-        $mailbox->syncPersonalFolders($request->users);
-
-        \Session::flash('flash_success_floating', __('Mailbox created successfully'));
-
-        return redirect()->route('mailboxes.general', ['id' => $mailbox->getSlug()]);
     }
 
     /**
@@ -153,13 +105,7 @@ class MailboxesController extends Controller
             }
         }
 
-        $user = auth()->user();
-        // Null for an admin who isn't connected to the mailbox.
-        $mailbox_user = $user->mailboxesWithSettings()->where('mailbox_id', $id)->first();
-
-        //$mailboxes = Mailbox::all()->except($id);
-
-        return view('mailboxes/update', ['mailbox' => $mailbox, 'mailbox_user' => $mailbox_user]);
+        return view('mailboxes/update', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -179,7 +125,8 @@ class MailboxesController extends Controller
     }
 
     /**
-     * Save mailbox.
+     * Saves a mailbox's Email: its address and aliases, and what its emails to customers say (its
+     * General settings are saved with MailboxSettings/set).
      *
      * @param int                      $id
      * @param \Illuminate\Http\Request $request
@@ -191,11 +138,9 @@ class MailboxesController extends Controller
 
         $user = auth()->user();
 
-        // General's form, or Email's (its address and what its emails say).
-        $email_form = $request->route()->getName() == 'mailboxes.email.save';
-        $page = $email_form ? 'mailboxes.email' : 'mailboxes.general';
+        $page = 'mailboxes.email';
         $can_update_settings = $user->can('updateSettings', $mailbox);
-        $can_update_signature = $email_form && $user->can('updateEmailSignature', $mailbox);
+        $can_update_signature = $user->can('updateEmailSignature', $mailbox);
 
         if (!$can_update_settings && !$can_update_signature) {
             \Helper::denyAccess();
@@ -205,34 +150,25 @@ class MailboxesController extends Controller
 
         if ($can_update_settings) {
 
-            if ($email_form) {
-                // Checkboxes
-                $request->merge([
-                    'aliases_reply' => ($request->filled('aliases_reply') ?? false),
-                ]);
-            }
+            // Checkboxes
+            $request->merge([
+                'aliases_reply' => ($request->filled('aliases_reply') ?? false),
+            ]);
 
             // if not admin, the text only fields don't pass so spike them into the request.
             if (!$user->isAdmin()) {
-                $request->merge($email_form ? ['email' => $mailbox->email] : ['name' => $mailbox->name]);
+                $request->merge(['email' => $mailbox->email]);
             }
 
-            $validator = Validator::make($request->all(), $email_form ? [
+            $validator = Validator::make($request->all(), [
                 // Optional: without it, the mailbox doesn't do email (Mailbox::hasEmail()).
                 'email'            => 'nullable|string|email|max:128|unique:mailboxes,email,'.$id,
                 'aliases'          => 'nullable|string',
                 'from_name'        => 'required|integer',
                 'from_name_custom' => 'nullable|string|max:128',
-            ] : [
-                'name'             => 'required|string|max:40',
-                'ticket_assignee'  => 'required|integer',
-                'chat_reopen_days' => 'sometimes|required|integer|min:1|max:3650',
-                'undo_seconds'     => 'sometimes|required|in:'.implode(',', Mailbox::UNDO_CHOICES),
-                'accent'           => ['nullable', \Illuminate\Validation\Rule::in(\FruitUI\Fruit::ACCENTS)],
-                'photo'            => 'nullable|image|mimes:jpeg,png,jpg,gif',
-            ], [], ['chat_reopen_days' => __('Reopen Window'), 'photo' => __('Image')]);
+            ]);
 
-            if ($email_form && $request->filled('email') && Mailbox::userEmailExists($request->email)) {
+            if ($request->filled('email') && Mailbox::userEmailExists($request->email)) {
                 $invalid = true;
                 $validator->errors()->add('email', __('There is a user with such email. Users and mailboxes can not have the same email addresses.'));
             }
@@ -245,9 +181,7 @@ class MailboxesController extends Controller
                             ->withInput(), $validator);
             }
 
-            $allowed_fields = $email_form
-                ? ['email', 'aliases', 'aliases_reply', 'auto_bcc', 'from_name', 'from_name_custom', 'before_reply']
-                : ['name', 'ticket_assignee', 'accent'];
+            $allowed_fields = ['email', 'aliases', 'aliases_reply', 'auto_bcc', 'from_name', 'from_name_custom', 'before_reply'];
         }
 
         if ($can_update_signature) {
@@ -276,44 +210,6 @@ class MailboxesController extends Controller
 
         $mailbox->fill($fields);
 
-        // Save state.
-        if ($user->isAdmin() && !$email_form) {
-            if ($request->filled('state')) {
-                $mailbox->state = Mailbox::STATE_ARCHIVED;
-            } else {
-                $mailbox->state = Mailbox::STATE_ACTIVE;
-            }
-        }
-
-        // Shared conversation policy for all chat channels.
-        if ($can_update_settings && !$email_form) {
-            if (!empty($request->chat_start_new)) {
-                $mailbox->setMetaParam('chat_start_new', true);
-            } else {
-                $mailbox->removeMetaParam('chat_start_new');
-            }
-            if ($request->has('chat_reopen_days')) {
-                $mailbox->setMetaParam('chat_reopen_days', (int) $request->input('chat_reopen_days'));
-            }
-            if ($request->has('undo_seconds')) {
-                $mailbox->setMetaParam('undo_seconds', (int) $request->input('undo_seconds'));
-            }
-
-            // Its image, once everything else is valid.
-            if ($request->hasFile('photo')) {
-                if (!$mailbox->savePhoto($request->file('photo'))) {
-                    $validator = Validator::make([], []);
-                    $validator->errors()->add('photo', __('Error occurred processing the image. Make sure that PHP GD extension is enabled.'));
-
-                    return $this->savedResponse(redirect()->route($page, ['id' => $mailbox->getSlug()])
-                        ->withErrors($validator)
-                        ->withInput(), $validator);
-                }
-            } elseif ($request->filled('photo_remove')) {
-                $mailbox->removePhoto();
-            }
-        }
-
         // Written in Markdown, or in rich text before.
         $signature = $can_update_signature ? \App\Misc\Markdown::fromInput($request->all(), 'signature') : null;
         if ($signature) {
@@ -323,14 +219,6 @@ class MailboxesController extends Controller
         $mailbox->signature = Mailbox::sanitizeSignature($mailbox->signature);
 
         $mailbox->save();
-        // Its image is every channel's: Nostr's public profile is announced again with it (Matrix's
-        // follows with its sync, App\Matrix\Profile).
-        if ($mailbox->wasChanged('photo_url')) {
-            $nostr = \App\Nostr\NostrMailbox::where('mailbox_id', $mailbox->id)->where('enabled', true)->first();
-            if ($nostr && $nostr->pubkey && $nostr->getAllRelays()) {
-                \App\Jobs\NostrTask::dispatch('announce', [$nostr->id]);
-            }
-        }
 
         if (!$request->ajax()) {
             \Session::flash('flash_success_floating', __('Mailbox settings saved'));
@@ -418,7 +306,7 @@ class MailboxesController extends Controller
     }
 
     /**
-     * Mailbox permissions.
+     * A mailbox's Permissions (drawn in the browser, saved with MailboxSettings/set).
      */
     public function permissions($id)
     {
@@ -426,105 +314,7 @@ class MailboxesController extends Controller
 
         $this->authorize('updatePermissions', $mailbox);
 
-        $users = User::nonDeleted()->where('role', '!=', User::ROLE_ADMIN)->get();
-        $users = User::sortUsers($users);
-
-        $managers = User::nonDeleted()
-            ->select(['users.*', 'mailbox_user.hide', 'mailbox_user.access'])
-            ->leftJoin('mailbox_user', function ($join) use ($mailbox) {
-                $join->on('mailbox_user.user_id', '=', 'users.id');
-                $join->where('mailbox_user.mailbox_id', $mailbox->id);
-            })->get();
-        $managers = User::sortUsers($managers);
-
-        return view('mailboxes/permissions', [
-            'mailbox' => $mailbox,
-            'users' => $users,
-            'managers' => $managers,
-            'mailbox_users' => $mailbox->users,
-        ]);
-    }
-
-    /**
-     * Save mailbox permissions.
-     *
-     * @param int                      $id
-     * @param \Illuminate\Http\Request $request
-     */
-    public function permissionsSave($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        $this->authorize('updatePermissions', $mailbox);
-
-        $user = auth()->user();
-        $user_ids = \Eventy::filter('mailbox.permission_users', $request->users ?? [], $id);
-
-        // Get pivot data from mailbox_user to pass to sync() not to loose values.
-        // https://github.com/freescout-help-desk/freescout/issues/4339
-        $users_with_settings = [];
-        $mailbox_users = MailboxUser::where('mailbox_id', $id)
-            //->whereIn('user_id', $user_ids)
-            ->get()
-            ->keyBy('user_id')
-            ->toArray();
-        foreach ($user_ids as $user_id) {
-            $users_with_settings[$user_id] = $mailbox_users[$user_id] ?? [];
-        }
-
-        // Settings for admins are being reset here.
-        // So we restore them below.
-        $mailbox->users()->sync($users_with_settings);
-
-        $mailbox->syncPersonalFolders($request->users);
-
-        // Save admins settings.
-        $admins = User::nonDeleted()->where('role', User::ROLE_ADMIN)->get();
-        foreach ($admins as $admin) {
-            $mailbox_user = $admin->mailboxesWithSettings()->where('mailbox_id', $id)->first();
-            if (!$mailbox_user) {
-                // Admin may not be connected to the mailbox yet
-                $admin->mailboxes()->attach($id);
-                $mailbox_user = $admin->mailboxesWithSettings()->where('mailbox_id', $id)->first();
-            }
-            // Restore settings for admins.
-            if (!empty($mailbox_users[$admin->id])) {
-                $admin_settings = $mailbox_users[$admin->id];
-                foreach (MailboxUser::$pivot_settings as $pivot_parameter) {
-                    if (isset($admin_settings[$pivot_parameter])) {
-                        $mailbox_user->settings->$pivot_parameter = $admin_settings[$pivot_parameter];
-                    }
-                }
-            }
-            $mailbox_user->settings->hide = (isset($request->managers[$admin->id]['hide']) ? (int)$request->managers[$admin->id]['hide'] : false);
-            $mailbox_user->settings->save();
-        }
-
-        // Sets the mailbox_user.access array
-        $mailbox_users = $mailbox->users;
-        foreach ($mailbox_users as $mailbox_user) {
-            $access = [];
-            $mailbox_with_settings = $mailbox_user->mailboxesWithSettings()->where('mailbox_id', $id)->first();
-
-            foreach (Mailbox::$access_permissions as $perm) {
-                if (!empty($request->managers[$mailbox_user->id]['access'][$perm])) {
-                    $access[] = $request->managers[$mailbox_user->id]['access'][$perm];
-                }
-            }
-
-            if ($user->id == $mailbox_user->id && !$user->isAdmin()) {
-                // User with Permission priv's can't edit their own additional priv's.
-            } else {
-                $mailbox_with_settings->settings->access = json_encode($access);
-            }
-            $mailbox_with_settings->settings->hide = (isset($request->managers[$mailbox_user->id]['hide']) ? (int)$request->managers[$mailbox_user->id]['hide'] : false);
-            $mailbox_with_settings->settings->save();
-        }
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Mailbox permissions saved!'));
-        }
-
-        return $this->savedResponse(redirect()->route('mailboxes.permissions', ['id' => $id]));
+        return view('mailboxes/permissions', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -1090,27 +880,6 @@ class MailboxesController extends Controller
                 break;
 
             // Delete mailbox
-            case 'delete_mailbox':
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('admin', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                } elseif (!$user->isDummyPassword() && !Hash::check($request->password ?? '', $user->password)) {
-                    $response['msg'] = __('Please double check your password, and try again');
-                }
-
-                if (!$response['msg']) {
-
-                    $mailbox->deleteMailbox();
-
-                    \Session::flash('flash_success_floating', __('Mailbox deleted'));
-
-                    $response['status'] = 'success';
-                }
-                break;
-
             // Mute notifications
             case 'mute':
                 if (!$user) {

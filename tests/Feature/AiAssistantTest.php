@@ -174,12 +174,12 @@ class AiAssistantTest extends FeatureTestCase
         $this->configureAi(['aiassistant.translation_language' => 'nl']);
         $page = route('mailboxes.ai', ['id' => $this->mailbox->id]);
 
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertSeeInOrder(['AI', 'On · Dutch']);
+        $pages = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id])))['settings']['pages'];
+        $this->assertSame('On · Dutch', collect($pages)->firstWhere('label', 'AI')['value']);
         // Only in the mailbox's settings: the AI page doesn't lead to a mailbox's.
         $this->actingAs($this->admin)->get('/app-settings/ai')->assertDontSee('href="'.$page.'"', false);
         $this->actingAs($this->admin)->get($page)->assertOk()
             ->assertDontSee('app-sidebar__back', false)
-            ->assertSee('aria-current="page"', false)
             ->assertSee('ai-context-test-status', false)
             ->assertSeeInOrder(['>AI</h1>', 'Features', 'Summaries', 'Language', 'Default (Dutch)', 'Glossary', 'Translation', 'Translate Chats', 'Translate Emails', 'Mark Translated Replies', 'Customer Context'], false);
         $this->actingAs($this->agent)->get($page)->assertForbidden();

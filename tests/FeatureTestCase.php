@@ -443,6 +443,50 @@ abstract class FeatureTestCase extends TestCase
         return $data;
     }
 
+    /**
+     * A Mailbox/* or MailboxSettings/* call as the user: its result, or ['error' => its type].
+     */
+    protected function mailboxApi($user, $name, array $arguments = [])
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
+    /**
+     * A change to a mailbox's settings (MailboxSettings/set) as the user: null when it's saved, else
+     * why not (its SetError).
+     */
+    protected function changeMailbox($user, \App\Mailbox $mailbox, array $patch)
+    {
+        $result = $this->mailboxApi($user, 'MailboxSettings/set', ['update' => [(string) $mailbox->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated'][(string) $mailbox->id] ?? null;
+    }
+
+    /**
+     * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
+     * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
+     * 'settings'), which js/app/mailboxsettings.js draws.
+     */
+    protected function mailboxesPage($response, $class = 'app-mailbox-settings-data')
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="'.$class.'">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has its data.'
+        );
+        $data = json_decode($match[1], true);
+        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
+            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
+            $data[$id] = $answer;
+        }
+        if (isset($data['settings'])) {
+            $data['settings'] = $data['settings']['list'][0] ?? null;
+        }
+
+        return $data;
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

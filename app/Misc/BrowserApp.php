@@ -430,6 +430,32 @@ class BrowserApp
             'all_mailboxes' => 'None: all your mailboxes.', 'create_key' => 'Create API Key', 'copy' => 'Copy', 'copied' => 'Copied',
             'copy_failed' => 'Could not copy',
         ],
+        'mailboxes' => [
+            'mailboxes' => 'Mailboxes', 'new_mailbox' => 'New Mailbox', 'mailbox_name' => 'Mailbox Name', 'create' => 'Create', 'cancel' => 'Cancel',
+            'mailbox_settings' => 'Mailbox Settings', 'open_mailbox' => 'Open Mailbox', 'delete_mailbox_menu' => 'Delete Mailbox…',
+            'delete_mailbox' => 'Delete Mailbox', 'delete_title' => 'Delete the :mailbox_name mailbox?',
+            'delete_help' => 'Deleting this mailbox will remove all historical data and deactivate related workflows and reports.',
+            'confirm_password' => 'Please confirm your password:', 'more_for' => 'More for :name', 'more' => 'More', 'archived' => 'Archived',
+            'no_email' => 'No email address', 'list_footer' => 'A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.',
+            'created' => 'Mailbox created successfully', 'deleted' => 'Mailbox deleted', 'error' => 'Error occurred',
+            'general' => 'General', 'channels' => 'Channels', 'automatic_messages' => 'Automatic Messages', 'mailbox' => 'Mailbox', 'color' => 'Color',
+            'color_help' => 'Marks this mailbox\'s conversations in views across mailboxes and its icon in the sidebar.', 'image' => 'Image',
+            'remove' => 'Remove', 'replace_image' => 'Replace Image',
+            'image_help' => 'Shown to customers in the website chat, such as your logo. JPG, GIF or PNG, cropped to a square.',
+            'conversations' => 'Conversations', 'default_assignee' => 'Default Assignee', 'keep_current' => 'Keep Current', 'anyone' => 'Anyone',
+            'replying_unassigned' => 'Person Replying (if Unassigned)', 'replying' => 'Person Replying', 'undo_send' => 'Undo Send',
+            'undo_help' => 'How long you can take back a reply after sending it, on every channel. It reaches the customer after that.',
+            'seconds' => ':count second|:count seconds', 'off' => 'Off', 'chat' => 'Chat',
+            'chat_start_new' => 'Start a new conversation when receiving a reply to the closed / deleted Chat conversation',
+            'reopen_window' => 'Reopen Window',
+            'reopen_help' => 'A new message continues the latest chat conversation if it had activity within this many days; otherwise a new conversation is started.',
+            'save' => 'Save', 'saved' => 'Mailbox settings saved', 'users' => 'Users',
+            'admins_not_listed' => 'Administrators have access to all mailboxes and are not listed here.',
+            'selected_users' => 'Selected Users have access to this mailbox:', 'all' => 'All', 'none' => 'None', 'access_settings' => 'Access Settings',
+            'hide_from_assign' => 'Hide from Assign list', 'administrator' => 'Administrator',
+            'blue' => 'Blue', 'purple' => 'Purple', 'pink' => 'Pink', 'red' => 'Red', 'orange' => 'Orange', 'yellow' => 'Yellow', 'green' => 'Green',
+            'graphite' => 'Graphite',
+        ],
     ];
 
     /**
@@ -456,6 +482,7 @@ class BrowserApp
         'notifications' => ['Email', 'Browser', 'There is a new conversation', 'A conversation is assigned to me', 'To one of my conversations'],
         'security' => ['Two-Factor Authentication', 'Passkeys', 'Recovery codes', 'Add a Passkey', 'Turn On Two-Factor Authentication'],
         'api_keys' => ['API Keys', 'New API Key', 'Name', 'Access', 'Mailboxes', 'Create API Key'],
+        'mailboxes' => ['Mailboxes', 'New Mailbox', 'Mailbox Settings', 'Open Mailbox', 'Delete Mailbox'],
         'users' => [
             'Create a New User', 'Account', 'First Name', 'Last Name', 'Email', 'Role', 'Disabled', 'AI Drafts Per Day', 'Permissions',
             'Mailboxes', 'User Permissions', 'Password', 'Send an Invite Email', 'Danger Zone',
@@ -645,6 +672,67 @@ class BrowserApp
             'page'            => 'apiKeys',
             'email'           => $user->email,
             'labels'          => self::pageLabels('security'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * Settings › Mailboxes (js/app/mailboxsettings.js): the mailboxes the user manages (Mailbox/get),
+     * New Mailbox open when the older address asked for it (?new).
+     */
+    public static function mailboxesData(User $user)
+    {
+        $ids = MailboxSettings::listFor($user)->map(fn ($mailbox) => (string) $mailbox->id)->values()->all();
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $ids, 'properties' => ['id', 'name', 'slug', 'email', 'accent', 'isArchived']], 'mailboxes'],
+            ],
+        ]));
+
+        return [
+            'page'            => 'mailboxes',
+            'openNew'         => request()->has('new'),
+            'askPassword'     => !$user->isDummyPassword(),
+            'urls'            => [
+                'mailboxes' => route('mailboxes'),
+                'settings'  => route('mailboxes.update', ['id' => ':slug']),
+                'general'   => route('mailboxes.general', ['id' => ':slug']),
+                'mailbox'   => route('mailboxes.view', ['id' => ':slug']),
+            ],
+            'labels'          => self::pageLabels('mailboxes'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * A mailbox's settings on each of its pages (js/app/mailboxsettings.js): the list of its pages
+     * with the open one (its id, or a module's page's address), and General's or Permissions' values
+     * when that page is open (MailboxSettings/get).
+     */
+    public static function mailboxSettingsData(User $user, Mailbox $mailbox, $route)
+    {
+        $module = collect(MailboxSettings::moduleLinks($mailbox))->firstWhere('isCurrent', true);
+        $current = $module ? null : MailboxSettings::currentPage($mailbox, $user, $route);
+        $properties = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
+        if ($current == 'mailboxes.general') {
+            $properties = array_merge($properties, ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays']);
+        } elseif ($current == 'mailboxes.permissions') {
+            $properties = array_merge($properties, ['access', 'people', 'permissionList']);
+        }
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [['MailboxSettings/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id], 'properties' => $properties], 'settings']],
+        ]));
+
+        return [
+            'page'            => 'mailboxSettings',
+            'mailboxId'       => (string) $mailbox->id,
+            'current'         => $current,
+            'currentModule'   => $module['url'] ?? null,
+            'undoChoices'     => Mailbox::UNDO_CHOICES,
+            'accents'         => \FruitUI\Fruit::ACCENTS,
+            'labels'          => self::pageLabels('mailboxes'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

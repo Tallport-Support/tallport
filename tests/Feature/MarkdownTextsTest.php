@@ -191,12 +191,17 @@ class MarkdownTextsTest extends FeatureTestCase
         foreach ([
             route('mailboxes.auto_reply', ['id' => $this->mailbox->id]) => 'page-form',
             route('mailboxes.telegram', ['id' => $this->mailbox->id]) => 'page-form',
-            route('mailboxes.update', ['id' => $this->mailbox->id]) => 'mailbox-form',
             route('settings', ['section' => 'branding']) => 'page-form',
         ] as $url => $form) {
             $html = $this->actingAs($this->admin)->get($url)->assertOk()->getContent();
             $this->assertMatchesRegularExpression('/<form id="'.$form.'"(?![^>]*autoSave)[^>]*>/', $html, $url);
             $this->assertMatchesRegularExpression('#>\s*Save\s*</button>#', $html, $url);
         }
+        // A mailbox's General (its name and image) is drawn in the browser: its form, saved with its button.
+        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-general', false);
+        $this->assertMatchesRegularExpression(
+            '#<form id="mailbox-form" class="settings-form" onSubmit=\$\{submit\}>.*<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
+            file_get_contents(public_path('js/app/mailboxsettings.js'))
+        );
     }
 }

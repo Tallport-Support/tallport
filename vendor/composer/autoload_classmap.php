@@ -227,6 +227,7 @@ return array(
     'App\\Jmap\\Types\\Details' => $baseDir . '/app/Jmap/Types/Details.php',
     'App\\Jmap\\Types\\Folders' => $baseDir . '/app/Jmap/Types/Folders.php',
     'App\\Jmap\\Types\\Logs' => $baseDir . '/app/Jmap/Types/Logs.php',
+    'App\\Jmap\\Types\\MailboxSettings' => $baseDir . '/app/Jmap/Types/MailboxSettings.php',
     'App\\Jmap\\Types\\Mailboxes' => $baseDir . '/app/Jmap/Types/Mailboxes.php',
     'App\\Jmap\\Types\\Messages' => $baseDir . '/app/Jmap/Types/Messages.php',
     'App\\Jmap\\Types\\Modules' => $baseDir . '/app/Jmap/Types/Modules.php',

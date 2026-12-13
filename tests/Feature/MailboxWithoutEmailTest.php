@@ -40,17 +40,16 @@ class MailboxWithoutEmailTest extends FeatureTestCase
      */
     public function testANameIsEnoughAndEmailIsSetUpOnItsPage()
     {
-        $this->actingAs($this->admin)->get(route('mailboxes'))->assertDontSee('id="new_mailbox_email"', false);
-        $this->postForm($this->admin, route('mailboxes.create'), ['name' => 'Chats'])->assertRedirect(route('mailboxes.general', ['id' => 'chats']));
-        $this->postForm($this->admin, route('mailboxes.create'), ['name' => 'More Chats'])->assertSessionHasNoErrors();
+        $created = $this->mailboxApi($this->admin, 'Mailbox/set', ['create' => ['a' => ['name' => 'Chats'], 'b' => ['name' => 'More Chats']]])['created'];
+        $this->assertSame(['chats', 'more-chats'], [$created['a']['slug'], $created['b']['slug']]);
         $mailbox = Mailbox::where('slug', 'chats')->firstOrFail();
         $this->assertNull($mailbox->email);
         $this->assertFalse($mailbox->hasEmail() || $mailbox->isInActive() || $mailbox->isOutActive());
         $this->assertSame([], $mailbox->getEmails());
 
         // Its settings: Email not set up (a choice, not a problem), its page only the address.
-        $this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => 'chats']))->assertOk()
-            ->assertSeeInOrder(['Channels', 'Email', 'Not set up', 'Website Chat'])->assertDontSee('mailbox-pages__problem', false);
+        $email = collect($this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => 'chats'])))['settings']['pages'])->firstWhere('label', 'Email');
+        $this->assertSame(['channels', 'Not set up', false], [$email['group'], $email['value'], $email['problem']]);
         $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats']))->assertOk()
             ->assertSee('Without one, this mailbox doesn’t send or receive email.')
             ->assertDontSee('Sending Emails')->assertDontSee('This mailbox can&#039;t receive email yet.', false);
@@ -60,7 +59,9 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         // Its auto reply is for all its channels: without email, no subjects (and as yet no channels).
         $this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => 'chats']))->assertOk()
             ->assertDontSee('For email.')->assertSee('This mailbox has no channels yet. Set one up under Channels.');
-        $this->actingAs($this->admin)->get(route('mailboxes'))->assertSee('No email address');
+        $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
+        $this->assertSame('', collect($list['mailboxes']['list'])->firstWhere('slug', 'chats')['email']);
+        $this->assertSame('No email address', $list['labels']['no_email']);
 
         // An address: email, with its tabs; cleared: none again.
         $fields = ['from_name' => Mailbox::FROM_NAME_MAILBOX];

@@ -1484,14 +1484,6 @@
     },
     {
         "type": "filter",
-        "name": "mailbox.has_img",
-        "arguments": 2,
-        "files": [
-            "resources/views/mailboxes/columns/mailboxes.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
         "name": "mailbox.in_active",
         "arguments": 2,
         "files": [
@@ -1535,15 +1527,7 @@
         "name": "mailbox.permission_users",
         "arguments": 2,
         "files": [
-            "app/Http/Controllers/MailboxesController.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "mailbox.permissions.before_access_settings",
-        "arguments": 3,
-        "files": [
-            "resources/views/mailboxes/permissions.blade.php"
+            "app/Jmap/Types/MailboxSettings.php"
         ]
     },
     {
@@ -1587,22 +1571,6 @@
         ]
     },
     {
-        "type": "action",
-        "name": "mailbox.update.before_mailbox_name",
-        "arguments": 1,
-        "files": [
-            "resources/views/mailboxes/update.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "mailbox.update.before_name",
-        "arguments": 2,
-        "files": [
-            "resources/views/mailboxes/update.blade.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "mailbox.url",
         "arguments": 2,
@@ -1632,14 +1600,6 @@
         "arguments": 5,
         "files": [
             "app/Mailbox.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "mailbox_card.before_name",
-        "arguments": 1,
-        "files": [
-            "resources/views/mailboxes/columns/mailboxes.blade.php"
         ]
     },
     {

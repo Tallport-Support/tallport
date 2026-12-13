@@ -112,13 +112,11 @@ Route::post('/conversation/undo-reply/{thread_id}', 'ConversationsController@und
 // Mailboxes
 Route::get('/mailboxes', ['uses' => 'MailboxesController@mailboxes', 'laroute' => true])->name('mailboxes');
 Route::get('/mailbox/new', 'MailboxesController@create')->name('mailboxes.create');
-Route::post('/mailbox/new', 'MailboxesController@createSave');
 // A mailbox's settings, in the mailbox: by its short name or its ID (MailboxAddress). /settings is
 // where they start: General, or in a narrow window the list of pages (MailboxesController::update()).
 Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+', 'mailbox_id' => '[a-z0-9-]+']], function () {
     Route::get('/mailbox/{id}/settings', 'MailboxesController@update')->name('mailboxes.update');
     Route::get('/mailbox/{id}/settings/general', 'MailboxesController@update')->name('mailboxes.general');
-    Route::post('/mailbox/{id}/settings/general', 'MailboxesController@updateSave')->name('mailboxes.update.save');
     // Email, a channel like the others: its address, sending and fetching.
     Route::get('/mailbox/{id}/settings/email', 'MailboxesController@email')->name('mailboxes.email');
     Route::post('/mailbox/{id}/settings/email', 'MailboxesController@updateSave')->name('mailboxes.email.save');
@@ -133,7 +131,6 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::post('/mailbox/{id}/settings/auto-reply', 'AutomaticMessagesController@autoReplySave')->name('mailboxes.auto_reply.save');
     Route::post('/mailbox/{id}/settings/translate', 'AutomaticMessagesController@translate')->name('mailboxes.automatic_messages.translate');
     Route::get('/mailbox/{id}/settings/permissions', 'MailboxesController@permissions')->name('mailboxes.permissions');
-    Route::post('/mailbox/{id}/settings/permissions', 'MailboxesController@permissionsSave')->name('mailboxes.permissions.save');
     Route::get('/mailbox/{id}/settings/website-chat', ['uses' => 'WebChatSettingsController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.web_chat');
     Route::post('/mailbox/{id}/settings/website-chat', ['uses' => 'WebChatSettingsController@settingsSave', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.web_chat.save');
     Route::get('/mailbox/{id}/settings/telegram', ['uses' => 'TelegramController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.telegram');
