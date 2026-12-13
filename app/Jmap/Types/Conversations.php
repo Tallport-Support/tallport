@@ -4,11 +4,14 @@ namespace App\Jmap\Types;
 
 use App\Conversation;
 use App\ConversationRead;
+use App\Customer;
+use App\Email;
 use App\Folder;
 use App\Inbox\Changes;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
+use App\Mailbox;
 use App\Misc\AllMailboxes;
 use App\Search\ConversationSearch;
 use App\Search\SearchQuery;
@@ -292,6 +295,150 @@ class Conversations extends Type
         \App\Ai\Summaries::opened($conversation, $user);
 
         return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id, 'wasUnread' => $unread];
+    }
+
+    /**
+     * Move: a conversation (id) into another mailbox (mailboxId: one of Mailbox/get's mayMoveInto,
+     * or mailboxEmail: one by its address), as Conversation::moveToMailbox() does it, by those who
+     * may change it. visible: whether the user still sees it.
+     */
+    public function move(array $arguments)
+    {
+        $mailbox_id = $arguments['mailboxId'] ?? null;
+        $email = $arguments['mailboxEmail'] ?? null;
+        if (($mailbox_id === null) === ($email === null) || ($mailbox_id !== null && !(is_string($mailbox_id) && ctype_digit($mailbox_id))) || ($email !== null && !is_string($email))) {
+            throw new MethodError('invalidArguments', 'mailboxId is a mailbox\'s ID, or mailboxEmail its address.');
+        }
+        $conversation = $this->changeable($arguments['id'] ?? null);
+        $mailbox = $email !== null ? (trim($email) !== '' ? Mailbox::where('email', trim($email))->first() : null) : Mailbox::find((int) $mailbox_id);
+        if (!$mailbox) {
+            throw new MethodError('notFound', __('Mailbox not found'));
+        }
+        try {
+            $conversation->moveToMailbox($mailbox, $this->user);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            // Matrix rooms stay in their mailbox.
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+
+        return [
+            'accountId' => Session::ACCOUNT_ID,
+            'id'        => (string) $conversation->id,
+            'mailboxId' => (string) $mailbox->id,
+            'visible'   => $this->visible(Conversation::where('id', $conversation->id))->exists() && $this->user->can('view', $conversation->fresh()),
+        ];
+    }
+
+    /**
+     * Merge: other conversations the user sees (otherIds) into one (id), as
+     * Conversation::mergeConversations() does it: their messages move into it and they go to
+     * Deleted. Those that can't be: notMerged, each with why (a SetError).
+     */
+    public function merge(array $arguments)
+    {
+        $other_ids = $arguments['otherIds'] ?? null;
+        if (!is_array($other_ids) || !$other_ids || !array_is_list($other_ids) || array_filter($other_ids, fn ($id) => !is_string($id))) {
+            throw new MethodError('invalidArguments', 'otherIds is a list of conversations\' IDs.');
+        }
+        if (count($other_ids) > Session::MAX_OBJECTS_IN_SET) {
+            throw new MethodError('requestTooLarge', 'At most '.Session::MAX_OBJECTS_IN_SET.' conversations.');
+        }
+        $conversation = $this->seen($arguments['id'] ?? null);
+        $merged = [];
+        $not_merged = [];
+        foreach (array_unique($other_ids) as $other_id) {
+            $other = ctype_digit($other_id) ? Conversation::find((int) $other_id) : null;
+            if ($other && $other->id == $conversation->id) {
+                $not_merged[$other_id] = (new SetError('forbidden', __('A conversation can not be merged with itself.')))->toArray();
+            } elseif (!$other || !$this->user->can('view', $other)) {
+                $not_merged[$other_id] = (new SetError('notFound', __('Conversation not found')))->toArray();
+            } else {
+                try {
+                    $conversation->mergeConversations($other, $this->user);
+                    $merged[] = $other_id;
+                } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                    // Only a Matrix room's own conversations merge.
+                    $not_merged[$other_id] = (new SetError('forbidden', __('Not enough permissions').': #'.$other->number))->toArray();
+                }
+            }
+        }
+
+        return [
+            'accountId' => Session::ACCOUNT_ID,
+            'id'        => (string) $conversation->id,
+            'merged'    => $merged ?: null,
+            'notMerged' => $not_merged ?: null,
+        ];
+    }
+
+    /**
+     * Change Customer: the conversation's (id) customer is the one of an address (email), by those
+     * who may change it; with firstName (and lastName), a new customer with that address. One of
+     * customers they don't see isn't theirs to take (app.limit_user_customer_visibility).
+     */
+    public function changeCustomer(array $arguments)
+    {
+        $email = $arguments['email'] ?? null;
+        $creating = array_key_exists('firstName', $arguments) || array_key_exists('lastName', $arguments);
+        if (!is_string($email) || ($creating && (!is_string($arguments['firstName'] ?? null) || !is_string($arguments['lastName'] ?? '')))) {
+            throw new MethodError('invalidArguments', 'email is an address; firstName and lastName text.');
+        }
+        $conversation = $this->changeable($arguments['id'] ?? null);
+        $email = trim($email);
+        $limited = config('app.limit_user_customer_visibility') && !$this->user->isAdmin();
+        if ($creating) {
+            $data = ['first_name' => trim($arguments['firstName']), 'last_name' => trim($arguments['lastName'] ?? ''), 'email' => $email];
+            $validator = \Validator::make($data, [
+                'first_name' => 'required|string|max:255',
+                'last_name'  => 'nullable|string|max:255',
+                'email'      => $limited ? 'required|email' : 'required|email|unique:emails,email',
+            ], [], ['first_name' => __('First Name'), 'last_name' => __('Last Name'), 'email' => __('Email')]);
+            if ($validator->fails()) {
+                throw new MethodError('invalidArguments', implode(' ', $validator->errors()->all()));
+            }
+            $existing = Email::where('email', $email)->first();
+            if ($existing && $existing->customer && !$this->user->can('view', $existing->customer)) {
+                throw new MethodError('forbidden', __('The specified email belongs to a customer from an inaccessible mailbox.'));
+            }
+            $customer = Customer::create($email, $data);
+        } else {
+            $customer = Customer::getByEmail($email);
+            if ($customer && !$this->user->can('view', $customer)) {
+                $customer = null;
+            }
+        }
+        if (!$customer) {
+            throw new MethodError('notFound', __('Customer not found'));
+        }
+        $conversation->changeCustomer($email, $customer, $this->user);
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id, 'customerId' => (string) $customer->id];
+    }
+
+    /**
+     * A conversation the user sees (id), else notFound.
+     */
+    protected function seen($id)
+    {
+        $conversation = is_string($id) && ctype_digit($id) ? $this->visible(Conversation::where('id', (int) $id))->first() : null;
+        if (!$conversation || !$this->user->can('view', $conversation)) {
+            throw new MethodError('notFound', __('Conversation not found'));
+        }
+
+        return $conversation;
+    }
+
+    /**
+     * One they may also change, in a mailbox of theirs (Move, Change Customer), else forbidden.
+     */
+    protected function changeable($id)
+    {
+        $conversation = $this->seen($id);
+        if (!$this->user->can('update', $conversation) || !$conversation->mailbox->userHasAccess($this->user->id)) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+
+        return $conversation;
     }
 
     /**

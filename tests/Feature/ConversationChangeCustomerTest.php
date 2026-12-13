@@ -22,9 +22,6 @@ class ConversationChangeCustomerTest extends FeatureTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Without it csrf_token() returns empty string.
-        \Session::start();
-
         // Create admin user
         $this->admin = $this->createUser(['role' => User::ROLE_ADMIN]);
 
@@ -63,30 +60,28 @@ class ConversationChangeCustomerTest extends FeatureTestCase
     }
 
     /**
+     * Change Customer (Conversation/changeCustomer) as a user: [method name, result].
+     */
+    private function changeCustomer($user, $email)
+    {
+        $response = $this->actingAs($user)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [['Conversation/changeCustomer', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'id' => (string) $this->conversation->id, 'email' => $email], 'c']],
+        ])->assertOk();
+
+        return array_slice($response->json('methodResponses.0'), 0, 2);
+    }
+
+    /**
      * Test that a user without mailbox access cannot change a conversation's customer.
      * This is the regression test for the authorization bypass where changeCustomer()
      * executed unconditionally even when permission checks set an error message.
      */
     public function testUnauthorizedUserCannotChangeCustomer()
     {
-        if (PHP_VERSION_ID < 80400) {
-            $this->assertEquals('1', '1');
-            return;
-        }
-        $response = $this->actingAs($this->unprivUser)
-            ->post('/conversation/ajax', [
-                'action'          => 'conversation_change_customer',
-                'conversation_id' => $this->conversation->id,
-                'customer_email'  => 'attacker@example.org',
-                '_token' => csrf_token(),
-            ], [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+        [$name, $error] = $this->changeCustomer($this->unprivUser, 'attacker@example.org');
 
-        $response->assertStatus(200);
-
-        $json = $response->json();
-        $this->assertEquals('Not enough permissions', $json['msg']);
+        $this->assertSame(['error', 'notFound'], [$name, $error['type']]);
 
         // The customer must NOT have changed
         $this->conversation->refresh();
@@ -100,25 +95,10 @@ class ConversationChangeCustomerTest extends FeatureTestCase
      */
     public function testAuthorizedUserCanChangeCustomer()
     {
-        if (PHP_VERSION_ID < 80400) {
-            $this->assertEquals('1', '1');
-            return;
-        }
-        $response = $this->actingAs($this->admin)
-            ->post('/conversation/ajax', [
-                'action'          => 'conversation_change_customer',
-                'conversation_id' => $this->conversation->id,
-                'customer_email'  => 'attacker@example.org',
-                '_token' => csrf_token(),
-            ], [
-                'X-Requested-With' => 'XMLHttpRequest',
-            ]);
+        [$name, $answer] = $this->changeCustomer($this->admin, 'attacker@example.org');
 
-        $response->assertStatus(200);
-
-        $json = $response->json();
-        $this->assertEquals('success', $json['status']);
-        $this->assertEmpty($json['msg']);
+        $this->assertSame('Conversation/changeCustomer', $name, json_encode($answer));
+        $this->assertSame((string) $this->attackerCustomer->id, $answer['customerId']);
 
         // The customer SHOULD have changed.
         $this->conversation->refresh();

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Attachment;
 use App\Conversation;
+use App\Customer;
 use App\Folder;
 use App\Livewire\ConversationList;
 use App\SendLog;
@@ -44,11 +45,6 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         ], $options)));
 
         return Conversation::where('mailbox_id', $mailbox->id)->orderBy('id', 'desc')->first();
-    }
-
-    protected function ajax($user, array $data)
-    {
-        return $this->postAjax($user, '/conversation/ajax', $data)->json();
     }
 
     protected function assertSuccess(array $response)
@@ -150,24 +146,27 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $other_mailbox = $this->createMailbox();
         $this->receiveConversation(['from' => 'robin@customer.example.org'], $other_mailbox);
 
-        $response = $this->ajax($this->agent, ['action' => 'conversation_change_customer', 'conversation_id' => $conversation->id, 'customer_email' => 'robin@customer.example.org']);
-
-        $this->assertError('Not enough permissions', $response);
+        $this->assertSame('notFound', $this->failure('Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'robin@customer.example.org']));
+        $this->assertSame('casey@customer.example.org', $conversation->fresh()->customer_email);
+        // Nor made anew.
+        $this->assertSame('forbidden', $this->failure('Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'robin@customer.example.org', 'firstName' => 'Robin']));
         $this->assertSame('casey@customer.example.org', $conversation->fresh()->customer_email);
     }
 
+    /**
+     * A customer the user makes in Change Customer is theirs to take, although they see only
+     * customers of their mailboxes and it has no conversations yet.
+     */
     public function testChangeCustomerToOneTheUserJustCreated()
     {
         config(['app.limit_user_customer_visibility' => true]);
         $conversation = $this->receiveConversation();
-        $robin = $this->createCustomer('robin@customer.example.org');
-        session()->put('user_created_customer', $robin->id);
 
-        $response = $this->ajax($this->agent, ['action' => 'conversation_change_customer', 'conversation_id' => $conversation->id, 'customer_email' => 'robin@customer.example.org']);
+        $changed = $this->result('Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'robin@customer.example.org', 'firstName' => 'Robin']);
 
-        $this->assertSuccess($response);
+        $robin = Customer::getByEmail('robin@customer.example.org');
+        $this->assertSame((string) $robin->id, $changed['customerId']);
         $this->assertEquals($robin->id, $conversation->fresh()->customer_id);
-        $this->assertNull(session('user_created_customer'));
     }
 
     // Star, edit.
@@ -236,7 +235,7 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $sales = $this->createMailbox([$this->agent], ['name' => 'Sales']);
 
-        $this->assertSuccess($this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => $conversation->id, 'mailbox_email' => $sales->email]));
+        $this->assertSame((string) $sales->id, $this->result('Conversation/move', ['id' => (string) $conversation->id, 'mailboxEmail' => $sales->email])['mailboxId']);
 
         $this->assertEquals($sales->id, $conversation->fresh()->mailbox_id);
     }
@@ -245,9 +244,12 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
 
-        $this->assertError('Conversation not found', $this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => 999999, 'mailbox_id' => $this->mailbox->id]));
-        $this->assertError('Not enough permissions', $this->ajax($this->createUser(), ['action' => 'conversation_move', 'conversation_id' => $conversation->id, 'mailbox_id' => $this->mailbox->id]));
-        $this->assertError('Mailbox not found', $this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => $conversation->id, 'mailbox_email' => 'nowhere@example.org']));
+        $move = fn (array $arguments, $user = null) => $this->jmap([['Conversation/move', $arguments, 'm']], $user)['m'][1];
+        $this->assertSame(['notFound', 'Conversation not found'], array_values($move(['id' => '999999', 'mailboxId' => (string) $this->mailbox->id])));
+        $this->assertSame('notFound', $move(['id' => (string) $conversation->id, 'mailboxId' => (string) $this->mailbox->id], $this->createUser())['type']);
+        $this->assertSame(['notFound', 'Mailbox not found'], array_values($move(['id' => (string) $conversation->id, 'mailboxEmail' => 'nowhere@example.org'])));
+        $this->assertSame('invalidArguments', $move(['id' => (string) $conversation->id])['type'], 'A mailbox or its address.');
+        $this->assertSame('invalidArguments', $move(['id' => (string) $conversation->id, 'mailboxId' => (string) $this->mailbox->id, 'mailboxEmail' => 'x@example.org'])['type']);
         $this->assertEquals($this->mailbox->id, $conversation->fresh()->mailbox_id);
     }
 
@@ -261,31 +263,25 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
             return $mailbox->id == $conversation->mailbox_id ? false : $value;
         }, 20, 3);
 
-        $response = $this->ajax($admin, ['action' => 'conversation_move', 'conversation_id' => $conversation->id, 'mailbox_id' => $sales->id]);
+        $refused = $this->failure('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $sales->id], $admin);
 
         \Eventy::removeAllFilters('mailbox.user_has_access');
-        $this->assertError('Not enough permissions', $response);
+        $this->assertSame('forbidden', $refused);
         $this->assertEquals($this->mailbox->id, $conversation->fresh()->mailbox_id);
     }
 
-    public function testMovingToAMailboxOfOthersGoesBackToTheFolder()
+    /**
+     * Moved into a mailbox of others, it's out of the user's sight (the app goes back to the list).
+     */
+    public function testMovingToAMailboxOfOthers()
     {
         $sales = $this->createMailbox([], ['name' => 'Sales']);
-        $first = $this->receiveConversation(['subject' => 'First']);
-        $second = $this->receiveConversation(['subject' => 'Second', 'from' => 'robin@customer.example.org']);
-        $unassigned = $this->folder(Folder::TYPE_UNASSIGNED);
+        $conversation = $this->receiveConversation(['subject' => 'First']);
 
-        $response = $this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => $first->id, 'mailbox_id' => $sales->id]);
-        $this->assertSuccess($response);
-        $this->assertSame(url('/mailbox/'.$this->mailbox->slug.'/unassigned'), $response['redirect_url']);
-        $this->assertEquals($sales->id, $first->fresh()->mailbox_id);
+        $moved = $this->result('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $sales->id]);
 
-        // Working in All Mailboxes: back there.
-        $this->createMailbox([$this->agent], ['name' => 'Billing']);
-        $this->actingAs($this->agent)->get(route('mailboxes.all', ['folder_id' => -Folder::TYPE_UNASSIGNED]));
-        $response = $this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => $second->id, 'mailbox_id' => $sales->id]);
-        $this->assertSuccess($response);
-        $this->assertSame(route('mailboxes.all', ['folder_id' => -Folder::TYPE_UNASSIGNED]), $response['redirect_url']);
+        $this->assertFalse($moved['visible']);
+        $this->assertEquals($sales->id, $conversation->fresh()->mailbox_id);
     }
 
     // Merge.
@@ -295,9 +291,12 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $other = $this->receiveConversation(['from' => 'robin@customer.example.org']);
 
-        $this->assertError('Conversation not found', $this->ajax($this->agent, ['action' => 'conversation_merge', 'conversation_id' => 999999, 'merge_conversation_id' => [$other->id]]));
-        $this->assertError('Not enough permissions', $this->ajax($this->createUser(), ['action' => 'conversation_merge', 'conversation_id' => $conversation->id, 'merge_conversation_id' => [$other->id]]));
-        $this->assertError('Conversation not found', $this->ajax($this->agent, ['action' => 'conversation_merge', 'conversation_id' => $conversation->id, 'merge_conversation_id' => [999999]]));
+        $this->assertSame('notFound', $this->failure('Conversation/merge', ['id' => '999999', 'otherIds' => [(string) $other->id]]));
+        $this->assertSame('notFound', $this->failure('Conversation/merge', ['id' => (string) $conversation->id, 'otherIds' => [(string) $other->id]], $this->createUser()));
+        $this->assertSame('invalidArguments', $this->failure('Conversation/merge', ['id' => (string) $conversation->id, 'otherIds' => []]));
+        $this->assertSame('invalidArguments', $this->failure('Conversation/merge', ['id' => (string) $conversation->id, 'otherIds' => [(int) $other->id]]));
+        $merged = $this->result('Conversation/merge', ['id' => (string) $conversation->id, 'otherIds' => ['999999']]);
+        $this->assertSame(['notFound', 'Conversation not found'], [$merged['notMerged']['999999']['type'], $merged['notMerged']['999999']['description']]);
         $this->assertNotNull(Conversation::find($other->id));
     }
 
@@ -305,7 +304,7 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
     {
         $hidden = $this->receiveConversation([], $this->createMailbox());
 
-        $this->assertError('Conversation not found', $this->ajax($this->agent, ['action' => 'merge_search', 'number' => $hidden->number]));
+        $this->assertNotContains((string) $hidden->id, $this->result('Conversation/query', ['filter' => ['text' => '#'.$hidden->number]])['ids']);
     }
 
     // Dialogs.
@@ -320,15 +319,8 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
             $this->get($base.$dialog)->assertNotFound();
             $this->get($base.$dialog.'?thread_id=999999')->assertNotFound();
         }
-        foreach (['change_customer', 'move_conv', 'merge_conv'] as $dialog) {
-            $this->get($base.$dialog)->assertNotFound();
-            $this->get($base.$dialog.'?conversation_id=999999')->assertNotFound();
-        }
+        $this->get($base.'merge_conv?conversation_id='.$conversation->id)->assertNotFound();
         $this->get('/thread/999999/original')->assertNotFound();
-
-        $outsider = $this->createUser();
-        $this->actingAs($outsider)->get($base.'change_customer?conversation_id='.$conversation->id)->assertForbidden();
-        $this->actingAs($outsider)->get($base.'merge_conv?conversation_id='.$conversation->id)->assertForbidden();
     }
 
     public function testSendLogListsUserNotificationsApart()

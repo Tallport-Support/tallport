@@ -66,7 +66,7 @@ class LarouteRoutesTest extends TestCase
             @unlink($file);
         }
 
-        $this->assertStringContainsString('"name": "conversations.ajax"', $js);
+        $this->assertStringContainsString('"name": "conversations.view"', $js);
         $this->assertStringContainsString('absolute: true', $js);
         $this->assertStringNotContainsString('$ROUTES$', $js);
     }
@@ -77,7 +77,7 @@ class LarouteRoutesTest extends TestCase
         try {
             \Artisan::call('laroute:generate', ['--path' => $dir]);
             $this->assertStringContainsString('Created: '.$dir.'/laroute.js', \Artisan::output());
-            $this->assertStringContainsString('"name": "conversations.ajax"', file_get_contents($dir.'/laroute.js'));
+            $this->assertStringContainsString('"name": "conversations.view"', file_get_contents($dir.'/laroute.js'));
         } finally {
             @unlink($dir.'/laroute.js');
             @rmdir($dir);

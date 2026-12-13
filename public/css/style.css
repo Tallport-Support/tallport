@@ -2385,7 +2385,7 @@ h1.settings-toolbar__title {
 .settings-form__actions {
     justify-content: flex-end;
 }
-/* Forms inside modals (conversations/ajax_html). */
+/* Forms inside dialogs (js/app/convdialogs.js). */
 .modal-form {
     gap: 12px;
 }

@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Validator;
  * short name in addresses (slug), address and color, and whether they're archived; for the
  * user, how many conversations are unread (unreadConversations) and whether active ones wait for
  * them (hasActiveForUser), as the sidebar shows them; whom its conversations can be assigned to
- * (assignableUserIds, by name); whether the user muted its notifications (isMuted) and may open its
- * settings (maySeeSettings). Admins create mailboxes (Mailbox/set create: a name; their email and
+ * (assignableUserIds, by name); whether the user muted its notifications (isMuted), may open its
+ * settings (maySeeSettings) and move conversations into it (mayMoveInto: Move's choices). Admins create mailboxes (Mailbox/set create: a name; their email and
  * other channels are set up in their settings) and delete them (destroy, with their password); the
  * user mutes them (update: isMuted).
  */
@@ -23,7 +23,7 @@ class Mailboxes extends Type
 {
     const PROPERTIES = [
         'id', 'name', 'slug', 'email', 'accent', 'isArchived', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds',
-        'isMuted', 'maySeeSettings',
+        'isMuted', 'maySeeSettings', 'mayMoveInto',
     ];
 
     public function get(array $arguments)
@@ -32,6 +32,8 @@ class Mailboxes extends Type
         $properties = $this->properties($arguments);
         $counts = $this->unreadCounts();
         $muted = $this->user->mailboxesSettings()->where('mute', true)->pluck('mailbox_id')->map(fn ($id) => (int) $id)->all();
+        // Move's choices (modules may take some away).
+        $move_into = collect(\Eventy::filter('conversations.move_conv.mailboxes', $this->user->mailboxesCanView()))->pluck('id')->map(fn ($id) => (int) $id)->all();
         $objects = [];
         foreach (Mailbox::whereIn('id', $this->mailboxIds() ?: [0])->orderBy('name')->get() as $mailbox) {
             $objects[$mailbox->id] = [
@@ -46,6 +48,7 @@ class Mailboxes extends Type
                 'assignableUserIds'   => \App\User::sortUsers($mailbox->usersAssignable())->map(fn ($user) => (string) $user->id)->values()->all(),
                 'isMuted'             => in_array((int) $mailbox->id, $muted, true),
                 'maySeeSettings'      => $this->user->can('updateSettings', $mailbox) || $this->user->can('updateEmailSignature', $mailbox) || $this->user->can('update', $mailbox),
+                'mayMoveInto'         => in_array((int) $mailbox->id, $move_into, true),
             ];
         }
 

@@ -9,10 +9,11 @@ import * as actions from './actions.js';
 import { current, rowIds, view } from './list.js';
 import { detailsOf, ensureDetails, patchDetails } from './details.js';
 import { conversationUrl, openConversation, openNext } from './navigate.js';
+import { MergeDialog, MoveDialog } from './convdialogs.js';
 
 /*
  * The open conversation's toolbar: Reply, Note, Delete and Draft with AI, the More menu (Follow,
- * Forward, Merge, Move, Print, manual workflows, Block Visitor, Legal Hold), the assignee and the
+ * Forward, Merge and Move (js/app/convdialogs.js), Print, manual workflows, Block Visitor, Legal Hold), the assignee and the
  * status, Newer and Older, and the customer inspector's button (narrow windows). What it may offer
  * comes from Details/get (details.js); changes go through Conversation/set (actions.js), shown at once.
  */
@@ -26,9 +27,6 @@ const DELETED = 3;
 const DRAFT = 1;
 /** Before the first details come: what most conversations offer. */
 let lastActions = null;
-
-const urls = () => appConfig().urls;
-const ajaxHtml = (action, values) => urls().ajax_html.replace(':action', action) + '?' + new URLSearchParams(values).toString();
 
 function StatusDot({ status }) {
     const tone = (appConfig().statuses[status] || {}).tone || 'neutral';
@@ -60,6 +58,8 @@ export function Toolbar() {
             ensureDetails(conversation.id);
         }
     }, [id, conversation?.paneVersion, conversation?.customer?.id]);
+    // Merge or Move, open for a conversation.
+    const [dialog, setDialog] = useState(null);
     if (!conversation || conversation.state === DRAFT) {
         return html`<div id="conv-toolbar" class="conv-toolbar"></div>`;
     }
@@ -153,8 +153,33 @@ export function Toolbar() {
         ensureDetails(conversation.id, { force: true });
         afterChange(conversation.id, [conversation.id], rows);
     };
-    const folderId = view.value.folderId;
-    const folderQuery = { folder_id: folderId || '', conversation_id: conversation.id };
+    const merged = answer => {
+        if (answer.merged) {
+            toast(label('conversations_merged'), { tone: 'success' });
+            window.TallportInbox && window.TallportInbox.changed();
+            store.refresh([conversation.id, ...answer.merged]);
+            ensureDetails(conversation.id, { force: true });
+        }
+        const refused = [...new Set(Object.values(answer.notMerged || {}).map(why => why.description).filter(Boolean))];
+        if (refused.length) {
+            toast(refused.join(' '), { tone: 'danger' });
+        }
+    };
+    const moved = async answer => {
+        const rows = rowIds();
+        toast(label('conversation_moved'), { tone: 'success' });
+        window.TallportInbox && window.TallportInbox.changed();
+        if (!answer.visible) {
+            // In a mailbox not theirs.
+            openNext(conversation.id, { rows });
+            store.remove([conversation.id]);
+            return;
+        }
+        await store.refresh([conversation.id]);
+        ensureDetails(conversation.id, { force: true });
+        afterChange(conversation.id, [conversation.id], rows);
+    };
+    const opened = dialog && dialog.id === conversation.id ? dialog.kind : null;
     return html`<div id="conv-toolbar" class="conv-toolbar">
         <div class="conv-actions f-toolbar__group">
             ${allowed.reply && html`<${ToolbarButton} class="conv-reply" icon="reply" title=${label('reply')} disabled=${disabled} onClick=${() => compose('reply')} />`}
@@ -171,8 +196,8 @@ export function Toolbar() {
                     ? html`<${MenuItem} class="conv-follow" data-follow-action="unfollow" onClick=${() => follow(false)}><${Icon} name="bell" /> ${label('unfollow')}<//>`
                     : html`<${MenuItem} class="conv-follow" data-follow-action="follow" onClick=${() => follow(true)}><${Icon} name="bell" /> ${label('follow')}<//>`)}
                 ${allowed.forward && html`<${MenuItem} class="conv-forward" onClick=${() => compose('forward')}><${Icon} name="forward" /> ${label('forward')}<//>`}
-                ${allowed.merge && html`<${MenuLink} href=${ajaxHtml('merge_conv', folderQuery)} data-fruit-dialog-url="" data-fruit-dialog-title=${label('merge_conversations')}><${Icon} name="merge" /> ${label('merge')}<//>`}
-                ${allowed.move && html`<${MenuLink} href=${ajaxHtml('move_conv', folderQuery)} data-fruit-dialog-url="" data-fruit-dialog-title=${label('move_conversation')}><${Icon} name="arrow-right-from-line" /> ${label('move')}<//>`}
+                ${allowed.merge && html`<${MenuItem} class="conv-merge" onClick=${() => setDialog({ kind: 'merge', id: conversation.id })}><${Icon} name="merge" /> ${label('merge')}<//>`}
+                ${allowed.move && html`<${MenuItem} class="conv-move" onClick=${() => setDialog({ kind: 'move', id: conversation.id })}><${Icon} name="arrow-right-from-line" /> ${label('move')}<//>`}
                 ${allowed.print && html`<${MenuLink} href=${conversationUrl(conversation) + '?print=1'} target="_blank"><${Icon} name="printer" /> ${label('print')}<//>`}
                 ${details && details.workflows.length > 0 && [
                     html`<${MenuSeparator} />`,
@@ -201,6 +226,8 @@ export function Toolbar() {
             <li class="conv-next-prev"><${Neighbours} conversation=${conversation} /></li>
             <li class="conv-customer-toggle"><${InspectorToggle} /></li>
         </ul>
+        ${opened === 'merge' && html`<${MergeDialog} conversation=${conversation} close=${() => setDialog(null)} done=${merged} />`}
+        ${opened === 'move' && html`<${MoveDialog} conversation=${conversation} close=${() => setDialog(null)} done=${moved} />`}
     </div>`;
 }
 

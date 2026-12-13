@@ -128,7 +128,7 @@ class TwoFactorTest extends FeatureTestCase
 
         $this->actingAs($user)->get('/mailbox/1')->assertRedirect(route('own.security'));
         $this->actingAs($user)->get(route('own.security'))->assertStatus(200);
-        $this->actingAs($user)->post('/conversation/ajax', ['_token' => csrf_token(), 'action' => 'x'], ['X-Requested-With' => 'XMLHttpRequest'])
+        $this->actingAs($user)->post(route('conversations.external_images'), ['_token' => csrf_token(), 'action' => 'x'], ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertStatus(403)->assertJson(['msg' => __('Turn on two-factor authentication first.')]);
         // The page's API gives their own security only.
         $this->withSession(['auth.password_confirmed_at' => time()]);

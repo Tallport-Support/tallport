@@ -91,7 +91,6 @@ Route::post('/jmap/upload/{accountId}', 'JmapController@upload')->middleware('th
 
 // Conversations
 Route::get('/conversation/{id}/{thread_id?}', ['uses' => 'ConversationsController@view', 'laroute' => true])->where(['id' => '\d+', 'thread_id' => '\d+'])->name('conversations.view');
-Route::post('/conversation/ajax', ['uses' => 'ConversationsController@ajax', 'laroute' => true])->name('conversations.ajax');
 Route::post('/attachments/{id}/delete', ['uses' => 'AttachmentsController@delete', 'laroute' => true])->name('attachments.delete');
 Route::get('/attachments/{id}/email', 'AttachmentsController@email')->name('attachments.email');
 Route::get('/thread/{thread_id}/attachments', 'AttachmentsController@download')->name('attachments.download_all');
@@ -193,8 +192,6 @@ Route::get('/mailbox/oauth', ['uses' => 'MailboxesController@oauth'])->name('mai
 Route::get('/customers/{id}/edit', 'CustomersController@update')->name('customers.update');
 Route::post('/customers/{id}/photo', 'CustomersController@photo')->name('customers.photo');
 Route::get('/customers/{id}/', 'CustomersController@conversations')->name('customers.conversations');
-Route::get('/customers/ajax-search', ['uses' => 'CustomersController@ajaxSearch', 'laroute' => true])->name('customers.ajax_search');
-Route::post('/customers/ajax', ['uses' => 'CustomersController@ajax', 'laroute' => true])->name('customers.ajax');
 Route::get('/customers/{id}/merge', 'CustomersController@merge')->name('customers.merge');
 
 // Modules

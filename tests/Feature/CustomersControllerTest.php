@@ -280,7 +280,8 @@ class CustomersControllerTest extends FeatureTestCase
     public function testLimitedVisibilityHidesCustomersOfOtherMailboxes()
     {
         config(['app.limit_user_customer_visibility' => true]);
-        $robin = $this->receiveFrom('Robin Buyer <robin@customer.example.org>', 'Visible')->customer;
+        $visible = $this->receiveFrom('Robin Buyer <robin@customer.example.org>', 'Visible');
+        $robin = $visible->customer;
         $elsewhere = $this->createMailbox([], ['name' => 'Elsewhere']);
         $sam = $this->receiveFrom('Sam Other <sam@customer.example.org>', 'Hidden', $elsewhere)->customer;
 
@@ -300,20 +301,18 @@ class CustomersControllerTest extends FeatureTestCase
         $this->assertSame($sam->id, Email::where('email', 'sam@customer.example.org')->first()->customer_id);
 
         // Search finds only customers with conversations in the agent's mailboxes.
-        $results = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=all&q=customer.example.org')->json()['results'];
-        $this->assertSame(['robin@customer.example.org'], array_column($results, 'id'));
-        $results = $this->actingAs($this->admin)->get('/customers/ajax-search?search_by=all&q=customer.example.org')->json()['results'];
-        $this->assertCount(2, $results);
+        $this->assertSame(['robin@customer.example.org'], $this->result('Address/query', ['filter' => ['text' => 'customer.example.org']])['ids']);
+        $this->assertCount(2, $this->result('Address/query', ['filter' => ['text' => 'customer.example.org']], $this->admin)['ids']);
         $this->assertSame([(string) $robin->id], $this->result('Customer/query', ['filter' => ['text' => 'customer.example.org']])['ids']);
         $this->assertCount(2, $this->result('Customer/query', ['filter' => ['text' => 'customer.example.org']], $this->admin)['ids']);
 
-        // Creating a customer with a hidden customer's email is refused.
-        $response = $this->postAjax($this->agent, '/customers/ajax', ['action' => 'create', 'first_name' => 'Sam', 'email' => 'sam@customer.example.org'])->json();
-        $this->assertSame('error', $response['status']);
-        $this->assertSame('The specified email belongs to a customer from an inaccessible mailbox.', $response['msg']);
+        // Creating a customer (Change Customer) with a hidden customer's email is refused.
+        $create = fn ($first_name, $email) => $this->jmap([['Conversation/changeCustomer', ['id' => (string) $visible->id, 'email' => $email, 'firstName' => $first_name], 'c']])['c'];
+        $refused = $create('Sam', 'sam@customer.example.org');
+        $this->assertSame(['forbidden', 'The specified email belongs to a customer from an inaccessible mailbox.'], [$refused[1]['type'], $refused[1]['description']]);
+        $this->assertSame($robin->id, $visible->fresh()->customer_id);
 
-        $response = $this->postAjax($this->agent, '/customers/ajax', ['action' => 'create', 'first_name' => 'Kim', 'email' => 'kim@customer.example.org'])->json();
-        $this->assertSame('success', $response['status']);
+        $this->assertSame('Conversation/changeCustomer', $create('Kim', 'kim@customer.example.org')[0]);
         $this->assertSame('Kim', Customer::getByEmail('kim@customer.example.org')->first_name);
     }
 
@@ -332,38 +331,24 @@ class CustomersControllerTest extends FeatureTestCase
 
     // Search.
 
-    public function testSearchOptions()
+    /**
+     * Address/query (the composer's suggestions): each address of customers whose address or name
+     * has the text; customers without one aren't suggested.
+     */
+    public function testAddressSearch()
     {
         $robin = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin', 'last_name' => 'Buyer']);
         $robin->addEmail('robin@work.example.org');
-        $robin->setPhones(['+1 (555) 123-4567']);
         $robin->save();
         $phone_only = Customer::createWithoutEmail(['first_name' => 'Robin', 'last_name' => 'Phone']);
         $phone_only->setPhones(['555-999']);
         $phone_only->save();
+        $search = fn ($text) => $this->result('Address/query', ['filter' => ['text' => $text]])['ids'];
 
-        $search = function ($query) {
-            return $this->actingAs($this->agent)->get('/customers/ajax-search?'.http_build_query($query))->json()['results'];
-        };
-
-        // Excluding an address or a customer (e.g. the customer being merged).
-        $this->assertSame(['robin@work.example.org'], array_column($search(['search_by' => 'email', 'q' => 'robin', 'exclude_email' => 'robin@customer.example.org']), 'id'));
-        $this->assertSame([], $search(['search_by' => 'email', 'q' => 'robin', 'exclude_id' => $robin->id]));
-
-        // Customers without an email only with allow_non_emails.
-        $this->assertSame(['Robin Buyer'], array_unique(array_column($search(['search_by' => 'all', 'q' => 'Robin', 'show_fields' => 'name']), 'text')));
-        $with_non_emails = $search(['search_by' => 'all', 'q' => 'Phone', 'show_fields' => 'name', 'allow_non_emails' => 1, 'use_id' => 1]);
-        $this->assertSame([['id' => $phone_only->id, 'text' => 'Robin Phone']], $with_non_emails);
-
-        // By phone: the matching number is the result.
-        $this->assertSame([['id' => '+1 (555) 123-4567', 'text' => '+1 (555) 123-4567 — Robin Buyer']], $search(['search_by' => 'phone', 'q' => '555 123', 'show_fields' => 'phone']));
-        $this->assertSame([], $search(['search_by' => 'phone', 'q' => 'abc', 'show_fields' => 'phone']));
-
-        // show_fields=all: name and address.
-        $this->assertSame(
-            ['Robin Buyer <robin@customer.example.org>', 'Robin Buyer <robin@work.example.org>'],
-            array_column($search(['search_by' => 'email', 'q' => 'robin@', 'show_fields' => 'all']), 'text')
-        );
+        $this->assertEqualsCanonicalizing(['robin@customer.example.org', 'robin@work.example.org'], $search('Robin'));
+        $this->assertSame(['robin@work.example.org'], $search('@work'));
+        $this->assertSame([], $search('Robin Phone'));
+        $this->assertSame([], $search('r'), 'Two characters at least.');
     }
 
     /**
@@ -402,19 +387,15 @@ class CustomersControllerTest extends FeatureTestCase
 
     // Ajax.
 
-    public function testUnknownAjaxAction()
-    {
-        $response = $this->postAjax($this->agent, '/customers/ajax', ['action' => 'nonsense'])->json();
-
-        $this->assertSame(['status' => 'error', 'msg' => 'Unknown action'], $response);
-    }
-
     public function testCreateNeedsANameAndValidEmail()
     {
-        $response = $this->postAjax($this->agent, '/customers/ajax', ['action' => 'create', 'first_name' => '', 'email' => 'not an email'])->json();
+        $conversation = $this->receiveFrom('Robin Buyer <robin@customer.example.org>', 'A question');
 
-        $this->assertSame('error', $response['status']);
-        $this->assertStringContainsString('first name', strtolower($response['msg']));
-        $this->assertStringContainsString('email', strtolower($response['msg']));
+        $refused = $this->jmap([['Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'not an email', 'firstName' => ' '], 'c']])['c'][1];
+
+        $this->assertSame('invalidArguments', $refused['type']);
+        $this->assertStringContainsString('first name', strtolower($refused['description']));
+        $this->assertStringContainsString('email', strtolower($refused['description']));
+        $this->assertSame(0, Email::where('email', 'not an email')->count());
     }
 }

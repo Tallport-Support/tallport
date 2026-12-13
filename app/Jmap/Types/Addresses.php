@@ -62,13 +62,7 @@ class Addresses extends Type
             throw new MethodError('invalidArguments', 'limit is a positive number.');
         }
         $text = trim($filter['text']);
-        $ids = [];
-        if (mb_strlen($text) >= 2) {
-            $data = app(\App\Http\Controllers\CustomersController::class)
-                ->ajaxSearch(new \Illuminate\Http\Request(['q' => $text, 'search_by' => 'all']))
-                ->getData(true);
-            $ids = array_values(array_unique(array_filter(array_map('strval', array_column($data['results'] ?? [], 'id')))));
-        }
+        $ids = mb_strlen($text) >= 2 ? $this->search($text) : [];
 
         return [
             'accountId'           => Session::ACCOUNT_ID,
@@ -77,5 +71,34 @@ class Addresses extends Type
             'position'            => 0,
             'ids'                 => array_slice($ids, 0, min($limit, self::QUERY_LIMIT)),
         ];
+    }
+
+    /**
+     * The customer search: addresses whose own or whose customer's name has the text (an address
+     * of each customer found, when users see only customers of their mailboxes:
+     * app.limit_user_customer_visibility).
+     */
+    protected function search($q)
+    {
+        $limited_visibility = config('app.limit_user_customer_visibility') && !$this->user->isAdmin();
+        // https://github.com/freescout-help-desk/freescout/issues/5032
+        $email = $limited_visibility ? \DB::raw('MAX('.\DB::getTablePrefix().'emails.email)') : 'emails.email';
+        $query = Customer::select(['customers.id', 'first_name', 'last_name', $email])
+            ->join('emails', 'customers.id', '=', 'emails.customer_id')
+            ->where(function ($query) use ($q) {
+                $query->where('emails.email', 'like', '%'.$q.'%')
+                    ->orWhere('first_name', 'like', '%'.$q.'%')
+                    ->orWhere('last_name', 'like', '%'.$q.'%')
+                    ->orWhere(!\Helper::isMySql() ? \DB::raw('(first_name || \' \' || last_name)') : \DB::raw('CONCAT(first_name, " ", last_name)'), 'like', '%'.$q.'%');
+            });
+        if ($limited_visibility) {
+            $query->join('conversations', 'conversations.customer_id', '=', 'customers.id')
+                ->whereIn('conversations.mailbox_id', $this->user->mailboxesIdsCanView())
+                ->groupby('customers.id');
+        }
+        // https://github.com/freescout-helpdesk/freescout/issues/4057
+        $addresses = $query->limit(self::QUERY_LIMIT)->get()->map(fn ($customer) => (string) ($customer->email ?? $customer->getMainEmail()));
+
+        return $addresses->filter()->unique()->values()->all();
     }
 }

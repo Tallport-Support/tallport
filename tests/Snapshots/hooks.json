@@ -630,7 +630,7 @@
         "name": "conversations.move_conv.mailboxes",
         "arguments": 1,
         "files": [
-            "app/Http/Controllers/ConversationsController.php"
+            "app/Jmap/Types/Mailboxes.php"
         ]
     },
     {

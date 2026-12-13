@@ -92,10 +92,10 @@ document.addEventListener('DOMContentLoaded', function() {
 					done = click('.conv-forward');
 					break;
 				case 'm':
-					done = click('[data-fruit-dialog-url][href*="merge_conv"]');
+					done = click('.conv-merge');
 					break;
 				case 'v':
-					done = click('[data-fruit-dialog-url][href*="move_conv"]');
+					done = click('.conv-move');
 					break;
 				case 'o':
 					// Follow (not unfollow).

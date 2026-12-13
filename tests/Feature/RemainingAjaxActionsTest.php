@@ -137,26 +137,6 @@ class RemainingAjaxActionsTest extends FeatureTestCase
             ->assertDontSee('Download .eml')->assertSee('The original email was not stored');
     }
 
-    // Customers.
-
-    public function testCustomerSearchVariants()
-    {
-        $this->createCustomer('robin@customer.example.org', [
-            'first_name' => 'Robin',
-            'last_name'  => 'Buyer',
-            'phones'     => [['value' => '+31 20 555 0101', 'type' => \App\Customer::PHONE_TYPE_WORK]],
-        ]);
-
-        $by_name = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=name&show_fields=name&q=Robin')->json();
-        $this->assertSame(['Robin Buyer'], array_column($by_name['results'], 'text'));
-
-        $by_email = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=email&show_fields=email&q=robin@')->json();
-        $this->assertSame(['robin@customer.example.org'], array_column($by_email['results'], 'text'));
-
-        $by_phone = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=phone&show_fields=phone&q=555')->json();
-        $this->assertStringContainsString('555 0101', $by_phone['results'][0]['text']);
-    }
-
     // Users.
 
     /**

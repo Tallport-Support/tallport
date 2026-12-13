@@ -16,10 +16,6 @@
         "name": "conversations.view"
     },
     {
-        "uri": "conversation\/ajax",
-        "name": "conversations.ajax"
-    },
-    {
         "uri": "attachments\/{id}\/delete",
         "name": "attachments.delete"
     },
@@ -38,14 +34,6 @@
     {
         "uri": "mailboxes",
         "name": "mailboxes"
-    },
-    {
-        "uri": "customers\/ajax-search",
-        "name": "customers.ajax_search"
-    },
-    {
-        "uri": "customers\/ajax",
-        "name": "customers.ajax"
     },
     {
         "uri": "system\/ajax",

@@ -30,7 +30,6 @@ var LangMessages = {
             "server_unavailable": "{{ __("The server didn’t answer. Try again in a moment.") }}",
             "error_occurred_updating": "{{ __('Error occurred. Please try again or try another :%a_start%update method:%a_end%', ['%a_start%' => '<a href="'.config('app.freescout_url').'/docs/update/" target="_blank">', '%a_end%' => '</a>']) }}",
             "discard": "{{ __("Discard") }}",
-            "confirm_change_customer": "{{ __("Change the customer to :customer_email?") }}",
             "lost_connection": "{{ __("Lost internet connection") }}",
             "connection_restored": "{{ __("Connection restored") }}",
             "confirm_discard_draft": "{{ __("Discard this draft?") }}",

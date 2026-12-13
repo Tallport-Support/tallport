@@ -38,16 +38,17 @@ class CustomersTest extends FeatureTestCase
         return Conversation::where('mailbox_id', $this->mailbox->id)->where('subject', $subject)->first();
     }
 
+    /**
+     * Change Customer's new customer (Conversation/changeCustomer with a name).
+     */
     public function testCreateCustomer()
     {
-        $response = $this->postAjax($this->agent, '/customers/ajax', [
-            'action'     => 'create',
-            'first_name' => 'Robin',
-            'last_name'  => 'Buyer',
-            'email'      => 'robin@customer.example.org',
+        $conversation = $this->receiveFrom('Casey <casey@customer.example.org>', 'A question');
+
+        $this->result('Conversation/changeCustomer', [
+            'id' => (string) $conversation->id, 'email' => 'robin@customer.example.org', 'firstName' => 'Robin', 'lastName' => 'Buyer',
         ]);
 
-        $this->assertSame('success', $response->json()['status'], json_encode($response->json()));
         $customer = Customer::getByEmail('robin@customer.example.org');
         $this->assertNotNull($customer);
         $this->assertSame('Robin', $customer->first_name);
@@ -57,15 +58,12 @@ class CustomersTest extends FeatureTestCase
     public function testCreateCustomerWithExistingEmailFails()
     {
         $this->createCustomer('robin@customer.example.org');
+        $conversation = $this->receiveFrom('Casey <casey@customer.example.org>', 'A question');
 
-        $response = $this->postAjax($this->agent, '/customers/ajax', [
-            'action'     => 'create',
-            'first_name' => 'Robin',
-            'email'      => 'robin@customer.example.org',
-        ]);
+        $refused = $this->jmap([['Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'robin@customer.example.org', 'firstName' => 'Robin'], 'c']])['c'];
 
-        $this->assertSame('error', $response->json()['status']);
-        $this->assertStringContainsString('already been taken', $response->json()['msg']);
+        $this->assertSame(['error', 'invalidArguments'], [$refused[0], $refused[1]['type']]);
+        $this->assertStringContainsString('already been taken', $refused[1]['description']);
         $this->assertSame(1, Email::where('email', 'robin@customer.example.org')->count());
     }
 
@@ -182,15 +180,12 @@ class CustomersTest extends FeatureTestCase
         $robin = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin', 'last_name' => 'Buyer']);
         $this->createCustomer('sam@customer.example.org', ['first_name' => 'Sam', 'last_name' => 'Other']);
 
-        // Results feed recipient fields, so their id is the email address.
-        $by_name = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=all&q=Robin+Buy')->json();
-        $this->assertSame([['id' => 'robin@customer.example.org', 'text' => 'Robin Buyer <robin@customer.example.org>']], $by_name['results']);
+        // Addresses (the composer's suggestions): an address is its own ID.
+        $this->assertSame(['robin@customer.example.org'], $this->result('Address/query', ['filter' => ['text' => 'Robin Buy']])['ids']);
+        $this->assertSame('Robin Buyer', $this->result('Address/get', ['ids' => ['robin@customer.example.org']])['list'][0]['name']);
+        $this->assertSame(['robin@customer.example.org'], $this->result('Address/query', ['filter' => ['text' => 'robin@customer']])['ids']);
 
-        $by_email = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=email&q=robin@customer')->json();
-        $this->assertSame(['robin@customer.example.org'], array_column($by_email['results'], 'id'));
-
-        // use_id asks for customer ids instead (e.g. when picking a customer to merge).
-        $by_id = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=all&q=Robin&use_id=1')->json();
-        $this->assertSame([$robin->id], array_column($by_id['results'], 'id'));
+        // Customers (Change Customer, the search page).
+        $this->assertSame([(string) $robin->id], $this->result('Customer/query', ['filter' => ['text' => 'Robin']])['ids']);
     }
 }

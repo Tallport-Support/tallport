@@ -144,7 +144,7 @@ class ConversationPagesTest extends FeatureTestCase
 
     public function testExpiredDialogSessionReturnsToTheCurrentPageAfterLogin()
     {
-        $fragment = '/conversation/ajax-html/merge_conv?conversation_id=1';
+        $fragment = '/conversation/ajax-html/send_log?thread_id=1';
         $page = '/mailbox/'.$this->mailbox->id;
 
         $this->withHeaders(['Accept' => 'text/html', 'X-Requested-With' => 'XMLHttpRequest'])

@@ -213,6 +213,13 @@ class BrowserApp
         'delete_conversation_confirm' => 'Delete this conversation?', 'delete_forever' => 'Delete Forever', 'conversation_deleted' => 'Conversation deleted',
         'conversation_restored' => 'Conversation restored', 'following' => 'Following', 'unfollowed' => 'Unfollowed', 'follow' => 'Follow',
         'unfollow' => 'Unfollow', 'merge' => 'Merge', 'move' => 'Move', 'merge_conversations' => 'Merge Conversations', 'move_conversation' => 'Move Conversation',
+        // Merge, Move and Change Customer (js/app/convdialogs.js).
+        'merge_warning' => "Merging can't be undone.", 'merge_help' => 'The messages of the conversations you select move into #:number, and those conversations go to Deleted.',
+        'merge_search' => 'Search Conversation by Number', 'merge_found' => 'Found #:number', 'merge_none' => 'No conversation #:number',
+        'open_conversation' => 'Open Conversation', 'previous_conversations' => 'Previous Conversations', 'conversations_merged' => 'Conversations merged',
+        'select_mailbox' => 'Select Mailbox', 'mailbox_email' => 'Or Enter Mailbox Email', 'conversation_moved' => 'Conversation moved',
+        'customer_search' => 'Search for a customer by name or email', 'customer_none_create' => 'No customers found. Would you like to create one?',
+        'create_customer' => 'Create a New Customer', 'confirm_change_customer' => 'Change the customer to :customer_email?', 'customer_changed' => 'Customer changed',
         'block_visitor' => 'Block Visitor', 'visitor_blocked' => 'Visitor blocked: their messages are dropped.', 'visitor_unblocked' => 'Visitor unblocked.',
         'legal_hold' => 'Legal Hold', 'legal_hold_on' => 'On legal hold: it will not be deleted.', 'legal_hold_lifted' => 'Legal hold lifted.',
         'restore' => 'Restore', 'not_spam' => 'Not Spam', 'newer' => 'Newer', 'older' => 'Older', 'run_workflow' => 'Run Workflow',

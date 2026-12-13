@@ -1,24 +1,7 @@
 {
-    "ConversationsController@ajax": [
-        "conversation_change_customer",
-        "conversation_merge",
-        "conversation_move",
-        "merge_search"
-    ],
     "ConversationsController@ajaxHtml": [
-        "change_customer",
-        "merge_conv",
-        "move_conv",
         "send_log",
         "show_original"
-    ],
-    "CustomersController@ajax": [
-        "create"
-    ],
-    "CustomersController@ajaxSearch": [
-        "email",
-        "name",
-        "phone"
     ],
     "ExternalImagesController@ajax": [
         "block_customer",

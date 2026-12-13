@@ -1,13 +1,14 @@
 import { html } from 'htm/preact';
 import { Component, createRef } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Avatar, Badge, Button, Menu, MenuItem, MenuLink, Select } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
-import { current, view } from './list.js';
+import { current } from './list.js';
 import { messagesOf } from './messages.js';
+import { ChangeCustomerDialog } from './convdialogs.js';
 import { customerOf, detailsOf, ensureDetails, refreshCustomer } from './details.js';
 
 /*
@@ -78,16 +79,25 @@ export function CustomerCard({ customerId, email, previous }) {
         ${previous.ids.length > 0 && html`<${Previous} customer=${customer} previous=${previous} />`}`;
 }
 
-/** Edit Profile, Change Customer (a conversation's, not a channel's), images from other servers hidden again. */
+/**
+ * Edit Profile, Change Customer (a conversation's, not a channel's: js/app/convdialogs.js), images
+ * from other servers hidden again.
+ */
 function CustomerMenu({ customer, conversation }) {
-    const query = conversation ? new URLSearchParams({ folder_id: view.value.folderId || '', conversation_id: conversation.id }).toString() : '';
+    const [changing, setChanging] = useState(null);
+    const changed = () => {
+        window.Tallport.toast(label('customer_changed'), 'success');
+        window.TallportInbox && window.TallportInbox.changed();
+        store.refresh([conversation.id]);
+    };
     return html`<${Menu} title=${label('settings')} class="customer-trigger"
         trigger=${html`<${Icon} name="settings" />`}
         triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('settings') }}>
         <${MenuLink} href=${url('customer', { id: customer.id })}>${label('edit_profile')}<//>
-        ${conversation && !conversation.channel && html`<${MenuLink} href=${url('ajax_html', { action: 'change_customer' }) + '?' + query} data-fruit-dialog-url="" data-fruit-dialog-title=${label('change_customer')}>${label('change_customer')}<//>`}
+        ${conversation && !conversation.channel && html`<${MenuItem} class="change-customer" onClick=${() => setChanging(conversation.id)}>${label('change_customer')}<//>`}
         ${customer.showsExternalImages && html`<${MenuItem} class="external-images-block" data-customer-id=${customer.id}>${label('hide_external_images')}<//>`}
-    <//>`;
+    <//>
+    ${conversation && changing === conversation.id && html`<${ChangeCustomerDialog} conversation=${conversation} close=${() => setChanging(null)} done=${changed} />`}`;
 }
 
 /** A detail behind its icon, its name for screen readers. */

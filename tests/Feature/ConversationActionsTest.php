@@ -44,11 +44,6 @@ class ConversationActionsTest extends FeatureTestCase
         return Conversation::where('mailbox_id', $mailbox->id)->orderBy('id', 'desc')->first();
     }
 
-    protected function ajax($user, array $data)
-    {
-        return $this->postAjax($user, '/conversation/ajax', $data)->json();
-    }
-
     /**
      * The mailbox's Unassigned list (App\Livewire\ConversationList), for the bulk actions.
      */
@@ -310,11 +305,8 @@ class ConversationActionsTest extends FeatureTestCase
         $other_mailbox = $this->createMailbox([$this->agent], ['name' => 'Sales']);
         $conversation = $this->receiveConversation();
 
-        $this->assertSuccess($this->ajax($this->agent, [
-            'action'          => 'conversation_move',
-            'conversation_id' => $conversation->id,
-            'mailbox_id'      => $other_mailbox->id,
-        ]));
+        $moved = $this->result('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $other_mailbox->id]);
+        $this->assertSame([(string) $other_mailbox->id, true], [$moved['mailboxId'], $moved['visible']]);
 
         $moved = $conversation->fresh();
         $this->assertEquals($other_mailbox->id, $moved->mailbox_id);
@@ -332,7 +324,7 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         ConversationActions::changeUser($conversation->fresh(), $colleague->id, $this->agent, request());
 
-        $this->ajax($this->agent, ['action' => 'conversation_move', 'conversation_id' => $conversation->id, 'mailbox_id' => $other_mailbox->id]);
+        $this->result('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $other_mailbox->id]);
 
         $this->assertNull($conversation->fresh()->user_id);
     }
@@ -342,11 +334,8 @@ class ConversationActionsTest extends FeatureTestCase
         $survivor = $this->receiveConversation(['subject' => 'Order 1', 'message_id' => 'one@customer.example.org']);
         $absorbed = $this->receiveConversation(['subject' => 'Order 1 again', 'message_id' => 'two@customer.example.org']);
 
-        $this->assertSuccess($this->ajax($this->agent, [
-            'action'                => 'conversation_merge',
-            'conversation_id'       => $survivor->id,
-            'merge_conversation_id' => [$absorbed->id],
-        ]));
+        $merged = $this->result('Conversation/merge', ['id' => (string) $survivor->id, 'otherIds' => [(string) $absorbed->id]]);
+        $this->assertSame([[(string) $absorbed->id], null], [$merged['merged'], $merged['notMerged']]);
 
         $this->assertEquals($survivor->id, Thread::where('message_id', 'two@customer.example.org')->value('conversation_id'));
         $this->assertEquals(Thread::ACTION_TYPE_MERGED, $this->lastLineItem($survivor)->action_type);
@@ -357,7 +346,7 @@ class ConversationActionsTest extends FeatureTestCase
 
     /**
      * Merging into itself is refused, and every failed merge is reported,
-     * not just the last one (C5).
+     * not just the last one (C5); one the user doesn't see isn't found.
      */
     public function testMergeProblemsAreReported()
     {
@@ -365,13 +354,15 @@ class ConversationActionsTest extends FeatureTestCase
         $mergeable = $this->receiveConversation(['subject' => 'Mergeable', 'from' => 'b@customer.example.org']);
         $private = $this->receiveConversation([], $this->createMailbox([], ['name' => 'Private']));
 
-        $self = $this->ajax($this->agent, ['action' => 'conversation_merge', 'conversation_id' => $survivor->id, 'merge_conversation_id' => [$survivor->id]]);
-        $this->assertSame('error', $self['status']);
+        $merge = fn (array $ids) => $this->result('Conversation/merge', ['id' => (string) $survivor->id, 'otherIds' => array_map('strval', $ids)]);
+        $self = $merge([$survivor->id]);
+        $this->assertNull($self['merged']);
+        $this->assertSame(['forbidden', 'A conversation can not be merged with itself.'], [$self['notMerged'][(string) $survivor->id]['type'], $self['notMerged'][(string) $survivor->id]['description']]);
         $this->assertEquals(Conversation::STATE_PUBLISHED, $survivor->fresh()->state);
 
-        $mixed = $this->ajax($this->agent, ['action' => 'conversation_merge', 'conversation_id' => $survivor->id, 'merge_conversation_id' => [$private->id, $mergeable->id]]);
-        $this->assertSame('success', $mixed['status'], 'One of them was merged.');
-        $this->assertStringContainsString('#'.$private->number, $mixed['msg'], 'The failure is reported although it wasn\'t the last.');
+        $mixed = $merge([$private->id, $mergeable->id]);
+        $this->assertSame([(string) $mergeable->id], $mixed['merged'], 'One of them was merged.');
+        $this->assertSame('notFound', $mixed['notMerged'][(string) $private->id]['type'], 'The failure is reported although it wasn\'t the last.');
         $this->assertEquals(Conversation::STATE_DELETED, $mergeable->fresh()->state);
         $this->assertEquals(Conversation::STATE_PUBLISHED, $private->fresh()->state);
     }
@@ -610,11 +601,8 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $other = $this->createCustomer('real.customer@customer.example.org');
 
-        $this->assertSuccess($this->ajax($this->agent, [
-            'action'          => 'conversation_change_customer',
-            'conversation_id' => $conversation->id,
-            'customer_email'  => 'real.customer@customer.example.org',
-        ]));
+        $changed = $this->result('Conversation/changeCustomer', ['id' => (string) $conversation->id, 'email' => 'real.customer@customer.example.org']);
+        $this->assertSame((string) $other->id, $changed['customerId']);
 
         $conversation->refresh();
         $this->assertEquals($other->id, $conversation->customer_id);
@@ -628,27 +616,28 @@ class ConversationActionsTest extends FeatureTestCase
     public function testMissingConversationIsReported()
     {
         $this->assertSame('Conversation not found', ConversationActions::changeStatus(Conversation::find(999999), 'not_spam', $this->agent, request())['msg']);
-        $this->assertSame('Conversation not found', $this->ajax($this->agent, [
-            'action' => 'conversation_change_customer', 'conversation_id' => 999999, 'customer_email' => 'nobody-known@customer.example.org',
-        ])['msg']);
+        $missing = $this->jmap([['Conversation/changeCustomer', ['id' => '999999', 'email' => 'nobody-known@customer.example.org'], 'c']])['c'];
+        $this->assertSame(['error', 'notFound', 'Conversation not found'], [$missing[0], $missing[1]['type'], $missing[1]['description']]);
     }
 
     /**
-     * Unknown addresses are refused with a message (C4); the change customer
-     * dialog creates the customer first (see testChangeCustomer).
+     * Unknown addresses are refused with a message (C4); with a name, the change customer
+     * dialog's new customer is made.
      */
     public function testChangeCustomerToUnknownEmail()
     {
         $conversation = $this->receiveConversation();
+        $change = fn (array $arguments) => $this->jmap([['Conversation/changeCustomer', ['id' => (string) $conversation->id] + $arguments, 'c']])['c'];
 
-        $response = $this->ajax($this->agent, [
-            'action'          => 'conversation_change_customer',
-            'conversation_id' => $conversation->id,
-            'customer_email'  => 'nobody-known@customer.example.org',
-        ]);
-
-        $this->assertSame('Customer not found', $response['msg']);
+        $refused = $change(['email' => 'nobody-known@customer.example.org']);
+        $this->assertSame(['error', 'Customer not found'], [$refused[0], $refused[1]['description']]);
         $this->assertSame('casey@customer.example.org', $conversation->fresh()->customer_email);
+
+        $created = $change(['email' => 'nobody-known@customer.example.org', 'firstName' => 'Nobody', 'lastName' => 'Known']);
+        $this->assertSame('Conversation/changeCustomer', $created[0], json_encode($created[1]));
+        $customer = \App\Customer::getByEmail('nobody-known@customer.example.org');
+        $this->assertSame(['Nobody', 'Known', (string) $customer->id], [$customer->first_name, $customer->last_name, $created[1]['customerId']]);
+        $this->assertEquals($customer->id, $conversation->fresh()->customer_id);
     }
 
     // Lists and panels loaded by the frontend.
@@ -674,13 +663,10 @@ class ConversationActionsTest extends FeatureTestCase
         $current = $this->receiveConversation(['subject' => 'Current']);
         $other = $this->receiveConversation(['subject' => 'Find me', 'from' => 'other@customer.example.org']);
 
-        $found = $this->ajax($this->agent, ['action' => 'merge_search', 'number' => $other->id, 'cur_conv_id' => $current->id]);
-        $this->assertSuccess($found);
-        $this->assertStringContainsString('Find me', $found['html']);
-        $this->assertSame($other->id, $found['conversation']['id']);
-
-        $self = $this->ajax($this->agent, ['action' => 'merge_search', 'number' => $current->id, 'cur_conv_id' => $current->id]);
-        $this->assertSame('Conversation not found', $self['msg']);
+        // The dialog searches by number (#123) and leaves this one out itself.
+        $this->assertSame([(string) $other->id], $this->result('Conversation/query', ['filter' => ['text' => '#'.$other->number]])['ids']);
+        $found = $this->result('Conversation/get', ['ids' => [(string) $other->id], 'properties' => ['number', 'subject']])['list'][0];
+        $this->assertSame([$other->number, 'Find me'], [$found['number'], $found['subject']]);
     }
 
     public function testDialogs()
@@ -692,26 +678,29 @@ class ConversationActionsTest extends FeatureTestCase
         $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
         $base = '/conversation/ajax-html/';
 
-        $this->actingAs($this->agent)->get($base.'move_conv?conversation_id='.$conversation->id)
-            ->assertStatus(200)->assertSee('Sales department');
+        // Move's choices (js/app/convdialogs.js): the user's mailboxes (it leaves out the conversation's own).
+        $mailboxes = $this->result('Mailbox/get', ['ids' => null, 'properties' => ['name', 'mayMoveInto']])['list'];
+        $this->assertEqualsCanonicalizing([$this->mailbox->name, 'Sales department'], array_column(array_filter($mailboxes, fn ($mailbox) => $mailbox['mayMoveInto']), 'name'));
+        // Modules may take some away.
+        \Eventy::addFilter('conversations.move_conv.mailboxes', fn ($mailboxes) => $mailboxes->where('id', '!=', $other_mailbox->id), 20, 1);
+        $mailboxes = $this->result('Mailbox/get', ['ids' => [(string) $other_mailbox->id], 'properties' => ['mayMoveInto']])['list'];
+        \Eventy::removeAllFilters('conversations.move_conv.mailboxes');
+        $this->assertFalse($mailboxes[0]['mayMoveInto']);
         $this->actingAs($this->agent)->get($base.'send_log?thread_id='.$reply->id)
             ->assertStatus(200)->assertSee('casey@customer.example.org');
-        $this->actingAs($this->agent)->get($base.'change_customer?conversation_id='.$conversation->id)->assertStatus(200);
-        // Merge: the customer's earlier conversation listed once (its id, for the search to
-        // take it out while found), Merge in the dialog's footer.
-        $this->actingAs($this->agent)->get($base.'merge_conv?conversation_id='.$conversation->id)->assertStatus(200)
-            ->assertSee('An earlier question')
-            ->assertSee("JSON.parse('[\\u0022".$earlier->id."\\u0022]')", false)
-            ->assertSeeInOrder(['f-dialog__footer', 'btn-merge-conv'], false);
+        // Merge: the customer's earlier conversations in the mailbox, as the dialog asks for them.
+        $previous = $this->result('Conversation/query', [
+            'filter' => ['operator' => 'AND', 'conditions' => [
+                ['mailboxId' => (string) $this->mailbox->id], ['customerId' => (string) $conversation->customer_id], ['state' => Conversation::STATE_PUBLISHED],
+                ['operator' => 'NOT', 'conditions' => [['status' => Conversation::STATUS_SPAM]]],
+            ]],
+            'sort' => [['property' => 'createdAt', 'isAscending' => false]],
+        ])['ids'];
+        $this->assertSame([(string) $conversation->id, (string) $earlier->id], $previous);
 
         $outsider = $this->createUser();
-        $this->actingAs($outsider)->get($base.'move_conv?conversation_id='.$conversation->id)->assertStatus(403);
+        $this->assertSame('notFound', $this->failure('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $other_mailbox->id], $outsider));
         $this->actingAs($outsider)->get($base.'send_log?thread_id='.$reply->id)->assertStatus(403);
         $this->actingAs($this->agent)->get($base.'no_such_dialog')->assertStatus(404);
-    }
-
-    public function testUnknownAction()
-    {
-        $this->assertSame('Unknown action', $this->ajax($this->agent, ['action' => 'no_such_action'])['msg']);
     }
 }
