@@ -346,6 +346,8 @@ class FetchEmailsProcessMessageTest extends FeatureTestCase
      */
     public function testDateSentInTheFutureOrMissing()
     {
+        // The times compared are taken a moment apart: in one second.
+        $this->freezeSecond();
         [$conversation] = $this->receiveFromCustomer(['date' => now()->addDays(2)->format('r')]);
         $thread = $conversation->threads()->first();
         $this->assertSame($thread->created_at->format('Y-m-d H:i:s'), $thread->sent_at->format('Y-m-d H:i:s'));
