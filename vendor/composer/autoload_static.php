@@ -1079,6 +1079,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Types\\Type' => __DIR__ . '/../..' . '/app/Jmap/Types/Type.php',
         'App\\Jmap\\Types\\UserAccounts' => __DIR__ . '/../..' . '/app/Jmap/Types/UserAccounts.php',
         'App\\Jmap\\Types\\Users' => __DIR__ . '/../..' . '/app/Jmap/Types/Users.php',
+        'App\\Jmap\\Types\\Workflows' => __DIR__ . '/../..' . '/app/Jmap/Types/Workflows.php',
         'App\\Job' => __DIR__ . '/../..' . '/app/Job.php',
         'App\\Jobs\\AiChatAgentReply' => __DIR__ . '/../..' . '/app/Jobs/AiChatAgentReply.php',
         'App\\Jobs\\AiChatAgentSilence' => __DIR__ . '/../..' . '/app/Jobs/AiChatAgentSilence.php',

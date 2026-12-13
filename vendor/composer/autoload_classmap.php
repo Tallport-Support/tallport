@@ -253,6 +253,7 @@ return array(
     'App\\Jmap\\Types\\Type' => $baseDir . '/app/Jmap/Types/Type.php',
     'App\\Jmap\\Types\\UserAccounts' => $baseDir . '/app/Jmap/Types/UserAccounts.php',
     'App\\Jmap\\Types\\Users' => $baseDir . '/app/Jmap/Types/Users.php',
+    'App\\Jmap\\Types\\Workflows' => $baseDir . '/app/Jmap/Types/Workflows.php',
     'App\\Job' => $baseDir . '/app/Job.php',
     'App\\Jobs\\AiChatAgentReply' => $baseDir . '/app/Jobs/AiChatAgentReply.php',
     'App\\Jobs\\AiChatAgentSilence' => $baseDir . '/app/Jobs/AiChatAgentSilence.php',

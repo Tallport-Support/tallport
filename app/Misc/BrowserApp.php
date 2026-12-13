@@ -643,6 +643,32 @@ class BrowserApp
             'dont_translate' => 'Don’t Translate', 'dont_translate_help' => 'Sent as written where replies are translated, for a reply already in several languages',
             'danger_zone' => 'Danger Zone', 'delete_saved_reply' => 'Delete this saved reply?', 'saved_reply_deleted' => 'Saved reply deleted',
         ],
+        // Workflows (js/app/workflows.js): all mailboxes' and, with the mailbox's words, a mailbox's.
+        'workflows' => [
+            'workflows' => 'Workflows', 'all_mailboxes' => 'All Mailboxes', 'new_workflow' => 'New Workflow',
+            'global_first' => ':count workflows of all mailboxes run first.',
+            'workflows_empty' => 'Workflows act on conversations by themselves: when a new one comes in, someone replies, or a customer has waited too long. Manual workflows run from a conversation\'s menu.',
+            'automatic' => 'Automatic', 'manual' => 'Manual', 'incomplete' => 'Incomplete', 'inactive' => 'Inactive',
+            'ran_on' => 'Ran on :count conversations', 'workflows_order' => 'Workflows run in this order. Drag to change it.',
+            'drag_order' => 'Drag to change the order', 'move_up' => 'Move Up', 'move_down' => 'Move Down', 'workflow_type' => 'Type',
+            'automatic_help' => 'Runs by itself on conversations that meet the conditions: when something happens to them, and as time passes (every 5 minutes).',
+            'manual_help' => 'Users run it from a conversation\'s menu.', 'workflow_active' => 'Active', 'max_executions' => 'Max Executions',
+            'max_executions_help' => 'How often it can run on the same conversation.', 'existing_conversations' => 'Existing Conversations',
+            'existing_help' => 'Also run on conversations from before the workflow',
+            'existing_warning' => 'On saving, it runs on every existing conversation that meets the conditions. This can\'t be undone.',
+            'conditions' => 'Conditions', 'conditions_help' => 'All of the groups must be met; within a group, one of its conditions.',
+            'workflow_actions' => 'Actions', 'actions_help' => 'Done in this order.', 'and' => 'and', 'or' => 'or',
+            'select_condition' => 'Select a condition', 'select_action' => 'Select an action',
+            'minutes' => 'Minutes', 'hours' => 'Hours', 'days' => 'Days', 'add_or' => '+ OR', 'add_and' => '+ AND', 'add_action' => '+ Action',
+            'subject' => 'Subject', 'without_signature' => 'Without signature', 'conv_history' => 'Conversation History',
+            'use_global_setting' => 'Use global setting', 'history_none' => 'None', 'last_message' => 'Last message', 'full_history' => 'Full history',
+            'sender_name' => 'Sender Name', 'sender_assignee' => 'Assignee or Mailbox name (if unassigned)', 'sender_mailbox' => 'Mailbox name',
+            'sender_workflow' => 'Workflow-user name', 'danger_zone' => 'Danger Zone', 'delete_workflow' => 'Delete this workflow?',
+            'workflow_deleted' => 'Workflow deleted', 'workflow_saved' => 'Workflow saved',
+            'workflow_saved_existing' => 'Workflow saved: it runs on existing conversations in the background.',
+            'error_occurred' => 'Error occurred', 'insert_variable' => 'Insert Variable', 'switch_markdown' => 'Switch to Markdown',
+            'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
+        ],
     ];
 
     /**
@@ -941,8 +967,13 @@ class BrowserApp
                 $calls[] = ['SavedReply/get', $saved_replies + ['ids' => [$saved_reply_id]], 'savedReply'];
             }
         }
+        // Workflows: the list, and the one open.
+        $workflow_page = $current == 'mailboxes.workflows' ? (['mailboxes.workflows' => 'list', 'mailboxes.workflows.create' => 'new'][$route] ?? 'edit') : null;
+        if ($workflow_page) {
+            $calls = array_merge($calls, self::workflowCalls($mailbox, $workflow_page == 'edit' ? request()->route('id') : null));
+        }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
-        $labels = self::pageLabels('mailboxes');
+        $labels = self::pageLabels('mailboxes') + ($workflow_page ? self::pageLabels('workflows') : []);
         $labels['from_name_help'] = strip_tags($labels['from_name_help']);
 
         return [
@@ -959,6 +990,9 @@ class BrowserApp
             'aiChoices'       => $current == 'mailboxes.ai' ? self::aiChoices() : null,
             'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
             'savedReplyChoices' => $current == 'mailboxes.saved_replies' && $route != 'mailboxes.saved_replies' ? self::savedReplyChoices() : null,
+            'workflowPage'    => $workflow_page,
+            'workflowChoices' => $workflow_page ? self::workflowChoices($user, $mailbox, $workflow_page) : null,
+            'workflowsUrl'    => $workflow_page ? route('mailboxes.workflows', ['mailbox_id' => $mailbox->getSlug()]) : null,
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
@@ -975,10 +1009,6 @@ class BrowserApp
         foreach (Mailbox::getInProtocolDisplayNames() as $id => $name) {
             $protocols[] = ['id' => $names[$id], 'name' => $name];
         }
-        $vars = [];
-        foreach (EditorVars::groups() as $group => $group_vars) {
-            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
-        }
 
         return [
             'sendmailPath'    => (string) ini_get('sendmail_path'),
@@ -988,7 +1018,7 @@ class BrowserApp
             'oauthProviders'  => [['id' => 'microsoft', 'name' => 'Microsoft Exchange'], ['id' => 'google', 'name' => 'Google Workspace']],
             'protocols'       => $protocols,
             'startTls'        => (bool) config('app.new_fetching_library'),
-            'editorVars'      => $vars,
+            'editorVars'      => self::editorVars(),
             'uploadUrl'       => route('uploads.upload'),
         ];
     }
@@ -1004,12 +1034,8 @@ class BrowserApp
         foreach (\App\Ai\Settings::displayNames() as $code => $name) {
             $languages[] = ['code' => $code, 'name' => $name, 'option' => \App\Ai\Settings::optionName($code)];
         }
-        $vars = [];
-        foreach (EditorVars::groups(['user.']) as $group => $group_vars) {
-            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
-        }
 
-        return ['languages' => $languages, 'editorVars' => $vars, 'uploadUrl' => route('uploads.upload')];
+        return ['languages' => $languages, 'editorVars' => self::editorVars(['user.']), 'uploadUrl' => route('uploads.upload')];
     }
 
     /**
@@ -1018,12 +1044,81 @@ class BrowserApp
      */
     protected static function savedReplyChoices()
     {
+
+        return ['editorVars' => self::editorVars(), 'uploadUrl' => route('uploads.upload'), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
+    }
+
+    /**
+     * The editor's variables by group (EditorVars::groups(), but those starting with $without).
+     */
+    protected static function editorVars(array $without = [])
+    {
         $vars = [];
-        foreach (EditorVars::groups() as $group => $group_vars) {
+        foreach (EditorVars::groups($without) as $group => $group_vars) {
             $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
         }
 
-        return ['editorVars' => $vars, 'uploadUrl' => route('uploads.upload'), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
+        return $vars;
+    }
+
+    /**
+     * All mailboxes' workflows (js/app/workflows.js), on the page of the route: the list, a new one
+     * or one ('id'); a mailbox's are a page of its settings (mailboxSettingsData()).
+     */
+    public static function workflowsData(User $user, $route)
+    {
+        $page = ['workflows' => 'list', 'workflows.create' => 'new'][$route] ?? 'edit';
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => self::workflowCalls(null, $page == 'edit' ? request()->route('id') : null),
+        ]));
+
+        return [
+            'page'            => 'workflows',
+            'mailboxId'       => null,
+            'workflowPage'    => $page,
+            'workflowChoices' => self::workflowChoices($user, null, $page),
+            'workflowsUrl'    => route('workflows'),
+            'labels'          => self::pageLabels('workflows'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * The workflows' calls (a mailbox's; null: all mailboxes'): the list, and the one open ($id).
+     */
+    protected static function workflowCalls(?Mailbox $mailbox, $id)
+    {
+        $arguments = ['accountId' => Session::ACCOUNT_ID, 'mailboxId' => $mailbox ? (string) $mailbox->id : null];
+        $calls = [['Workflow/get', $arguments + ['properties' => ['name', 'type', 'isActive', 'isComplete', 'ranOn']], 'workflows']];
+        if ($id !== null) {
+            $calls[] = ['Workflow/get', $arguments + ['ids' => [(string) $id]], 'workflow'];
+        }
+
+        return $calls;
+    }
+
+    /**
+     * What a workflows page offers: the list, how many of all mailboxes' run first (and where they
+     * are, for admins); the editor, the conditions and actions there are, the variables of its
+     * emails and where their images are uploaded.
+     */
+    protected static function workflowChoices(User $user, ?Mailbox $mailbox, $page)
+    {
+        if ($page == 'list') {
+            return [
+                'globalCount' => $mailbox ? \App\Workflow::whereNull('mailbox_id')->where('active', true)->count() : 0,
+                'globalUrl'   => $mailbox && $user->isAdmin() ? route('workflows') : null,
+            ];
+        }
+        $mailbox_id = $mailbox ? $mailbox->id : null;
+
+        return [
+            'conditions' => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Conditions::config($mailbox_id)),
+            'actions'    => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Actions::config($mailbox_id)),
+            'editorVars' => self::editorVars(),
+            'uploadUrl'  => route('uploads.upload'),
+        ];
     }
 
     /**

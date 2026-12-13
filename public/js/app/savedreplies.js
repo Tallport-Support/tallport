@@ -8,6 +8,7 @@ import { Icon } from './icons.js';
 import { editorMessages, size, useEditorModule } from './composer.js';
 import { switchToMarkdown, varsMenu } from './mailboxmessages.js';
 import { described, go, loadSettings, navigate, settings, toast, why } from './mailboxsettings.js';
+import { useOrder } from './order.js';
 
 /*
  * A mailbox's Saved Replies (App\Misc\BrowserApp::mailboxSettingsData(): which page as
@@ -58,17 +59,6 @@ export function MailboxSavedReplies() {
 
 function SavedRepliesList({ mailboxId }) {
     const list = savedReplies.value;
-    const [drag, setDrag] = useState(null);
-    const [drop, setDrop] = useState(null);
-    // A row's menu to focus once the list is drawn again (moved with the keyboard).
-    const focusAfter = useRef(null);
-    useEffect(() => {
-        if (focusAfter.current) {
-            const trigger = document.querySelector('.saved-reply-row[data-saved_reply_id="' + focusAfter.current + '"] summary');
-            focusAfter.current = null;
-            trigger && trigger.focus();
-        }
-    });
     const siblings = item => list.filter(one => one.parentId === item.parentId);
     // A level in a new order: saved, then the list again.
     const sort = async ids => {
@@ -83,78 +73,30 @@ function SavedRepliesList({ mailboxId }) {
             toast(label('error_occurred'), 'danger');
         }
     };
-    const move = (item, by) => {
-        const ids = siblings(item).map(one => one.id);
-        const at = ids.indexOf(item.id);
-        if (at + by < 0 || at + by >= ids.length) {
-            return;
-        }
-        ids.splice(at, 1);
-        ids.splice(at + by, 0, item.id);
-        focusAfter.current = item.id;
-        sort(ids);
-    };
-    // A row is draggable while its handle is held (set on the element: no redraw); dragged onto a
-    // row of its level, it goes before or after it, by which half it's over.
-    const over = (event, item) => {
-        if (!drag || drag.id === item.id || drag.parentId !== item.parentId) {
-            return;
-        }
-        event.preventDefault();
-        event.dataTransfer.dropEffect = 'move';
-        const box = event.currentTarget.getBoundingClientRect();
-        const after = event.clientY > box.top + box.height / 2;
-        if (!drop || drop.id !== item.id || drop.after !== after) {
-            setDrop({ id: item.id, after });
-        }
-    };
-    const dropped = event => {
-        event.preventDefault();
-        if (drag && drop) {
-            const ids = siblings(drag).map(one => one.id).filter(id => id !== drag.id);
-            ids.splice(ids.indexOf(drop.id) + (drop.after ? 1 : 0), 0, drag.id);
-            sort(ids);
-        }
-        setDrag(null);
-        setDrop(null);
-    };
+    const { move, handle, rowClass, rowProps } = useOrder({ level: siblings, sort, row: id => '.order-row[data-saved_reply_id="' + id + '"]' });
 
     const newButton = html`<a class="f-button" id="saved-replies-new" href=${newUrl()} onClick=${go}>${label('new_saved_reply')}</a>`;
     if (!list.length) {
         return html`<${EmptyState} icon=${html`<${Icon} name="message-square-more" />`} actions=${newButton}>${label('saved_replies_empty')}<//>`;
     }
     return html`<div class="settings-form">
-        <div class="f-row saved-replies-toolbar">${newButton}</div>
+        <div class="f-row">${newButton}</div>
         <${FormSection} class="saved-replies-list" aria-label=${label('saved_replies')} footer=${label('saved_replies_order')}>
             ${list.map(item => {
                 const level = siblings(item);
                 const at = level.indexOf(item);
-                const marked = drop && drop.id === item.id ? (drop.after ? ' saved-reply-row--drop-after' : ' saved-reply-row--drop-before') : '';
-                return html`<div key=${item.id} class=${'f-form-row saved-reply-row' + (drag && drag.id === item.id ? ' saved-reply-row--dragged' : '') + marked}
-                    data-saved_reply_id=${item.id} style=${{ '--depth': item.depth }}
-                    onDragStart=${event => {
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', item.name);
-                        setDrag(item);
-                    }}
-                    onDragEnd=${event => {
-                        event.currentTarget.draggable = false;
-                        setDrag(null);
-                        setDrop(null);
-                    }}
-                    onDragOver=${event => over(event, item)} onDrop=${dropped}>
-                    <span class="saved-reply-row__main">
-                        <span class="saved-reply-row__handle" title=${label('drag_order')} aria-hidden="true"
-                            onPointerDown=${event => { event.currentTarget.closest('.saved-reply-row').draggable = true; }}
-                            onPointerUp=${event => { event.currentTarget.closest('.saved-reply-row').draggable = false; }}><${Icon} name="menu" /></span>
-                        <a class="saved-reply-row__link" href=${editUrl(item.id)} onClick=${go} draggable="false">
+                return html`<div key=${item.id} class=${'f-form-row order-row' + rowClass(item)}
+                    data-saved_reply_id=${item.id} style=${{ '--depth': item.depth }} ...${rowProps(item)}>
+                    <span class="order-row__main">
+                        <span class="order-row__handle" title=${label('drag_order')} aria-hidden="true" ...${handle}><${Icon} name="menu" /></span>
+                        <a class="order-row__link" href=${editUrl(item.id)} onClick=${go} draggable="false">
                             ${item.isCategory && html`<${Icon} name="folder-open" aria-hidden="true" />`}
-                            <span class="saved-reply-row__name">${item.name}</span>
+                            <span class="order-row__name">${item.name}</span>
                         </a>
                     </span>
                     ${item.isGlobal && html`<${Badge} title=${label('global_badge')}>${label('global')}<//>`}
                     ${item.isDefault && html`<${Badge} tone="accent">${label('default_reply')}<//>`}
-                    ${item.files.length ? html`<${Icon} name="paperclip" class="f-icon saved-reply-row__files" aria-label=${label('attachments')} />` : null}
+                    ${item.files.length ? html`<${Icon} name="paperclip" class="f-icon" aria-label=${label('attachments')} />` : null}
                     ${level.length > 1 && html`<${Menu} title=${item.name} trigger=${html`<${Icon} name="ellipsis" />`}
                         triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('more_for', { name: item.name }), title: label('more') }}>
                         <${MenuItem} disabled=${at === 0} onClick=${() => move(item, -1)}>${label('move_up')}<//>

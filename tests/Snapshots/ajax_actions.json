@@ -48,8 +48,6 @@
         "update_status"
     ],
     "WorkflowsController@ajax": [
-        "delete",
-        "run",
-        "sort"
+        "run"
     ]
 }

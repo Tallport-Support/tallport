@@ -2318,23 +2318,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{mailbox_id}/settings/workflows/save",
-        "name": "mailboxes.workflows.save",
-        "action": "WorkflowsController@save",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{mailbox_id}/settings/workflows/{id}",
@@ -3223,21 +3206,6 @@
         "uri": "workflows/new",
         "name": "workflows.create",
         "action": "WorkflowsController@globalEdit",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "workflows/save",
-        "name": "workflows.save",
-        "action": "WorkflowsController@globalSave",
         "middleware": [
             "web",
             "auth"

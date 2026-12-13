@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title_full', __('Workflows').' - '.($mailbox ? $mailbox->name : __('All Mailboxes')))
+@section('title_full', __('Workflows').' - '.__('All Mailboxes'))
 
 @section('main_class', 'fruit-ui')
 
@@ -8,40 +8,9 @@
     @include('workflows/sidebar_menu')
 @endsection
 
+{{-- All mailboxes' workflows, automatic and manual, in their order; drawn in the browser
+     (js/app/workflows.js). --}}
 @section('content')
-    <div class="page-content">
-        @include('partials/flash_messages')
-
-        <div class="page-toolbar f-row">
-            <h2 class="f-title-3 workflow-section-title">{{ $mailbox ? $mailbox->name : __('All Mailboxes') }}</h2>
-            <a href="{{ $mailbox ? route('mailboxes.workflows.create', ['mailbox_id' => $mailbox->getSlug()]) : route('workflows.create') }}" class="f-button">{{ __('New Workflow') }}</a>
-        </div>
-
-        @if ($mailbox && $global)
-            <p class="f-help">{{ __(':count workflows of all mailboxes run first.', ['count' => $global]) }}@if (Auth::user()->isAdmin()) <a href="{{ route('workflows') }}">{{ __('All Mailboxes') }}</a>@endif</p>
-        @endif
-        @if (!count($automatic) && !count($manual))
-            <x-fruit::empty-state>
-                <x-slot:icon><x-icon.arrow-left-right /></x-slot:icon>
-                {{ __('Workflows act on conversations by themselves: when a new one comes in, someone replies, or a customer has waited too long. Manual workflows run from a conversation\'s menu.') }}
-            </x-fruit::empty-state>
-        @else
-            @foreach ([__('Automatic') => $automatic, __('Manual') => $manual] as $list_title => $list)
-                @if (count($list))
-                    <h3 class="f-title-3 workflow-section-title">{{ $list_title }}</h3>
-                    <ul class="workflows-list" data-mailbox_id="{{ $mailbox ? $mailbox->id : '' }}">
-                        @foreach ($list as $workflow)
-                            <li class="workflow-item" data-workflow-id="{{ $workflow->id }}">
-                                <x-icon.menu class="f-icon workflow-handle" aria-hidden="true" title="{{ __('Drag to change the order') }}" />
-                                <a href="{{ $workflow->url() }}">{{ $workflow->name }}</a>
-                                @if (!$workflow->complete)<x-fruit::badge tone="warning">{{ __('Incomplete') }}</x-fruit::badge>@elseif (!$workflow->active)<x-fruit::badge>{{ __('Inactive') }}</x-fruit::badge>@endif
-                                @if ($workflow->isAutomatic())<small class="f-muted workflow-item__meta">{{ __('Ran on :count conversations', ['count' => $workflow->conversationsCount()]) }}</small>@endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-            @endforeach
-            <p class="f-help">{{ __('Workflows run in this order. Drag to change it.') }}</p>
-        @endif
-    </div>
+    <div class="page-content" data-app-workflows></div>
+    <script type="application/json" class="app-workflows-data">{!! json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

@@ -517,6 +517,27 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * One of Workflow's methods as the user, for the mailbox (null: all mailboxes'): its answer, or
+     * ['error' => its type].
+     */
+    protected function workflows($user, ?\App\Mailbox $mailbox, $method, array $arguments = [])
+    {
+        return $this->mailboxApi($user, 'Workflow/'.$method, ['mailboxId' => $mailbox ? (string) $mailbox->id : null] + $arguments);
+    }
+
+    /**
+     * A workflow saved (Workflow/set) as the user, a new one or a change to one ($id): null when it's
+     * saved, else why not (its SetError).
+     */
+    protected function saveWorkflow($user, ?\App\Mailbox $mailbox, array $properties, $id = null)
+    {
+        $result = $this->workflows($user, $mailbox, 'set', $id ? ['update' => [(string) $id => $properties]] : ['create' => ['workflow' => $properties]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $id ? ($result['notUpdated'][(string) $id] ?? null) : ($result['notCreated']['workflow'] ?? null);
+    }
+
+    /**
      * A change to a mailbox's Greeting or Auto Reply (AutomaticMessages/set) as the user: null when
      * it's saved, else why not (its SetError).
      */

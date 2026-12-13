@@ -2295,7 +2295,7 @@
         "name": "workflow.validate_action",
         "arguments": 3,
         "files": [
-            "app/Http/Controllers/WorkflowsController.php"
+            "app/Jmap/Types/Workflows.php"
         ]
     },
     {
@@ -2303,7 +2303,7 @@
         "name": "workflow.validate_condition",
         "arguments": 3,
         "files": [
-            "app/Http/Controllers/WorkflowsController.php"
+            "app/Jmap/Types/Workflows.php"
         ]
     },
     {

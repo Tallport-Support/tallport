@@ -3,14 +3,15 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Http\Controllers\WorkflowsController;
+use App\Jmap\Types\Workflows;
 use App\User;
 use App\Workflow;
 use Tests\FeatureTestCase;
 
 /**
- * Workflows pages (WorkflowsController): what a workflow must have to be
- * saved, and the ajax actions' refusals and redirects.
+ * Workflows (Workflow/*, App\Jmap\Types\Workflows; WorkflowsController):
+ * what a workflow must have to be saved, how it's kept, the refusals, and
+ * a manual one's run and redirects.
  */
 class WorkflowsControllerTest extends FeatureTestCase
 {
@@ -53,7 +54,7 @@ class WorkflowsControllerTest extends FeatureTestCase
 
     protected function errors($type, array $conditions, array $actions)
     {
-        return WorkflowsController::validateWorkflow($type, $conditions, $actions, $this->mailbox);
+        return Workflows::validate($type, $conditions, $actions, $this->mailbox);
     }
 
     public function testConditionsMustBeComplete()
@@ -160,40 +161,85 @@ class WorkflowsControllerTest extends FeatureTestCase
     public function testNamesAreUniquePerMailbox()
     {
         $this->workflow('Close', Workflow::TYPE_MANUAL, [[['type' => 'status', 'value' => '3']]], $this->mailbox->id);
-        \Session::start();
+        $close = ['name' => 'Close', 'type' => 'manual', 'actions' => [[['type' => 'status', 'value' => '3']]]];
 
-        $response = $this->actingAs($this->admin)->post(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            '_token' => csrf_token(), 'name' => 'Close', 'type' => Workflow::TYPE_MANUAL,
-            'actions' => json_encode([[['type' => 'status', 'value' => '3']]]),
-        ]);
+        $refused = $this->saveWorkflow($this->admin, $this->mailbox, $close);
 
-        $response->assertSessionHasErrors(['name' => 'A workflow with this name already exists.']);
+        $this->assertSame(['name' => 'A workflow with this name already exists.'], $refused['messages']);
         $this->assertSame(1, Workflow::where('name', 'Close')->count());
 
         // The same name for all mailboxes is another workflow.
-        $this->post(route('workflows.save'), [
-            '_token' => csrf_token(), 'name' => 'Close', 'type' => Workflow::TYPE_MANUAL,
-            'actions' => json_encode([[['type' => 'status', 'value' => '3']]]),
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->saveWorkflow($this->admin, null, $close));
         $this->assertSame(2, Workflow::where('name', 'Close')->count());
     }
 
-    public function testAjaxRefusals()
+    /**
+     * An email action's value: an object in the API (JSON, as before, accepted too), stored as JSON
+     * with its HTML made from its Markdown; a manual workflow keeps no conditions.
+     */
+    public function testHowAWorkflowIsKept()
+    {
+        $this->assertNull($this->saveWorkflow($this->admin, $this->mailbox, [
+            'name' => 'Ask', 'type' => 'automatic', 'maxExecutions' => 3, 'applyToPrevious' => false,
+            'conditions' => [[['type' => 'subject', 'operator' => 'contains', 'value' => 'refund'], ['type' => 'waiting', 'operator' => 'longer', 'value' => ['number' => 2, 'metric' => 'h']]]],
+            'actions' => [
+                [['type' => 'email_customer', 'value' => ['subject' => 'Your refund', 'body_markdown' => 'Hi **{%customer.firstName%}**', 'conv_history' => 'none', 'unknown' => 'x']]],
+                // As the editor sent it before 2.93.0: its Markdown wasn't made HTML, so it couldn't be saved.
+                [['type' => 'note', 'value' => json_encode(['body_markdown' => 'Check **this**'])]],
+                [['type' => 'reply', 'value' => ['body' => '<p>Thanks</p><script>x</script>']]],
+                [['type' => 'notification', 'value' => ['assignee', 'last_user']]],
+            ],
+        ]));
+        $workflow = Workflow::where('name', 'Ask')->first();
+        $this->assertSame(3, $workflow->max_executions);
+        $this->assertSame(['type' => 'waiting', 'operator' => 'longer', 'value' => ['number' => '2', 'metric' => 'h']], $workflow->getConditions()[0][1]);
+        $stored = $workflow->getActions();
+        $this->assertIsString($stored[0][0]['value']);
+        $this->assertEquals(
+            ['subject' => 'Your refund', 'body' => '<p>Hi <strong>{%customer.firstName%}</strong></p>', 'body_markdown' => 'Hi **{%customer.firstName%}**', 'conv_history' => 'none'],
+            json_decode($stored[0][0]['value'], true)
+        );
+        $this->assertSame('<p>Check <strong>this</strong></p>', json_decode($stored[1][0]['value'], true)['body']);
+        $this->assertSame('<p>Thanks</p>', json_decode($stored[2][0]['value'], true)['body']);
+
+        $got = $this->workflows($this->admin, $this->mailbox, 'get', ['ids' => [(string) $workflow->id]])['list'][0];
+        $this->assertEquals(['subject' => 'Your refund', 'body' => '<p>Hi <strong>{%customer.firstName%}</strong></p>', 'body_markdown' => 'Hi **{%customer.firstName%}**', 'conv_history' => 'none'], $got['actions'][0][0]['value']);
+        $this->assertSame(['assignee', 'last_user'], $got['actions'][3][0]['value']);
+        $this->assertSame(['automatic', true, 3, false, 0], [$got['type'], $got['isActive'], $got['maxExecutions'], $got['applyToPrevious'], $got['ranOn']]);
+
+        // Made manual: no conditions, nothing on existing conversations, no count.
+        $this->assertNull($this->saveWorkflow($this->admin, $this->mailbox, ['type' => 'manual', 'applyToPrevious' => true, 'isActive' => false], $workflow->id));
+        $workflow->refresh();
+        $this->assertSame([Workflow::TYPE_MANUAL, '[]', false, false], [(int) $workflow->type, $workflow->conditions, $workflow->apply_to_prev, $workflow->active]);
+        $this->assertNull($this->workflows($this->admin, $this->mailbox, 'get', ['ids' => [(string) $workflow->id]])['list'][0]['ranOn']);
+
+        // Not a row.
+        $refused = $this->saveWorkflow($this->admin, $this->mailbox, ['actions' => ['status']], $workflow->id);
+        $this->assertSame(['invalidProperties', ['actions']], [$refused['type'], $refused['properties']]);
+        $refused = $this->saveWorkflow($this->admin, $this->mailbox, ['maxExecutions' => 0], $workflow->id);
+        $this->assertSame(['maxExecutions'], array_keys($refused['messages']));
+    }
+
+    public function testRefusals()
     {
         $global = $this->workflow('Everywhere', Workflow::TYPE_MANUAL, [[['type' => 'status', 'value' => '3']]], null);
+        $own = $this->workflow('Here', Workflow::TYPE_MANUAL, [[['type' => 'status', 'value' => '3']]], $this->mailbox->id);
 
-        // Sorting all mailboxes' workflows: admins.
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'sort', 'workflows' => [$global->id]])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
-        $this->postAjax($this->admin, route('workflows.ajax'), ['action' => 'sort', 'mailbox_id' => 999999, 'workflows' => [$global->id]])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
+        // All mailboxes' workflows: admins.
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent, null, 'sort', ['ids' => [(string) $global->id]]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->mailboxApi($this->admin, 'Workflow/sort', ['mailboxId' => '999999', 'ids' => [(string) $global->id]]));
 
         // Deleting a global workflow: admins, even for users who may edit workflows.
         $this->agent->permissions = [User::PERM_EDIT_WORKFLOWS => true];
         $this->agent->save();
-        $this->postAjax($this->agent->fresh(), route('workflows.ajax'), ['action' => 'delete', 'workflow_id' => $global->id])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), null, 'set', ['destroy' => [(string) $global->id]]));
         $this->assertNotNull(Workflow::find($global->id));
+        // Another mailbox's (or all mailboxes') workflow isn't the mailbox's.
+        $this->assertSame('notFound', $this->workflows($this->agent->fresh(), $this->mailbox, 'set', ['destroy' => [(string) $global->id]])['notDestroyed'][(string) $global->id]['type']);
+        $this->assertSame([(string) $own->id], $this->workflows($this->agent->fresh(), $this->mailbox, 'set', ['destroy' => [(string) $own->id]])['destroyed']);
+        // A mailbox they can't open.
+        $other = $this->createMailbox();
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), $other, 'get'));
 
         $this->postAjax($this->admin, route('workflows.ajax'), ['action' => 'nonsense'])
             ->assertJson(['status' => 'error', 'msg' => 'Unknown action']);

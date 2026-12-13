@@ -28,6 +28,7 @@ import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './
 import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
 import { MailboxAi, MailboxDocumentation } from './mailboxai.js';
 import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
+import { WorkflowForm, WorkflowList } from './workflows.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -230,6 +231,8 @@ function mountAll() {
     mountPart('[data-app-mailbox-documentation]', MailboxDocumentation, false);
     mountPart('[data-app-saved-replies]', MailboxSavedReplies, false);
     mountPart('[data-app-saved-reply]', MailboxSavedReply, false);
+    mountPart('[data-app-workflows]', WorkflowList, false);
+    mountPart('[data-app-workflow]', WorkflowForm, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

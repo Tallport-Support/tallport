@@ -168,54 +168,54 @@ class WorkflowsTest extends FeatureTestCase
     public function testPages()
     {
         $admin = $this->createAdmin();
-        \Session::start();
-        $save = function ($url, array $data) use ($admin) {
-            return $this->actingAs($admin)->post($url, array_merge(['_token' => csrf_token(), 'type' => Workflow::TYPE_AUTOMATIC, 'active' => 1, 'max_executions' => 1], $data));
-        };
 
-        $this->actingAs($admin)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]))->assertOk()->assertSee('New Workflow');
-        $this->get(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id]))->assertOk()->assertSee('workflow-editor', false);
-        $this->get(route('workflows'))->assertOk()->assertSee('All Mailboxes');
-        $this->get(route('workflows.create'))->assertOk()->assertSee('workflow-editor', false);
+        // Drawn in the browser (js/app/workflows.js): the list, a new one.
+        $page = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
+        $this->assertSame(['list', [], 'New Workflow'], [$page['workflowPage'], $page['workflows']['list'], $page['labels']['new_workflow']]);
+        $page = $this->mailboxesPage($this->get(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id])));
+        $this->assertSame('new', $page['workflowPage']);
+        $this->assertArrayHasKey('subject', $page['workflowChoices']['conditions']['conversation']['items']);
+        $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['workflowChoices']['actions']['dummy']['items']['assign']['values']);
+        $page = $this->mailboxesPage($this->get(route('workflows')), 'app-workflows-data');
+        $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $page['labels']['all_mailboxes']]);
+        $this->assertSame('new', $this->mailboxesPage($this->get(route('workflows.create')), 'app-workflows-data')['workflowPage']);
 
         // Incomplete: not saved.
-        $save(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            'name' => 'VIP', 'conditions' => json_encode([[['type' => 'subject', 'operator' => 'contains', 'value' => '']]]),
-            'actions' => json_encode([[['type' => 'status', 'value' => '3']]]),
-        ])->assertSessionHasErrors('conditions');
-        $save(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            'name' => 'VIP', 'conditions' => json_encode([[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]),
-            'actions' => json_encode([[['type' => 'reply', 'value' => json_encode(['body' => ''])]]]),
-        ])->assertSessionHasErrors('actions');
+        $vip = ['name' => 'VIP', 'type' => 'automatic', 'isActive' => true, 'maxExecutions' => 1, 'conditions' => [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]];
+        $refused = $this->saveWorkflow($admin, $this->mailbox, ['conditions' => [[['type' => 'subject', 'operator' => 'contains', 'value' => '']]], 'actions' => [[['type' => 'status', 'value' => '3']]]] + $vip);
+        $this->assertSame(['conditions' => 'Complete or remove the incomplete conditions.'], $refused['messages']);
+        $refused = $this->saveWorkflow($admin, $this->mailbox, ['actions' => [[['type' => 'reply', 'value' => ['body' => '']]]]] + $vip);
+        $this->assertSame(['actions' => 'Write the text of the emails and notes.'], $refused['messages']);
 
-        $save(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            'name' => 'VIP', 'conditions' => json_encode([[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]),
-            'actions' => json_encode([[['type' => 'assign', 'value' => (string) $this->agent->id]]]),
-        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertNull($this->saveWorkflow($admin, $this->mailbox, ['actions' => [[['type' => 'assign', 'value' => (string) $this->agent->id]]]] + $vip));
         $workflow = Workflow::where('name', 'VIP')->first();
         $this->assertSame($this->mailbox->id, $workflow->mailbox_id);
         $this->assertTrue($workflow->active && $workflow->complete);
-        $this->get($workflow->url())->assertOk()->assertSee('value="VIP"', false)->assertSee('&quot;vip&quot;', false);
+        $page = $this->mailboxesPage($this->get($workflow->url()));
+        $this->assertSame(['edit', 'VIP', [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]], [$page['workflowPage'], $page['workflow']['list'][0]['name'], $page['workflow']['list'][0]['conditions']]);
         $this->assertSame($this->agent->id, $this->conversation('VIP order')->user_id);
 
-        $global = $save(route('workflows.save'), [
-            'name' => 'Everywhere', 'type' => Workflow::TYPE_MANUAL,
-            'actions' => json_encode([[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]]),
-        ]);
+        $this->assertNull($this->saveWorkflow($admin, null, ['name' => 'Everywhere', 'type' => 'manual', 'actions' => [[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]]]));
         $everywhere = Workflow::where('name', 'Everywhere')->first();
         $this->assertNull($everywhere->mailbox_id);
-        $this->get($everywhere->url())->assertOk()->assertSee('value="Everywhere"', false);
+        $this->assertSame('Everywhere', $this->mailboxesPage($this->get($everywhere->url()), 'app-workflows-data')['workflow']['list'][0]['name']);
+        // The mailbox's list says how many of all mailboxes' run first.
+        $page = $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
+        $this->assertSame(['globalCount' => 1, 'globalUrl' => route('workflows')], $page['workflowChoices']);
+        $this->assertSame([['id' => (string) $workflow->id, 'name' => 'VIP', 'type' => 'automatic', 'isActive' => true, 'isComplete' => true, 'ranOn' => 1]], $page['workflows']['list']);
 
         // Also on existing conversations: in the background.
         $existing = $this->conversation('Old question');
-        $save(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            'name' => 'Close old', 'apply_to_prev' => 1, 'conditions' => json_encode([[['type' => 'subject', 'operator' => 'contains', 'value' => 'old']]]),
-            'actions' => json_encode([[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]]),
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->saveWorkflow($admin, $this->mailbox, [
+            'name' => 'Close old', 'applyToPrevious' => true, 'conditions' => [[['type' => 'subject', 'operator' => 'contains', 'value' => 'old']]],
+            'actions' => [[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]],
+        ]));
         $this->assertSame(Conversation::STATUS_CLOSED, $existing->fresh()->status);
 
         // Order, menus, run, delete.
-        $this->postAjax($admin, route('workflows.ajax'), ['action' => 'sort', 'mailbox_id' => $this->mailbox->id, 'workflows' => [$workflow->id]])->assertJsonPath('status', 'success');
+        $close_old = Workflow::where('name', 'Close old')->first();
+        $this->assertArrayHasKey('newState', $this->workflows($admin, $this->mailbox, 'sort', ['ids' => [(string) $close_old->id, (string) $workflow->id]]));
+        $this->assertSame(['Close old', 'VIP'], array_column($this->workflows($admin, $this->mailbox, 'get', ['properties' => ['name']])['list'], 'name'));
         $conversation = $this->conversation('Question');
         // The toolbar's Run Workflow (public/js/app/toolbar.js, from Details/get): the manual ones.
         $page = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)
@@ -225,16 +225,19 @@ class WorkflowsTest extends FeatureTestCase
         $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $everywhere->id, 'conversation_id' => $conversation->id])
             ->assertJsonPath('status', 'success')->assertJsonPath('msg_success', 'Workflow Everywhere has run');
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'delete', 'workflow_id' => $workflow->id])->assertJsonPath('status', 'error');
-        $this->postAjax($admin, route('workflows.ajax'), ['action' => 'delete', 'workflow_id' => $workflow->id])->assertJsonPath('status', 'success');
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent, $this->mailbox, 'set', ['destroy' => [(string) $workflow->id]]));
+        $this->assertSame([(string) $workflow->id], $this->workflows($admin, $this->mailbox, 'set', ['destroy' => [(string) $workflow->id]])['destroyed']);
         $this->assertNull(Workflow::find($workflow->id));
+        $this->assertSame(0, \DB::table(Workflow::CONVERSATIONS_TABLE)->where('workflow_id', $workflow->id)->count(), 'Where it ran goes too.');
 
         // Users allowed to manage workflows: their mailboxes'.
         $this->actingAs($this->agent)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]))->assertForbidden();
         $this->agent->permissions = [User::PERM_EDIT_WORKFLOWS => true];
         $this->agent->save();
         $this->actingAs($this->agent->fresh())->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]))->assertOk();
+        $this->assertSame(['globalCount' => 1, 'globalUrl' => null], $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])))['workflowChoices']);
         $this->get(route('workflows'))->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), null, 'get'));
     }
 
     public function testDeletedMailboxOrUser()

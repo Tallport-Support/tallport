@@ -157,12 +157,10 @@ class MarkdownTextsTest extends FeatureTestCase
 
     public function testWorkflowTexts()
     {
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('mailboxes.workflows.save', ['mailbox_id' => $this->mailbox->id]), [
-            '_token' => csrf_token(), 'name' => 'Note', 'type' => Workflow::TYPE_MANUAL,
-            'actions' => json_encode([[['type' => 'note', 'value' => ['body_markdown' => 'Check **{%customer.email%}**']]]]),
-        ])->assertSessionHasNoErrors();
-        $value = Workflow::where('name', 'Note')->first()->getActions()[0][0]['value'];
+        $this->assertNull($this->saveWorkflow($this->admin, $this->mailbox, [
+            'name' => 'Note', 'type' => 'manual', 'actions' => [[['type' => 'note', 'value' => ['body_markdown' => 'Check **{%customer.email%}**']]]],
+        ]));
+        $value = \App\Workflows\Actions::email(Workflow::where('name', 'Note')->first()->getActions()[0][0]['value']);
         $this->assertSame('Check **{%customer.email%}**', $value['body_markdown']);
         $this->assertSame('<p>Check <strong>{%customer.email%}</strong></p>', $value['body']);
     }

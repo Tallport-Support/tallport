@@ -132,7 +132,6 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{id}/settings/documentation', ['uses' => 'AiDocumentsController@index', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.documentation');
     Route::get('/mailbox/{mailbox_id}/settings/workflows', 'WorkflowsController@index')->name('mailboxes.workflows');
     Route::get('/mailbox/{mailbox_id}/settings/workflows/new', 'WorkflowsController@edit')->name('mailboxes.workflows.create');
-    Route::post('/mailbox/{mailbox_id}/settings/workflows/save', 'WorkflowsController@save')->name('mailboxes.workflows.save');
     Route::get('/mailbox/{mailbox_id}/settings/workflows/{id}', 'WorkflowsController@edit')->where('id', '\d+')->name('mailboxes.workflows.update');
     Route::get('/mailbox/{id}/settings/saved-replies', 'SavedRepliesController@index')->name('mailboxes.saved_replies');
     Route::get('/mailbox/{id}/settings/saved-replies/new', 'SavedRepliesController@edit')->name('mailboxes.saved_replies.create');
@@ -182,7 +181,6 @@ Route::post('/kb/ajax', ['uses' => 'KnowledgeBaseController@ajax', 'laroute' => 
 Route::get('/workflows', 'WorkflowsController@globalIndex')->name('workflows');
 Route::get('/workflows/new', 'WorkflowsController@globalEdit')->name('workflows.create');
 Route::get('/workflows/{id}', 'WorkflowsController@globalEdit')->name('workflows.update');
-Route::post('/workflows/save', 'WorkflowsController@globalSave')->name('workflows.save');
 Route::post('/workflows/ajax', ['uses' => 'WorkflowsController@ajax', 'laroute' => true])->name('workflows.ajax');
 
 // Reports

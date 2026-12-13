@@ -789,25 +789,25 @@ label.disabled {
     margin: auto;
 }
 
-/* A mailbox's saved replies (js/app/savedreplies.js): a row each, under its category (indented by its
-   depth), with its drag handle, link, badges and menu; where a dragged one would go is marked. */
-.saved-reply-row {
+/* A list put in order (js/app/order.js: saved replies, workflows): a row each, indented by its depth,
+   with its drag handle, link, badges and menu; where a dragged one would go is marked. */
+.order-row {
     flex-wrap: nowrap;
     gap: 8px;
 }
-.saved-reply-row__main {
+.order-row__main {
     display: flex;
     align-items: center;
     gap: 8px;
     padding-inline-start: calc(var(--depth, 0) * 24px);
 }
-.saved-reply-row__handle {
+.order-row__handle {
     display: inline-flex;
     color: var(--f-tertiary);
     cursor: grab;
     touch-action: none;
 }
-.saved-reply-row__link {
+.order-row__link {
     display: flex;
     flex: 1;
     align-items: center;
@@ -816,25 +816,94 @@ label.disabled {
     color: var(--f-text);
     text-decoration: none;
 }
-.saved-reply-row__link:hover .saved-reply-row__name {
+.order-row__link:hover .order-row__name {
     text-decoration: underline;
 }
-.saved-reply-row__name {
+.order-row__name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.saved-reply-row .f-icon {
+.order-row .f-icon {
     color: var(--f-secondary);
 }
-.saved-reply-row--dragged {
+.order-row > .f-help {
+    white-space: nowrap;
+}
+.order-row--dragged {
     opacity: 0.5;
 }
-.saved-reply-row--drop-before {
+.order-row--drop-before {
     box-shadow: inset 0 2px 0 var(--f-accent);
 }
-.saved-reply-row--drop-after {
+.order-row--drop-after {
     box-shadow: inset 0 -2px 0 var(--f-accent);
+}
+
+/* A workflow's conditions and actions (js/app/workflows.js): a card for each group, its rows a line
+   each (type, operator, value, Remove), an email's fields under its row; "and" and "or" between. */
+.wf-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 16px;
+}
+.wf-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+}
+.wf-row__fields {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.wf-row__fields > .f-input {
+    flex: 0 1 auto;
+    width: auto;
+}
+.wf-row__fields > .wf-text {
+    flex: 1 1 8rem;
+}
+.wf-row__fields > .wf-number,
+.workflow-form__number {
+    flex: none;
+    width: 6rem;
+}
+.wf-row__fields > .wf-choices {
+    flex: 1 1 12rem;
+}
+.wf-remove {
+    flex: none;
+    margin-inline-start: auto;
+}
+@media (max-width: 40rem) {
+    .wf-row__fields {
+        flex-wrap: wrap;
+    }
+}
+.wf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.wf-joint {
+    color: var(--f-secondary);
+    font-size: var(--f-text-xs);
+    text-transform: uppercase;
+    margin: 2px 4px;
+}
+.wf-email {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 10px 0 4px;
+    padding-inline-start: 12px;
+    border-inline-start: 2px solid var(--f-border);
+}
+.workflows-global {
+    margin: 0;
 }
 .search-tips {
     margin-top: 8px;
@@ -1249,84 +1318,6 @@ a.disabled:focus {
 .rpt-results[aria-busy='true'] > :not(.f-skeleton) {
     opacity: 0.6;
     transition: opacity 0.2s 0.2s;
-}
-.workflows-list {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 20px;
-}
-.workflow-item {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 10px 4px;
-    border-bottom: 1px solid var(--f-border);
-}
-.workflow-handle {
-    --f-icon-size: 18px;
-    cursor: move;
-    color: var(--f-tertiary);
-}
-.workflow-item__meta {
-    margin-inline-start: auto;
-}
-.page-toolbar {
-    justify-content: space-between;
-    margin-bottom: 16px;
-}
-.workflow-section-title {
-    margin: 0 0 4px;
-}
-.wf-editor-section {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-width: 900px;
-}
-.wf-group {
-    padding: 12px;
-}
-.wf-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 4px 0;
-}
-.wf-row__fields {
-    display: contents;
-}
-.wf-row .f-input {
-    width: auto;
-    max-width: 100%;
-}
-.wf-row .wf-number {
-    width: 90px;
-}
-.wf-and,
-.wf-or {
-    font-size: var(--f-text-xs);
-    text-transform: uppercase;
-    margin: 2px 0 2px 4px;
-}
-.wf-remove {
-    font-size: 1.125rem;
-}
-.wf-email {
-    flex-basis: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin: 6px 0 10px;
-    max-width: 700px;
-}
-.wf-row .wf-email .f-input {
-    width: 100%;
-    max-width: 450px;
-}
-.wf-add-group {
-    align-self: flex-start;
 }
 .kb-search {
     max-width: 500px;
