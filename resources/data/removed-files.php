@@ -158,6 +158,7 @@ return [
     'public/js/flatpickr/plugins/weekSelect.js' => ['e8792ed9dbc6e6042a5d84be35b4ddce2be5dbc9'],
     'public/js/jquery.js' => ['c4c6022f2982e8dae64cebd6b9a2b59f2547faad'],
     'public/js/jquery.titlealert.js' => ['f6b4885aef3c0170caf39aae7a843c750f57a791'],
+    'public/js/kb.js' => ['0ec48dc096389e1f63b5917cc8087800c6d8b55a', '2263bfef04b8f51d7f3ec12e6fce3ac8526e8aaf', '950802ad2066e72406630a93b4026c6dac83082f', 'b0745bc40f2b7fe32ce69cf8b40b9e632323a0f4', 'fe3a9685e47d58014b3143f4814debba6d421013'],
     'public/js/parsley/i18n/al.js' => ['e880f774553fe458f688bc3ce064479f2c010114'],
     'public/js/parsley/i18n/ar.js' => ['1079c32776fa5eee96ddb449d0274f2dc2023941'],
     'public/js/parsley/i18n/az.js' => ['e69de29bb2d1d6434b8b29ae775ad8c2e48c5391'],
