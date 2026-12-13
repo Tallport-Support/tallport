@@ -437,12 +437,13 @@ class AiTranslationsTest extends FeatureTestCase
      */
     public function testAGivenProvider()
     {
-        ThreadTranslator::fake([['translation' => 'Hello', 'same_language' => false, 'detected_language' => 'nl']]);
+        // Its answer as written: it answers in JSON by its instructions (streamJson()), not as structured output.
+        ThreadTranslator::fake(['{"translation":"Hello"}']);
         \App\Ai\Providers::configure();
 
         $response = (new ThreadTranslator('en', false))->prompt('Hallo', provider: 'tallport-p1', model: 'gpt-test');
 
-        $this->assertSame('Hello', $response['translation']);
+        $this->assertSame('{"translation":"Hello"}', $response->text);
     }
 
     /**
