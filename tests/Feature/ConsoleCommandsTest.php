@@ -234,13 +234,23 @@ class ConsoleCommandsTest extends FeatureTestCase
         \Updater::shouldReceive('isNewVersionAvailable')->andReturn(true);
         \Updater::shouldReceive('update')->once()->andReturn(true);
 
-        $this->runCommand('tallport:update', ['--force' => true]);
+        $this->assertSame(0, \Artisan::call('tallport:update', ['--force' => true]));
         $this->assertSame(1, $command::$runs);
 
+        // Failing, it says why and exits with 1, which Update Now shows.
         \Updater::shouldReceive('update')->andThrow(new \Exception('download failed'));
-        $output = $this->runCommand('tallport:update', ['--force' => true]);
-        $this->assertStringContainsString('Error occurred: download failed', $output);
+        $this->assertSame(1, \Artisan::call('tallport:update', ['--force' => true]));
+        $this->assertStringContainsString('Error occurred: download failed', \Artisan::output());
         $this->assertSame(1, $command::$runs);
+    }
+
+    public function testUpdateCommandFailsWhenTheVersionIsNotInstalled()
+    {
+        \Updater::shouldReceive('isNewVersionAvailable')->andReturn(true);
+        \Updater::shouldReceive('update')->once()->andReturn(false);
+
+        $this->assertSame(1, \Artisan::call('tallport:update', ['--force' => true]));
+        $this->assertStringContainsString('Error occurred: the new version could not be installed.', \Artisan::output());
     }
 
     public function testUpdateCommandRefusedWhenUpdatingIsDisabled()
