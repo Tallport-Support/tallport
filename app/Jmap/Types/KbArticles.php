@@ -50,7 +50,7 @@ class KbArticles extends Type
             $filter['category'] === null ? $query->whereNull('category') : $query->where('category', $filter['category']);
         }
         $total = !empty($arguments['calculateTotal']) ? (clone $query)->count() : null;
-        $ids = $query->orderBy('category')->orderBy('title')->offset($position)->limit(min($limit, self::QUERY_LIMIT))->pluck('id');
+        $ids = KbArticle::inOrder($query)->offset($position)->limit(min($limit, self::QUERY_LIMIT))->pluck('id');
 
         return array_filter([
             'accountId'           => Session::ACCOUNT_ID,
@@ -71,7 +71,7 @@ class KbArticles extends Type
             $query->whereIn('id', array_filter($ids, fn ($id) => ctype_digit($id)));
         }
         $objects = [];
-        foreach ($query->orderBy('category')->orderBy('title')->get() as $article) {
+        foreach (KbArticle::inOrder($query)->get() as $article) {
             $objects[$article->id] = $this->object($article);
         }
 

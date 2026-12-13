@@ -101,8 +101,16 @@ class KbArticle extends Model
      */
     public static function forEditor($mailbox_id)
     {
-        return self::forMailbox($mailbox_id)->orderBy('category')->orderBy('title')
-            ->get(['id', 'title', 'category'])->toArray();
+        return self::inOrder(self::forMailbox($mailbox_id))->get(['id', 'title', 'category'])->toArray();
+    }
+
+    /**
+     * Articles by category, those without one first (in every database: PostgreSQL puts nulls
+     * last), then by title.
+     */
+    public static function inOrder($query)
+    {
+        return $query->orderByRaw('category IS NOT NULL')->orderBy('category')->orderBy('title');
     }
 
     public static function canManage(?User $user)
