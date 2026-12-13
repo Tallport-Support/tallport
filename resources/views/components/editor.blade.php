@@ -19,44 +19,7 @@
     }
     $editor_vars = [];
     if ($vars) {
-        $editor_vars = \Eventy::filter('editor.vars', [
-            __('Mailbox') => [
-                'mailbox.email' => __('Email'),
-                'mailbox.name' => __('Name'),
-                'mailbox.fromName' => __('From name'),
-            ],
-            __('Conversation') => [
-                'conversation.number' => __('Number'),
-            ],
-            __('Customer') => [
-                'customer.fullName' => __('Full Name'),
-                'customer.firstName' => __('First Name'),
-                'customer.lastName' => __('Last Name'),
-                'customer.email' => __('Email Address'),
-                'customer.company' => __('Company'),
-            ],
-            __('User') => [
-                'user.fullName' => __('Full Name'),
-                'user.firstName' => __('First Name'),
-                'user.lastName' => __('Last Name'),
-                'user.jobTitle' => __('Job Title'),
-                'user.phone' => __('Phone Number'),
-                'user.email' => __('Email Address'),
-                'user.photoUrl' => __('Profile Photo (URL)'),
-            ],
-        ]);
-        foreach ($editor_vars as $group => $group_vars) {
-            foreach (array_keys($group_vars) as $var_name) {
-                foreach ($excludeVars as $excluded) {
-                    if (str_starts_with($var_name, $excluded)) {
-                        unset($editor_vars[$group][$var_name]);
-                    }
-                }
-            }
-            if (!$editor_vars[$group]) {
-                unset($editor_vars[$group]);
-            }
-        }
+        $editor_vars = \App\Misc\EditorVars::groups($excludeVars);
     }
 @endphp
 <x-fruit::editor {{ $attributes->except('name') }} :name="$editor_name" :mode="$markdown ? 'markdown' : 'rich'" :formats="$formats" :wrapper="['class' => 'tallport-editor', 'data-upload-url' => $uploadUrl ?? route('uploads.upload')]">

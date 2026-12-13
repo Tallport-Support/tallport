@@ -89,7 +89,7 @@ class MarkdownTextsTest extends FeatureTestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame('**Red**', $saved_reply->fresh()->text_markdown);
         $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id]))
-            ->assertSee('name="text_markdown"', false)->assertDontSee('Switch to Markdown');
+            ->assertSee('name="text_markdown"', false)->assertDontSee("editorSwitch('saved_reply_text'", false);
     }
 
     public function testSignature()
@@ -99,21 +99,24 @@ class MarkdownTextsTest extends FeatureTestCase
         $this->mailbox->users()->attach($this->admin->id, ['access' => json_encode([Mailbox::ACCESS_PERM_SIGNATURE])]);
         // A new mailbox's signature is Markdown.
         $this->assertSame(Mailbox::DEFAULT_SIGNATURE, Markdown::toHtml(Mailbox::DEFAULT_SIGNATURE_MARKDOWN));
-        $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => $this->mailbox->id]))->assertSee('name="signature_markdown"', false);
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => $this->mailbox->id])))['email'];
+        $this->assertSame(Mailbox::DEFAULT_SIGNATURE_MARKDOWN, $email['signatureMarkdown']);
 
-        $this->postForm(route('mailboxes.email.save', ['id' => $this->mailbox->id]), [
-            'signature_markdown' => "Best,\n[{%mailbox.name%}](https://example.com/{%mailbox.name%})",
-        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        $this->assertNull($this->changeEmail($this->admin, $this->mailbox, [
+            'signatureMarkdown' => "Best,\r\n[{%mailbox.name%}](https://example.com/{%mailbox.name%})",
+        ]));
         $mailbox = $this->mailbox->fresh();
         $this->assertSame("Best,\n[{%mailbox.name%}](https://example.com/{%mailbox.name%})", $mailbox->signature_markdown);
         $this->assertStringContainsString('href="https://example.com/{%mailbox.name%}"', $mailbox->signature);
 
-        // Rich text, as before.
-        $this->postForm(route('mailboxes.email.save', ['id' => $this->mailbox->id]), [
-            'signature' => '<p><b>Old</b></p>',
-        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        // Rich text, as before: shown as such, with Switch to Markdown.
+        $this->assertNull($this->changeEmail($this->admin, $this->mailbox, ['signature' => '<p><b>Old</b></p><script>alert(1)</script>']));
         $this->assertNull($this->mailbox->fresh()->signature_markdown);
         $this->assertStringContainsString('<b>Old</b>', $this->mailbox->fresh()->signature);
+        $this->assertStringNotContainsString('script', $this->mailbox->fresh()->signature, 'Purified: it goes to customers.');
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => $this->mailbox->id])))['email'];
+        $this->assertNull($email['signatureMarkdown']);
+        $this->assertStringContainsString('<b>Old</b>', $email['signature']);
     }
 
     public function testAutoReplies()

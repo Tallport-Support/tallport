@@ -32,11 +32,7 @@
         "get"
     ],
     "MailboxesController@ajax": [
-        "fetch_test",
-        "imap_folders",
-        "mute",
-        "regenerate_webhook",
-        "send_test"
+        "mute"
     ],
     "SavedRepliesController@ajax": [
         "get",

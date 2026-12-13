@@ -202,14 +202,16 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         config(['app.remote_host_white_list' => '127.0.0.1']);
         $this->mailbox->fill(['in_protocol' => 1, 'in_server' => '127.0.0.1', 'in_port' => 1, 'in_username' => 'u', 'in_password' => 'p'])->save();
 
-        $fetch = $this->postAjax($this->admin, '/mailbox/ajax', ['action' => 'fetch_test', 'mailbox_id' => $this->mailbox->id])->json();
-        $this->assertSame('error', $fetch['status']);
-        $this->assertNotEmpty($fetch['msg']);
+        $mailbox = ['mailboxId' => (string) $this->mailbox->id];
+        $fetch = $this->mailboxApi($this->admin, 'MailboxEmail/testFetching', $mailbox);
+        $this->assertFalse($fetch['connected']);
+        $this->assertNotEmpty($fetch['message']);
 
-        $folders = $this->postAjax($this->admin, '/mailbox/ajax', ['action' => 'imap_folders', 'mailbox_id' => $this->mailbox->id])->json();
-        $this->assertSame('error', $folders['status']);
+        $folders = $this->mailboxApi($this->admin, 'MailboxEmail/imapFolders', $mailbox);
+        $this->assertSame([false, []], [$folders['connected'], $folders['folders']]);
+        $this->assertNotEmpty($folders['message']);
 
-        $this->assertSame('Not enough permissions', $this->postAjax($this->agent, '/mailbox/ajax', ['action' => 'fetch_test', 'mailbox_id' => $this->mailbox->id])->json()['msg']);
+        $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($this->agent, 'MailboxEmail/testFetching', $mailbox));
     }
 
     // System and modules.

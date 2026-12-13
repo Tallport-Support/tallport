@@ -50,9 +50,10 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         // Its settings: Email not set up (a choice, not a problem), its page only the address.
         $email = collect($this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => 'chats'])))['settings']['pages'])->firstWhere('label', 'Email');
         $this->assertSame(['channels', 'Not set up', false], [$email['group'], $email['value'], $email['problem']]);
-        $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats']))->assertOk()
-            ->assertSee('Without one, this mailbox doesn’t send or receive email.')
-            ->assertDontSee('Sending Emails')->assertDontSee('This mailbox can&#039;t receive email yet.', false);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats']))->assertOk());
+        $this->assertSame('Without one, this mailbox doesn’t send or receive email.', $data['labels']['email_address_help']);
+        $this->assertSame([null, ['address']], [$data['email']['email'], array_column($data['email']['tabs'], 'id')]);
+        $this->assertNull($data['email']['automaticMessages'], 'No email, no automatic messages by email.');
         foreach (['mailboxes.connection', 'mailboxes.connection.incoming'] as $tab) {
             $this->actingAs($this->admin)->get(route($tab, ['id' => 'chats']))->assertRedirect(route('mailboxes.email', ['id' => 'chats']));
         }
@@ -64,11 +65,11 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         $this->assertSame('No email address', $list['labels']['no_email']);
 
         // An address: email, with its tabs; cleared: none again.
-        $fields = ['from_name' => Mailbox::FROM_NAME_MAILBOX];
-        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => 'chats']), $fields + ['email' => 'chats@example.org'])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['email' => 'chats@example.org']));
         $this->assertTrue($mailbox->fresh()->hasEmail());
-        $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats']))->assertSee('Sending Emails');
-        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => 'chats']), $fields + ['email' => ''])->assertSessionHasNoErrors();
+        $tabs = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats'])))['email']['tabs'];
+        $this->assertSame(['Address', 'Sending Emails', 'Fetching Emails'], array_column($tabs, 'label'));
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['email' => '']));
         $this->assertNull($mailbox->fresh()->email);
     }
 

@@ -32,17 +32,6 @@ class MailboxesTest extends FeatureTestCase
         return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
     }
 
-    /**
-     * Its Email's Address tab (mailboxes/email).
-     */
-    protected function emailFields(Mailbox $mailbox, array $changes = [])
-    {
-        return array_merge([
-            'email'     => $mailbox->email,
-            'from_name' => Mailbox::FROM_NAME_MAILBOX,
-        ], $changes);
-    }
-
     // Creating.
 
     /**
@@ -87,8 +76,11 @@ class MailboxesTest extends FeatureTestCase
         $this->assertNull($result['created']);
 
         $mailbox = $this->createMailbox();
-        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), $this->emailFields($mailbox, ['email' => $existing->email]))->assertSessionHasErrors('email');
-        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), $this->emailFields($mailbox, ['email' => $user->email]))->assertSessionHasErrors('email');
+        $this->assertSame(['email'], $this->changeEmail($this->admin, $mailbox, ['email' => $existing->email])['properties']);
+        $this->assertSame(
+            'There is a user with such email. Users and mailboxes can not have the same email addresses.',
+            $this->changeEmail($this->admin, $mailbox, ['email' => $user->email])['messages']['email']
+        );
         $this->assertNotContains($mailbox->fresh()->email, [$existing->email, $user->email]);
     }
 
@@ -110,12 +102,9 @@ class MailboxesTest extends FeatureTestCase
 
         $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['name' => 'Customer Support', 'defaultAssignee' => 'replying', 'undoSeconds' => 0]));
         // Its email, a channel of its own: address, aliases, what its emails say.
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, [
-            'aliases'          => 'help@example.org',
-            'from_name'        => Mailbox::FROM_NAME_CUSTOM,
-            'from_name_custom' => 'The Support Team',
-            'signature'        => '<p>Kind regards</p>',
-        ]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, [
+            'aliases' => 'help@example.org', 'fromName' => 'custom', 'fromNameCustom' => 'The Support Team', 'signature' => '<p>Kind regards</p>',
+        ]));
         $mailbox->refresh();
         $this->assertSame('Customer Support', $mailbox->name);
         $this->assertEquals(Mailbox::TICKET_ASSIGNEE_REPLYING, $mailbox->ticket_assignee);
@@ -214,10 +203,14 @@ class MailboxesTest extends FeatureTestCase
 
         $this->actingAs($signer)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertSee($settings, false);
         $this->actingAs($signer)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->id]));
-        $this->actingAs($signer)->get(route('mailboxes.email', ['id' => $mailbox->id]))->assertOk()->assertSee('name="signature_markdown"', false)->assertDontSee('id="email"', false)
-            ->assertDontSee('name="aliases"', false);
+        $email = $this->mailboxesPage($this->actingAs($signer)->get(route('mailboxes.email', ['id' => $mailbox->id])))['email'];
+        $this->assertSame(['mayChangeAddress' => false, 'mayChangeSettings' => false, 'mayChangeSignature' => true, 'mayChangeConnection' => false], $email['myRights']);
+        $this->assertSame(['address'], array_column($email['tabs'], 'id'));
+        $this->assertNull($email['aliases']);
         $this->assertSame('forbidden', $this->changeMailbox($signer, $mailbox, ['name' => 'Hijacked', 'chatReopenDays' => 7, 'chatStartNew' => true])['type']);
-        $this->postForm($signer, route('mailboxes.email.save', ['id' => $mailbox->id]), ['email' => 'hijacked@example.org', 'signature' => '<p>Agent</p>']);
+        $this->assertSame('forbidden', $this->changeEmail($signer, $mailbox, ['email' => 'hijacked@example.org', 'signature' => '<p>Agent</p>'])['type']);
+        $this->assertSame('forbidden', $this->changeEmail($signer, $mailbox, ['aliases' => 'hijacked@example.org'])['type']);
+        $this->assertNull($this->changeEmail($signer, $mailbox, ['signature' => '<p>Agent</p>']));
         $this->assertNotSame('hijacked@example.org', $mailbox->fresh()->email);
         $this->assertSame('Support', $mailbox->fresh()->name);
         $this->assertStringContainsString('Agent', $mailbox->fresh()->signature);
@@ -269,18 +262,20 @@ class MailboxesTest extends FeatureTestCase
 
         // Email, a channel like the others: its tabs (address, sending, fetching), its row current on
         // each; its auto reply is with the other channels'.
-        $current = fn ($href) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="page"#';
         $response = $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))->assertOk()
-            ->assertSeeInOrder(['>Email</h1>', 'Address', 'Sending Emails', 'Fetching Emails', 'id="email"', 'Aliases', 'Emails to Customers', 'From Name', 'Email Signature', 'Save',
-                'Automatic Messages', 'href="'.route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email"', 'Auto Reply', 'The Mailbox’s'], false);
-        $this->assertSame('mailboxes.email', $this->mailboxesPage($response)['current']);
+            ->assertSeeInOrder(['>Email</h1>', 'data-app-mailbox-email'], false);
+        $data = $this->mailboxesPage($response);
+        $this->assertSame(['mailboxes.email', 'address'], [$data['current'], $data['emailTab']]);
+        $this->assertSame(['Address', 'Sending Emails', 'Fetching Emails'], array_column($data['email']['tabs'], 'label'));
+        $this->assertSame(route('mailboxes.connection.incoming', ['id' => 'support']), $data['email']['tabs'][2]['url']);
+        $this->assertSame([['label' => 'Auto Reply', 'value' => 'The Mailbox’s', 'url' => route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email']], $data['email']['automaticMessages']);
+        $this->assertSame([$mailbox->email, 'mailbox', ''], [$data['email']['email'], $data['email']['fromName'], $data['email']['emailHeader']]);
         foreach (['mailboxes.greeting', 'mailboxes.auto_reply'] as $page) {
             $this->assertSame($page, $this->mailboxesPage($this->actingAs($this->admin)->get(route($page, ['id' => 'support'])))['current'], $page);
         }
-        foreach (['mailboxes.connection', 'mailboxes.connection.incoming'] as $tab) {
-            $response = $this->actingAs($this->admin)->get(route($tab, ['id' => 'support']))->assertOk()->assertSee('>Email</h1>', false);
-            $this->assertSame('mailboxes.email', $this->mailboxesPage($response)['current'], $tab);
-            $this->assertMatchesRegularExpression($current(route($tab, ['id' => 'support'])), $response->getContent(), $tab);
+        foreach (['mailboxes.connection' => 'sending', 'mailboxes.connection.incoming' => 'fetching'] as $route => $tab) {
+            $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route($route, ['id' => 'support']))->assertOk()->assertSee('>Email</h1>', false));
+            $this->assertSame(['mailboxes.email', $tab], [$data['current'], $data['emailTab']], $tab);
         }
         $this->actingAs($this->admin)->get('/mailbox/elsewhere/settings/auto-reply')->assertNotFound();
 
@@ -292,15 +287,10 @@ class MailboxesTest extends FeatureTestCase
             ->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
         $this->withUnencryptedCookie('tallport_narrow', '0');
 
-        // Not connected: what it can't do yet, with a way to set it up (not on that very page); the
-        // tab that needs it says so in words too.
-        $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))
-            ->assertSee('This mailbox can&#039;t receive email yet.', false)
-            ->assertSee('Set up Fetching Emails so messages sent to '.$mailbox->email.' arrive here.')
-            ->assertSee('href="'.route('mailboxes.connection.incoming', ['id' => 'support']).'">Set Up Fetching', false);
-        $this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => 'support']))->assertDontSee('Set Up Fetching');
-        $this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => 'support']))
-            ->assertSee('Fetching Emails<span class="f-sr-only">, needs attention</span>', false);
+        // Not connected: what it can't do yet (said with a way to set it up), and the tabs that need it.
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => 'support'])))['email'];
+        $this->assertSame([true, false], [$email['canSend'], $email['canReceive']]);
+        $this->assertSame([false, false, true], array_column($email['tabs'], 'needsAttention'));
 
         // Workflows and Saved Replies: pages of its settings too.
         $response = $this->actingAs($this->admin)->get(route('mailboxes.workflows', ['mailbox_id' => 'support']))->assertOk()->assertSee('>Workflows</h1>', false);
@@ -378,16 +368,16 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
 
-        $this->postAjax($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox->fresh(), ['email' => 'not an address']))
-            ->assertStatus(422)->assertJsonValidationErrors('email');
+        $this->assertSame(['email'], $this->changeEmail($this->admin, $mailbox, ['email' => 'not an address'])['properties']);
         $this->assertNotSame('not an address', $mailbox->fresh()->email);
-        $this->assertNull(session('flash_success_floating'));
 
-        $connection = ['out_method' => Mailbox::OUT_METHOD_PHP_MAIL, 'out_server' => '', 'out_port' => '', 'out_encryption' => Mailbox::OUT_ENCRYPTION_NONE];
-        $this->postAjax($this->admin, route('mailboxes.connection.save', ['id' => $mailbox->id]), $connection)->assertJson(['status' => 'success']);
+        $sending = ['sendingMethod' => 'phpMail', 'smtpServer' => '', 'smtpPort' => null, 'smtpEncryption' => 'none'];
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, $sending));
         \Cache::forget('illuminate:queue:restart');
-        $this->postAjax($this->admin, route('mailboxes.connection.save', ['id' => $mailbox->id]), $connection)->assertJson(['status' => 'success']);
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, $sending));
         $this->assertFalse(\Cache::has('illuminate:queue:restart'), 'Nothing changed: the workers keep running.');
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['smtpServer' => 'smtp.example.org']));
+        $this->assertTrue(\Cache::has('illuminate:queue:restart'), 'Changed: they restart with it.');
     }
 
     /**
@@ -397,12 +387,10 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox([], ['signature' => '<p>Old</p>']);
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, ['signature' => ['not', 'a', 'string']]))
-            ->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]))
-            ->assertSessionHasErrors('signature');
+        $this->assertSame(['signature'], $this->changeEmail($this->admin, $mailbox, ['signature' => ['not', 'a', 'string']])['properties']);
+        $this->assertStringContainsString('Old', $mailbox->fresh()->signature);
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, ['signature' => '']))
-            ->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['signature' => '']));
         $this->assertSame('', (string)$mailbox->fresh()->signature);
     }
 
@@ -426,8 +414,8 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('forbidden', $this->changeMailbox($agent, $mailbox, ['name' => 'Renamed by manager'])['type']);
         $this->assertSame('forbidden', $this->changeMailbox($agent, $mailbox, ['isArchived' => true])['type']);
         $this->assertNull($this->changeMailbox($agent, $mailbox, ['accent' => 'pink', 'chatReopenDays' => 3]));
-        $this->postForm($agent, '/mailbox/'.$mailbox->id.'/settings/email', $this->emailFields($mailbox, ['email' => 'other@example.org', 'aliases' => 'help@example.org']))
-            ->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]));
+        $this->assertSame('forbidden', $this->changeEmail($agent, $mailbox, ['email' => 'other@example.org', 'aliases' => 'help@example.org'])['type']);
+        $this->assertNull($this->changeEmail($agent, $mailbox, ['aliases' => 'help@example.org']));
 
         $mailbox->refresh();
         $this->assertSame('Support', $mailbox->name);
@@ -561,15 +549,10 @@ class MailboxesTest extends FeatureTestCase
         config(['app.remote_host_white_list' => '127.0.0.1']);
         $mailbox = $this->createMailbox();
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email/fetching', [
-            'in_server'        => '127.0.0.1',
-            'in_port'          => 993,
-            'in_username'      => 'support@example.org',
-            'in_password'      => 'imap-secret',
-            'in_protocol'      => Mailbox::IN_PROTOCOL_IMAP,
-            'in_encryption'    => Mailbox::IN_ENCRYPTION_SSL,
-            'in_validate_cert' => 1,
-        ])->assertRedirect(route('mailboxes.connection.incoming', ['id' => $mailbox->id]));
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, [
+            'fetchingServer' => '127.0.0.1', 'fetchingPort' => 993, 'fetchingUsername' => 'support@example.org', 'fetchingPassword' => 'imap-secret',
+            'fetchingProtocol' => 'imap', 'fetchingEncryption' => 'ssl', 'validateCertificate' => true,
+        ]));
 
         $mailbox->refresh();
         $this->assertSame('127.0.0.1', $mailbox->in_server);
@@ -577,11 +560,13 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('imap-secret', $mailbox->in_password);
         $this->assertNotSame('imap-secret', \DB::table('mailboxes')->where('id', $mailbox->id)->value('in_password'), 'Stored encrypted.');
 
-        // Saving the masked password again keeps the real one.
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email/fetching', [
-            'in_server' => '127.0.0.1', 'in_port' => 993, 'in_username' => 'support@example.org',
-            'in_password' => '*****', 'in_protocol' => Mailbox::IN_PROTOCOL_IMAP, 'in_encryption' => Mailbox::IN_ENCRYPTION_SSL,
-        ]);
+        $this->assertTrue((bool) $mailbox->in_validate_cert);
+        $this->assertEquals(Mailbox::IN_ENCRYPTION_SSL, $mailbox->in_encryption);
+
+        // Shown masked; saving the masked password again keeps the real one.
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => $mailbox->id])))['email'];
+        $this->assertSame([str_repeat('*', strlen('imap-secret')), 'imap', 993, 'ssl'], [$email['fetchingPassword'], $email['fetchingProtocol'], $email['fetchingPort'], $email['fetchingEncryption']]);
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['fetchingServer' => '127.0.0.1', 'fetchingPassword' => '*****']));
         $this->assertSame('imap-secret', $mailbox->fresh()->in_password);
     }
 
@@ -590,18 +575,15 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox();
         $this->assertFalse($mailbox->isInActive());
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email/fetching', [
-            'in_protocol' => Mailbox::IN_PROTOCOL_MAIL_SERVER,
-        ])->assertRedirect(route('mailboxes.connection.incoming', ['id' => $mailbox->id]))->assertSessionHasNoErrors();
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['fetchingProtocol' => 'mailServer']));
 
         // Receiving is set up: no warnings, and nothing to fetch.
         $mailbox->refresh();
         $this->assertTrue($mailbox->isInActive());
         $this->assertTrue($mailbox->isDeliveredByMailServer());
-        $this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee($mailbox->email.'    tallport:')->assertSee('Mail Server (Direct Delivery)');
-        $this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => $mailbox->id]))
-            ->assertDontSee('This mailbox can&#039;t receive email yet.', false);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => $mailbox->id])));
+        $this->assertSame(['mailServer', true], [$data['email']['fetchingProtocol'], $data['email']['canReceive']]);
+        $this->assertContains(['id' => 'mailServer', 'name' => 'Mail Server (Direct Delivery)'], $data['emailChoices']['protocols']);
         $this->artisan('tallport:fetch-emails')->doesntExpectOutputToContain('Mailbox: '.$mailbox->name)->assertSuccessful();
     }
 
@@ -609,9 +591,8 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox();
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email/fetching', [
-            'in_server' => '10.0.0.1', 'in_port' => 993, 'in_username' => 'u', 'in_password' => 'p',
-        ])->assertSessionHasErrors('in_server');
+        $refused = $this->changeEmail($this->admin, $mailbox, ['fetchingServer' => '10.0.0.1', 'fetchingPort' => 993, 'fetchingUsername' => 'u', 'fetchingPassword' => 'p']);
+        $this->assertSame(['fetchingServer'], $refused['properties']);
 
         $this->assertNull($mailbox->fresh()->in_server);
     }
@@ -620,11 +601,16 @@ class MailboxesTest extends FeatureTestCase
     {
         $mailbox = $this->createMailbox();
 
-        $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/email/sending', [
-            'out_method' => Mailbox::OUT_METHOD_SENDMAIL,
-        ])->assertRedirect(route('mailboxes.connection', ['id' => $mailbox->id]));
-
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, ['sendingMethod' => 'sendmail']));
         $this->assertEquals(Mailbox::OUT_METHOD_SENDMAIL, $mailbox->fresh()->out_method);
+
+        // SMTP needs its server and port.
+        $refused = $this->changeEmail($this->admin, $mailbox, ['sendingMethod' => 'smtp', 'smtpServer' => '', 'smtpPort' => null]);
+        $this->assertSame(['smtpServer', 'smtpPort'], $refused['properties']);
+        $this->assertSame('The SMTP Server field is required.', $refused['messages']['smtpServer']);
+        $this->assertEquals(Mailbox::OUT_METHOD_SENDMAIL, $mailbox->fresh()->out_method);
+        $this->assertSame(['sendingMethod'], $this->changeEmail($this->admin, $mailbox, ['sendingMethod' => 'pigeon'])['properties']);
+        $this->assertSame(['nonsense'], $this->changeEmail($this->admin, $mailbox, ['nonsense' => 1])['properties']);
     }
 
     public function testConnectionSettingsAreAdminOnly()
@@ -635,17 +621,30 @@ class MailboxesTest extends FeatureTestCase
 
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id.'/settings/email/sending')->assertStatus(403);
         $this->actingAs($agent)->get('/mailbox/'.$mailbox->id.'/settings/email/fetching')->assertStatus(403);
+        $this->assertSame('forbidden', $this->changeEmail($agent, $mailbox, ['sendingMethod' => 'sendmail'])['type']);
+        $this->assertSame('forbidden', $this->changeEmail($agent, $mailbox, ['fetchingProtocol' => 'mailServer'])['type']);
+        $email = $this->mailboxApi($agent, 'MailboxEmail/get', ['ids' => [(string) $mailbox->id]])['list'][0];
+        $this->assertSame([null, null, ['address']], [$email['smtpPassword'], $email['fetchingServer'], array_column($email['tabs'], 'id')]);
+        foreach (['testSending', 'testFetching', 'imapFolders', 'newWebhookUrls'] as $method) {
+            $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($agent, 'MailboxEmail/'.$method, ['mailboxId' => (string) $mailbox->id, 'to' => 'me@example.org']), $method);
+        }
+        $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($agent, 'MailboxEmail/disconnect', ['mailboxId' => (string) $mailbox->id, 'from' => 'sending']));
+        // A stranger doesn't see it at all.
+        $stranger = $this->createUser();
+        $this->assertSame([(string) $mailbox->id], $this->mailboxApi($stranger, 'MailboxEmail/get', ['ids' => [(string) $mailbox->id]])['notFound']);
+        $this->assertSame('notFound', $this->changeEmail($stranger, $mailbox, ['aliases' => 'x@example.org'])['type']);
     }
 
-    // Ajax actions.
+    // Tests and ajax actions.
 
     public function testSendTestEmail()
     {
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
 
-        $response = $this->postAjax($this->admin, '/mailbox/ajax', ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org']);
+        $answer = $this->mailboxApi($this->admin, 'MailboxEmail/testSending', ['mailboxId' => (string) $mailbox->id, 'to' => 'me@example.org']);
 
-        $this->assertSame('success', $response->json()['status'], json_encode($response->json()));
+        $this->assertTrue($answer['sent'], json_encode($answer));
+        $this->assertSame('me@example.org', \Option::get('send_test_to'));
         $emails = $this->sentEmailsTo('me@example.org');
         $this->assertCount(1, $emails);
         $this->assertSame('test.mailbox', $emails[0]->getHeaders()->get('X-Tallport-Mail-Type')->getFieldBody());

@@ -10,8 +10,8 @@ import { Icon } from './icons.js';
  * Settings › Mailboxes and a mailbox's settings (App\Misc\BrowserApp::mailboxesData() and
  * mailboxSettingsData()): the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
  * mailbox the list of its pages, General (saved with its button: its name and image go to customers)
- * and Permissions (saved as they change), with MailboxSettings/get and /set. Its other pages are
- * still the server's.
+ * and Permissions (saved as they change), with MailboxSettings/get and /set. Its Email is in
+ * mailboxemail.js; its other pages are still the server's.
  */
 
 /** Settings › Mailboxes: its data and the mailboxes, in its order. */
@@ -21,7 +21,7 @@ let listFrom = null;
 
 /** A mailbox's settings: its data and the settings (MailboxSettings/get). */
 const settingsPage = signal(null);
-const settings = signal(null);
+export const settings = signal(null);
 let settingsFrom = null;
 
 /** Where the focus goes once the list loads again after a delete: a row's mailbox ID, or 'new'. */
@@ -52,7 +52,7 @@ function loadList() {
     return listPage.value;
 }
 
-function loadSettings() {
+export function loadSettings() {
     const got = read('.app-mailbox-settings-data', settingsFrom);
     if (got) {
         settingsFrom = got.element;
@@ -74,14 +74,14 @@ function url(name, mailbox) {
     return listPage.value.urls[name].replace(':slug', encodeURIComponent(mailbox.slug));
 }
 
-function toast(message, tone = 'success') {
+export function toast(message, tone = 'success') {
     if (message) {
         window.Tallport.toast(message, tone);
     }
 }
 
 /** Opens a page in place, as wire:navigate does; with a modifier key, where the browser opens it. */
-function go(event) {
+export function go(event) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
     }
@@ -90,7 +90,7 @@ function go(event) {
 }
 
 /** Goes to a page, then says what happened there. */
-function navigate(href, message = null) {
+export function navigate(href, message = null) {
     if (message) {
         document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message)), { once: true });
     }
@@ -98,11 +98,11 @@ function navigate(href, message = null) {
 }
 
 /** Why a property was refused. */
-function why(refused, name) {
-    return (refused && refused.messages && refused.messages[name]) || (refused && refused.description) || label('error');
+export function why(refused, name) {
+    return (refused && refused.messages && refused.messages[name]) || (refused && refused.description) || label('error_occurred');
 }
 
-function described(id, description, error) {
+export function described(id, description, error) {
     return [description && id + '-description', error && id + '-error'].filter(Boolean).join(' ') || undefined;
 }
 
@@ -124,7 +124,7 @@ async function save(patch, properties) {
         }
         return answer.notUpdated && answer.notUpdated[id] ? answer.notUpdated[id] : null;
     } catch (error) {
-        return { description: label('error') };
+        return { description: label('error_occurred') };
     }
 }
 
@@ -144,7 +144,7 @@ function DeleteDialog({ mailbox, close }) {
                 const next = mailboxes.value[at + 1] || mailboxes.value[at - 1];
                 focusAfter = next ? next.id : 'new';
                 close(true);
-                navigate(data.urls.mailboxes, label('deleted'));
+                navigate(data.urls.mailboxes, label('mailbox_deleted'));
                 return;
             }
             const refused = answer.notDestroyed && answer.notDestroyed[mailbox.id];
@@ -154,7 +154,7 @@ function DeleteDialog({ mailbox, close }) {
                 toast(why(refused), 'danger');
             }
         } catch (error) {
-            toast(label('error'), 'danger');
+            toast(label('error_occurred'), 'danger');
         }
         setBusy(false);
     };
@@ -246,7 +246,7 @@ export function NewMailbox() {
             }
             setError(why(answer.notCreated && answer.notCreated.mailbox, 'name'));
         } catch (error) {
-            setError(label('error'));
+            setError(label('error_occurred'));
         }
         setBusy(false);
     };
@@ -339,7 +339,7 @@ export function MailboxGeneral() {
         } catch (error) {
             input.value = '';
             setPhoto(previous => ({ ...previous, blobId: null, busy: false }));
-            setErrors(previous => ({ ...previous, photoBlobId: label('error') }));
+            setErrors(previous => ({ ...previous, photoBlobId: label('error_occurred') }));
         }
     };
     const submit = async event => {
@@ -361,7 +361,7 @@ export function MailboxGeneral() {
         const refused = await save(patch, [...GENERAL, 'photoUrl']);
         if (!refused) {
             // Its name, color and state show elsewhere on the page too.
-            navigate(window.location.href, label('saved'));
+            navigate(window.location.href, label('settings_saved'));
             return;
         }
         setErrors(refused.messages || {});
@@ -375,7 +375,7 @@ export function MailboxGeneral() {
         aria-describedby=${described(id, more.description, error(name))} onInput=${event => set(name, event.currentTarget.value)} ...${more.attributes} />`;
     const accents = data.accents || [];
     return html`<form id="mailbox-form" class="settings-form" onSubmit=${submit}>
-        <${FormSection} title=${label('mailbox')} level=${3}>
+        <${FormSection} title=${label('mailbox_section')} level=${3}>
             ${rights.mayRename ? html`
                 <${Field} label=${label('mailbox_name')} for="name" layout="row" error=${error('name')}>
                     ${input('name', 'name', { attributes: { maxLength: 40, required: true } })}
@@ -410,7 +410,7 @@ export function MailboxGeneral() {
                     <option value="keepCurrent">${label('keep_current')}</option>
                     <option value="anyone">${label('anyone')}</option>
                     <option value="replyingIfUnassigned">${label('replying_unassigned')}</option>
-                    <option value="replying">${label('replying')}</option>
+                    <option value="replying">${label('person_replying')}</option>
                 <//>
             <//>
             <${Field} label=${label('undo_send')} for="undo_seconds" layout="row" description=${label('undo_help')} error=${error('undoSeconds')}>

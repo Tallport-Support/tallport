@@ -31,7 +31,7 @@ class MailboxSettings
                 $people = count($mailbox->usersHavingAccess(true));
                 $pages[] = self::page(__('Permissions'), route('mailboxes.permissions', ['id' => $key]), trans_choice(':count person|:count people', $people), routes: ['mailboxes.permissions']);
             }
-            // Email, a channel like the others: the first of its tabs the user may open (mailboxes/email_menu).
+            // Email, a channel like the others: the first of its tabs the user may open (App\Jmap\Types\MailboxEmail).
             if ($email_tab = array_key_first(self::emailTabs($mailbox, $user))) {
                 // Its address; Not set up: none (a choice, as the other channels say it); Needs Attention:
                 // one it can't send or fetch with yet (a problem, in words too, not only in colour).

@@ -824,7 +824,7 @@
         "name": "editor.vars",
         "arguments": 1,
         "files": [
-            "resources/views/components/editor.blade.php"
+            "app/Misc/EditorVars.php"
         ]
     },
     {
@@ -1418,14 +1418,6 @@
     },
     {
         "type": "action",
-        "name": "mailbox.connection_incoming.after_default_settings",
-        "arguments": 1,
-        "files": [
-            "resources/views/mailboxes/connection_incoming.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "mailbox.deleted",
         "arguments": 1,
         "files": [
@@ -1437,7 +1429,7 @@
         "name": "mailbox.fetch_test",
         "arguments": 2,
         "files": [
-            "app/Http/Controllers/MailboxesController.php"
+            "app/Jmap/Types/MailboxEmail.php"
         ]
     },
     {
@@ -1507,14 +1499,6 @@
         ]
     },
     {
-        "type": "action",
-        "name": "mailbox.incoming_settings_before_save",
-        "arguments": 2,
-        "files": [
-            "app/Http/Controllers/MailboxesController.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "mailbox.main_folders",
         "arguments": 2,
@@ -1531,22 +1515,6 @@
         ]
     },
     {
-        "type": "action",
-        "name": "mailbox.settings_before_save",
-        "arguments": 2,
-        "files": [
-            "app/Http/Controllers/MailboxesController.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "mailbox.settings_validator",
-        "arguments": 3,
-        "files": [
-            "app/Http/Controllers/MailboxesController.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "mailbox.show_buttons",
         "arguments": 2,
@@ -1560,14 +1528,6 @@
         "arguments": 1,
         "files": [
             "resources/views/mailboxes/partials/mailbox_menu.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "mailbox.update.after_signature",
-        "arguments": 1,
-        "files": [
-            "resources/views/mailboxes/email.blade.php"
         ]
     },
     {

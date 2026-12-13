@@ -7,6 +7,7 @@ use App\Customer;
 use App\Folder;
 use App\Jmap\Api;
 use App\Jmap\Session;
+use App\Jmap\Types\MailboxEmail;
 use App\Mailbox;
 use App\User;
 
@@ -345,7 +346,7 @@ class BrowserApp
         'logs' => [
             'clear_log' => 'Clear Log…', 'clear_title' => 'Clear :log?', 'clear_message' => 'Its entries are deleted for good.', 'clear_button' => 'Clear Log',
             'log_empty' => 'This log is empty.', 'log_details' => 'Details', 'done' => 'Done', 'download' => 'Download',
-            'delete_file' => 'Delete this log file?', 'delete_files' => 'Delete all log files?',
+            'delete_log_file' => 'Delete this log file?', 'delete_files' => 'Delete all log files?',
             'too_large' => 'This log file is larger than 50 MB. Download it to read it.',
             'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'previous' => 'Previous', 'next' => 'Next', 'page_number' => 'Page :page',
         ],
@@ -359,7 +360,7 @@ class BrowserApp
             'copied' => 'Copied', 'copy_failed' => 'Could not copy', 'output' => 'Details',
         ],
         'users' => [
-            'search_users' => 'Search Users', 'you' => '(You)', 'no_matching_users' => 'No matching users', 'account' => 'Account',
+            'search_users' => 'Search Users', 'you_marker' => '(You)', 'no_matching_users' => 'No matching users', 'account' => 'Account',
             'status' => 'Status', 'invite_sent_state' => 'Invited', 'invite_none_state' => 'Not Invited', 'first_name' => 'First Name',
             'last_name' => 'Last Name', 'email' => 'Email', 'role' => 'Role', 'role_user' => 'User', 'role_admin' => 'Administrator',
             'own_role' => 'You can\'t change your own role.', 'roles_admin_help' => '<strong>Administrators</strong> can create new users and have access to all mailboxes and settings',
@@ -382,7 +383,7 @@ class BrowserApp
             'invite_later' => 'An invite can be sent later if you aren\'t ready', 'create_user' => 'Create User', 'user_created' => 'User created successfully',
             'alternate_emails' => 'Alternate Emails',
             'alternate_emails_help' => 'Comma separated list of email addresses from which user can reply to email notifications in addition to user\'s main Email',
-            'optional' => '(optional)', 'job_title' => 'Job Title', 'phone' => 'Phone Number', 'photo' => 'Photo', 'delete_photo' => 'Delete Photo',
+            'optional' => '(optional)', 'job_title' => 'Job Title', 'phone_number' => 'Phone Number', 'photo' => 'Photo', 'delete_photo' => 'Delete Photo',
             'confirm_delete_photo' => 'Delete this photo?', 'replace_photo' => 'Replace Photo', 'photo_help' => 'Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.',
             'change_password' => 'Change your password',
         ],
@@ -396,7 +397,7 @@ class BrowserApp
             'untranslated' => 'No Translation Needed', 'untranslated_help' => 'Messages in these languages are shown as written.',
             'appearance' => 'Appearance', 'installation_accent' => 'Use the Installation Default', 'accent' => 'Accent Color',
             'blue' => 'Blue', 'purple' => 'Purple', 'pink' => 'Pink', 'red' => 'Red', 'orange' => 'Orange', 'yellow' => 'Yellow', 'green' => 'Green',
-            'graphite' => 'Graphite', 'saved' => 'Settings updated', 'error' => 'Error occurred',
+            'graphite' => 'Graphite', 'error_occurred' => 'Error occurred',
             'notifications' => 'Notifications', 'notify_general' => 'Notify me when…', 'notify_customer' => 'Notify me when a customer replies…',
             'notify_user' => 'Notify me when another :app_name user replies or adds a note…', 'email' => 'Email', 'browser' => 'Browser',
             'event_1' => 'There is a new conversation', 'event_2' => 'A conversation is assigned to me', 'event_6' => 'A conversation is assigned to someone else',
@@ -427,7 +428,7 @@ class BrowserApp
             'new_key_shown' => 'Your new API key. Copy it now: it is not shown again.', 'api_key' => 'API Key', 'access' => 'Access',
             'read' => 'Read only', 'write' => 'Read and write', 'mailboxes' => 'Mailboxes', 'all' => 'All', 'revoke_confirm' => 'Revoke this API key?',
             'revoke' => 'Revoke', 'revoked' => 'API key revoked', 'new_key' => 'New API Key', 'what_for' => 'What it is for',
-            'all_mailboxes' => 'None: all your mailboxes.', 'create_key' => 'Create API Key', 'copy' => 'Copy', 'copied' => 'Copied',
+            'api_all_mailboxes' => 'None: all your mailboxes.', 'create_key' => 'Create API Key', 'copy' => 'Copy', 'copied' => 'Copied',
             'copy_failed' => 'Could not copy',
         ],
         'mailboxes' => [
@@ -437,24 +438,63 @@ class BrowserApp
             'delete_help' => 'Deleting this mailbox will remove all historical data and deactivate related workflows and reports.',
             'confirm_password' => 'Please confirm your password:', 'more_for' => 'More for :name', 'more' => 'More', 'archived' => 'Archived',
             'no_email' => 'No email address', 'list_footer' => 'A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.',
-            'created' => 'Mailbox created successfully', 'deleted' => 'Mailbox deleted', 'error' => 'Error occurred',
-            'general' => 'General', 'channels' => 'Channels', 'automatic_messages' => 'Automatic Messages', 'mailbox' => 'Mailbox', 'color' => 'Color',
+            'created' => 'Mailbox created successfully', 'mailbox_deleted' => 'Mailbox deleted', 'error_occurred' => 'Error occurred',
+            'general' => 'General', 'channels' => 'Channels', 'automatic_messages' => 'Automatic Messages', 'mailbox_section' => 'Mailbox', 'color' => 'Color',
             'color_help' => 'Marks this mailbox\'s conversations in views across mailboxes and its icon in the sidebar.', 'image' => 'Image',
             'remove' => 'Remove', 'replace_image' => 'Replace Image',
             'image_help' => 'Shown to customers in the website chat, such as your logo. JPG, GIF or PNG, cropped to a square.',
             'conversations' => 'Conversations', 'default_assignee' => 'Default Assignee', 'keep_current' => 'Keep Current', 'anyone' => 'Anyone',
-            'replying_unassigned' => 'Person Replying (if Unassigned)', 'replying' => 'Person Replying', 'undo_send' => 'Undo Send',
+            'replying_unassigned' => 'Person Replying (if Unassigned)', 'person_replying' => 'Person Replying', 'undo_send' => 'Undo Send',
             'undo_help' => 'How long you can take back a reply after sending it, on every channel. It reaches the customer after that.',
             'seconds' => ':count second|:count seconds', 'off' => 'Off', 'chat' => 'Chat',
             'chat_start_new' => 'Start a new conversation when receiving a reply to the closed / deleted Chat conversation',
             'reopen_window' => 'Reopen Window',
             'reopen_help' => 'A new message continues the latest chat conversation if it had activity within this many days; otherwise a new conversation is started.',
-            'save' => 'Save', 'saved' => 'Mailbox settings saved', 'users' => 'Users',
+            'save' => 'Save', 'settings_saved' => 'Mailbox settings saved', 'users' => 'Users',
             'admins_not_listed' => 'Administrators have access to all mailboxes and are not listed here.',
             'selected_users' => 'Selected Users have access to this mailbox:', 'all' => 'All', 'none' => 'None', 'access_settings' => 'Access Settings',
             'hide_from_assign' => 'Hide from Assign list', 'administrator' => 'Administrator',
             'blue' => 'Blue', 'purple' => 'Purple', 'pink' => 'Pink', 'red' => 'Red', 'orange' => 'Orange', 'yellow' => 'Yellow', 'green' => 'Green',
             'graphite' => 'Graphite',
+            'email' => 'Email', 'needs_attention' => 'needs attention', 'close' => 'Close', 'cant_send' => 'This mailbox can\'t send email yet.',
+            'cant_send_help' => 'Set up Sending Emails so replies reach customers and agents.', 'set_up_sending' => 'Set Up Sending',
+            'cant_receive' => 'This mailbox can\'t receive email yet.', 'cant_receive_help' => 'Set up Fetching Emails so messages sent to :email arrive here.',
+            'set_up_fetching' => 'Set Up Fetching', 'address' => 'Address', 'email_address' => 'Email Address',
+            'email_address_help' => 'Without one, this mailbox doesn’t send or receive email.', 'aliases' => 'Aliases',
+            'aliases_help' => 'Aliases are other email addresses that also forward to your mailbox address. Separate each email with a comma.',
+            'aliases_reply' => 'Allow to reply from aliases', 'emails_to_customers' => 'Emails to Customers', 'from_name' => 'From Name',
+            'from_name_help' => 'Name that will appear in the <strong>From</strong> field when a customer views your email.', 'from_user' => 'User\'s Name',
+            'from_custom' => 'Custom Name', 'custom_from_name' => 'Custom From Name', 'auto_bcc' => 'Auto Bcc',
+            'auto_bcc_help' => 'Send a copy of all outgoing replies to specific external addresses.', 'separate_emails' => 'Separate each email with a comma.',
+            'email_header' => 'Email Header', 'email_header_help' => 'This text will be added to the beginning of each email reply sent to a customer.',
+            'reply_above' => 'Please reply above this line', 'email_signature' => 'Email Signature', 'insert_variable' => 'Insert Variable',
+            'switch_markdown' => 'Switch to Markdown', 'switched_markdown' => 'Markdown. Save to keep the change.',
+            'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
+            'messages_footer' => 'Written once for every channel, under Automatic Messages.',
+            'webmail_help' => 'To send system emails via webmail providers (Gmail, Yahoo, etc) use only SMTP method and make sure that SMTP username is equal to the mailbox email address (:%mailbox_email%), otherwise webmail provider won\'t send emails.',
+            'sending_emails' => 'Sending Emails', 'method' => 'Method', 'php_mail' => 'PHP\'s mail() function', 'sendmail' => 'Sendmail', 'smtp' => 'SMTP',
+            'sendmail_path' => 'PHP sendmail path:', 'smtp_server' => 'SMTP Server', 'port' => 'Port', 'username' => 'Username', 'password' => 'Password',
+            'connect' => 'Connect', 'disconnect' => 'Disconnect', 'encryption' => 'Encryption', 'access_key_id' => 'Access Key ID',
+            'secret_access_key' => 'Secret Access Key', 'region' => 'Region', 'domain' => 'Domain', 'api_key' => 'API Key', 'server_token' => 'Server Token',
+            'message_stream' => 'Message Stream', 'message_stream_help' => 'Optional; the default transactional stream when empty.', 'webhook_url' => 'Webhook URL',
+            'ses_webhook_help' => 'In Amazon SES, send bounce and complaint notifications to an Amazon SNS topic and subscribe this URL to it (HTTPS); the subscription is confirmed automatically.',
+            'webhook_help' => 'Add this URL as a webhook for bounces and complaints in :provider, so that replies that were not delivered are marked.',
+            'regenerate' => 'Regenerate', 'regenerate_confirm' => 'Make a new webhook URL? The current one stops working until you update the webhook in :provider with the new URL.',
+            'new_webhook' => 'New webhook URL made. Update it in your sending service.', 'webhook_key' => 'Webhook Signing Key', 'copy' => 'Copy',
+            'copied' => 'Copied', 'copy_failed' => 'Could not copy', 'test' => 'Test', 'send_test_to' => 'Send Test To',
+            'send_test_help' => 'Make sure to save settings before testing.', 'send_test' => 'Send Test',
+            'email_sent' => 'Email passed for delivery. If you don\'t receive a test email, check your mail server logs.', 'fetching_emails' => 'Fetching Emails',
+            'status' => 'Status', 'active' => 'Active', 'inactive' => 'Inactive', 'fetch_from' => 'Fetch From', 'change' => 'Change',
+            'change_address' => 'Change address in mailbox settings', 'protocol' => 'Protocol', 'mail_server' => 'Mail Server (Direct Delivery)',
+            'mail_server_help' => 'Your mail server hands this mailbox\'s email to Tallport as it arrives, so nothing is fetched. With Postfix, send the address to Tallport\'s transport in /etc/postfix/transport:',
+            'server' => 'Server', 'imap_folders' => 'IMAP Folders', 'get_folders' => 'Get Folders',
+            'get_folders_help' => 'Retrieve a list of available IMAP folders from the server', 'validate_cert' => 'Validate Certificate',
+            'validate_cert_help' => 'Disable certificate validation if receiving "Certificate failure" error.', 'sent_folder' => 'IMAP Folder To Save Outgoing Replies',
+            'sent_folder_help' => 'Enter IMAP folder name to save outgoing replies if your mail service provider does not do it automatically (Gmail does it), otherwise leave it blank.',
+            'after_fetch' => 'After Fetching', 'after_fetch_help' => 'IMAP only. Keeps the mail server from filling up: Tallport keeps every email it fetched, with its original source.',
+            'after_mark_read' => 'Mark email as read', 'after_move' => 'Move to IMAP folder', 'after_remove' => 'Remove from the mail server', 'imap_folder' => 'IMAP Folder',
+            'check_help' => 'Make sure to save settings before checking connection.', 'check_connection' => 'Check Connection',
+            'connection_established' => 'Connection established!',
         ],
     ];
 
@@ -720,10 +760,16 @@ class BrowserApp
         } elseif ($current == 'mailboxes.permissions') {
             $properties = array_merge($properties, ['access', 'people', 'permissionList']);
         }
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [['MailboxSettings/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id], 'properties' => $properties], 'settings']],
-        ]));
+        $account = ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id]];
+        $calls = [['MailboxSettings/get', $account + ['properties' => $properties], 'settings']];
+        // Its email's tab: Address, Sending or Fetching.
+        $tab = $current == 'mailboxes.email' ? (MailboxEmail::TABS[$route] ?? 'address') : null;
+        if ($tab) {
+            $calls[] = ['MailboxEmail/get', $account + ['properties' => array_merge(['tabs', 'canSend', 'canReceive', 'myRights'], MailboxEmail::TAB_PROPERTIES[$tab])], 'email'];
+        }
+        [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
+        $labels = self::pageLabels('mailboxes');
+        $labels['from_name_help'] = strip_tags($labels['from_name_help']);
 
         return [
             'page'            => 'mailboxSettings',
@@ -732,8 +778,39 @@ class BrowserApp
             'currentModule'   => $module['url'] ?? null,
             'undoChoices'     => Mailbox::UNDO_CHOICES,
             'accents'         => \FruitUI\Fruit::ACCENTS,
-            'labels'          => self::pageLabels('mailboxes'),
+            'emailTab'        => $tab,
+            'emailChoices'    => $tab ? self::emailChoices() : null,
+            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * What a mailbox's email tabs offer: sending services and their regions, OAuth providers,
+     * incoming protocols, the signature's variables, and where its images are uploaded.
+     */
+    protected static function emailChoices()
+    {
+        $protocols = [];
+        $names = MailboxEmail::protocols();
+        foreach (Mailbox::getInProtocolDisplayNames() as $id => $name) {
+            $protocols[] = ['id' => $names[$id], 'name' => $name];
+        }
+        $vars = [];
+        foreach (EditorVars::groups() as $group => $group_vars) {
+            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
+        }
+
+        return [
+            'sendmailPath'    => (string) ini_get('sendmail_path'),
+            'services'        => array_map(fn ($id) => ['id' => $id, 'name' => MailProviders::NAMES[$id], 'webhookKey' => MailProviders::WEBHOOK_SETTINGS[$id] ?? null], array_values(Mailbox::OUT_METHOD_PROVIDERS)),
+            'sesRegions'      => MailProviders::SES_REGIONS,
+            'mailgunRegions'  => array_map(fn ($id, $name) => ['id' => $id, 'name' => $name], array_keys(MailProviders::MAILGUN_REGIONS), MailProviders::MAILGUN_REGIONS),
+            'oauthProviders'  => [['id' => 'microsoft', 'name' => 'Microsoft Exchange'], ['id' => 'google', 'name' => 'Google Workspace']],
+            'protocols'       => $protocols,
+            'startTls'        => (bool) config('app.new_fetching_library'),
+            'editorVars'      => $vars,
+            'uploadUrl'       => route('uploads.upload'),
         ];
     }
 

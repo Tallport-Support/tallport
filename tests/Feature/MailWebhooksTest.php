@@ -196,21 +196,18 @@ class MailWebhooksTest extends FeatureTestCase
         $admin = $this->createAdmin();
         $reply = $this->sentReply(Mailbox::OUT_METHOD_POSTMARK, ['postmark_token' => 'pm-token']);
         $old_url = $this->mailbox->getOutWebhookUrl('postmark');
-        $this->actingAs($admin)->get(route('mailboxes.connection', ['id' => $this->mailbox->id]))->assertOk()
-            ->assertSee(e($old_url), false)
-            ->assertSee('Regenerate');
+        $shown = fn () => $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.connection', ['id' => $this->mailbox->id])))['email']['webhookUrls']['postmark'];
+        $this->assertSame($old_url, $shown());
 
-        $this->postAjax($this->agent, '/mailbox/ajax', ['action' => 'regenerate_webhook', 'mailbox_id' => $this->mailbox->id])->assertJson(['status' => 'error']);
+        $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($this->agent, 'MailboxEmail/newWebhookUrls', ['mailboxId' => (string) $this->mailbox->id]));
         $this->assertSame($old_url, $this->mailbox->fresh()->getOutWebhookUrl('postmark'), 'Admins only.');
 
-        $response = $this->postAjax($admin, '/mailbox/ajax', ['action' => 'regenerate_webhook', 'mailbox_id' => $this->mailbox->id])->assertJson(['status' => 'success']);
+        $response = $this->mailboxApi($admin, 'MailboxEmail/newWebhookUrls', ['mailboxId' => (string) $this->mailbox->id]);
         $this->mailbox->refresh();
         $new_url = $this->mailbox->getOutWebhookUrl('postmark');
         $this->assertNotSame($old_url, $new_url);
-        $this->assertSame($new_url, $response->json('urls.postmark'));
-        $this->actingAs($admin)->get(route('mailboxes.connection', ['id' => $this->mailbox->id]))->assertOk()
-            ->assertSee(e($new_url), false)
-            ->assertDontSee(e($old_url), false);
+        $this->assertSame($new_url, $response['webhookUrls']['postmark']);
+        $this->assertSame($new_url, $shown());
 
         $bounce = $this->postmarkBounce('HardBounce');
         $this->call('POST', $old_url, [], [], [], ['CONTENT_TYPE' => 'application/json'], $bounce)->assertStatus(403);

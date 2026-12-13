@@ -8,7 +8,6 @@ use App\Mailbox;
 use App\Thread;
 use App\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use Validator;
 
 class MailboxesController extends Controller
@@ -109,9 +108,9 @@ class MailboxesController extends Controller
     }
 
     /**
-     * A mailbox's Email, a channel like the others: its address and aliases, and what its emails to
-     * customers say (From name, header, signature), saved with its button (updateSave). Its other
-     * tabs: sending, fetching, auto reply (mailboxes/email_menu).
+     * A mailbox's Email, a channel like the others, its Address tab: its address and aliases, and
+     * what its emails to customers say (From name, header, signature), drawn in the browser with its
+     * other tabs, Sending and Fetching (js/app/mailboxemail.js, MailboxEmail/get and /set).
      */
     public function email($id)
     {
@@ -121,110 +120,7 @@ class MailboxesController extends Controller
             \Helper::denyAccess();
         }
 
-        return view('mailboxes/email', ['mailbox' => $mailbox, 'flashes' => $this->mailboxActiveWarning($mailbox)]);
-    }
-
-    /**
-     * Saves a mailbox's Email: its address and aliases, and what its emails to customers say (its
-     * General settings are saved with MailboxSettings/set).
-     *
-     * @param int                      $id
-     * @param \Illuminate\Http\Request $request
-     */
-    public function updateSave($id, Request $request)
-    {
-        $invalid = false;
-        $mailbox = Mailbox::findOrFail($id);
-
-        $user = auth()->user();
-
-        $page = 'mailboxes.email';
-        $can_update_settings = $user->can('updateSettings', $mailbox);
-        $can_update_signature = $user->can('updateEmailSignature', $mailbox);
-
-        if (!$can_update_settings && !$can_update_signature) {
-            \Helper::denyAccess();
-        }
-
-        $allowed_fields = [];
-
-        if ($can_update_settings) {
-
-            // Checkboxes
-            $request->merge([
-                'aliases_reply' => ($request->filled('aliases_reply') ?? false),
-            ]);
-
-            // if not admin, the text only fields don't pass so spike them into the request.
-            if (!$user->isAdmin()) {
-                $request->merge(['email' => $mailbox->email]);
-            }
-
-            $validator = Validator::make($request->all(), [
-                // Optional: without it, the mailbox doesn't do email (Mailbox::hasEmail()).
-                'email'            => 'nullable|string|email|max:128|unique:mailboxes,email,'.$id,
-                'aliases'          => 'nullable|string',
-                'from_name'        => 'required|integer',
-                'from_name_custom' => 'nullable|string|max:128',
-            ]);
-
-            if ($request->filled('email') && Mailbox::userEmailExists($request->email)) {
-                $invalid = true;
-                $validator->errors()->add('email', __('There is a user with such email. Users and mailboxes can not have the same email addresses.'));
-            }
-
-            $validator = \Eventy::filter('mailbox.settings_validator', $validator, $mailbox, $request);
-
-            if ($invalid || count($validator->errors()) || $validator->fails()) {
-                return $this->savedResponse(redirect()->route($page, ['id' => $mailbox->getSlug()])
-                            ->withErrors($validator)
-                            ->withInput(), $validator);
-            }
-
-            $allowed_fields = ['email', 'aliases', 'aliases_reply', 'auto_bcc', 'from_name', 'from_name_custom', 'before_reply'];
-        }
-
-        if ($can_update_signature) {
-            $validator = Validator::make($request->all(), [
-                'signature'          => 'nullable|string',
-                'signature_markdown' => 'nullable|string',
-            ]);
-
-            if ($validator->fails()) {
-                return $this->savedResponse(redirect()->route($page, ['id' => $mailbox->getSlug()])
-                    ->withErrors($validator)
-                    ->withInput(), $validator);
-            }
-            $allowed_fields[] = 'signature';
-        }
-
-        \Eventy::action('mailbox.settings_before_save', $mailbox, $request);
-
-        // Leave only allowed fields.
-        $fields = $request->all();
-        foreach ($fields as $field_name => $value) {
-            if (!in_array($field_name, $allowed_fields)) {
-                unset($fields[$field_name]);
-            }
-        }
-
-        $mailbox->fill($fields);
-
-        // Written in Markdown, or in rich text before.
-        $signature = $can_update_signature ? \App\Misc\Markdown::fromInput($request->all(), 'signature') : null;
-        if ($signature) {
-            [$mailbox->signature, $mailbox->signature_markdown] = $signature;
-        }
-        // Purify signature HTML to avoid sending unsafe HTML to customers by email.
-        $mailbox->signature = Mailbox::sanitizeSignature($mailbox->signature);
-
-        $mailbox->save();
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Mailbox settings saved'));
-        }
-
-        return $this->savedResponse(redirect()->route($page, ['id' => $mailbox->getSlug()]));
+        return view('mailboxes/email', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -318,7 +214,7 @@ class MailboxesController extends Controller
     }
 
     /**
-     * Mailbox connection settings.
+     * A mailbox's Email, its Sending tab (see email()).
      */
     public function connectionOutgoing($id)
     {
@@ -330,97 +226,13 @@ class MailboxesController extends Controller
             return redirect()->route('mailboxes.email', ['id' => $mailbox->getSlug()]);
         }
 
-        return view('mailboxes/connection', ['mailbox' => $mailbox, 'sendmail_path' => ini_get('sendmail_path'), 'flashes' => $this->mailboxActiveWarning($mailbox)]);
+        return view('mailboxes/email', ['mailbox' => $mailbox]);
     }
 
     /**
-     * Save mailbox connection settings.
+     * A mailbox's Email, its Fetching tab (see email()).
      */
-    public function connectionOutgoingSave($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        $this->authorize('admin', $mailbox);
-
-        if ($request->out_method == Mailbox::OUT_METHOD_SMTP) {
-            $validator = Validator::make($request->all(), [
-                'out_server'          => 'required|string|max:255|safehost',
-                'out_port'            => 'required|integer',
-                'out_username'        => 'nullable|string|max:255',
-                'out_password'        => 'nullable|string|max:255',
-                'out_encryption'      => 'required|integer',
-            ]);
-
-            if ($validator->fails()) {
-                return $this->savedResponse(redirect()->route('mailboxes.connection', ['id' => $id])
-                            ->withErrors($validator)
-                            ->withInput(), $validator);
-            }
-        }
-
-        // A sending service's API: its settings, a secret left as it is (asterisks) kept.
-        $out_provider = Mailbox::OUT_METHOD_PROVIDERS[(int) $request->out_method] ?? null;
-        if ($out_provider) {
-            $input = (array) $request->input('out_api', []);
-            $stored = \App\Misc\MailProviders::mailboxSettings($mailbox);
-            foreach (\App\Misc\MailProviders::secretNames() as $name) {
-                if (\Helper::isSafePassword($input[$name] ?? '')) {
-                    $input[$name] = $stored[$name] ?? '';
-                }
-            }
-            $validator = Validator::make(['out_api' => $input], \App\Misc\MailProviders::rules($out_provider, 'out_api.'));
-            if ($validator->fails()) {
-                return $this->savedResponse(redirect()->route('mailboxes.connection', ['id' => $id])
-                            ->withErrors($validator)
-                            ->withInput(), $validator);
-            }
-        }
-        if ($request->has('out_api')) {
-            \App\Misc\MailProviders::saveMailboxSettings($mailbox, (array) $request->input('out_api', []));
-        }
-
-        // Do not save dummy password.
-        if (preg_match("/^\*+$/", $request->out_password ?? '')) {
-            $params = $request->except(['out_password']);
-        } else {
-            $params = $request->all();
-        }
-
-        // Leave only allowed fields.
-        $params = \Helper::filterArrayByKeys($params, [
-            'out_method',
-            'out_server',
-            'out_port',
-            'out_username',
-            'out_password',
-            'out_encryption',
-            'send_test_to',
-        ]);
-
-        $mailbox->fill($params);
-        // Saved as it changes: workers restart only for settings that did.
-        $changed = $mailbox->isDirty();
-        $mailbox->save();
-
-        if (!empty($request->send_test_to)) {
-            \Option::set('send_test_to', $request->send_test_to);
-        }
-
-        // Sometimes background job continues to use old connection settings.
-        if ($changed) {
-            \Helper::queueWorkerRestart();
-        }
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Connection settings saved!'));
-        }
-
-        return $this->savedResponse(redirect()->route('mailboxes.connection', ['id' => $id]));
-    }
-
-    /**
-     * Mailbox incoming settings.
-     */
-    public function connectionIncoming($id, Request $request)
+    public function connectionIncoming($id)
     {
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('admin', $mailbox);
@@ -430,113 +242,7 @@ class MailboxesController extends Controller
             return redirect()->route('mailboxes.email', ['id' => $mailbox->getSlug()]);
         }
 
-        $fields = [
-            'in_server'   => $mailbox->in_server ?? '',
-            'in_port'     => $mailbox->in_port ?? '',
-            'in_username' => $mailbox->in_username ?? '',
-            'in_password' => $mailbox->in_password ?? '',
-        ];
-
-        $validator = Validator::make($fields, [
-            //'in_server'   => 'required',
-            'in_port'     => 'required',
-            'in_username' => 'required',
-            'in_password' => 'required',
-        ]);
-
-        $response = view('mailboxes/connection_incoming', ['mailbox' => $mailbox, 'flashes' => $this->mailboxActiveWarning($mailbox)]);
-
-        if (empty($request->session()->get('errors'))) {
-            if (empty($mailbox->in_server)) {
-                $validator->errors()->add('in_server', 'dummy');
-            }
-            $response->withErrors($validator);
-        }
-
-        return $response;
-    }
-
-    /**
-     * Save mailbox connection settings.
-     */
-    public function connectionIncomingSave($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        $this->authorize('admin', $mailbox);
-
-        // Delivered by the mail server: no server to fetch from.
-        $validator = Validator::make($request->all(), $request->in_protocol == Mailbox::IN_PROTOCOL_MAIL_SERVER ? [] : [
-            'in_server'   => 'required|string|max:255|safehost',
-            'in_port'     => 'required|integer',
-            'in_username' => 'required|string|max:100',
-            'in_password' => 'required|string|max:255',
-        ]);
-
-        // Moving fetched emails into a folder that is fetched would fetch them again.
-        $validator->after(function ($validator) use ($request) {
-            if ($request->after_fetch_action == \App\Incoming\AfterFetch::MOVE) {
-                $folder = trim((string) $request->after_fetch_folder);
-                if ($folder === '') {
-                    $validator->errors()->add('after_fetch_folder', __('Enter the IMAP folder to move fetched emails to.'));
-                } elseif (in_array($folder, array_filter((array) $request->in_imap_folders) ?: ['INBOX'])) {
-                    $validator->errors()->add('after_fetch_folder', __('Choose a folder that is not fetched.'));
-                }
-            }
-        });
-
-        if ($validator->fails()) {
-            return $this->savedResponse(redirect()->route('mailboxes.connection.incoming', ['id' => $id])
-                        ->withErrors($validator)
-                        ->withInput(), $validator);
-        }
-
-        // Checkboxes
-        $request->merge([
-            'in_validate_cert' => ($request->filled('in_validate_cert') ?? false),
-        ]);
-        \App\Incoming\AfterFetch::save($mailbox, $request->after_fetch_action, $request->after_fetch_folder);
-
-        // Do not save dummy password.
-        if (preg_match("/^\*+$/", $request->in_password ?? '')) {
-            $params = $request->except(['in_password']);
-        } else {
-            $params = $request->all();
-        }
-
-        \Eventy::action('mailbox.incoming_settings_before_save', $mailbox, $request);
-
-        // Leave only allowed fields.
-        $params = \Helper::filterArrayByKeys($params, [
-            'in_protocol',
-            'in_server',
-            'in_port',
-            'in_username',
-            'in_password',
-            'in_encryption',
-            'in_imap_folders',
-            'in_validate_cert',
-            'imap_sent_folder',
-        ]);
-
-        $mailbox->fill($params);
-
-        // Save IMAP Folders.
-        // Save all custom folders except INBOX.
-        $in_imap_folders = [];
-        if (is_array($request->in_imap_folders)) {
-            foreach ($request->in_imap_folders as $imap_folder) {
-                $in_imap_folders[] = $imap_folder;
-            }
-        }
-        $mailbox->setInImapFolders($in_imap_folders);
-
-        $mailbox->save();
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Connection settings saved!'));
-        }
-
-        return $this->savedResponse(redirect()->route('mailboxes.connection.incoming', ['id' => $id]));
+        return view('mailboxes/email', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -647,33 +353,6 @@ class MailboxesController extends Controller
         ]);
     }
 
-    private function mailboxActiveWarning($mailbox)
-    {
-        $flashes = [];
-
-        if ($mailbox && $mailbox->hasEmail() && \Auth::user()->can('admin', $mailbox)) {
-            // What the mailbox can't do yet, and a way to set it up (not on that very page).
-            if (Route::currentRouteName() != 'mailboxes.connection' && !$mailbox->isOutActive()) {
-                $flashes[] = [
-                    'type'   => 'warning',
-                    'title'  => __('This mailbox can\'t send email yet.'),
-                    'text'   => __('Set up Sending Emails so replies reach customers and agents.'),
-                    'action' => ['label' => __('Set Up Sending'), 'url' => route('mailboxes.connection', ['id' => $mailbox->getSlug()])],
-                ];
-            }
-            if (Route::currentRouteName() != 'mailboxes.connection.incoming' && !$mailbox->isInActive()) {
-                $flashes[] = [
-                    'type'   => 'warning',
-                    'title'  => __('This mailbox can\'t receive email yet.'),
-                    'text'   => __('Set up Fetching Emails so messages sent to :email arrive here.', ['email' => $mailbox->email]),
-                    'action' => ['label' => __('Set Up Fetching'), 'url' => route('mailboxes.connection.incoming', ['id' => $mailbox->getSlug()])],
-                ];
-            }
-        }
-
-        return $flashes;
-    }
-
     /**
      * Users ajax controller.
      */
@@ -688,198 +367,6 @@ class MailboxesController extends Controller
 
         switch ($request->action) {
 
-            // Test sending emails from mailbox
-            case 'send_test':
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('admin', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                } elseif (empty($request->to)) {
-                    $response['msg'] = __('Please specify recipient of the test email');
-                }
-
-                // Check if outgoing port is open.
-                if (!$response['msg'] && $mailbox->out_method == Mailbox::OUT_METHOD_SMTP) {
-                    $test_result = false;
-                    try {
-                        $test_result = \Helper::checkPort($mailbox->out_server, $mailbox->out_port);
-                    } catch (\Exception $e) {
-                        if ($e->getCode() == \Helper::EXCEPTION_UNSAFE_URL) {
-                            $response['msg'] = $e->getMessage();
-                        }
-                    }
-
-                    if (empty($response['msg']) && !$test_result) {
-                        $response['msg'] = __(':host is not available on :port port. Make sure that :host address is correct and that outgoing port :port on YOUR server is open.', ['host' => $mailbox->out_server, 'port' => $mailbox->out_port]);
-                    }
-                }
-
-                if (!$response['msg']) {
-                    $test_result = [
-                        'status' => 'error',
-                    ];
-
-                    try {
-                        $test_result = \MailHelper::sendTestMail($request->to, $mailbox);
-                    } catch (\Exception $e) {
-                        $test_result['msg'] = $e->getMessage();
-                    }
-
-                    if ($test_result['status'] == 'error') {
-                        $response['msg'] = $test_result['msg']
-                            ?: __('Error occurred sending email. Please check your mail server logs for more details.');
-                    }
-
-                    $response['log'] = $test_result['log'] ?? '';
-                }
-
-                if (!$response['msg']) {
-                    $response['status'] = 'success';
-                }
-
-                // Remember email address
-                if (!empty($request->to)) {
-                    \App\Option::set('send_test_to', $request->to);
-                }
-                break;
-
-            // Test sending emails from mailbox
-            case 'fetch_test':
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('admin', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                }
-
-                $response = \Eventy::filter('mailbox.fetch_test', $response, $mailbox);
-
-                $tested = (isset($response['tested']) && $response['tested'] === true);
-
-                // Check if outgoing port is open.
-                if (!$response['msg'] && !$tested) {
-                    $test_result = false;
-                    try {
-                        $test_result = \Helper::checkPort($mailbox->in_server, $mailbox->in_port);
-                    } catch (\Exception $e) {
-                        if ($e->getCode() == \Helper::EXCEPTION_UNSAFE_URL) {
-                            $response['msg'] = $e->getMessage();
-                        }
-                    }
-                    if (empty($response['msg']) && !$test_result) {
-                        $response['msg'] = __(':host is not available on :port port. Make sure that :host address is correct and that outgoing port :port on YOUR server is open.', ['host' => $mailbox->in_server, 'port' => $mailbox->in_port]);
-                    }
-                }
-
-                if (!$response['msg'] && !$tested) {
-                    $test_result = false;
-
-                    $test_result = \MailHelper::fetchTest($mailbox);
-
-                    $response['log'] = $test_result['log'] ?? '';
-
-                    if ($test_result['result'] != 'success' && $test_result['msg']) {
-                        $response['msg'] = $test_result['msg'];
-                    }
-                    if ($test_result['result'] != 'success' && !$response['msg']) {
-                        $response['msg'] = __('Error occurred connecting to the server');
-                    }
-                }
-
-                if (!$response['msg'] && !$tested) {
-                    $response['status'] = 'success';
-                }
-                break;
-
-            // Retrieve a list of available IMAP folders from server.
-            case 'imap_folders':
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('admin', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                }
-
-                $response['folders'] = [];
-
-                if (!$response['msg']) {
-
-                    try {
-                        $client = \MailHelper::getMailboxClient($mailbox);
-                        $client->connect();
-
-                        $imap_folders = $client->getFolders();
-
-                        $response['folders'] = [];
-
-                        if (count($imap_folders)) {
-                            $response = $this->interateFolders($response, $imap_folders);
-                            $response['folders'] = array_values(array_unique($response['folders']));
-                        }
-
-                        if (count($response['folders'])) {
-
-                            // https://github.com/freescout-helpdesk/freescout/issues/3933
-                            // Exclude duplicate INBOX.Name and Name folders.
-                            // $folder_excluded = false;
-                            // foreach ($response['folders'] as $i => $folder_name) {
-                            //     if (\Str::startsWith($folder_name, 'INBOX.')) {
-                            //         foreach ($response['folders'] as $folder_name2) {
-                            //             if ($folder_name != $folder_name2 && $folder_name == 'INBOX.'.$folder_name2) {
-                            //                 unset($response['folders'][$i]);
-                            //                 $folder_excluded = true;
-                            //                 continue 2;
-                            //             }
-                            //         }
-                            //     }
-                            // }
-                            // if ($folder_excluded) {
-                            //     $response['folders'] = array_values($response['folders']);
-                            // }
-
-                            $response['msg_success'] = __('IMAP folders retrieved: '.implode(', ', $response['folders']));
-                        } else {
-                            $response['msg_success'] = __('Connected, but no IMAP folders found');
-                        }
-
-                    } catch (\Exception $e) {
-                        $response['msg'] = $e->getMessage();
-                    }
-                }
-
-                if (!$response['msg']) {
-                    $response['status'] = 'success';
-                }
-                break;
-
-            // A new secret in the mailbox's webhook URLs (sending services' delivery events).
-            case 'regenerate_webhook':
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('admin', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                }
-
-                if (!$response['msg']) {
-                    $mailbox->regenerateOutWebhookToken();
-                    $mailbox->save();
-
-                    $response['urls'] = [];
-                    foreach (Mailbox::OUT_METHOD_PROVIDERS as $out_provider) {
-                        $response['urls'][$out_provider] = $mailbox->getOutWebhookUrl($out_provider);
-                    }
-                    $response['status'] = 'success';
-                    $response['msg_success'] = __('New webhook URL made. Update it in your sending service.');
-                }
-                break;
-
-            // Delete mailbox
             // Mute notifications
             case 'mute':
                 if (!$user) {
@@ -919,31 +406,6 @@ class MailboxesController extends Controller
         }
 
         return \Response::json($response);
-    }
-
-    // Recursively interate over folders.
-    public function interateFolders($response, $imap_folders, $subfolder = false)
-    {
-        foreach ($imap_folders as $imap_folder) {
-            if (!empty($imap_folder->name) && !$subfolder) {
-                $response['folders'][] = $imap_folder->name;
-            }
-
-            // Check for children and recurse.
-            if (!empty($imap_folder->children)) {
-                $response = $this->interateFolders($response, $imap_folder->children, true);
-            }
-
-            // Old library.
-            if (!empty($imap_folder->fullName)) {
-                $response['folders'][] = $imap_folder->fullName;
-            } elseif (!empty($imap_folder->full_name)) {
-                // New library.
-                $response['folders'][] = $imap_folder->full_name;
-            }
-        }
-
-        return $response;
     }
 
     public function oauth(Request $request)
@@ -1066,30 +528,5 @@ class MailboxesController extends Controller
             }
             return redirect()->route($route, ['id' => $mailbox_id]);
         }
-    }
-
-    public function oauthDisconnect(Request $request)
-    {
-        $mailbox_id = $request->id ?? '';
-        $provider = $request->provider ?? '';
-        $in_out = $request->in_out ?? 'in';
-
-        $mailbox = Mailbox::findOrFail($mailbox_id);
-        $this->authorize('admin', $mailbox);
-        
-        if (!\Helper::hashEquals(csrf_token(), $request->input('_token'))) {
-            throw new \Illuminate\Session\TokenMismatchException;
-        }
-
-        // oAuth Disconnect.
-        $mailbox->removeMetaParam('oauth', true);
-
-        if ($in_out == 'in') {
-            $route = 'mailboxes.connection.incoming';
-        } else {
-            $route = 'mailboxes.connection';
-        }
-
-        return \MailHelper::oauthDisconnect($provider, route($route, ['id' => $mailbox_id]), $mailbox);
     }
 }

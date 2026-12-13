@@ -201,22 +201,21 @@ class AfterFetchTest extends FeatureTestCase
     public function testSettings()
     {
         $admin = $this->createAdmin();
-        $save = function ($data) use ($admin) {
-            \Session::start();
+        $save = fn ($patch) => $this->changeEmail($admin, $this->mailbox, array_merge([
+            'fetchingProtocol' => 'imap', 'fetchingServer' => '1.1.1.1', 'fetchingPort' => 993, 'fetchingUsername' => 'support',
+            'fetchingPassword' => 'secret', 'fetchingEncryption' => 'ssl',
+        ], $patch));
 
-            return $this->actingAs($admin)->post(route('mailboxes.connection.incoming.save', ['id' => $this->mailbox->id]), array_merge([
-                '_token' => csrf_token(), 'in_protocol' => Mailbox::IN_PROTOCOL_IMAP, 'in_server' => '1.1.1.1',
-                'in_port' => 993, 'in_username' => 'support', 'in_password' => 'secret', 'in_encryption' => Mailbox::IN_ENCRYPTION_SSL,
-            ], $data));
-        };
-
-        $save(['after_fetch_action' => AfterFetch::MOVE, 'after_fetch_folder' => 'INBOX'])->assertSessionHasErrors('after_fetch_folder');
-        $save(['after_fetch_action' => AfterFetch::MOVE, 'after_fetch_folder' => ''])->assertSessionHasErrors('after_fetch_folder');
-        $save(['after_fetch_action' => AfterFetch::MOVE, 'after_fetch_folder' => 'Archive'])->assertSessionHasNoErrors();
+        // Moving fetched emails into a folder that is fetched would fetch them again.
+        $this->assertSame('Choose a folder that is not fetched.', $save(['afterFetch' => AfterFetch::MOVE, 'afterFetchFolder' => 'INBOX'])['messages']['afterFetchFolder']);
+        $this->assertSame(['afterFetchFolder'], $save(['afterFetch' => AfterFetch::MOVE, 'afterFetchFolder' => ''])['properties']);
+        $this->assertSame(['afterFetchFolder'], $save(['afterFetch' => AfterFetch::MOVE, 'afterFetchFolder' => 'Archive', 'imapFolders' => ['Archive']])['properties']);
+        $this->assertNull($save(['afterFetch' => AfterFetch::MOVE, 'afterFetchFolder' => 'Archive']));
         $this->assertSame(['action' => AfterFetch::MOVE, 'folder' => 'Archive'], AfterFetch::settings($this->mailbox->fresh()));
+        $this->assertSame(['afterFetch'], $save(['afterFetch' => 'shred'])['properties']);
 
-        $this->get(route('mailboxes.connection.incoming', ['id' => $this->mailbox->id]))->assertOk()
-            ->assertSee('After Fetching')->assertSee('value="Archive"', false);
+        $email = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.connection.incoming', ['id' => $this->mailbox->id])))['email'];
+        $this->assertSame([AfterFetch::MOVE, 'Archive'], [$email['afterFetch'], $email['afterFetchFolder']]);
     }
 
     public function testEarlierSettingIsKept()

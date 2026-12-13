@@ -57,12 +57,12 @@ async function save(patch) {
         const refused = result(answers, 's').notUpdated;
         preferences.value = result(answers, 'g').list[0];
         if (refused && refused[ID]) {
-            toast(refused[ID].description || label('error'), 'danger');
+            toast(refused[ID].description || label('error_occurred'), 'danger');
             return false;
         }
         return true;
     } catch (error) {
-        toast(label('error'), 'danger');
+        toast(label('error_occurred'), 'danger');
         return false;
     }
 }
@@ -246,7 +246,7 @@ export function ChangePassword() {
             }
             setErrors(answer.messages || {});
         } catch (error) {
-            toast(label('error'), 'danger');
+            toast(label('error_occurred'), 'danger');
         }
         setBusy(false);
     };

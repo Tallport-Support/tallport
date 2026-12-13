@@ -23,6 +23,7 @@ import { NewUser, Profile, UserDetails, UserList, UserPermissions } from './acco
 import { ChangePassword, NotificationSettings, Preferences } from './preferences.js';
 import { ApiKeys, Security } from './security.js';
 import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMenu } from './mailboxsettings.js';
+import { MailboxEmail } from './mailboxemail.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -214,6 +215,7 @@ function mountAll() {
     mountPart('[data-app-mailbox-menu]', SettingsMenu, false);
     mountPart('[data-app-mailbox-general]', MailboxGeneral, false);
     mountPart('[data-app-mailbox-permissions]', MailboxPermissions, false);
+    mountPart('[data-app-mailbox-email]', MailboxEmail, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

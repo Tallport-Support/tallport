@@ -238,9 +238,9 @@ class MailProvidersTest extends FeatureTestCase
     {
         $this->useMailProvider($this->mailbox, $out_method, $settings);
 
-        $response = $this->postAjax($this->agent, '/mailbox/ajax', ['action' => 'send_test', 'mailbox_id' => $this->mailbox->id, 'to' => 'admin@example.org'])->json();
+        $response = $this->mailboxApi($this->agent, 'MailboxEmail/testSending', ['mailboxId' => (string) $this->mailbox->id, 'to' => 'admin@example.org']);
 
-        $this->assertSame('success', $response['status'], json_encode($response));
+        $this->assertTrue($response['sent'], json_encode($response));
         $this->assertCount(1, $this->provider_requests);
         $this->assertStringContainsString('admin@example.org', $this->provider_requests[0]['body'].base64_decode(json_decode($this->provider_requests[0]['body'], true)['Content']['Raw']['Data'] ?? ''));
     }
@@ -252,18 +252,18 @@ class MailProvidersTest extends FeatureTestCase
             return new MockResponse(json_encode(['ErrorCode' => 10, 'Message' => 'The Server Token you provided in the X-Postmark-Server-Token request header was invalid.']), ['http_code' => 401]);
         });
 
-        $response = $this->postAjax($this->agent, '/mailbox/ajax', ['action' => 'send_test', 'mailbox_id' => $this->mailbox->id, 'to' => 'admin@example.org'])->json();
+        $response = $this->mailboxApi($this->agent, 'MailboxEmail/testSending', ['mailboxId' => (string) $this->mailbox->id, 'to' => 'admin@example.org']);
 
-        $this->assertSame('error', $response['status']);
-        $this->assertStringContainsString('Server Token you provided', $response['msg']);
+        $this->assertFalse($response['sent']);
+        $this->assertStringContainsString('Server Token you provided', $response['message']);
     }
 
     public function testOutgoingSettingsKeepSecretsEncrypted()
     {
-        $this->actingAs($this->agent)->post('/mailbox/'.$this->mailbox->id.'/settings/email/sending', [
-            'out_method' => Mailbox::OUT_METHOD_SES,
-            'out_api'    => ['ses_key' => 'AKIATEST', 'ses_secret' => 'ses-secret', 'ses_region' => 'eu-west-1'],
-        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($this->changeEmail($this->agent, $this->mailbox, [
+            'sendingMethod'   => 'ses',
+            'serviceSettings' => ['ses_key' => 'AKIATEST', 'ses_secret' => 'ses-secret', 'ses_region' => 'eu-west-1'],
+        ]));
 
         $this->mailbox->refresh();
         $this->assertEquals(Mailbox::OUT_METHOD_SES, $this->mailbox->out_method);
@@ -271,25 +271,32 @@ class MailProvidersTest extends FeatureTestCase
         $this->assertSame('ses-secret', MailProviders::mailboxSettings($this->mailbox)['ses_secret']);
         $this->assertTrue($this->mailbox->isOutActive());
 
-        $page = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/settings/email/sending')->assertOk()
-            ->assertSee('Amazon SES')->assertSee('AKIATEST')->assertDontSee('ses-secret')
-            ->assertSee($this->mailbox->getOutWebhookUrl(MailProviders::SES), false);
+        $page = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/settings/email/sending')->assertOk()->assertDontSee('ses-secret');
+        $data = $this->mailboxesPage($page);
+        $this->assertSame(['AKIATEST', '**********', 'eu-west-1'], [
+            $data['email']['serviceSettings']['ses_key'], $data['email']['serviceSettings']['ses_secret'], $data['email']['serviceSettings']['ses_region'],
+        ]);
+        $this->assertSame($this->mailbox->getOutWebhookUrl(MailProviders::SES), $data['email']['webhookUrls']['ses']);
+        $this->assertContains(['id' => 'ses', 'name' => 'Amazon SES', 'webhookKey' => null], $data['emailChoices']['services']);
 
         // Saved again as shown: the secret is kept.
-        $this->actingAs($this->agent)->post('/mailbox/'.$this->mailbox->id.'/settings/email/sending', [
-            'out_method' => Mailbox::OUT_METHOD_SES,
-            'out_api'    => ['ses_key' => 'AKIATEST', 'ses_secret' => '**********', 'ses_region' => 'us-east-1'],
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeEmail($this->agent, $this->mailbox, [
+            'sendingMethod'   => 'ses',
+            'serviceSettings' => ['ses_key' => 'AKIATEST', 'ses_secret' => '**********', 'ses_region' => 'us-east-1'],
+        ]));
         $this->assertSame('ses-secret', MailProviders::mailboxSettings($this->mailbox->fresh())['ses_secret']);
         $this->assertSame('us-east-1', MailProviders::mailboxSettings($this->mailbox->fresh())['ses_region']);
     }
 
     public function testOutgoingSettingsAreValidated()
     {
-        $this->actingAs($this->agent)->post('/mailbox/'.$this->mailbox->id.'/settings/email/sending', [
-            'out_method' => Mailbox::OUT_METHOD_MAILGUN,
-            'out_api'    => ['mailgun_domain' => 'not a domain', 'mailgun_secret' => '', 'mailgun_region' => 'asia'],
-        ])->assertSessionHasErrors(['out_api.mailgun_domain', 'out_api.mailgun_secret', 'out_api.mailgun_region']);
+        $refused = $this->changeEmail($this->agent, $this->mailbox, [
+            'sendingMethod'   => 'mailgun',
+            'serviceSettings' => ['mailgun_domain' => 'not a domain', 'mailgun_secret' => '', 'mailgun_region' => 'asia'],
+        ]);
+        $this->assertSame(['serviceSettings'], $refused['properties']);
+        $this->assertSame(['serviceSettings/mailgun_domain', 'serviceSettings/mailgun_secret', 'serviceSettings/mailgun_region'], array_keys($refused['messages']));
+        $this->assertSame('The API Key field is required.', $refused['messages']['serviceSettings/mailgun_secret']);
 
         $this->assertEquals(Mailbox::OUT_METHOD_PHP_MAIL, $this->mailbox->fresh()->out_method);
     }

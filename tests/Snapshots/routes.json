@@ -1613,21 +1613,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/oauth-disconnect/{id}/{in_out}/{provider}",
-        "name": "mailboxes.oauth_disconnect.submit",
-        "action": "MailboxesController@oauthDisconnect",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/oauth/{id}/{in_out}/{provider}",
@@ -2064,23 +2049,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/email",
-        "name": "mailboxes.email.save",
-        "action": "MailboxesController@updateSave",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{id}/settings/email/auto-reply",
@@ -2113,45 +2081,11 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/email/fetching",
-        "name": "mailboxes.connection.incoming.save",
-        "action": "MailboxesController@connectionIncomingSave",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{id}/settings/email/sending",
         "name": "mailboxes.connection",
         "action": "MailboxesController@connectionOutgoing",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/email/sending",
-        "name": "mailboxes.connection.save",
-        "action": "MailboxesController@connectionOutgoingSave",
         "middleware": [
             "web",
             "mailbox.address",

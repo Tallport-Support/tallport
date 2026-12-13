@@ -53,6 +53,14 @@ class MailboxesControllerTest extends FeatureTestCase
     }
 
     /**
+     * One of MailboxEmail's methods (a test, the server's folders) as the user.
+     */
+    protected function emailCall($user, $method, array $arguments)
+    {
+        return $this->mailboxApi($user, 'MailboxEmail/'.$method, $arguments);
+    }
+
+    /**
      * A local IMAP server that takes several connections (the connection test opens the
      * port first, then logs in), with INBOX and its subfolder INBOX/Archive; or one that
      * refuses every login. Returns its port.
@@ -178,14 +186,8 @@ PHP;
     {
         $user = $this->createUser();
         $mailbox = $this->createMailbox([], ['name' => 'Support']);
-        $fields = [
-            'email'     => $mailbox->email,
-            'from_name' => Mailbox::FROM_NAME_MAILBOX,
-        ];
 
-        $this->postForm($this->admin, route('mailboxes.email.save', ['id' => $mailbox->id]), array_merge($fields, ['email' => $user->email]))
-            ->assertRedirect(route('mailboxes.email', ['id' => $mailbox->fresh()->getSlug()]))
-            ->assertSessionHasErrors('email');
+        $this->assertSame(['email'], $this->changeEmail($this->admin, $mailbox, ['email' => $user->email])['properties']);
         $this->assertSame($mailbox->email, $mailbox->fresh()->email);
 
         $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['chatStartNew' => true]));
@@ -311,45 +313,42 @@ PHP;
     {
         config(['app.remote_host_white_list' => '127.0.0.1']);
         $mailbox = $this->createMailbox();
-        $url = route('mailboxes.connection.save', ['id' => $mailbox->id]);
 
-        $this->postForm($this->admin, $url, ['out_method' => Mailbox::OUT_METHOD_SMTP, 'out_port' => 'abc'])
-            ->assertRedirect(route('mailboxes.connection', ['id' => $mailbox->id]))
-            ->assertSessionHasErrors(['out_server', 'out_port', 'out_encryption']);
+        $this->assertSame(['smtpPort'], $this->changeEmail($this->admin, $mailbox, ['sendingMethod' => 'smtp', 'smtpPort' => 'abc'])['properties']);
+        $this->assertSame(['smtpServer', 'smtpPort'], $this->changeEmail($this->admin, $mailbox, ['sendingMethod' => 'smtp'])['properties']);
         $this->assertEquals(Mailbox::OUT_METHOD_PHP_MAIL, $mailbox->fresh()->out_method);
 
-        $smtp = [
-            'out_method'     => Mailbox::OUT_METHOD_SMTP,
-            'out_server'     => '127.0.0.1',
-            'out_port'       => 587,
-            'out_username'   => 'support',
-            'out_encryption' => Mailbox::OUT_ENCRYPTION_NONE,
-        ];
-        $this->postForm($this->admin, $url, $smtp + ['out_password' => 'smtp-secret', 'send_test_to' => 'me@example.org'])
-            ->assertSessionHasNoErrors();
+        $smtp = ['sendingMethod' => 'smtp', 'smtpServer' => '127.0.0.1', 'smtpPort' => 587, 'smtpUsername' => 'support', 'smtpEncryption' => 'none'];
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, $smtp + ['smtpPassword' => 'smtp-secret']));
         $mailbox->refresh();
         $this->assertSame('127.0.0.1', $mailbox->out_server);
         $this->assertEquals(587, $mailbox->out_port);
         $this->assertSame('smtp-secret', $mailbox->out_password);
-        $this->assertSame('me@example.org', \Option::get('send_test_to'));
+        $this->assertEquals(Mailbox::OUT_ENCRYPTION_NONE, $mailbox->out_encryption);
 
-        $this->postForm($this->admin, $url, $smtp + ['out_password' => '*****']);
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, $smtp + ['smtpPassword' => '*****']));
         $this->assertSame('smtp-secret', $mailbox->fresh()->out_password);
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => $mailbox->id])))['email'];
+        $this->assertSame(['smtp', '127.0.0.1', 587, 'support', '***********', 'none'], [
+            $email['sendingMethod'], $email['smtpServer'], $email['smtpPort'], $email['smtpUsername'], $email['smtpPassword'], $email['smtpEncryption'],
+        ]);
     }
 
     /**
-     * A mailbox that sends by SMTP without a server says on its pages that it can't send
-     * yet, with a way to set it up (not on the sending page itself).
+     * A mailbox that sends by SMTP without a server says that it can't send yet (its pages say it,
+     * with a way to set it up); its Sending tab needs attention. Sending is TLS until first saved.
      */
     public function testMailboxThatCantSendSaysSo()
     {
         $mailbox = $this->createMailbox([], ['out_method' => Mailbox::OUT_METHOD_SMTP]);
 
-        $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee('This mailbox can&#039;t send email yet.', false)
-            ->assertSee('href="'.route('mailboxes.connection', ['id' => $mailbox->getSlug()]).'">Set Up Sending', false);
-        $this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => $mailbox->id]))->assertOk()
-            ->assertDontSee('Set Up Sending');
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => $mailbox->id]))->assertOk());
+        $this->assertFalse($data['email']['canSend']);
+        $this->assertTrue($data['email']['tabs'][1]['needsAttention']);
+        $this->assertSame(route('mailboxes.connection', ['id' => $mailbox->getSlug()]), $data['email']['tabs'][1]['url']);
+        $this->assertSame('Set Up Sending', $data['labels']['set_up_sending']);
+        $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => $mailbox->id])))['email'];
+        $this->assertSame('tls', $email['smtpEncryption']);
     }
 
     /**
@@ -373,17 +372,13 @@ PHP;
         config(['app.remote_host_white_list' => '127.0.0.1']);
         $mailbox = $this->createMailbox();
 
-        $this->postForm($this->admin, route('mailboxes.connection.incoming.save', ['id' => $mailbox->id]), [
-            'in_protocol'     => Mailbox::IN_PROTOCOL_IMAP,
-            'in_server'       => '127.0.0.1',
-            'in_port'         => 143,
-            'in_username'     => 'support',
-            'in_password'     => 'imap-secret',
-            'in_encryption'   => Mailbox::IN_ENCRYPTION_NONE,
-            'in_imap_folders' => ['INBOX', 'Support/Billing'],
-        ])->assertSessionHasNoErrors();
-
+        $this->assertNull($this->changeEmail($this->admin, $mailbox, [
+            'fetchingProtocol' => 'imap', 'fetchingServer' => '127.0.0.1', 'fetchingPort' => 143, 'fetchingUsername' => 'support',
+            'fetchingPassword' => 'imap-secret', 'fetchingEncryption' => 'none', 'imapFolders' => ['INBOX', ' Support/Billing ', ''],
+        ]));
         $this->assertSame(['INBOX', 'Support/Billing'], $mailbox->fresh()->getInImapFolders());
+        $this->assertSame(['imapFolders'], $this->changeEmail($this->admin, $mailbox, ['imapFolders' => [['nested']]])['properties']);
+        $this->assertSame(['imapFolders'], $this->changeEmail($this->admin, $mailbox, ['imapFolders' => 'INBOX'])['properties']);
     }
 
     // Team chat.
@@ -414,16 +409,17 @@ PHP;
         $this->assertSame(['de'], MailboxAutoReply::where('mailbox_id', $mailbox->id)->pluck('language')->all());
     }
 
-    // Ajax: sending and fetching tests.
+    // Sending and fetching tests.
 
     public function testSendTestRefusals()
     {
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([$agent]);
 
-        $this->assertSame('Mailbox not found', $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => 0, 'to' => 'me@example.org'])['msg']);
-        $this->assertSame('Not enough permissions', $this->mailboxAjax($agent, ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org'])['msg']);
-        $this->assertSame('Please specify recipient of the test email', $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => $mailbox->id])['msg']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->emailCall($this->admin, 'testSending', ['mailboxId' => '0', 'to' => 'me@example.org']));
+        $this->assertSame(['error' => 'forbidden'], $this->emailCall($agent, 'testSending', ['mailboxId' => (string) $mailbox->id, 'to' => 'me@example.org']));
+        $nobody = $this->emailCall($this->admin, 'testSending', ['mailboxId' => (string) $mailbox->id]);
+        $this->assertSame([false, 'Please specify recipient of the test email'], [$nobody['sent'], $nobody['message']]);
         $this->assertCount(0, $this->sentEmailsTo('me@example.org'));
     }
 
@@ -436,15 +432,16 @@ PHP;
         $mailbox = $this->createMailbox([], ['out_method' => Mailbox::OUT_METHOD_SMTP]);
         $mailbox->fill(['out_server' => '127.0.0.1', 'out_port' => 1])->save();
 
-        $internal = $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org']);
-        $this->assertSame('error', $internal['status']);
-        $this->assertNotEmpty($internal['msg']);
-        $this->assertStringNotContainsString('is not available', $internal['msg']);
+        $test = ['mailboxId' => (string) $mailbox->id, 'to' => 'me@example.org'];
+        $internal = $this->emailCall($this->admin, 'testSending', $test);
+        $this->assertFalse($internal['sent']);
+        $this->assertNotEmpty($internal['message']);
+        $this->assertStringNotContainsString('is not available', $internal['message']);
 
         config(['app.remote_host_white_list' => '127.0.0.1']);
-        $closed = $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org']);
-        $this->assertSame('error', $closed['status']);
-        $this->assertStringStartsWith('127.0.0.1 is not available on 1 port.', $closed['msg']);
+        $closed = $this->emailCall($this->admin, 'testSending', $test);
+        $this->assertFalse($closed['sent']);
+        $this->assertStringStartsWith('127.0.0.1 is not available on 1 port.', $closed['message']);
 
         $this->assertCount(0, $this->sentEmailsTo('me@example.org'));
         $this->assertSame('me@example.org', \Option::get('send_test_to'));
@@ -457,10 +454,10 @@ PHP;
     {
         $mailbox = $this->imapMailbox($this->startImapServer());
 
-        $response = $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => $mailbox->id]);
+        $response = $this->emailCall($this->admin, 'testFetching', ['mailboxId' => (string) $mailbox->id]);
 
-        $this->assertSame('success', $response['status'], json_encode($response));
-        $this->assertSame('', $response['msg']);
+        $this->assertTrue($response['connected'], json_encode($response));
+        $this->assertSame('', $response['message']);
     }
 
     /**
@@ -470,11 +467,11 @@ PHP;
     {
         $mailbox = $this->imapMailbox($this->startImapServer(true));
 
-        $response = $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => $mailbox->id]);
+        $response = $this->emailCall($this->admin, 'testFetching', ['mailboxId' => (string) $mailbox->id]);
 
-        $this->assertSame('error', $response['status']);
-        $this->assertStringContainsString('Invalid credentials', $response['msg'].$response['log']);
-        $this->assertNotSame('Error occurred connecting to the server', $response['msg']);
+        $this->assertFalse($response['connected']);
+        $this->assertStringContainsString('Invalid credentials', $response['message'].$response['log']);
+        $this->assertNotSame('Error occurred connecting to the server', $response['message']);
     }
 
     public function testFetchTestRefusesAnInternalServer()
@@ -482,12 +479,12 @@ PHP;
         $mailbox = $this->createMailbox();
         $mailbox->fill(['in_protocol' => Mailbox::IN_PROTOCOL_IMAP, 'in_server' => '10.0.0.1', 'in_port' => 993, 'in_username' => 'u', 'in_password' => 'p'])->save();
 
-        $response = $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => $mailbox->id]);
+        $response = $this->emailCall($this->admin, 'testFetching', ['mailboxId' => (string) $mailbox->id]);
 
-        $this->assertSame('error', $response['status']);
-        $this->assertNotEmpty($response['msg']);
-        $this->assertStringNotContainsString('is not available', $response['msg']);
-        $this->assertSame('Mailbox not found', $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => 0])['msg']);
+        $this->assertFalse($response['connected']);
+        $this->assertNotEmpty($response['message']);
+        $this->assertStringNotContainsString('is not available', $response['message']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->emailCall($this->admin, 'testFetching', ['mailboxId' => '0']));
     }
 
     /**
@@ -502,21 +499,21 @@ PHP;
         \Eventy::addFilter('mailbox.fetch_test', function ($response, $mailbox) {
             return array_merge($response, ['tested' => true, 'status' => 'success', 'msg_success' => 'Tested by the module']);
         }, 20, 2);
-        $tested = $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => $mailbox->id]);
+        $tested = $this->emailCall($this->admin, 'testFetching', ['mailboxId' => (string) $mailbox->id]);
         \Eventy::removeAllFilters('mailbox.fetch_test');
 
-        $this->assertSame('success', $tested['status']);
-        $this->assertSame('Tested by the module', $tested['msg_success']);
+        $this->assertTrue($tested['connected']);
+        $this->assertSame('Tested by the module', $tested['message']);
 
         // A module that tested without saying how it went: an error, never a silent success.
         \Eventy::addFilter('mailbox.fetch_test', function ($response) {
             return array_merge($response, ['tested' => true]);
         }, 20, 1);
-        $silent = $this->mailboxAjax($this->admin, ['action' => 'fetch_test', 'mailbox_id' => $mailbox->id]);
+        $silent = $this->emailCall($this->admin, 'testFetching', ['mailboxId' => (string) $mailbox->id]);
         \Eventy::removeAllFilters('mailbox.fetch_test');
 
-        $this->assertSame('error', $silent['status']);
-        $this->assertSame('Unknown error occurred', $silent['msg']);
+        $this->assertFalse($silent['connected']);
+        $this->assertSame('Error occurred connecting to the server', $silent['message']);
     }
 
     /**
@@ -528,34 +525,13 @@ PHP;
         $mailbox = $this->imapMailbox($this->startImapServer());
         $mailbox->users()->sync([$agent->id]);
 
-        $response = $this->mailboxAjax($this->admin, ['action' => 'imap_folders', 'mailbox_id' => $mailbox->id]);
+        $response = $this->emailCall($this->admin, 'imapFolders', ['mailboxId' => (string) $mailbox->id]);
 
-        $this->assertSame('success', $response['status'], json_encode($response));
+        $this->assertTrue($response['connected'], json_encode($response));
         $this->assertSame(['INBOX', 'INBOX/Archive'], $response['folders']);
-        $this->assertSame('IMAP folders retrieved: INBOX, INBOX/Archive', $response['msg_success']);
 
-        $this->assertSame('Mailbox not found', $this->mailboxAjax($this->admin, ['action' => 'imap_folders', 'mailbox_id' => 0])['msg']);
-        $this->assertSame('Not enough permissions', $this->mailboxAjax($agent, ['action' => 'imap_folders', 'mailbox_id' => $mailbox->id])['msg']);
-    }
-
-    /**
-     * Folders as either IMAP library gives them: top-level ones by name, subfolders (at
-     * any depth) by full name (fullName in the old library, full_name in the new one).
-     */
-    public function testIterateFolders()
-    {
-        $folders = [
-            (object) ['name' => 'INBOX', 'full_name' => 'INBOX', 'children' => [
-                (object) ['name' => 'Sales', 'full_name' => 'INBOX.Sales', 'children' => [
-                    (object) ['name' => 'Leads', 'fullName' => 'INBOX.Sales.Leads'],
-                ]],
-            ]],
-            (object) ['name' => 'Sent', 'fullName' => 'Sent'],
-        ];
-
-        $response = (new \App\Http\Controllers\MailboxesController())->interateFolders(['folders' => []], $folders);
-
-        $this->assertSame(['INBOX', 'INBOX.Sales.Leads', 'INBOX.Sales', 'INBOX', 'Sent', 'Sent'], $response['folders']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->emailCall($this->admin, 'imapFolders', ['mailboxId' => '0']));
+        $this->assertSame(['error' => 'forbidden'], $this->emailCall($agent, 'imapFolders', ['mailboxId' => (string) $mailbox->id]));
     }
 
     // Ajax: muting, deleting, unknown actions.
@@ -574,6 +550,7 @@ PHP;
 
         $this->assertSame('notFound', $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => ['0'], 'password' => 'admin-password'])['notDestroyed']['0']['type']);
         $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id])['msg']);
+        $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org'])['msg']);
         $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'no_such_action'])['msg']);
     }
 
@@ -680,36 +657,38 @@ PHP;
     }
 
     /**
-     * Disconnecting forgets the tokens and signs out at the provider; it needs the CSRF token.
+     * Before connecting, each tab offers the providers' sign-in (its Client ID and secret as
+     * username and password); connected, the provider and Disconnect, which forgets the tokens and
+     * signs out at Microsoft (Google needs nothing).
      */
-    public function testOauthDisconnect()
+    public function testOauthConnectAndDisconnect()
     {
         $mailbox = $this->oauthMailbox();
+        $email = fn () => $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => $mailbox->id])))['email'];
+        $this->assertSame([
+            'provider'    => null,
+            'connectUrls' => [
+                'microsoft' => route('mailboxes.oauth', ['id' => $mailbox->id, 'provider' => 'ms', 'in_out' => 'in']),
+                'google'    => route('mailboxes.oauth', ['id' => $mailbox->id, 'provider' => 'gw', 'in_out' => 'in']),
+            ],
+        ], $email()['fetchingOauth']);
+
         $mailbox->setMetaParam('oauth', ['provider' => 'ms', 'a_token' => 'access', 'r_token' => 'refresh'], true);
-        $url = function ($in_out, $provider) use ($mailbox) {
-            return route('mailboxes.oauth_disconnect.submit', ['id' => $mailbox->id, 'in_out' => $in_out, 'provider' => $provider]);
-        };
+        $this->assertSame(['provider' => 'microsoft', 'connectUrls' => null], $email()['fetchingOauth']);
+        $disconnect = fn ($user, $from) => $this->mailboxApi($user, 'MailboxEmail/disconnect', ['mailboxId' => (string) $mailbox->id, 'from' => $from]);
 
-        \Session::start();
-        $this->actingAs($this->admin)->get($url('in', 'ms').'?_token='.csrf_token())->assertStatus(405);
+        $this->assertSame(['error' => 'forbidden'], $disconnect($this->createUser(), 'fetching'));
+        $this->assertSame(['error' => 'invalidArguments'], $disconnect($this->admin, 'elsewhere'));
         $this->assertTrue($mailbox->fresh()->oauthEnabled());
 
-        $this->actingAs($this->createUser())->post($url('in', 'ms'), ['_token' => csrf_token()])->assertForbidden();
-        $this->assertTrue($mailbox->fresh()->oauthEnabled());
-
-        $this->actingAs($this->admin)->get(route('mailboxes.connection.incoming', ['id' => $mailbox->id]))
-            ->assertOk()
-            ->assertSee('action="'.$url('in', 'ms').'"', false)
-            ->assertSee('form="oauth-disconnect"', false);
-
-        $this->actingAs($this->admin)->post($url('in', 'ms'), ['_token' => 'wrong-token'])->assertStatus(419);
-        $this->assertTrue($mailbox->fresh()->oauthEnabled());
-
-        $this->actingAs($this->admin)->post($url('in', 'ms'), ['_token' => csrf_token()])
-            ->assertRedirect('https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri='.urlencode(route('mailboxes.connection.incoming', ['id' => $mailbox->id])));
+        $this->assertSame(
+            'https://login.microsoftonline.com/common/oauth2/v2.0/logout?post_logout_redirect_uri='.urlencode(route('mailboxes.connection.incoming', ['id' => $mailbox->getSlug()])),
+            $disconnect($this->admin, 'fetching')['logoutUrl']
+        );
         $this->assertFalse($mailbox->fresh()->oauthEnabled());
 
-        $this->actingAs($this->admin)->post($url('out', 'gw'), ['_token' => csrf_token()])
-            ->assertRedirect(route('mailboxes.connection', ['id' => $mailbox->id]));
+        $mailbox->refresh()->setMetaParam('oauth', ['provider' => 'gw'], true);
+        $this->assertNull($disconnect($this->admin, 'sending')['logoutUrl']);
+        $this->assertFalse($mailbox->fresh()->oauthEnabled());
     }
 }

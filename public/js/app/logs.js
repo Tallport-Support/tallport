@@ -209,7 +209,7 @@ export function Log() {
         }
     };
     const deleteFile = async all => {
-        const ok = await confirm({ title: label(all ? 'delete_files' : 'delete_file'), confirm: label(all ? 'delete_all' : 'delete'), tone: 'danger' });
+        const ok = await confirm({ title: label(all ? 'delete_files' : 'delete_log_file'), confirm: label(all ? 'delete_all' : 'delete'), tone: 'danger' });
         if (ok) {
             await clearing(all ? { name: data.name, all: true } : { name: data.name, file: log.file.name }, { ...filter, file: '', level: '' });
         }

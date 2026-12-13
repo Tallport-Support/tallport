@@ -119,11 +119,8 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{id}/settings/general', 'MailboxesController@update')->name('mailboxes.general');
     // Email, a channel like the others: its address, sending and fetching.
     Route::get('/mailbox/{id}/settings/email', 'MailboxesController@email')->name('mailboxes.email');
-    Route::post('/mailbox/{id}/settings/email', 'MailboxesController@updateSave')->name('mailboxes.email.save');
     Route::get('/mailbox/{id}/settings/email/sending', 'MailboxesController@connectionOutgoing')->name('mailboxes.connection');
-    Route::post('/mailbox/{id}/settings/email/sending', 'MailboxesController@connectionOutgoingSave')->name('mailboxes.connection.save');
     Route::get('/mailbox/{id}/settings/email/fetching', 'MailboxesController@connectionIncoming')->name('mailboxes.connection.incoming');
-    Route::post('/mailbox/{id}/settings/email/fetching', 'MailboxesController@connectionIncomingSave')->name('mailboxes.connection.incoming.save');
     // Its automatic messages, for all its channels.
     Route::get('/mailbox/{id}/settings/greeting', 'AutomaticMessagesController@greeting')->name('mailboxes.greeting');
     Route::post('/mailbox/{id}/settings/greeting', 'AutomaticMessagesController@greetingSave')->name('mailboxes.greeting.save');
@@ -212,7 +209,6 @@ Route::post('/saved-replies/ajax', ['uses' => 'SavedRepliesController@ajax', 'la
 Route::post('/mailbox/ajax', ['uses' => 'MailboxesController@ajax', 'laroute' => true])->name('mailboxes.ajax');
 Route::get('/mailbox/oauth/{id}/{in_out}/{provider}', ['uses' => 'MailboxesController@oauth'])->name('mailboxes.oauth');
 Route::get('/mailbox/oauth', ['uses' => 'MailboxesController@oauth'])->name('mailboxes.oauth_callback');
-Route::post('/mailbox/oauth-disconnect/{id}/{in_out}/{provider}', ['uses' => 'MailboxesController@oauthDisconnect'])->name('mailboxes.oauth_disconnect.submit');
 
 // Customers
 Route::get('/customers/{id}/edit', 'CustomersController@update')->name('customers.update');

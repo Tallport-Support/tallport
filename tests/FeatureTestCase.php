@@ -464,9 +464,22 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * A change to a mailbox's Email (MailboxEmail/set) as the user: null when it's saved, else why
+     * not (its SetError).
+     */
+    protected function changeEmail($user, \App\Mailbox $mailbox, array $patch)
+    {
+        $result = $this->mailboxApi($user, 'MailboxEmail/set', ['update' => [(string) $mailbox->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated'][(string) $mailbox->id] ?? null;
+    }
+
+    /**
      * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
      * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
-     * 'settings'), which js/app/mailboxsettings.js draws.
+     * 'settings', on its Email's tabs its Email as 'email'), which js/app/mailboxsettings.js and
+     * mailboxemail.js draw.
      */
     protected function mailboxesPage($response, $class = 'app-mailbox-settings-data')
     {
@@ -480,8 +493,10 @@ abstract class FeatureTestCase extends TestCase
             $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
             $data[$id] = $answer;
         }
-        if (isset($data['settings'])) {
-            $data['settings'] = $data['settings']['list'][0] ?? null;
+        foreach (['settings', 'email'] as $id) {
+            if (isset($data[$id])) {
+                $data[$id] = $data[$id]['list'][0] ?? null;
+            }
         }
 
         return $data;

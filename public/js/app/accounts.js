@@ -192,7 +192,7 @@ function RoleField({ account }) {
 function Person({ account, detail }) {
     return html`<span class="users-row__person">
         ${account.photoUrl ? html`<${Avatar} src=${account.photoUrl} />` : html`<${Avatar}>${account.initials}<//>`}
-        <span class="users-row__name"><span>${account.name}${account.isYou && html` <span class="f-muted">${label('you')}</span>`}</span><small class="f-help">${detail}</small></span>
+        <span class="users-row__name"><span>${account.name}${account.isYou && html` <span class="f-muted">${label('you_marker')}</span>`}</span><small class="f-help">${detail}</small></span>
     </span>`;
 }
 
@@ -507,7 +507,7 @@ export function Profile() {
             <//>
             <${TextField} account=${account} name="emails" title=${label('alternate_emails')} description=${label('alternate_emails_help')} ...${optional} />
             <${TextField} account=${account} name="jobTitle" title=${label('job_title')} maxLength="100" ...${optional} />
-            <${TextField} account=${account} name="phone" title=${label('phone')} maxLength="60" ...${optional} />
+            <${TextField} account=${account} name="phone" title=${label('phone_number')} maxLength="60" ...${optional} />
             ${account.photoUrl && html`<div id="user-profile-photo" class="f-form-row">
                 <span>${label('photo')}</span>
                 <span class="f-row">

@@ -443,7 +443,7 @@ export function ApiKeys() {
                     ${mailboxes.map(mailbox => html`<${Checkbox} key=${mailbox.id} id=${'api-key-mailbox-' + mailbox.id} value=${mailbox.id}
                         checked=${form.mailboxIds.includes(mailbox.id)}
                         onChange=${event => set('mailboxIds', event.currentTarget.checked ? [...form.mailboxIds, mailbox.id] : form.mailboxIds.filter(id => id !== mailbox.id))}>${mailbox.name}<//>`)}
-                    <p class="f-help">${label('all_mailboxes')}</p>
+                    <p class="f-help">${label('api_all_mailboxes')}</p>
                     ${errors.mailboxIds && html`<p class="f-error">${errors.mailboxIds}</p>`}
                 </fieldset>
             <//>

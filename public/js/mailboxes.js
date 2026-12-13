@@ -1,184 +1,8 @@
 /**
- * Mailbox settings: the Email form, the connection
- * pages (sending method, test email, protocol, IMAP folders, test connection),
- * translating its greeting and auto reply, muting a mailbox from the sidebar, emptying its Deleted or Spam folder,
+ * Mailbox settings: translating its greeting and auto reply, muting a mailbox from the sidebar, emptying its Deleted or Spam folder,
  * and the focus in the list of its settings pages.
  */
 document.addEventListener('alpine:init', function () {
-	/**
-	 * Mailbox settings form: the custom From name, and the email header
-	 * that is filled in with its default when switched on.
-	 */
-	window.Alpine.data('tallportMailboxUpdate', function (from_name_custom) {
-		return {
-			fromNameChanged: function (event) {
-				var container = document.getElementById('from_name_custom_container');
-				if (container) {
-					container.hidden = event.target.value != from_name_custom;
-				}
-			},
-			beforeReplyToggled: function (event) {
-				var input = document.getElementById('before_reply');
-				if (event.target.checked) {
-					input.readOnly = false;
-					input.value = input.getAttribute('data-default');
-				} else {
-					input.readOnly = true;
-					if (input.value) {
-						input.setAttribute('data-default', input.value);
-						input.setAttribute('placeholder', input.value);
-						input.value = '';
-					}
-				}
-			}
-		};
-	});
-
-	// Outgoing connection: the options of the chosen method, and the test email.
-	window.Alpine.data('tallportMailboxConnection', function (mailbox_id, out_method_smtp) {
-		return {
-			methodChanged: function (event) {
-				if (event.target.name != 'out_method') {
-					return;
-				}
-				var method = event.target.value;
-				document.querySelectorAll('.out_method_options').forEach(function (options) {
-					options.classList.toggle('hidden', options.id != 'out_method_' + method + '_options');
-				});
-				var smtp = document.getElementById('out_method_' + out_method_smtp + '_options');
-				if (!smtp) {
-					return;
-				}
-				smtp.querySelectorAll('input, select, textarea').forEach(function (input) {
-					if (parseInt(method) == parseInt(out_method_smtp)) {
-						if (input.getAttribute('data-smtp-required') == 'true') {
-							input.required = true;
-						}
-					} else {
-						input.required = false;
-					}
-				});
-			},
-			sendTest: function (event) {
-				var button = event.currentTarget;
-				var log = document.getElementById('send_test_log');
-				Tallport.busy(button, true);
-				log.classList.add('hidden');
-				Tallport.post(laroute.route('mailboxes.ajax'), {
-					action: 'send_test',
-					mailbox_id: mailbox_id,
-					to: document.getElementById('send_test').value
-				}).then(function (response) {
-					if (Tallport.isSuccess(response)) {
-						Tallport.toast(Lang.get('messages.email_sent'));
-					} else {
-						Tallport.result(response);
-						if (response.log) {
-							log.textContent = response.log;
-							log.classList.remove('hidden');
-						}
-					}
-					Tallport.busy(button, false);
-				});
-			},
-			// A new secret in the webhook URLs: the services' webhooks need the new URL.
-			regenerateWebhook: function (event) {
-				var button = event.currentTarget;
-				Tallport.confirm({message: button.getAttribute('data-confirm'), confirm: button.textContent.trim(), tone: 'danger'}).then(function (ok) {
-					if (!ok) {
-						return;
-					}
-					Tallport.busy(button, true);
-					Tallport.post(laroute.route('mailboxes.ajax'), {
-						action: 'regenerate_webhook',
-						mailbox_id: mailbox_id
-					}).then(function (response) {
-						if (Tallport.result(response)) {
-							Object.keys(response.urls).forEach(function (provider) {
-								var input = document.getElementById('out_webhook_' + provider);
-								if (input) {
-									input.value = response.urls[provider];
-									input.parentNode.querySelector('[data-fruit-copy]').setAttribute('data-fruit-copy', response.urls[provider]);
-								}
-							});
-						}
-						Tallport.busy(button, false);
-					});
-				});
-			}
-		};
-	});
-
-	/**
-	 * Incoming connection: the settings of the chosen protocol (modules add
-	 * their own with data-in-protocol), the IMAP folders from the server,
-	 * and the connection test, which waits for changes to be saved.
-	 */
-	window.Alpine.data('tallportMailboxIncoming', function (mailbox_id) {
-		return {
-			init: function () {
-				this.showProtocol();
-			},
-			showProtocol: function () {
-				var protocol = this.$el.querySelector('[name="in_protocol"]').value;
-				var sections = document.querySelectorAll('[data-in-protocol]');
-				var specific = document.querySelectorAll('[data-in-protocol="' + CSS.escape(protocol) + '"]');
-				sections.forEach(function (section) {
-					var show = specific.length ? section.getAttribute('data-in-protocol') == protocol : section.getAttribute('data-in-protocol') == 'default';
-					section.style.display = show ? '' : 'none';
-				});
-			},
-			changed: function (event) {
-				if (event.target.name == 'in_protocol') {
-					this.showProtocol();
-				}
-				if (event.target.id == 'after_fetch_action') {
-					document.getElementById('after_fetch_folder').classList.toggle('hidden', event.target.value != 'move');
-				}
-				// Settings have to be saved before checking the connection.
-				this.$refs.check.disabled = true;
-			},
-			checkConnection: function (event) {
-				var button = event.currentTarget;
-				var log = document.getElementById('fetch_test_log');
-				Tallport.busy(button, true);
-				log.classList.add('hidden');
-				Tallport.post(laroute.route('mailboxes.ajax'), {
-					action: 'fetch_test',
-					mailbox_id: mailbox_id
-				}).then(function (response) {
-					if (Tallport.isSuccess(response)) {
-						Tallport.toast(Lang.get('messages.connection_established'));
-					} else {
-						Tallport.result(response);
-						if (response.log) {
-							log.textContent = response.log;
-							log.classList.remove('hidden');
-						}
-					}
-					Tallport.busy(button, false);
-				});
-			},
-			// The server's folders as suggestions in the IMAP Folders field (FruitUI token field).
-			retrieveFolders: function (event) {
-				var button = event.currentTarget;
-				var list = document.querySelector('#in_imap_folders').closest('.f-token-field').querySelector('datalist');
-				Tallport.busy(button, true);
-				Tallport.post(laroute.route('mailboxes.ajax'), {
-					action: 'imap_folders',
-					mailbox_id: mailbox_id
-				}).then(function (response) {
-					list.innerHTML = '';
-					(response.folders || []).forEach(function (folder) {
-						list.appendChild(new Option(folder, folder));
-					});
-					Tallport.result(response);
-					Tallport.busy(button, false);
-				});
-			}
-		};
-	});
-
 	// Empty Trash / Delete All in the Deleted and Spam folders.
 	window.Alpine.data('tallportEmptyFolder', function (folder_id, mailbox_id, message, confirm) {
 		return {
@@ -406,15 +230,18 @@ document.addEventListener('livewire:navigated', function () {
 	if (!from) {
 		return;
 	}
-	var target = from == 'tab'
-		? document.querySelector('#connection-settings a[aria-current="page"]')
-		: (window.matchMedia('(max-width: 900px)').matches
-			? document.querySelector('.mailbox-settings-nav h1')
-			: document.querySelector('.mailbox-settings a[aria-current="page"]'));
-	if (target) {
-		if (target.tagName == 'H1') {
-			target.setAttribute('tabindex', '-1');
+	// Once the page's parts have drawn the rows and tabs: main.js mounts them on this event, after this.
+	setTimeout(function () {
+		var target = from == 'tab'
+			? document.querySelector('#connection-settings a[aria-current="page"]')
+			: (window.matchMedia('(max-width: 900px)').matches
+				? document.querySelector('.mailbox-settings-nav h1')
+				: document.querySelector('.mailbox-settings a[aria-current="page"]'));
+		if (target) {
+			if (target.tagName == 'H1') {
+				target.setAttribute('tabindex', '-1');
+			}
+			target.focus({preventScroll: true});
 		}
-		target.focus({preventScroll: true});
-	}
+	});
 });

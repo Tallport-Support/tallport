@@ -63,6 +63,19 @@ class BrowserAppTest extends FeatureTestCase
     }
 
     /**
+     * A page's words join the app's (js/app/config.js addLabels) and stay when the page is left in
+     * place: one by the name of one of the app's says the same, or it would change the app's.
+     */
+    public function testPageWordsKeepTheAppsWords()
+    {
+        foreach (BrowserApp::PAGE_LABELS as $page => $labels) {
+            foreach (array_intersect_key($labels, BrowserApp::LABELS) as $key => $text) {
+                $this->assertSame(BrowserApp::LABELS[$key], $text, $page.'.'.$key);
+            }
+        }
+    }
+
+    /**
      * The icons it draws are among those dev/js-icons.php made from resources/views/components/icon,
      * which is current.
      */
