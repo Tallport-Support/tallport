@@ -162,8 +162,8 @@ class AiLogTest extends FeatureTestCase
         $this->logCall(['provider' => 'openai', 'model' => 'gpt-tier', 'fast_tier' => true, 'status' => Usage::STATUS_FAST_TIER_REFUSED, 'error' => 'service_tier']);
         $this->logCall(['provider' => 'openai', 'model' => 'gpt-plain', 'status' => Usage::STATUS_FAST_REFUSED]);
 
-        $this->actingAs($this->admin)->get(route('logs.ai'))->assertOk()
-            ->assertSeeInOrder(['gpt-plain', 'Less Reasoning Refused', 'gpt-tier', 'Fast</', 'Fast Mode Refused', 'gpt-reasoning', 'Less Reasoning</', 'Succeeded'], false);
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.ai')))
+            ->assertSeeInOrder(['gpt-plain', 'Less Reasoning Refused', 'gpt-tier', '"text":"Fast","badge":"neutral","outline":true', 'Fast Mode Refused', 'gpt-reasoning', '"text":"Less Reasoning","badge"', 'Succeeded'], false);
         $this->assertSame(['Fast Mode Refused', 'warning'], Usage::where('model', 'gpt-tier')->first()->statusName());
         $this->assertNull(Usage::modelStatus('translations', null, 'gpt-plain'), 'Refusals are not the model\'s last call.');
     }
@@ -351,17 +351,20 @@ class AiLogTest extends FeatureTestCase
         $this->logCall(['provider' => 'anthropic', 'model' => 'claude-y', 'backup' => true, 'status' => Usage::STATUS_FAILED_THEN_BACKUP, 'error' => 'Overloaded '.str_repeat('detail ', 30).'END']);
 
         $this->actingAs($this->createUser())->get(route('logs.ai'))->assertStatus(403);
-        $this->actingAs($this->admin)->get(route('logs.ai'))->assertOk()
+        $page = $this->actingAs($this->admin)->get(route('logs.ai'))->assertSee('href="'.route('logs.ai').'"', false);
+        $this->logPage($page)
             ->assertSeeInOrder(['Translations', 'claude-y', 'Backup', 'Failed, Backup Tried', 'Summaries', 'OpenAI', 'gpt-x', '1.2 s', '1,200 / 34', 'Succeeded'])
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
-            ->assertSee('ai-call-', false)
-            ->assertSee('END')
-            ->assertSee('href="'.route('logs.ai').'"', false);
+            ->assertSee('END');
+        // Details for a call that failed: its whole error.
+        $entries = $this->logAnswer($page)['entries'];
+        $this->assertSame(['Date', 'Model', 'Status', 'Error'], array_column($entries[0]['details'], 0));
+        $this->assertNull($entries[1]['details']);
 
-        $this->get(route('logs.ai', ['outcome' => 'errors']))->assertOk()->assertSee('claude-y')->assertDontSee('1,200 / 34');
-        $this->get(route('logs.ai', ['feature' => Usage::FEATURE_SUMMARY]))->assertOk()->assertSee('1,200 / 34')->assertDontSee('Overloaded');
-        $this->get(route('logs.ai', ['model' => 'claude-y']))->assertOk()->assertSee('Overloaded')->assertDontSee('1,200 / 34');
-        $this->get(route('logs.ai', ['model' => 'none']))->assertOk()->assertSee('This log is empty.');
+        $this->logPage($this->get(route('logs.ai', ['outcome' => 'errors'])))->assertSee('claude-y')->assertDontSee('1,200 / 34');
+        $this->logPage($this->get(route('logs.ai', ['feature' => Usage::FEATURE_SUMMARY])))->assertSee('1,200 / 34')->assertDontSee('Overloaded');
+        $this->logPage($this->get(route('logs.ai', ['model' => 'claude-y'])))->assertSee('Overloaded')->assertDontSee('1,200 / 34');
+        $this->assertSame([], $this->logAnswer($this->get(route('logs.ai', ['model' => 'none'])))['entries']);
 
         // The other logs offer it too.
         $this->get(route('logs'))->assertOk()->assertSee('href="'.route('logs.ai').'"', false);

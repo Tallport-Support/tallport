@@ -92,15 +92,15 @@ class ChannelLogsTest extends FeatureTestCase
         $this->telegramSend($other, ['status' => TelegramSend::STATUS_RETRYING, 'error' => 'Bad Gateway']);
 
         $this->actingAs($this->createUser())->get(route('logs.telegram'))->assertStatus(403);
-        $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()
+        $page = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertSee('href="'.route('logs.telegram').'"', false);
+        $this->logPage($page)
             ->assertSeeInOrder(['Other Desk', 'Failed, Will Retry', 'Bad Gateway', 'Bot Desk', 'Casey Lee', '@casey_lee', 'Failed', 'END', 'Bot Desk', 'Succeeded', '71, 72'])
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
-            ->assertSee('channel-delivery-', false)
-            ->assertSee('href="'.route('logs.telegram').'"', false);
+            ->assertSee('"id":"delivery-', false);
 
-        $this->get(route('logs.telegram', ['outcome' => 'failed']))->assertOk()->assertSee('Bad Gateway')->assertSee('blocked')->assertDontSee('71, 72');
-        $this->get(route('logs.telegram', ['mailbox_id' => $this->other_mailbox->id]))->assertOk()->assertSee('Bad Gateway')->assertDontSee('bot was blocked');
-        $this->get(route('logs.telegram', ['mailbox_id' => 999999]))->assertOk()->assertSee('This log is empty.');
+        $this->logPage($this->get(route('logs.telegram', ['outcome' => 'failed'])))->assertSee('Bad Gateway')->assertSee('blocked')->assertDontSee('71, 72');
+        $this->logPage($this->get(route('logs.telegram', ['mailbox_id' => $this->other_mailbox->id])))->assertSee('Bad Gateway')->assertDontSee('bot was blocked');
+        $this->assertSame([], $this->logAnswer($this->get(route('logs.telegram', ['mailbox_id' => 999999])))['entries']);
 
         // In the Log menu of the other logs, under Outgoing Emails.
         $this->get(route('logs'))->assertOk()->assertSeeInOrder(['Outgoing Emails', 'href="'.route('logs.telegram').'"'], false);
@@ -123,15 +123,15 @@ class ChannelLogsTest extends FeatureTestCase
         $this->nostrEvent($conversation, ['direction' => NostrEvent::DIRECTION_IN, 'relay' => 'wss://incoming.example.org']);
 
         $this->actingAs($this->createUser())->get(route('logs.nostr'))->assertStatus(403);
-        $this->actingAs($this->admin)->get(route('logs.nostr'))->assertOk()
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.nostr')))
             ->assertSeeInOrder(['Other Desk', 'Casey Lee', 'Failed', 'no Nostr public key', 'Bot Desk', 'Failed', 'no relays', 'Auto Reply', 'Bot Desk', Keys::shortNpub($sent->pubkey), 'Succeeded', '1 of 2'])
             ->assertSeeInOrder(['wss://one.example.org', 'Accepted', 'wss://two.example.org', 'Failed: blocked: rate-limited'])
             ->assertSee(Keys::npub($sent->pubkey))
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
             ->assertSee('incoming.example.org');
 
-        $this->get(route('logs.nostr', ['outcome' => 'failed']))->assertOk()->assertSee('no relays')->assertDontSee('1 of 2');
-        $this->get(route('logs.nostr', ['mailbox_id' => $this->mailbox->id]))->assertOk()->assertSee('1 of 2')->assertDontSee('no Nostr public key');
+        $this->logPage($this->get(route('logs.nostr', ['outcome' => 'failed'])))->assertSee('no relays')->assertDontSee('1 of 2');
+        $this->logPage($this->get(route('logs.nostr', ['mailbox_id' => $this->mailbox->id])))->assertSee('1 of 2')->assertDontSee('no Nostr public key');
 
         $this->get(route('logs.ai'))->assertOk()->assertSee('href="'.route('logs.nostr').'"', false);
     }
@@ -157,13 +157,14 @@ class ChannelLogsTest extends FeatureTestCase
         \App\Misc\ChatLog::record($channel, $this->other_mailbox->id, 'receive', 'info', 'Other mailbox notice');
         \App\Misc\ChatLog::record($channel === 'matrix' ? 'telegram' : 'matrix', $this->mailbox->id, 'connection', 'failed', 'Different channel failure');
         $this->actingAs($this->createUser())->get(route('logs.'.$channel))->assertForbidden();
-        $this->actingAs($this->admin)->get(route('logs.'.$channel))
-            ->assertOk()->assertSee('Connection &lt;script&gt;failed&lt;/script&gt;', false)
+        // Text, which the browser writes as text.
+        $page = $this->actingAs($this->admin)->get(route('logs.'.$channel))->assertDontSee('<script>failed', false)->assertDontSee('private-password');
+        $this->logPage($page)->assertSee('Connection <script>failed</script>', false)
             ->assertSee('Other mailbox notice')->assertDontSee('Different channel failure')->assertDontSee('private-password');
-        $this->get(route('logs.'.$channel, ['outcome' => 'failed']))->assertOk()
-            ->assertSee('Connection &lt;script&gt;failed&lt;/script&gt;', false)->assertDontSee('Other mailbox notice');
-        $this->get(route('logs.'.$channel, ['mailbox_id' => $this->other_mailbox->id]))->assertOk()
-            ->assertSee('Other mailbox notice')->assertDontSee('Connection &lt;script&gt;failed&lt;/script&gt;', false);
+        $this->logPage($this->get(route('logs.'.$channel, ['outcome' => 'failed'])))
+            ->assertSee('Connection <script>failed</script>', false)->assertDontSee('Other mailbox notice');
+        $this->logPage($this->get(route('logs.'.$channel, ['mailbox_id' => $this->other_mailbox->id])))
+            ->assertSee('Other mailbox notice')->assertDontSee('Connection <script>failed</script>', false);
         $this->assertStringNotContainsString('private-password', ActivityLog::where('log_name', $channel)->get()->toJson());
     }
 
@@ -173,8 +174,8 @@ class ChannelLogsTest extends FeatureTestCase
         \App\Misc\ChatLog::record($channel, $this->mailbox->id, 'connection', 'failed', 'Earlier diagnostic');
         ActivityLog::where('log_name', $channel)->update(['log_name' => 'chat_'.$channel]);
         \App\Misc\ChatLog::record($channel, $this->mailbox->id, 'connection', 'failed', 'Current diagnostic');
-        $this->actingAs($this->admin)->get(route('logs.'.$channel, ['outcome' => 'failed', 'mailbox_id' => $this->mailbox->id]))
-            ->assertOk()->assertSee('Earlier diagnostic')->assertSee('Current diagnostic')->assertDontSee('Chat '.ucfirst($channel));
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.'.$channel, ['outcome' => 'failed', 'mailbox_id' => $this->mailbox->id])))
+            ->assertSee('Earlier diagnostic')->assertSee('Current diagnostic')->assertDontSee('Chat '.ucfirst($channel));
         $this->assertSame(1, count(array_filter(ActivityLog::menuNames(), fn ($name) => $name === 'out_'.$channel)));
         $this->assertNotContains('chat_'.$channel, ActivityLog::menuNames());
         $this->assertSame(2, ActivityLog::whereIn('log_name', [$channel, 'chat_'.$channel])->count());
@@ -196,15 +197,15 @@ class ChannelLogsTest extends FeatureTestCase
         $event->remote_id = '$sent-message';
         $event->save();
         \DB::table('matrix_events')->where('id', $event->id)->update(['payload' => 'undecryptable-message-secret']);
-        $this->actingAs($this->admin)->get(route('logs.matrix'))->assertOk()->assertSee('$sent-message');
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.matrix')))->assertSee('$sent-message');
         \Illuminate\Support\Facades\Http::preventStrayRequests();
         \Illuminate\Support\Facades\Http::fake(['https://matrix.example.org/*' => \Illuminate\Support\Facades\Http::response(['errcode' => 'M_UNKNOWN', 'error' => 'private-response-body'], 503)]);
         \App\Jobs\SyncMatrixMailbox::dispatchSync($identity->id);
-        $this->actingAs($this->admin)->get(route('logs.matrix'))->assertOk()
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.matrix')))
             ->assertSee('Connection')->assertSee('M_UNKNOWN')->assertSee('$sent-message')->assertSee('Succeeded')
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
             ->assertDontSee('secret-token')->assertDontSee('private-response-body')->assertDontSee('undecryptable-message-secret');
-        $this->get(route('logs.matrix', ['outcome' => 'failed']))->assertOk()->assertSee('M_UNKNOWN')->assertDontSee('$sent-message');
+        $this->logPage($this->get(route('logs.matrix', ['outcome' => 'failed'])))->assertSee('M_UNKNOWN')->assertDontSee('$sent-message');
         $this->assertSame('failed', ActivityLog::where('log_name', 'matrix')->firstOrFail()->properties['status']);
     }
 
@@ -215,14 +216,16 @@ class ChannelLogsTest extends FeatureTestCase
         for ($i = 0; $i < 50; $i++) {
             \App\Misc\ChatLog::record('telegram', $this->mailbox->id, 'connection', 'failed', 'Recent connection failure');
         }
-        $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()->assertSee('Recent connection failure')->assertDontSee('987654');
-        $this->get(route('logs.telegram', ['page' => 2, 'outcome' => '']))->assertOk()->assertSee('987654')->assertDontSee('Recent connection failure');
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.telegram')))->assertSee('Recent connection failure')->assertDontSee('987654');
+        $this->logPage($this->get(route('logs.telegram', ['page' => 2, 'outcome' => ''])))->assertSee('987654')->assertDontSee('Recent connection failure');
+        $second = $this->logApi($this->admin, 'Log/query', ['name' => 'out_telegram', 'position' => 50]);
+        $this->assertSame([50, 50, 51], [$second['position'], $second['limit'], $second['total']]);
     }
 
     public function testUnexpectedExceptionsDoNotExposeTheirMessagesInDiagnostics()
     {
         \App\Misc\ChatLog::failure('nostr', $this->mailbox->id, 'receive', new \RuntimeException('secret-private-key-and-message', 42));
-        $this->actingAs($this->admin)->get(route('logs.nostr'))->assertOk()
+        $this->logPage($this->actingAs($this->admin)->get(route('logs.nostr')))
             ->assertSee('RuntimeException')->assertSee('42')->assertSee('Receive')->assertDontSee('secret-private-key-and-message');
     }
 }

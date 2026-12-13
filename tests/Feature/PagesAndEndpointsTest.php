@@ -114,9 +114,8 @@ class PagesAndEndpointsTest extends FeatureTestCase
     {
         activity()->useLog(\App\ActivityLog::NAME_EMAILS_FETCHING)->log('fetch failed');
 
-        \Session::start();
-        $this->actingAs($this->admin)->post('/app-logs/fetch_errors', ['_token' => csrf_token(), 'action' => 'clean'])
-            ->assertRedirect();
+        $this->assertTrue($this->logAnswer($this->actingAs($this->admin)->get('/app-logs/fetch_errors'))['clearable']);
+        $this->logApi($this->admin, 'Log/clear', ['name' => \App\ActivityLog::NAME_EMAILS_FETCHING]);
 
         $this->assertSame(0, \DB::table('activity_logs')->where('log_name', \App\ActivityLog::NAME_EMAILS_FETCHING)->count());
     }
@@ -127,11 +126,13 @@ class PagesAndEndpointsTest extends FeatureTestCase
         \App\SendLog::log(null, null, 'casey@customer.example.org', \App\SendLog::MAIL_TYPE_EMAIL_TO_CUSTOMER, \App\SendLog::STATUS_SEND_ERROR, $customer->id, null, 'Not sent: no job is sending this reply (found by tallport:check-outgoing).');
 
         // The recipient once, by name with the address as its title; the technical part in Details.
-        $this->actingAs($this->admin)->get('/app-logs/out_emails')->assertOk()
-            ->assertSeeInOrder(['Recipient', 'Status'])->assertDontSee('<th>User</th>', false)->assertDontSee('<th>Email</th>', false)
-            ->assertSee('title="casey@customer.example.org">Casey Customer</a>', false)
-            ->assertSee('<span>Not sent: the reply was never queued.</span>', false)
-            ->assertSee('Technical Details');
+        $log = $this->logAnswer($this->actingAs($this->admin)->get('/app-logs/out_emails'));
+        $this->assertSame(['Date', 'Type', 'Recipient', 'Status'], array_column($log['columns'], 'title'));
+        $entry = $log['entries'][0];
+        $this->assertSame([['text' => 'Casey Customer', 'url' => $customer->url(), 'title' => 'casey@customer.example.org']], $entry['cells']['recipient']);
+        $this->assertSame('Not sent: the reply was never queued.', $entry['cells']['status']);
+        $this->assertSame('status', $log['long']);
+        $this->assertContains('Technical Details', array_column($entry['details'], 0));
     }
 
     public function testLogPagesArePaginated()
@@ -140,10 +141,11 @@ class PagesAndEndpointsTest extends FeatureTestCase
             activity()->useLog(\App\ActivityLog::NAME_EMAILS_FETCHING)->log('fetch failed '.$i);
         }
 
-        $page = $this->actingAs($this->admin)->get('/app-logs/fetch_errors')->assertStatus(200)->getContent();
-
-        $this->assertStringContainsString('f-pagination', $page);
-        $this->assertStringContainsString('fetch_errors?page=2', $page);
+        $first = $this->logAnswer($this->actingAs($this->admin)->get('/app-logs/fetch_errors'));
+        $this->assertSame([0, 20, 21, 20], [$first['position'], $first['limit'], $first['total'], count($first['entries'])]);
+        $second = $this->logAnswer($this->get('/app-logs/fetch_errors?page=2'));
+        $this->assertSame([20, 1, 'fetch failed 0'], [$second['position'], count($second['entries']), $second['entries'][0]['cells']['event']]);
+        $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/query', ['name' => 'fetch_errors', 'position' => -1]));
     }
 
     // Web installer.

@@ -56,12 +56,11 @@ if (config('app.dashboard_path')) {
 }
 Route::get('/'.config('app.dashboard_path'), 'SecureController@dashboard')->name('dashboard');
 Route::get('/app-logs/app', ['uses' => 'AppLogsController@index', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('logs.app');
-Route::get('/app-logs/ai', ['uses' => 'AiLogController@index', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.ai');
-Route::get('/app-logs/out_telegram', ['uses' => 'ChannelLogsController@telegram', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.telegram');
-Route::get('/app-logs/out_nostr', ['uses' => 'ChannelLogsController@nostr', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.nostr');
-Route::get('/app-logs/out_matrix', ['uses' => 'ChannelLogsController@matrix', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.matrix');
+Route::get('/app-logs/ai', ['uses' => 'SecureController@logs', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.ai')->defaults('name', 'ai');
+Route::get('/app-logs/out_telegram', ['uses' => 'SecureController@logs', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.telegram')->defaults('name', 'out_telegram');
+Route::get('/app-logs/out_nostr', ['uses' => 'SecureController@logs', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.nostr')->defaults('name', 'out_nostr');
+Route::get('/app-logs/out_matrix', ['uses' => 'SecureController@logs', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.matrix')->defaults('name', 'out_matrix');
 Route::get('/app-logs/{name?}', ['uses' => 'SecureController@logs', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs');
-Route::post('/app-logs/{name?}', ['uses' => 'SecureController@logsSubmit', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('logs.action');
 
 // Settings
 Route::get('/app-settings/api/webhook/{id}', ['uses' => 'ApiSettingsController@webhook', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->where('id', 'new|[0-9]+')->name('settings.api.webhook');

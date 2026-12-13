@@ -564,7 +564,7 @@
         ],
         "uri": "app-logs/ai",
         "name": "logs.ai",
-        "action": "AiLogController@index",
+        "action": "SecureController@logs",
         "middleware": [
             "web",
             "auth",
@@ -597,7 +597,7 @@
         ],
         "uri": "app-logs/out_matrix",
         "name": "logs.matrix",
-        "action": "ChannelLogsController@matrix",
+        "action": "SecureController@logs",
         "middleware": [
             "web",
             "auth",
@@ -613,7 +613,7 @@
         ],
         "uri": "app-logs/out_nostr",
         "name": "logs.nostr",
-        "action": "ChannelLogsController@nostr",
+        "action": "SecureController@logs",
         "middleware": [
             "web",
             "auth",
@@ -629,7 +629,7 @@
         ],
         "uri": "app-logs/out_telegram",
         "name": "logs.telegram",
-        "action": "ChannelLogsController@telegram",
+        "action": "SecureController@logs",
         "middleware": [
             "web",
             "auth",
@@ -646,22 +646,6 @@
         "uri": "app-logs/{name?}",
         "name": "logs",
         "action": "SecureController@logs",
-        "middleware": [
-            "web",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "app-logs/{name?}",
-        "name": "logs.action",
-        "action": "SecureController@logsSubmit",
         "middleware": [
             "web",
             "auth",

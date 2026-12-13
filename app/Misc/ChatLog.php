@@ -46,7 +46,7 @@ class ChatLog
         self::record($channel, $mailbox_id, $type, 'failed', $message, ['exception' => get_class($error), 'code' => $error->getCode()] + $details);
     }
 
-    public static function page($channel, $outcome, $mailbox_id)
+    public static function page($channel, $outcome, $mailbox_id, $page = null)
     {
         $activity = ActivityLog::query()->whereIn('log_name', [$channel, 'chat_'.$channel])
             ->select(['id', 'created_at', 'subject_id as mailbox_id', 'properties->status as outcome'])->selectRaw("'activity' as source");
@@ -59,7 +59,7 @@ class ChatLog
         if ($mailbox_id) {
             $query->where('mailbox_id', $mailbox_id);
         }
-        $entries = $query->orderByDesc('created_at')->orderByDesc('id')->orderBy('source')->paginate(50)->withQueryString();
+        $entries = $query->orderByDesc('created_at')->orderByDesc('id')->orderBy('source')->paginate(50, ['*'], 'page', $page)->withQueryString();
         $rows = $entries->getCollection();
         $activities = ActivityLog::whereIn('id', $rows->where('source', 'activity')->pluck('id'))->get()->keyBy('id');
         $deliveries = self::loadDeliveries($channel, $model, $rows->where('source', 'delivery')->pluck('id'));

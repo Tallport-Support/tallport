@@ -241,6 +241,41 @@ abstract class FeatureTestCase extends TestCase
         return $this->systemCall($user, 'System/run', ['action' => $action] + $arguments);
     }
 
+    /**
+     * A log's page (secure/log): the Log/query answer it brings, which js/app/logs.js draws.
+     */
+    protected function logAnswer($response)
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-log-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has a log.'
+        );
+        [$name, $answer] = json_decode($match[1], true)['methodResponses'][0];
+        $this->assertSame('Log/query', $name, json_encode($answer));
+
+        return $answer;
+    }
+
+    /**
+     * What a log's page shows, as a response holding its answer's text: for assertSee() and the
+     * like (unescaped: the browser writes it as text).
+     */
+    protected function logPage($response)
+    {
+        return \Illuminate\Testing\TestResponse::fromBaseResponse(new \Illuminate\Http\Response(
+            json_encode($this->logAnswer($response), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        ));
+    }
+
+    /**
+     * A Log/query or Log/clear call as the user: its result, or ['error' => its type].
+     */
+    protected function logApi($user, $name, array $arguments)
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

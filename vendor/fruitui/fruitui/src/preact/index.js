@@ -590,6 +590,82 @@ export function Table({ class: extra, children, ...rest }) {
   </table>`;
 }
 
+/** Terms and their descriptions (f-description-list): its children are divs, each a dt and its dd. */
+export function DescriptionList({ class: extra, children, ...rest }) {
+  return html`<dl class=${classes('f-description-list', extra)} ...${rest}>${children}</dl>`;
+}
+
+const PAGINATION_MESSAGES = {
+  label: 'Pagination',
+  range: ':first–:last of :total',
+  previous: 'Previous',
+  next: 'Next',
+  page: 'Page :page',
+};
+
+const fill = (text, values) =>
+  Object.entries(values).reduce((out, [name, value]) => out.split(`:${name}`).join(String(value)), text);
+
+/**
+ * The page numbers Laravel's paginator shows (its UrlWindow, three on each side): all of them,
+ * or the first two and last two with those around `page`; null marks a gap.
+ */
+function pageWindow(page, pages, onEachSide = 3) {
+  const range = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  if (pages < onEachSide * 2 + 8) return range(1, pages);
+  const window = onEachSide + 4;
+  if (page <= window) return [...range(1, window + onEachSide), null, pages - 1, pages];
+  if (page > pages - window) return [1, 2, null, ...range(pages - (window + onEachSide - 1), pages)];
+  return [1, 2, null, ...range(page - onEachSide, page + onEachSide), null, pages - 1, pages];
+}
+
+/**
+ * Pages of a list, as the Blade paginator draws them (f-pagination): which items show, Previous,
+ * the page numbers and Next; nothing while everything fits on one page. With `href(page)` the
+ * controls are links (to open in a new tab, too), otherwise buttons; `onPage(page)` handles a
+ * plain click. `messages`: label, range (:first, :last, :total), previous, next, page (:page).
+ */
+export function Pagination({ page = 1, total, perPage, href, onPage, messages = {}, class: extra, ...rest }) {
+  const pages = Math.max(1, Math.ceil(total / perPage));
+  if (pages <= 1 && page <= 1) return null;
+  const words = { ...PAGINATION_MESSAGES, ...messages };
+  const follow = target => event => {
+    if (!onPage || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    onPage(target);
+  };
+  const control = (target, text, attributes = {}) =>
+    href
+      ? html`<a class="f-button" href=${href(target)} onClick=${follow(target)} ...${attributes}>${text}</a>`
+      : html`<button class="f-button" type="button" onClick=${follow(target)} ...${attributes}>${text}</button>`;
+  const first = Math.min(total, (page - 1) * perPage + 1);
+  const last = Math.min(total, page * perPage);
+  return html`<nav class=${classes('f-pagination', extra)} aria-label=${words.label} ...${rest}>
+    <span>${fill(words.range, { first, last, total })}</span>
+    <div class="f-pagination__controls">
+      ${
+        page <= 1
+          ? html`<button class="f-button" type="button" disabled>${words.previous}</button>`
+          : control(page - 1, words.previous, { rel: href ? 'prev' : undefined })
+      }
+      ${pageWindow(page, pages).map((target, index) =>
+        target === null
+          ? html`<span key=${`gap-${index}`} aria-hidden="true">...</span>`
+          : control(target, String(target), {
+              key: target,
+              'aria-label': fill(words.page, { page: target }),
+              'aria-current': target === page ? 'page' : undefined,
+            }),
+      )}
+      ${
+        page >= pages
+          ? html`<button class="f-button" type="button" disabled>${words.next}</button>`
+          : control(page + 1, words.next, { rel: href ? 'next' : undefined })
+      }
+    </div>
+  </nav>`;
+}
+
 /** Lines standing in for content that is loading (f-skeleton), hidden from assistive technology. */
 export function Skeleton({ lines = 3, class: extra, ...rest }) {
   if (!Number.isInteger(lines) || lines < 1 || lines > 20)

@@ -701,6 +701,7 @@
     "kind": "pattern",
     "classes": ["f-description-list"],
     "blade": ["description-list"],
+    "preact": ["DescriptionList"],
     "uses": ["support.html", "admin.html"],
     "contracts": {
       "description-list": {
@@ -982,6 +983,7 @@
     "kind": "primitive",
     "classes": ["f-pagination"],
     "blade": ["pagination"],
+    "preact": ["Pagination"],
     "uses": ["admin.html", "support.html"],
     "contracts": {
       "pagination": {

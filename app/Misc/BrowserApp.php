@@ -342,6 +342,13 @@ class BrowserApp
             'debug_output' => 'Show Debug Output', 'debug_help' => 'Adds the conversation with the mail server, for finding connection problems.',
             'done' => 'Done', 'fetch' => 'Fetch',
         ],
+        'logs' => [
+            'clear_log' => 'Clear Log…', 'clear_title' => 'Clear :log?', 'clear_message' => 'Its entries are deleted for good.', 'clear_button' => 'Clear Log',
+            'log_empty' => 'This log is empty.', 'log_details' => 'Details', 'done' => 'Done', 'download' => 'Download',
+            'delete_file' => 'Delete this log file?', 'delete_files' => 'Delete all log files?',
+            'too_large' => 'This log file is larger than 50 MB. Download it to read it.',
+            'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'previous' => 'Previous', 'next' => 'Next', 'page_number' => 'Page :page',
+        ],
     ];
 
     /**
@@ -355,6 +362,7 @@ class BrowserApp
             'Background Tasks', 'Can\'t use cron?', 'Queued Jobs', 'Failed Jobs', 'Maintenance', 'Clear Cache', 'Update Database',
             'Sign Out Everyone', 'Files', 'Check Files',
         ],
+        'logs' => ['Outgoing Emails', 'Send Errors', 'Fetch Errors', 'Users', 'System', 'App Logs', 'AI'],
     ];
 
     /**
@@ -396,6 +404,33 @@ class BrowserApp
      * System Status (js/app/system.js): its words and where updates are asked for; the status
      * follows (System/status: some checks take a while).
      */
+    /**
+     * A log's page (js/app/logs.js): its first page as Log/query answers it, to draw at once. The
+     * address keeps the old forms' names (page, feature, outcome, model, mailbox_id, level, q,
+     * file, thread_id).
+     */
+    public static function logData(User $user, $name, array $query)
+    {
+        $filter = array_filter([
+            'feature' => $query['feature'] ?? null, 'outcome' => $query['outcome'] ?? null, 'model' => $query['model'] ?? null,
+            'mailboxId' => $query['mailbox_id'] ?? null, 'level' => $query['level'] ?? null, 'search' => $query['q'] ?? null,
+            'file' => $query['file'] ?? null, 'threadId' => $query['thread_id'] ?? null,
+        ], fn ($value) => is_string($value) && $value !== '');
+        $page = max(1, (int) ($query['page'] ?? 1));
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Log/query', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'position' => ($page - 1) * \App\Jmap\Types\Logs::limit($name)], 'log'],
+            ],
+        ]));
+
+        return [
+            'name'            => $name,
+            'labels'          => self::pageLabels('logs'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
     public static function systemData()
     {
         return ['labels' => self::pageLabels('system'), 'ajax' => route('system.ajax')];

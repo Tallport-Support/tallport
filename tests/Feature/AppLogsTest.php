@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Crypt;
 use Tests\FeatureTestCase;
 
 /**
- * Manage » Logs » App Logs (App\Http\Controllers\AppLogsController): only
- * files in the log folder can be read, downloaded or deleted.
+ * Manage » Logs » App Logs (Log/query and Log/clear, App\Jmap\Types\Logs; downloads from
+ * App\Http\Controllers\AppLogsController): only files in the log folder can be read,
+ * downloaded or deleted.
  */
 class AppLogsTest extends FeatureTestCase
 {
@@ -41,8 +42,13 @@ class AppLogsTest extends FeatureTestCase
     public function testViewAndDownloadLog()
     {
         // A log beside the Logs.
-        $this->logsPage(['l' => Crypt::encrypt('laravel.log')])->assertStatus(200)->assertSee('Something broke')
-            ->assertSeeInOrder(['>Logs</h2>', '>App Logs</h2>'], false);
+        $page = $this->logsPage(['file' => 'laravel.log'])->assertSeeInOrder(['>Logs</h2>', '>App Logs</h2>'], false);
+        $this->logPage($page)->assertSee('Something broke');
+        $log = $this->logAnswer($page);
+        $this->assertEqualsCanonicalizing(['laravel.log', 'other.log'], array_column($log['filters'][0]['options'], 0));
+        $this->assertSame('laravel.log', $log['file']['name']);
+        $this->assertTrue($log['file']['others']);
+        $this->assertSame('/app-logs/app', parse_url($log['file']['download'], PHP_URL_PATH));
 
         $response = $this->logsPage(['dl' => Crypt::encrypt('other.log')]);
         $response->assertStatus(200);
@@ -53,7 +59,8 @@ class AppLogsTest extends FeatureTestCase
     {
         foreach (['../secret.txt', $this->dir.'/secret.txt', 'missing.log'] as $name) {
             $this->logsPage(['dl' => Crypt::encrypt($name)])->assertStatus(404);
-            $this->logsPage(['del' => Crypt::encrypt($name)])->assertStatus(404);
+            $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/clear', ['name' => 'app', 'file' => $name]));
+            $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/query', ['name' => 'app', 'filter' => ['file' => $name]]));
         }
         $this->logsPage(['dl' => 'not-encrypted'])->assertStatus(404);
 
@@ -62,15 +69,11 @@ class AppLogsTest extends FeatureTestCase
 
     public function testDeleteAndDeleteAll()
     {
-        $this->logsPage(['del' => Crypt::encrypt('other.log')])->assertRedirect();
+        $this->logApi($this->admin, 'Log/clear', ['name' => 'app', 'file' => 'other.log']);
         $this->assertFileDoesNotExist($this->dir.'/logs/other.log');
-
-        // Deleting all needs the CSRF token.
-        $this->logsPage(['delall' => 'true', '_token' => 'wrong'])->assertStatus(200);
         $this->assertFileExists($this->dir.'/logs/laravel.log');
 
-        \Session::start();
-        $this->logsPage(['delall' => 'true', '_token' => csrf_token()])->assertRedirect();
+        $this->logApi($this->admin, 'Log/clear', ['name' => 'app', 'all' => true]);
         $this->assertFileDoesNotExist($this->dir.'/logs/laravel.log');
         $this->assertFileExists($this->dir.'/secret.txt');
     }
@@ -86,14 +89,32 @@ class AppLogsTest extends FeatureTestCase
         }
         $lines .= "[2026-10-01 12:00:00] production.ERROR: Mailbox fetch failed\n";
         file_put_contents($this->dir.'/logs/laravel.log', $lines);
-        $file = Crypt::encrypt('laravel.log');
+        $file = 'laravel.log';
 
-        $this->logsPage(['l' => $file, 'level' => 'error'])->assertStatus(200)
+        $this->logPage($this->logsPage(['file' => $file, 'level' => 'error']))
             ->assertSee('Mailbox fetch failed')->assertDontSee('Routine entry');
-        $this->logsPage(['l' => $file, 'q' => 'entry 007'])->assertSee('Routine entry 007')->assertDontSee('Routine entry 008')->assertDontSee('Mailbox fetch failed');
+        $this->logPage($this->logsPage(['file' => $file, 'q' => 'entry 007']))->assertSee('Routine entry 007')->assertDontSee('Routine entry 008')->assertDontSee('Mailbox fetch failed');
 
         // 61 records: the newest 50, then the rest on page 2.
-        $this->logsPage(['l' => $file])->assertSee('Mailbox fetch failed')->assertSee('Routine entry 012')->assertDontSee('Routine entry 011');
-        $this->logsPage(['l' => $file, 'page' => 2])->assertSee('Routine entry 001')->assertSee('Routine entry 011')->assertDontSee('Mailbox fetch failed');
+        $this->logPage($this->logsPage(['file' => $file]))->assertSee('Mailbox fetch failed')->assertSee('Routine entry 012')->assertDontSee('Routine entry 011');
+        $this->logPage($this->logsPage(['file' => $file, 'page' => 2]))->assertSee('Routine entry 001')->assertSee('Routine entry 011')->assertDontSee('Mailbox fetch failed');
+        $second = $this->logApi($this->admin, 'Log/query', ['name' => 'app', 'filter' => ['file' => $file], 'position' => 50]);
+        $this->assertSame([50, 50, 61, 11], [$second['position'], $second['limit'], $second['total'], count($second['entries'])]);
+        $this->assertSame(['level' => [['text' => 'Info', 'badge' => 'neutral']], 'date' => '2026-10-01 10:11:00', 'message' => [['text' => 'production', 'muted' => true], ['text' => 'Routine entry 011']]],
+            $second['entries'][0]['cells']);
+    }
+
+    public function testEmptyAndPlainFiles()
+    {
+        file_put_contents($this->dir.'/logs/queue-jobs.log', '');
+        $empty = $this->logApi($this->admin, 'Log/query', ['name' => 'app', 'filter' => ['file' => 'queue-jobs.log']]);
+        $this->assertSame([0, []], [$empty['total'], $empty['entries']]);
+
+        // A file in another format is shown line by line, newest first, without its blank lines.
+        file_put_contents($this->dir.'/logs/queue-jobs.log', "Worker started\n\nWorker STOPPED\n");
+        $plain = $this->logApi($this->admin, 'Log/query', ['name' => 'app', 'filter' => ['file' => 'queue-jobs.log']]);
+        $this->assertSame(['date', 'message'], array_column($plain['columns'], 'id'));
+        $this->assertSame([['date' => '3', 'message' => [['text' => 'Worker STOPPED']]], ['date' => '1', 'message' => [['text' => 'Worker started']]]],
+            array_column($plain['entries'], 'cells'));
     }
 }

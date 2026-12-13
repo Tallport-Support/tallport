@@ -1980,7 +1980,8 @@ h1.settings-toolbar__title {
     font-size: var(--f-text-xs);
     overflow-wrap: anywhere;
 }
-/* Logs (secure/logs, App Logs): which log in a bar, the entries' long text on one line. */
+/* Logs (js/app/logs.js): its filters in a bar, the entries' long text on one line, whole in their
+   Details; while another page loads, the entries dim. */
 .logs-bar {
     flex-wrap: wrap;
     gap: 8px;
@@ -1991,6 +1992,25 @@ h1.settings-toolbar__title {
 }
 .logs-bar__select {
     width: auto;
+}
+.logs-bar__search {
+    flex: 1 1 220px;
+    max-width: 360px;
+}
+.logs-results[aria-busy='true'] > * {
+    opacity: 0.6;
+    transition: opacity 0.2s 0.2s;
+}
+.logs-pre {
+    max-height: 400px;
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--f-text-xs);
+}
+.logs-file-actions {
+    margin-top: 16px;
 }
 .logs-table {
     --f-table-cell-padding: 8px 10px;
@@ -2011,8 +2031,7 @@ h1.settings-toolbar__title {
         text-overflow: ellipsis;
         white-space: nowrap;
     }
-    .ai-log .logs-table th,
-    .channel-log .logs-table th {
+    .logs-table th {
         white-space: nowrap;
     }
 }
@@ -2500,57 +2519,6 @@ h1.settings-toolbar__title {
 .layout-2col:has(.settings-form),
 .content-2col:has(.settings-form) {
     background: transparent;
-}
-/* App Logs: a file's records, filtered and paged by the server. */
-.app-logs__toolbar {
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 16px;
-}
-.app-logs__level {
-    width: auto;
-}
-.app-logs__search {
-    flex: 1 1 220px;
-    max-width: 360px;
-}
-.app-logs__date {
-    white-space: nowrap;
-    color: var(--f-secondary);
-}
-.app-logs__text {
-    overflow-wrap: anywhere;
-}
-.app-logs__stack summary {
-    cursor: pointer;
-    color: var(--f-accent);
-    font-size: var(--f-text-sm);
-}
-.app-logs__stack pre {
-    max-height: 400px;
-    margin-top: 6px;
-    white-space: pre-wrap;
-    font-size: var(--f-text-xs);
-}
-.app-logs__actions {
-    margin-top: 16px;
-}
-/* Logs » AI, Outgoing Telegram and Nostr (secure/ai_log, telegram_log, nostr_log): filters in a row; an error on one line, whole in its Details. */
-.logs-bar .f-input {
-    width: auto;
-}
-/* Not recorded (older rows). */
-.ai-log__none,
-.channel-log__none {
-    color: var(--f-tertiary);
-}
-.ai-log .logs-table .f-badge,
-.channel-log .logs-table .f-badge {
-    margin-right: 4px;
-}
-.ai-log__error,
-.channel-log__error {
-    overflow-wrap: anywhere;
 }
 /* Settings » AI: a model's last calls under it (Usage::modelStatus()). */
 .ai-model-status {

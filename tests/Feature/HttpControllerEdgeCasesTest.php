@@ -5,8 +5,6 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\KbArticle;
 use App\Telegram\Telegram;
-use Illuminate\Filesystem\Filesystem;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Tests\FeatureTestCase;
 
@@ -74,25 +72,6 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
         $response->assertJsonPath('status', 'error');
         $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $response->json('msg'));
         $this->assertStringNotContainsString('Could not resolve host: crm.example.org', $response->getContent());
-    }
-
-    // App logs.
-
-    public function testEmptyingALog()
-    {
-        $dir = sys_get_temp_dir().'/tallport-logs-'.uniqid();
-        mkdir($dir, 0777, true);
-        file_put_contents($dir.'/laravel.log', "[2026-10-01 10:00:00] production.ERROR: Something broke\n");
-        config(['logviewer.storage_path' => $dir]);
-
-        try {
-            $this->actingAs($this->admin)->from('/app-logs/app?l=x')->get('/app-logs/app?clean='.urlencode(Crypt::encrypt('laravel.log')))
-                ->assertRedirect('/app-logs/app?l=x');
-            $this->assertFileExists($dir.'/laravel.log');
-            $this->assertSame('', file_get_contents($dir.'/laravel.log'));
-        } finally {
-            (new Filesystem())->deleteDirectory($dir);
-        }
     }
 
     // All Mailboxes.

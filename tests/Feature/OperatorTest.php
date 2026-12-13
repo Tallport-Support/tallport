@@ -65,6 +65,10 @@ class OperatorTest extends FeatureTestCase
         foreach (array_keys(\App\Jmap\Types\SystemStatus::RUNS) as $action) {
             $this->assertSame(['error' => 'forbidden'], $this->systemRun($this->admin, $action), $action);
         }
+        // The application's log files too; the other logs stay theirs.
+        $this->assertSame(['error' => 'forbidden'], $this->logApi($this->admin, 'Log/query', ['name' => 'app']));
+        $this->assertSame(['error' => 'forbidden'], $this->logApi($this->admin, 'Log/clear', ['name' => 'app', 'all' => true]));
+        $this->assertSame('ai', $this->logApi($this->admin, 'Log/query', ['name' => 'ai'])['name']);
 
         $this->actingAs($operator)->get(route('system'))->assertOk();
         $this->actingAs($operator)->get(route('modules'))->assertOk();

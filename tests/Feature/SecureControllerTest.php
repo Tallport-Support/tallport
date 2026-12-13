@@ -32,14 +32,20 @@ class SecureControllerTest extends FeatureTestCase
 
         $response = $this->actingAs($this->admin)->get('/app-logs/'.ActivityLog::NAME_USER);
 
-        $response->assertStatus(200)
+        $this->logPage($response)
             ->assertSee('Logged in')
             ->assertSee('Custom event')
             ->assertSee('Ada Admin')
             ->assertSee('Casey Buyer')
             ->assertSee('192.0.2.10')
-            ->assertSee('192.0.2.20')
-            ->assertSee('{"attempts":3}');
+            ->assertSee('192.0.2.20');
+        // Columns that have something on the page; the customer's entry with its properties.
+        $log = $this->logAnswer($response);
+        $this->assertSame(['date', 'customer', 'event', 'ip', 'context', 'user'], array_column($log['columns'], 'id'));
+        $this->assertSame('event', $log['long']);
+        $this->assertSame('{"attempts":3}', $log['entries'][0]['cells']['context']);
+        $this->assertSame([['text' => 'Casey Buyer', 'url' => $customer->url(), 'title' => null]], $log['entries'][0]['cells']['customer']);
+        $this->assertTrue($log['clearable']);
     }
 
     public function testOutgoingEmailsOfOneMessage()
@@ -52,12 +58,11 @@ class SecureControllerTest extends FeatureTestCase
         SendLog::log($first->threads()->first()->id, 'm1@example.org', 'first-recipient@example.org', SendLog::MAIL_TYPE_EMAIL_TO_CUSTOMER, SendLog::STATUS_ACCEPTED);
         SendLog::log($second->threads()->first()->id, 'm2@example.org', 'second-recipient@example.org', SendLog::MAIL_TYPE_EMAIL_TO_CUSTOMER, SendLog::STATUS_ACCEPTED);
 
-        $all = $this->actingAs($this->admin)->get('/app-logs/out_emails');
-        $all->assertStatus(200)->assertSee('first-recipient@example.org')->assertSee('second-recipient@example.org');
-        $all->assertSee('#'.$first->number.'</a>', false);
+        $all = $this->logPage($this->actingAs($this->admin)->get('/app-logs/out_emails'));
+        $all->assertSee('first-recipient@example.org')->assertSee('second-recipient@example.org');
+        $all->assertSee('"text":"#'.$first->number.'"', false);
 
-        $this->actingAs($this->admin)->get('/app-logs/out_emails?thread_id='.$first->threads()->first()->id)
-            ->assertStatus(200)
+        $this->logPage($this->actingAs($this->admin)->get('/app-logs/out_emails?thread_id='.$first->threads()->first()->id))
             ->assertSee('first-recipient@example.org')
             ->assertDontSee('second-recipient@example.org');
     }
@@ -67,15 +72,17 @@ class SecureControllerTest extends FeatureTestCase
         SendLog::log(null, 'm1@example.org', 'recipient@example.org', SendLog::MAIL_TYPE_EMAIL_TO_CUSTOMER, SendLog::STATUS_ACCEPTED);
         activity()->causedBy($this->admin)->useLog(ActivityLog::NAME_USER)->log(ActivityLog::DESCRIPTION_USER_LOGIN);
 
-        $this->actingAs($this->admin)->get('/app-logs')
-            ->assertStatus(200)
+        $this->logPage($this->actingAs($this->admin)->get('/app-logs'))
             ->assertSee('recipient@example.org')
             ->assertDontSee('Logged in');
 
         // Outgoing emails can't be cleared.
-        \Session::start();
-        $this->actingAs($this->admin)->post('/app-logs', ['_token' => csrf_token(), 'action' => 'clean'])
-            ->assertRedirect(route('logs', ['name' => ActivityLog::NAME_OUT_EMAILS]));
+        $this->assertFalse($this->logAnswer($this->get('/app-logs'))['clearable']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/clear', ['name' => ActivityLog::NAME_OUT_EMAILS]));
+        // Administrators' only; filters it knows.
+        $this->assertSame(['error' => 'forbidden'], $this->logApi($this->createUser(), 'Log/query', ['name' => ActivityLog::NAME_OUT_EMAILS]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/query', ['name' => ActivityLog::NAME_OUT_EMAILS, 'filter' => ['color' => 'red']]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->logApi($this->admin, 'Log/query', ['name' => '../etc']));
         $this->assertSame(1, SendLog::count());
         $this->assertSame(1, ActivityLog::where('log_name', ActivityLog::NAME_USER)->count());
     }
@@ -85,10 +92,8 @@ class SecureControllerTest extends FeatureTestCase
         activity()->causedBy($this->admin)->useLog(ActivityLog::NAME_USER)->log(ActivityLog::DESCRIPTION_USER_LOGIN);
         activity()->useLog(ActivityLog::NAME_SYSTEM)->log(ActivityLog::DESCRIPTION_SYSTEM_ERROR);
 
-        \Session::start();
-        $this->actingAs($this->admin)->post('/app-logs/'.ActivityLog::NAME_USER, ['_token' => csrf_token(), 'action' => 'clean'])
-            ->assertRedirect(route('logs', ['name' => ActivityLog::NAME_USER]))
-            ->assertSessionHas('flash_success_floating', 'Log successfully cleared');
+        $this->assertSame(['error' => 'forbidden'], $this->logApi($this->createUser(), 'Log/clear', ['name' => ActivityLog::NAME_USER]));
+        $this->assertSame('Log successfully cleared', $this->logApi($this->admin, 'Log/clear', ['name' => ActivityLog::NAME_USER])['message']);
 
         $this->assertSame(0, ActivityLog::where('log_name', ActivityLog::NAME_USER)->count());
         $this->assertSame(1, ActivityLog::where('log_name', ActivityLog::NAME_SYSTEM)->count());
