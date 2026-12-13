@@ -31,17 +31,9 @@
     "MailboxesController@ajax": [
         "mute"
     ],
-    "SavedRepliesController@ajax": [
-        "get",
-        "save_from_reply",
-        "template"
-    ],
     "SystemController@ajax": [
         "check_updates",
         "update",
         "update_status"
-    ],
-    "WorkflowsController@ajax": [
-        "run"
     ]
 }

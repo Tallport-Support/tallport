@@ -3,6 +3,7 @@
 namespace App\Jmap\Types;
 
 use App\Attachment;
+use App\Conversation;
 use App\Jmap\Blobs;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Validator;
  * it is (parentId), whether it's in every mailbox (isGlobal), put in every new reply (isDefault) or
  * sent as written (asWritten), its text (HTML; in Markdown, textMarkdown) and files. set creates,
  * changes and deletes them: a deleted one's files go too, and what's under it moves up. sort puts
- * one level in a new order.
+ * one level in a new order. render gives one as it's put in a reply, to whoever may use it.
  */
 class SavedReplies extends Type
 {
@@ -118,6 +119,47 @@ class SavedReplies extends Type
         }
 
         return ['accountId' => Session::ACCOUNT_ID, 'newState' => $this->state($mailbox)];
+    }
+
+    /**
+     * A saved reply put in a reply, for whoever may use it (SavedReply::canUse()): in the mailbox
+     * the reply is written in (mailboxId, one the user sees), the saved reply (id; null: the
+     * mailbox's default, if any), its variables filled in for the conversation (conversationId, if
+     * the user sees it). Its text (HTML; in Markdown, textMarkdown) and copies of its files for the
+     * reply (attachments: {id, name, size, url}); id null when the mailbox has no default.
+     */
+    public function render(array $arguments)
+    {
+        $mailbox_id = $arguments['mailboxId'] ?? null;
+        $mailbox = is_string($mailbox_id) && ctype_digit($mailbox_id) ? Mailbox::find($mailbox_id) : null;
+        if (!$mailbox || !in_array($mailbox->id, $this->mailboxIds(), true)) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+        $id = $arguments['id'] ?? null;
+        if ($id !== null && (!is_string($id) || !ctype_digit($id))) {
+            throw new MethodError('invalidArguments', 'id is a saved reply\'s ID, or null for the mailbox\'s default.');
+        }
+        $saved_reply = $id === null ? SavedReply::template($mailbox->id) : SavedReply::find($id);
+        if (!$saved_reply || !$saved_reply->canUse($this->user)) {
+            if ($id !== null) {
+                throw new MethodError('notFound', __('Saved reply not found'));
+            }
+
+            return ['accountId' => Session::ACCOUNT_ID, 'id' => null];
+        }
+        $conversation_id = $arguments['conversationId'] ?? null;
+        $conversation = is_string($conversation_id) && ctype_digit($conversation_id) ? Conversation::find($conversation_id) : null;
+        if ($conversation && !$this->user->can('view', $conversation)) {
+            $conversation = null;
+        }
+
+        return [
+            'accountId'    => Session::ACCOUNT_ID,
+            'id'           => (string) $saved_reply->id,
+            'text'         => $saved_reply->render($mailbox, $this->user, $conversation),
+            'textMarkdown' => $saved_reply->renderMarkdown($mailbox, $this->user, $conversation),
+            'attachments'  => $saved_reply->copyAttachments(),
+        ];
     }
 
     /**

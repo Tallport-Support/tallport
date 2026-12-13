@@ -176,7 +176,6 @@ Route::get('/kb/{id}/edit', 'KnowledgeBaseController@edit')->name('kb.edit');
 Route::get('/workflows', 'WorkflowsController@globalIndex')->name('workflows');
 Route::get('/workflows/new', 'WorkflowsController@globalEdit')->name('workflows.create');
 Route::get('/workflows/{id}', 'WorkflowsController@globalEdit')->name('workflows.update');
-Route::post('/workflows/ajax', ['uses' => 'WorkflowsController@ajax', 'laroute' => true])->name('workflows.ajax');
 
 // Reports
 Route::get('/reports/conversations', 'ReportsController@conversations')->name('reports.conversations');
@@ -187,7 +186,6 @@ Route::get('/mailbox/all/{folder_id?}', 'AllMailboxesController@view')->where('f
 Route::get('/mailbox/all/{folder_id}/{number}/{thread_id?}', 'AllMailboxesController@view')->where(['folder_id' => '[a-z]+|-?\d+', 'number' => '\d+', 'thread_id' => '\d+'])->name('mailboxes.all.conversation');
 Route::get('/chat', 'MailboxesController@teamChatOpen')->name('team_chat');
 Route::get('/chat/{id}', 'MailboxesController@teamChat')->name('mailboxes.team_chat');
-Route::post('/saved-replies/ajax', ['uses' => 'SavedRepliesController@ajax', 'laroute' => true])->name('saved_replies.ajax');
 Route::post('/mailbox/ajax', ['uses' => 'MailboxesController@ajax', 'laroute' => true])->name('mailboxes.ajax');
 Route::get('/mailbox/oauth/{id}/{in_out}/{provider}', ['uses' => 'MailboxesController@oauth'])->name('mailboxes.oauth');
 Route::get('/mailbox/oauth', ['uses' => 'MailboxesController@oauth'])->name('mailboxes.oauth_callback');

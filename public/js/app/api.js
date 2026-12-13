@@ -72,12 +72,13 @@ export function byId(responses) {
     return found;
 }
 
-/** A call's result; its error thrown, with its type. */
+/** A call's result; its error thrown, with its type and description. */
 export function result(responses, id) {
     const response = responses[id];
     if (!response || response[0] === 'error') {
         const error = new Error('API ' + id);
         error.type = response ? response[1].type : null;
+        error.description = response ? response[1].description || null : null;
         throw error;
     }
     return response[1];

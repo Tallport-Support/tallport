@@ -134,14 +134,16 @@ export function Toolbar() {
     };
     const runWorkflow = async workflow => {
         const rows = rowIds();
-        const response = await window.Tallport.post(urls().workflows_ajax, { action: 'run', workflow_id: workflow.id, conversation_id: conversation.id }).catch(() => null);
-        if (!response || response.status !== 'success') {
-            toast((response && response.msg) || label('error'), { tone: 'danger' });
+        let ran;
+        try {
+            ran = result(await api([['Workflow/run', { workflowId: String(workflow.id), conversationId: String(conversation.id) }, 'r']]), 'r');
+        } catch (error) {
+            toast(error.description || label('error'), { tone: 'danger' });
             return;
         }
-        toast(response.msg_success, { tone: 'success' });
+        toast(ran.message, { tone: 'success' });
         window.TallportInbox && window.TallportInbox.changed();
-        if (response.redirect_url) {
+        if (!ran.visible) {
             // No longer theirs to see.
             openNext(conversation.id, { rows });
             store.remove([conversation.id]);

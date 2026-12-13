@@ -37,9 +37,12 @@ class SavedRepliesControllerTest extends FeatureTestCase
         return $saved_reply;
     }
 
-    protected function ajax($user, array $data)
+    /**
+     * A saved reply as it goes in a reply in the mailbox (SavedReply/render), as the user.
+     */
+    protected function render($user, array $arguments, $mailbox = null)
     {
-        return $this->postAjax($user, route('saved_replies.ajax'), $data);
+        return $this->savedReplies($user, $mailbox ?: $this->mailbox, 'render', $arguments);
     }
 
     /**
@@ -85,10 +88,10 @@ class SavedRepliesControllerTest extends FeatureTestCase
         $other_mailbox = $this->createMailbox([], ['name' => 'Sales']);
         $saved_reply = $this->savedReply('Sales pitch', null, $other_mailbox);
 
-        $this->ajax($this->agent, ['action' => 'get', 'mailbox_id' => $other_mailbox->id, 'saved_reply_id' => $saved_reply->id])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
-        $this->ajax($this->agent, ['action' => 'nonsense'])
-            ->assertJson(['status' => 'error', 'msg' => 'Unknown error occurred']);
+        $this->assertSame(['error' => 'forbidden'], $this->render($this->agent, ['id' => (string) $saved_reply->id], $other_mailbox));
+        $this->assertSame(['error' => 'notFound'], $this->render($this->agent, ['id' => (string) $saved_reply->id]), 'Not shared with their mailbox.');
+        $this->assertSame(['error' => 'invalidArguments'], $this->render($this->agent, ['id' => 7]));
+        $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($this->agent, 'SavedReply/render', ['mailboxId' => 'nonsense', 'id' => null]));
     }
 
     /**
@@ -103,11 +106,10 @@ class SavedRepliesControllerTest extends FeatureTestCase
         $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $this->mailbox->email, 'subject' => 'Visible']));
         $visible = Conversation::where('mailbox_id', $this->mailbox->id)->first();
 
-        $text = $this->ajax($this->agent, ['action' => 'get', 'mailbox_id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id, 'conversation_id' => $hidden->id])
-            ->assertJsonPath('status', 'success')->json('text');
+        $text = $this->render($this->agent, ['id' => (string) $saved_reply->id, 'conversationId' => (string) $hidden->id])['text'];
         $this->assertStringContainsString('{%conversation.number%}', $text);
 
-        $text = $this->ajax($this->agent, ['action' => 'get', 'mailbox_id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id, 'conversation_id' => $visible->id])->json('text');
+        $text = $this->render($this->agent, ['id' => (string) $saved_reply->id, 'conversationId' => (string) $visible->id])['text'];
         $this->assertStringContainsString('Ticket #'.$visible->number, $text);
     }
 
@@ -115,12 +117,13 @@ class SavedRepliesControllerTest extends FeatureTestCase
     {
         $this->savedReply('Thanks');
 
-        $this->ajax($this->agent, ['action' => 'save_from_reply', 'mailbox_id' => $this->mailbox->id, 'name' => 'Mine', 'text' => '<p>x</p>'])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
-        $this->ajax($this->admin, ['action' => 'save_from_reply', 'mailbox_id' => $this->mailbox->id, 'name' => '  ', 'text' => '<p>x</p>'])
-            ->assertJson(['status' => 'error', 'msg' => 'Enter a name']);
-        $this->ajax($this->admin, ['action' => 'save_from_reply', 'mailbox_id' => $this->mailbox->id, 'name' => 'Thanks', 'text' => '<p>x</p>'])
-            ->assertJson(['status' => 'error', 'msg' => 'A saved reply with this name already exists in this mailbox.']);
+        // The editor's menu saves the reply written with SavedReply/set.
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $this->mailbox, 'set', ['create' => ['reply' => ['name' => 'Mine', 'text' => '<p>x</p>']]]));
+        $this->assertSame(['name'], $this->saveSavedReply($this->admin, $this->mailbox, ['name' => '  ', 'text' => '<p>x</p>'])['properties']);
+        $this->assertSame(
+            ['name' => 'A saved reply with this name already exists in this mailbox.'],
+            $this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Thanks', 'text' => '<p>x</p>'])['messages']
+        );
         $this->assertSame(1, SavedReply::where('mailbox_id', $this->mailbox->id)->count());
     }
 

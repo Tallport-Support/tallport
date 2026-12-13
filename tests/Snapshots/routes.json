@@ -2517,21 +2517,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "saved-replies/ajax",
-        "name": "saved_replies.ajax",
-        "action": "SavedRepliesController@ajax",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "search",
@@ -3099,21 +3084,6 @@
         "uri": "workflows",
         "name": "workflows",
         "action": "WorkflowsController@globalIndex",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "workflows/ajax",
-        "name": "workflows.ajax",
-        "action": "WorkflowsController@ajax",
         "middleware": [
             "web",
             "auth"

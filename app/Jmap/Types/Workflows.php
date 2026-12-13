@@ -12,6 +12,7 @@ use App\User;
 use App\Workflow;
 use App\Workflows\Actions;
 use App\Workflows\Conditions;
+use App\Workflows\Runner;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Validator;
  * rows: {type, operator, value}) and actions (groups of one row; an email's value an object), and
  * on how many conversations it ran (ranOn). set creates, changes and deletes them; one saved on
  * and for existing conversations runs on those in the background. sort puts them in a new order.
+ * run runs a manual one on a conversation, for whoever sees it.
  */
 class Workflows extends Type
 {
@@ -365,6 +367,35 @@ class Workflows extends Type
             'conditions'      => $workflow->getConditions(),
             'actions'         => $actions,
             'ranOn'           => $workflow->isAutomatic() ? $ran_on : null,
+        ];
+    }
+
+    /**
+     * Runs an active manual workflow (workflowId) on a conversation the user sees (conversationId)
+     * of its mailbox: what to say (message), and whether they still see the conversation (visible).
+     */
+    public function run(array $arguments)
+    {
+        $workflow_id = $arguments['workflowId'] ?? null;
+        $conversation_id = $arguments['conversationId'] ?? null;
+        if (!is_string($workflow_id) || !ctype_digit($workflow_id) || !is_string($conversation_id) || !ctype_digit($conversation_id)) {
+            throw new MethodError('invalidArguments', 'workflowId and conversationId are IDs.');
+        }
+        $workflow = Workflow::find($workflow_id);
+        $conversation = Conversation::find($conversation_id);
+        if (!$workflow || !$conversation || $workflow->isAutomatic() || !$workflow->active
+            || ($workflow->mailbox_id && $workflow->mailbox_id != $conversation->mailbox_id)
+            || !$this->user->can('view', $conversation)
+        ) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+        Runner::runManual($workflow, [$conversation], $this->user);
+        $conversation = Conversation::find($conversation->id);
+
+        return [
+            'accountId' => Session::ACCOUNT_ID,
+            'message'   => __('Workflow :workflow has run', ['workflow' => $workflow->name]),
+            'visible'   => $conversation && $this->user->can('view', $conversation),
         ];
     }
 

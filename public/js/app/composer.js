@@ -519,8 +519,8 @@ function ComposerFor({ conversation, context, chat }) {
         if (!context.template) {
             return;
         }
-        post(urls().saved_replies, { action: 'template', mailbox_id: context.mailboxId, conversation_id: conversation.id }).then(async response => {
-            if (!window.Tallport.isSuccess(response) || !response.text) {
+        renderSavedReply(context, conversation, null).then(async reply => {
+            if (!reply.id || !reply.text) {
                 return;
             }
             await whenEditor(generation);
@@ -528,15 +528,15 @@ function ComposerFor({ conversation, context, chat }) {
                 return;
             }
             update({ templatePending: true });
-            setEditor(response.text, response.markdown);
-            addAttachments(response.attachments || []);
+            setEditor(reply.text, reply.textMarkdown);
+            addAttachments(reply.attachments || []);
             // The template alone isn't a reply being written (realtime.js), nor a draft.
             setTimeout(() => {
                 body.current = editorValue();
                 dirty.current = false;
                 update({ templatePending: false, templateText: textOf(body.current) });
             }, 50);
-        });
+        }, () => {});
     };
 
     /** A reply turned into a note or the other way round: its text and files stay; a reply's draft goes, a note becomes one. */
@@ -1340,6 +1340,17 @@ export function Footer({ context, form, update, isNote, isForward, hasChannel, s
     </div>`;
 }
 
+/**
+ * A saved reply as it goes in a reply (id; null: the mailbox's default), its variables filled in for
+ * the conversation (SavedReply/render): { id, text, textMarkdown, attachments }.
+ */
+async function renderSavedReply(context, conversation, id) {
+    const answers = await api([['SavedReply/render', {
+        mailboxId: String(context.mailboxId), id: id === null ? null : String(id), conversationId: conversation && conversation.id ? String(conversation.id) : null,
+    }, 'r']]);
+    return result(answers, 'r');
+}
+
 /** Saved replies and knowledge base articles, each a searchable list in a floating panel. */
 export function Pickers({ context, conversation, inline, body, markdown }) {
     return html`<${Picker}
@@ -1350,12 +1361,10 @@ export function Pickers({ context, conversation, inline, body, markdown }) {
             items=${context.savedReplies.map(item => ({ ...item, search: (item.path + ' ' + item.name).toLowerCase() }))}
             empty=${label('no_saved_replies')}
             render=${(item, query) => [query && item.path ? html`<span class="f-muted">${item.path} › </span>` : null, item.name]}
-            pick=${item => post(urls().saved_replies, { action: 'get', saved_reply_id: item.id, mailbox_id: context.mailboxId, conversation_id: conversation.id }).then(response => {
-                if (window.Tallport.result(response)) {
-                    insertEditor(response.text || '', response.markdown);
-                    window.dispatchEvent(new CustomEvent('composer-saved-reply', { detail: { id: response.id || item.id, attachments: response.attachments || [] } }));
-                }
-            })}
+            pick=${item => renderSavedReply(context, conversation, item.id).then(reply => {
+                insertEditor(reply.text || '', reply.textMarkdown);
+                window.dispatchEvent(new CustomEvent('composer-saved-reply', { detail: { id: reply.id, attachments: reply.attachments || [] } }));
+            }, error => toast(error.description || label('error'), { tone: 'danger' }))}
             footer=${context.canSaveReplies ? close => html`<${SaveAsReply} context=${context} body=${body} markdown=${markdown} close=${close} />` : null}
         />${context.articles.length ? html`<${Picker}
             class="kb-picker"
@@ -1434,14 +1443,17 @@ function SaveAsReply({ context, body, markdown, close }) {
         if (!name.trim()) {
             return;
         }
-        const data = { action: 'save_from_reply', mailbox_id: context.mailboxId, name };
-        data[markdown ? 'text_markdown' : 'text'] = body.current;
-        post(urls().saved_replies, data).then(response => {
-            if (window.Tallport.result(response)) {
-                setName('');
-                close();
+        const reply = { name, [markdown ? 'textMarkdown' : 'text']: body.current };
+        api([['SavedReply/set', { mailboxId: String(context.mailboxId), create: { reply } }, 's']]).then(answers => {
+            const refused = result(answers, 's').notCreated;
+            if (refused && refused.reply) {
+                toast(refused.reply.description || label('error'), { tone: 'danger' });
+                return;
             }
-        });
+            toast(label('saved'), { tone: 'success' });
+            setName('');
+            close();
+        }, error => toast(error.description || label('error'), { tone: 'danger' }));
     };
     return html`<div class="f-input-group editor-picker__save">
         <input type="text" class="f-input" maxlength="75" value=${name} placeholder=${label('name')} aria-label=${label('save_as_saved_reply')}

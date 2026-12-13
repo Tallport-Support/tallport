@@ -115,7 +115,6 @@ class BrowserApp
                 'clone_conversation' => route('conversations.clone_conversation.submit', ['mailbox_id' => ':mailbox', 'from_thread_id' => ':thread']),
                 // The composer's (js/app/composer.js).
                 'upload'             => route('conversations.upload'),
-                'saved_replies'      => route('saved_replies.ajax'),
                 'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),
                 'reply_translation'  => route('ai.translations.reply', ['id' => ':id']),
                 // The customer inspector's and the list's toolbar (js/app/inspector.js, listbar.js).
@@ -126,7 +125,6 @@ class BrowserApp
                 'conversations_ajax'     => route('conversations.ajax'),
                 'mailboxes_ajax'         => route('mailboxes.ajax'),
                 'mailbox_settings'       => route('mailboxes.update', ['id' => ':id']),
-                'workflows_ajax'         => route('workflows.ajax'),
                 // The search and customer pages (js/app/search.js, customer.js).
                 'search'                 => route('conversations.search'),
                 'customer_merge'         => route('customers.merge', ['id' => ':id']),

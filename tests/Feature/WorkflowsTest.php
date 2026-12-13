@@ -221,9 +221,9 @@ class WorkflowsTest extends FeatureTestCase
         $page = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)
             ->assertDontSee(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]), false);
         $this->assertSame([['id' => (string) $everywhere->id, 'name' => 'Everywhere']], $this->paneData($page)['details']['workflows']);
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $workflow->id, 'conversation_id' => $conversation->id])->assertJsonPath('status', 'error');
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $everywhere->id, 'conversation_id' => $conversation->id])
-            ->assertJsonPath('status', 'success')->assertJsonPath('msg_success', 'Workflow Everywhere has run');
+        $run = fn ($workflow) => $this->mailboxApi($this->agent, 'Workflow/run', ['workflowId' => (string) $workflow->id, 'conversationId' => (string) $conversation->id]);
+        $this->assertSame(['error' => 'forbidden'], $run($workflow), 'Not a manual one.');
+        $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'message' => 'Workflow Everywhere has run', 'visible' => true], $run($everywhere));
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
         $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent, $this->mailbox, 'set', ['destroy' => [(string) $workflow->id]]));
         $this->assertSame([(string) $workflow->id], $this->workflows($admin, $this->mailbox, 'set', ['destroy' => [(string) $workflow->id]])['destroyed']);

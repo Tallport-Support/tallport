@@ -241,27 +241,30 @@ class WorkflowsControllerTest extends FeatureTestCase
         $other = $this->createMailbox();
         $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), $other, 'get'));
 
-        $this->postAjax($this->admin, route('workflows.ajax'), ['action' => 'nonsense'])
-            ->assertJson(['status' => 'error', 'msg' => 'Unknown action']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->runWorkflow($this->agent, 'nonsense', $own->id));
     }
 
-    public function testRunThatDeletesTheConversationRedirectsToTheMailbox()
+    /**
+     * A manual workflow run from the conversation's menu (Workflow/run) as the user.
+     */
+    protected function runWorkflow($user, $workflow_id, $conversation_id)
+    {
+        return $this->mailboxApi($user, 'Workflow/run', ['workflowId' => (string) $workflow_id, 'conversationId' => (string) $conversation_id]);
+    }
+
+    /**
+     * A run that deletes the conversation: no longer theirs to see (the toolbar opens the next one).
+     */
+    public function testRunThatDeletesTheConversationIsNoLongerVisible()
     {
         $global = $this->workflow('Purge', Workflow::TYPE_MANUAL, [[['type' => 'delete_forever', 'value' => '']]], null);
         $conversation = $this->conversation();
 
-        $response = $this->postAjax($this->agent, route('workflows.ajax'), [
-            'action' => 'run', 'workflow_id' => $global->id, 'conversation_id' => $conversation->id, 'mailbox_id' => $this->mailbox->id,
-        ]);
-
-        $response->assertJson(['status' => 'success', 'redirect_url' => route('mailboxes.view', ['id' => $this->mailbox->id])]);
+        $this->assertFalse($this->runWorkflow($this->agent, $global->id, $conversation->id)['visible']);
         $this->assertNull(Conversation::find($conversation->id));
 
-        // A mailbox's workflow: to its mailbox.
         $own = $this->workflow('Purge here', Workflow::TYPE_MANUAL, [[['type' => 'delete_forever', 'value' => '']]], $this->mailbox->id);
-        $conversation = $this->conversation();
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $own->id, 'conversation_id' => $conversation->id])
-            ->assertJson(['status' => 'success', 'redirect_url' => route('mailboxes.view', ['id' => $this->mailbox->id])]);
+        $this->assertFalse($this->runWorkflow($this->agent, $own->id, $this->conversation()->id)['visible']);
     }
 
     public function testRunThatKeepsTheConversationStays()
@@ -269,9 +272,7 @@ class WorkflowsControllerTest extends FeatureTestCase
         $global = $this->workflow('Close', Workflow::TYPE_MANUAL, [[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]], null);
         $conversation = $this->conversation();
 
-        $response = $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $global->id, 'conversation_id' => $conversation->id]);
-
-        $response->assertJson(['status' => 'success']);
-        $this->assertArrayNotHasKey('redirect_url', $response->json());
+        $this->assertTrue($this->runWorkflow($this->agent, $global->id, $conversation->id)['visible']);
+        $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
     }
 }

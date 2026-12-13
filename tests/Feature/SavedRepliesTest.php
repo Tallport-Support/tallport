@@ -47,9 +47,12 @@ class SavedRepliesTest extends FeatureTestCase
         return $saved_reply;
     }
 
-    protected function ajax($user, $data)
+    /**
+     * A saved reply as it goes in a reply in the mailbox (SavedReply/render), as the user.
+     */
+    protected function render($user, array $arguments)
     {
-        return $this->postAjax($user, route('saved_replies.ajax'), $data);
+        return $this->savedReplies($user, $this->mailbox, 'render', $arguments);
     }
 
     public function testManage()
@@ -147,8 +150,9 @@ class SavedRepliesTest extends FeatureTestCase
         $this->assertSame(['', '', 'Global category'], $menu->pluck('path')->all());
 
         // Under a global category: usable everywhere. Others' private: not.
-        $this->ajax($this->agent, ['action' => 'get', 'saved_reply_id' => $under_global->id, 'mailbox_id' => $this->mailbox->id])->assertJsonPath('status', 'success');
-        $this->ajax($this->agent, ['action' => 'get', 'saved_reply_id' => $private->id, 'mailbox_id' => $this->mailbox->id])->assertJsonPath('status', 'error');
+        $this->assertSame((string) $under_global->id, $this->render($this->agent, ['id' => (string) $under_global->id])['id']);
+        $this->assertSame(['error' => 'notFound'], $this->render($this->agent, ['id' => (string) $private->id]));
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $other, 'render', ['id' => (string) $private->id]), 'Only in a mailbox of theirs.');
     }
 
     public function testVariablesAndFiles()
@@ -160,13 +164,12 @@ class SavedRepliesTest extends FeatureTestCase
         $conversation->customer->first_name = 'Casey & Co';
         $conversation->customer->save();
 
-        $response = $this->ajax($this->agent, ['action' => 'get', 'saved_reply_id' => $reply->id, 'mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id])
-            ->assertJsonPath('status', 'success');
-        $this->assertStringContainsString('Hi Casey &amp; Co, about #'.$conversation->number.'.', $response->json('text'));
-        $without_conversation = $this->ajax($this->agent, ['action' => 'get', 'saved_reply_id' => $reply->id, 'mailbox_id' => $this->mailbox->id]);
-        $this->assertStringContainsString('Hi {%customer.firstName%}', $without_conversation->json('text'), 'Without a customer the variable stays, to be seen.');
+        $rendered = $this->render($this->agent, ['id' => (string) $reply->id, 'conversationId' => (string) $conversation->id]);
+        $this->assertStringContainsString('Hi Casey &amp; Co, about #'.$conversation->number.'.', $rendered['text']);
+        $without_conversation = $this->render($this->agent, ['id' => (string) $reply->id]);
+        $this->assertStringContainsString('Hi {%customer.firstName%}', $without_conversation['text'], 'Without a customer the variable stays, to be seen.');
 
-        $copy = Attachment::find(decrypt($response->json('attachments.0.id')));
+        $copy = Attachment::find(decrypt($rendered['attachments'][0]['id']));
         $this->assertNotSame($file->id, $copy->id, 'A copy: the saved reply keeps its file.');
         $this->assertSame('Terms', $copy->getFileContents());
         $this->assertNotNull(Attachment::find($file->id));
@@ -174,14 +177,13 @@ class SavedRepliesTest extends FeatureTestCase
 
     public function testDefaultTemplateAndSavingAReply()
     {
+        $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'id' => null], $this->render($this->agent, ['id' => null]), 'No default yet.');
         $this->savedReply(['name' => 'Template', 'text' => '<p>Kind regards, {%user.firstName%}</p>', 'auto_load' => true]);
-        $this->ajax($this->agent, ['action' => 'template', 'mailbox_id' => $this->mailbox->id])
-            ->assertJsonPath('status', 'success')->assertJsonPath('text', '<p>Kind regards, '.$this->agent->first_name.'</p>');
+        $this->assertSame('<p>Kind regards, '.$this->agent->first_name.'</p>', $this->render($this->agent, ['id' => null])['text']);
 
-        $this->ajax($this->agent, ['action' => 'save_from_reply', 'mailbox_id' => $this->mailbox->id, 'name' => 'Mine', 'text' => '<p>x</p>'])
-            ->assertJsonPath('status', 'error');
-        $this->ajax($this->admin, ['action' => 'save_from_reply', 'mailbox_id' => $this->mailbox->id, 'name' => 'Mine', 'text' => '<p>From a reply</p>'])
-            ->assertJsonPath('status', 'success')->assertJsonPath('name', 'Mine');
+        // The reply written, saved from the editor's menu (SavedReply/set).
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $this->mailbox, 'set', ['create' => ['reply' => ['name' => 'Mine', 'text' => '<p>x</p>']]]));
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Mine', 'text' => '<p>From a reply</p>']));
         $this->assertSame('<p>From a reply</p>', SavedReply::where('name', 'Mine')->value('text'));
 
         // A deleted mailbox takes its saved replies along.

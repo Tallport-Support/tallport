@@ -62,11 +62,9 @@ class MarkdownTextsTest extends FeatureTestCase
         $conversation = \App\Conversation::where('mailbox_id', $this->mailbox->id)->first();
         $conversation->customer->first_name = 'Ann & Co';
         $conversation->customer->save();
-        $response = $this->postAjax($this->admin, route('saved_replies.ajax'), [
-            'action' => 'get', 'saved_reply_id' => $saved_reply->id, 'mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id,
-        ])->json();
-        $this->assertSame("Hi Ann & Co,\n**thanks** & <i>bye</i>", $response['markdown']);
-        $this->assertStringContainsString('Hi Ann &amp; Co,', $response['text']);
+        $rendered = $this->savedReplies($this->admin, $this->mailbox, 'render', ['id' => (string) $saved_reply->id, 'conversationId' => (string) $conversation->id]);
+        $this->assertSame("Hi Ann & Co,\n**thanks** & <i>bye</i>", $rendered['textMarkdown']);
+        $this->assertStringContainsString('Hi Ann &amp; Co,', $rendered['text']);
 
         // Written in rich text before: edited and inserted as such.
         $saved_reply->text_markdown = null;
@@ -76,9 +74,7 @@ class MarkdownTextsTest extends FeatureTestCase
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id])));
         $this->assertSame([false, '<p style="color:red">Red</p>', null], [$page['savedReply']['list'][0]['isMarkdown'], $page['savedReply']['list'][0]['text'], $page['savedReply']['list'][0]['textMarkdown']]);
         $this->assertSame('Switch to Markdown', $page['labels']['switch_markdown']);
-        $this->assertNull($this->postAjax($this->admin, route('saved_replies.ajax'), [
-            'action' => 'get', 'saved_reply_id' => $saved_reply->id, 'mailbox_id' => $this->mailbox->id,
-        ])->json('markdown'));
+        $this->assertNull($this->savedReplies($this->admin, $this->mailbox, 'render', ['id' => (string) $saved_reply->id])['textMarkdown']);
 
         // Switched and saved: Markdown from then on.
         $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Thanks', 'textMarkdown' => '**Red**'], $saved_reply->id));
