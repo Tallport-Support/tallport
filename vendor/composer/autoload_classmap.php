@@ -221,6 +221,7 @@ return array(
     'App\\Jmap\\SetError' => $baseDir . '/app/Jmap/SetError.php',
     'App\\Jmap\\Types\\Addresses' => $baseDir . '/app/Jmap/Types/Addresses.php',
     'App\\Jmap\\Types\\ApiKeys' => $baseDir . '/app/Jmap/Types/ApiKeys.php',
+    'App\\Jmap\\Types\\AutomaticMessages' => $baseDir . '/app/Jmap/Types/AutomaticMessages.php',
     'App\\Jmap\\Types\\Composers' => $baseDir . '/app/Jmap/Types/Composers.php',
     'App\\Jmap\\Types\\Conversations' => $baseDir . '/app/Jmap/Types/Conversations.php',
     'App\\Jmap\\Types\\Customers' => $baseDir . '/app/Jmap/Types/Customers.php',

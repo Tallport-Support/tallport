@@ -573,6 +573,27 @@ class BrowserApp
             'how_customers' => 'Unknown senders become new customers; link additional public keys on the Nostr tab of a customer profile.',
             'how_replies' => 'Replies are plain text. Attachments are sent as download links.', 'publish_now' => 'Publish Profile Now',
             'publish_title' => 'Publish the profile and relay lists to the relays now',
+            'mailbox_greeting' => 'Mailbox Greeting',
+            'greeting_footer' => 'Shown before the customer writes, on the channels that can: Website Chat, Telegram and Matrix. Email and Nostr can’t.',
+            'greeting_tallport' => 'Built-in Greeting', 'greeting_tallport_help' => '“Hi, how can we help?” in the customer’s language, with their first name when it’s known.',
+            'greeting_own' => 'Your Own Greeting', 'greeting_off' => 'No Greeting', 'your_greeting' => 'Your Greeting',
+            'greeting_footer_webchat' => 'Shown when a visitor opens the chat.', 'greeting_footer_telegram' => 'Sent when the customer taps Start, and shown in the empty chat.',
+            'greeting_footer_matrix' => 'Sent when the bot joins a direct chat.', 'greeting' => 'Greeting', 'mode_mailbox' => 'The Mailbox’s', 'mode_own' => 'Its Own',
+            'greeting_off_note' => 'Off for now: the mailbox has no greeting.',
+            'no_greeting_channels' => 'None of this mailbox’s channels can greet. Website Chat, Telegram and Matrix can, once they’re set up.',
+            'mailbox_auto_reply' => 'Mailbox Auto Reply',
+            'auto_reply_footer' => 'Customers get it in their language if it’s here, else Default. Channels set to The Mailbox’s send it.',
+            'send_auto_reply' => 'Send an Automatic Reply', 'send_auto_reply_help' => 'Once, after a customer’s first message in a new conversation.',
+            'auto_reply_title' => 'Auto Reply', 'auto_reply_off_note' => 'Off for now: the mailbox’s auto reply is off.',
+            'no_channels' => 'This mailbox has no channels yet. Set one up under Channels.', 'default_version' => 'Default', 'subject_field' => 'Subject',
+            'for_email' => 'For email.', 'message_field' => 'Message', 'markdown_vars' => 'Markdown. Variables are filled in for each customer.',
+            'vars_filled' => 'Variables are filled in for each customer.',
+            'plain_vars' => 'Plain text. Variables such as {%customer.firstName%} are filled in for each customer.',
+            'remove_version' => 'Remove :language…', 'remove_version_title' => 'Remove the :language version?',
+            'remove_version_help' => 'Customers writing in it get Default instead.', 'add_language' => 'Add Language',
+            'translate_default' => 'Translate from Default', 'translate_into' => 'Translate Default into :languages?',
+            'translate_replaces' => 'Their text is replaced with Default’s, translated.', 'translate_confirm' => 'Translate',
+            'translated_into' => 'Translated into :languages. Check each before customers get it.', 'write_default_first' => 'Write Default first.',
         ],
     ];
 
@@ -852,6 +873,11 @@ class BrowserApp
         if ($channel) {
             $calls[] = [$channel.'/get', $account, 'channel'];
         }
+        // Greeting or Auto Reply: the mailbox's and its channels'.
+        $messages = ['mailboxes.greeting' => 'greeting', 'mailboxes.auto_reply' => 'autoReply'][(string) $current] ?? null;
+        if ($messages) {
+            $calls[] = ['AutomaticMessages/get', $account + ['properties' => [$messages, 'canTranslate']], 'messages'];
+        }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
         $labels = self::pageLabels('mailboxes');
         $labels['from_name_help'] = strip_tags($labels['from_name_help']);
@@ -866,6 +892,7 @@ class BrowserApp
             'emailTab'        => $tab,
             'emailChoices'    => $tab ? self::emailChoices() : null,
             'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,
+            'messageChoices'  => $messages ? self::messageChoices() : null,
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
@@ -898,6 +925,25 @@ class BrowserApp
             'editorVars'      => $vars,
             'uploadUrl'       => route('uploads.upload'),
         ];
+    }
+
+    /**
+     * What the Greeting and Auto Reply pages offer: the languages a version can be in (by their
+     * names in the user's language), the editor's variables (no user's: no one writes them) and
+     * where its images are uploaded.
+     */
+    protected static function messageChoices()
+    {
+        $languages = [];
+        foreach (\App\Ai\Settings::displayNames() as $code => $name) {
+            $languages[] = ['code' => $code, 'name' => $name, 'option' => \App\Ai\Settings::optionName($code)];
+        }
+        $vars = [];
+        foreach (EditorVars::groups(['user.']) as $group => $group_vars) {
+            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
+        }
+
+        return ['languages' => $languages, 'editorVars' => $vars, 'uploadUrl' => route('uploads.upload')];
     }
 
     public static function systemData()

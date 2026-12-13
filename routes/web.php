@@ -123,10 +123,7 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{id}/settings/email/fetching', 'MailboxesController@connectionIncoming')->name('mailboxes.connection.incoming');
     // Its automatic messages, for all its channels.
     Route::get('/mailbox/{id}/settings/greeting', 'AutomaticMessagesController@greeting')->name('mailboxes.greeting');
-    Route::post('/mailbox/{id}/settings/greeting', 'AutomaticMessagesController@greetingSave')->name('mailboxes.greeting.save');
     Route::get('/mailbox/{id}/settings/auto-reply', 'AutomaticMessagesController@autoReply')->name('mailboxes.auto_reply');
-    Route::post('/mailbox/{id}/settings/auto-reply', 'AutomaticMessagesController@autoReplySave')->name('mailboxes.auto_reply.save');
-    Route::post('/mailbox/{id}/settings/translate', 'AutomaticMessagesController@translate')->name('mailboxes.automatic_messages.translate');
     Route::get('/mailbox/{id}/settings/permissions', 'MailboxesController@permissions')->name('mailboxes.permissions');
     Route::get('/mailbox/{id}/settings/website-chat', ['uses' => 'WebChatSettingsController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.web_chat');
     Route::get('/mailbox/{id}/settings/telegram', ['uses' => 'TelegramController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.telegram');

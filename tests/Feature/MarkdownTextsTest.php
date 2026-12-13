@@ -121,29 +121,25 @@ class MarkdownTextsTest extends FeatureTestCase
 
     public function testAutoReplies()
     {
-        $url = route('mailboxes.auto_reply.save', ['id' => $this->mailbox->id]);
         // An empty message is refused on its own field.
-        $this->postForm($url, [
-            'auto_reply_enabled' => 1, 'messages' => ['mailbox' => ['texts' => ['default' => ['subject' => 'Thanks', 'message_markdown' => " \n"]]]],
-        ], ['X-Requested-With' => 'XMLHttpRequest'])->assertStatus(422)->assertJsonValidationErrors('messages.mailbox.texts.default.message');
+        $refused = $this->changeAutomaticMessages($this->admin, $this->mailbox, ['autoReply' => ['isEnabled' => true, 'texts' => [
+            'default' => ['subject' => 'Thanks', 'messageMarkdown' => " \n"],
+        ]]]);
+        $this->assertSame(['autoReply/mailbox/default'], array_keys($refused['messages']));
 
-        $this->postForm($url, [
-            'auto_reply_enabled' => 1, 'messages' => ['mailbox' => ['texts' => [
-                'default' => ['subject' => 'Thanks', 'message_markdown' => "We got it.\n\n- Mon to Fri"],
-                'de'      => ['subject' => 'Danke', 'message_markdown' => '**Danke**'],
-            ]]],
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $this->mailbox, ['autoReply' => ['isEnabled' => true, 'texts' => [
+            'default' => ['subject' => 'Thanks', 'messageMarkdown' => "We got it.\n\n- Mon to Fri"],
+            'de'      => ['subject' => 'Danke', 'messageMarkdown' => '**Danke**'],
+        ]]]));
         $mailbox = $this->mailbox->fresh();
         $this->assertSame("We got it.\n\n- Mon to Fri", $mailbox->auto_reply_message_markdown);
         $this->assertSame("<p>We got it.</p>\n<ul>\n<li>Mon to Fri</li>\n</ul>", $mailbox->auto_reply_message);
         $version = MailboxAutoReply::where('mailbox_id', $mailbox->id)->where('language', 'de')->first();
         $this->assertSame('**Danke**', $version->message_markdown);
         $this->assertSame('<p><strong>Danke</strong></p>', $version->message);
-        // Saved with its button, not as it changes: no auto reply goes out half-written.
-        $html = $this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => $this->mailbox->id]))
-            ->assertSee('name="messages[mailbox][texts][default][message_markdown]"', false)->assertSee('name="messages[mailbox][texts][de][message_markdown]"', false)
-            ->assertSee('form="page-form"', false)->getContent();
-        $this->assertDoesNotMatchRegularExpression('/<form id="page-form"[^>]*autoSave/', $html);
+        // Edited in Markdown again.
+        $texts = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => $this->mailbox->id])))['messages']['list'][0]['autoReply']['texts'];
+        $this->assertSame([[true, "We got it.\n\n- Mon to Fri"], [true, '**Danke**']], [[$texts['default']['isMarkdown'], $texts['default']['messageMarkdown']], [$texts['de']['isMarkdown'], $texts['de']['messageMarkdown']]]);
     }
 
     public function testKnowledgeBase()
@@ -186,29 +182,25 @@ class MarkdownTextsTest extends FeatureTestCase
     }
 
     /**
-     * What customers receive is saved with a Save button, never as it's typed: the auto
-     * replies, the website chat, the signature and From name, and the emails' branding.
+     * What customers receive is saved with a Save button, never as it's typed: the greeting and
+     * auto replies, the website chat, the signature and From name, and the emails' branding.
      */
     public function testCustomerFacingTextsHaveASaveButton()
     {
-        foreach ([
-            route('mailboxes.auto_reply', ['id' => $this->mailbox->id]) => 'page-form',
-            route('settings', ['section' => 'branding']) => 'page-form',
-        ] as $url => $form) {
-            $html = $this->actingAs($this->admin)->get($url)->assertOk()->getContent();
-            $this->assertMatchesRegularExpression('/<form id="'.$form.'"(?![^>]*autoSave)[^>]*>/', $html, $url);
-            $this->assertMatchesRegularExpression('#>\s*Save\s*</button>#', $html, $url);
-        }
+        $html = $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<form id="page-form"(?![^>]*autoSave)[^>]*>/', $html);
+        $this->assertMatchesRegularExpression('#>\s*Save\s*</button>#', $html);
         // A mailbox's General (its name and image) is drawn in the browser: its form, saved with its button.
         $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-general', false);
         $this->assertMatchesRegularExpression(
             '#<form id="mailbox-form" class="settings-form" onSubmit=\$\{submit\}>.*<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
             file_get_contents(public_path('js/app/mailboxsettings.js'))
         );
-        // So are Website Chat (what visitors see), Telegram and Nostr (its public profile).
-        $this->assertSame(3, preg_match_all(
-            '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
-            file_get_contents(public_path('js/app/mailboxchannels.js'))
-        ));
+        // So are Website Chat (what visitors see), Telegram and Nostr (its public profile), and the
+        // Greeting and Auto Reply (one form).
+        $forms = '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s';
+        $this->assertSame(3, preg_match_all($forms, file_get_contents(public_path('js/app/mailboxchannels.js'))));
+        $this->assertSame(1, preg_match_all($forms, file_get_contents(public_path('js/app/mailboxmessages.js'))));
+        $this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-auto-reply', false);
     }
 }

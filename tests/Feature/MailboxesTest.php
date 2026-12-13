@@ -25,13 +25,6 @@ class MailboxesTest extends FeatureTestCase
         $this->admin = $this->createAdmin(['password' => \Hash::make('admin-password')]);
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     // Creating.
 
     /**
@@ -517,17 +510,15 @@ class MailboxesTest extends FeatureTestCase
     public function testAutoReplySettings()
     {
         $mailbox = $this->createMailbox();
-        $url = '/mailbox/'.$mailbox->id.'/settings/auto-reply';
-        $default = fn (array $text) => ['auto_reply_enabled' => 1, 'messages' => ['mailbox' => ['texts' => ['default' => $text]]]];
+        $default = fn (array $text) => $this->changeAutomaticMessages($this->admin, $mailbox, ['autoReply' => ['isEnabled' => true, 'texts' => ['default' => $text]]]);
 
-        $this->postForm($this->admin, $url, $default(['message' => '<p>Thanks!</p>']))->assertSessionHasErrors('messages.mailbox.texts.default.subject');
+        $this->assertSame(['autoReply/mailbox/default/subject'], array_keys($default(['message' => '<p>Thanks!</p>'])['messages']));
         $this->assertFalse((bool)$mailbox->fresh()->auto_reply_enabled);
 
         // Without a message: a validation error, not a 500 (M5).
-        $this->postForm($this->admin, $url, $default(['subject' => 'We got it']))->assertSessionHasErrors('messages.mailbox.texts.default.message');
+        $this->assertSame(['autoReply/mailbox/default'], array_keys($default(['subject' => 'We got it'])['messages']));
 
-        $this->postForm($this->admin, $url, $default(['subject' => 'We got it', 'message' => '<p>Thanks!</p>']))
-            ->assertRedirect(route('mailboxes.auto_reply', ['id' => $mailbox->getSlug()]));
+        $this->assertNull($default(['subject' => 'We got it', 'message' => '<p>Thanks!</p>']));
 
         $mailbox->refresh();
         $this->assertTrue((bool)$mailbox->auto_reply_enabled);
@@ -535,7 +526,7 @@ class MailboxesTest extends FeatureTestCase
         $this->assertStringContainsString('Thanks!', $mailbox->auto_reply_message);
 
         // Off: the mailbox's texts stay as they are (the page sends none).
-        $this->postForm($this->admin, $url, [])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $mailbox, ['autoReply' => ['isEnabled' => false]]));
         $mailbox->refresh();
         $this->assertFalse((bool)$mailbox->auto_reply_enabled);
         $this->assertSame('We got it', $mailbox->auto_reply_subject);

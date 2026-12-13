@@ -57,19 +57,12 @@ class AutoReplyLanguagesTest extends FeatureTestCase
         return count($emails) ? $emails[0]->getSubject() : null;
     }
 
-    protected function postForm($user, $uri, array $data)
+    /**
+     * The mailbox's auto reply, on, with its versions (AutomaticMessages/set).
+     */
+    protected function form(array $versions = [])
     {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
-    protected function form(array $versions = [], array $extra = [])
-    {
-        return array_merge([
-            'auto_reply_enabled' => 1,
-            'messages'           => ['mailbox' => ['texts' => ['default' => ['subject' => 'We got your message', 'message' => '<p>We will answer soon.</p>']] + $versions]],
-        ], $extra);
+        return ['autoReply' => ['isEnabled' => true, 'texts' => ['default' => ['subject' => 'We got your message', 'message' => '<p>We will answer soon.</p>']] + $versions]];
     }
 
     // Choosing the version.
@@ -172,30 +165,24 @@ class AutoReplyLanguagesTest extends FeatureTestCase
 
     // The Auto Reply page.
 
-    public function testPageAddsSavesAndRemovesLanguages()
+    public function testPageSavesAndRemovesLanguages()
     {
         $page = '/mailbox/'.$this->mailbox->id.'/settings/auto-reply';
-        $this->actingAs($this->admin)->get($page)->assertStatus(200)->assertSee('Add Language')->assertSee('日本語');
-
-        // Added: Default's text, to be translated.
-        $this->postForm($this->admin, $page, $this->form([], ['add_language' => 'mailbox:ja']))
-            ->assertSessionHas('automatic_messages_open', 'mailbox:ja');
-        $version = MailboxAutoReply::where('mailbox_id', $this->mailbox->id)->where('language', 'ja')->first();
-        $this->assertSame(['We got your message', '<p>We will answer soon.</p>'], [$version->subject, $version->message]);
-        $this->actingAs($this->admin)->get($page)->assertSee('id="auto-reply--ja-message"', false);
+        $this->assertContains(['code' => 'ja', 'name' => 'Japanese', 'option' => 'Japanese (日本語)'], $this->mailboxesPage($this->actingAs($this->admin)->get($page))['messageChoices']['languages']);
 
         // Every version needs a subject and message.
-        $this->postForm($this->admin, $page, $this->form(['ja' => ['subject' => '', 'message' => '']]))
-            ->assertSessionHasErrors(['messages.mailbox.texts.ja.subject', 'messages.mailbox.texts.ja.message']);
+        $refused = $this->changeAutomaticMessages($this->admin, $this->mailbox, $this->form(['ja' => ['subject' => '', 'message' => '']]));
+        $this->assertSame(['autoReply/mailbox/ja/subject', 'autoReply/mailbox/ja'], array_keys($refused['messages']));
+        $this->assertSame(0, MailboxAutoReply::where('mailbox_id', $this->mailbox->id)->count());
 
-        $this->postForm($this->admin, $page, $this->form(['ja' => ['subject' => 'ありがとう', 'message' => '<p>すぐに返信します。</p><script>alert(1)</script>']]))
-            ->assertSessionHasNoErrors();
-        $version = $version->fresh();
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $this->mailbox, $this->form(['ja' => ['subject' => 'ありがとう', 'message' => '<p>すぐに返信します。</p><script>alert(1)</script>']])));
+        $version = MailboxAutoReply::where('mailbox_id', $this->mailbox->id)->where('language', 'ja')->first();
         $this->assertTrue($version->enabled);
         $this->assertSame('ありがとう', $version->subject);
         $this->assertStringNotContainsString('script', $version->message);
+        $this->assertSame(['default', 'ja'], array_keys($this->mailboxesPage($this->actingAs($this->admin)->get($page))['messages']['list'][0]['autoReply']['texts']));
 
-        $this->postForm($this->admin, $page, $this->form(['ja' => ['subject' => 'ありがとう', 'message' => '<p>x</p>']], ['remove_language' => 'mailbox:ja']));
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $this->mailbox, $this->form()));
         $this->assertSame(0, MailboxAutoReply::where('mailbox_id', $this->mailbox->id)->count());
     }
 
@@ -204,20 +191,18 @@ class AutoReplyLanguagesTest extends FeatureTestCase
         $this->version('ko', '문의해 주셔서 감사합니다');
         $this->version('zh-Hant', '感謝您的來信');
         $page = '/mailbox/'.$this->mailbox->id.'/settings/auto-reply';
+        $names = fn ($user, $session = []) => array_column($this->mailboxesPage($this->actingAs($user)->withSession($session)->get($page))['messageChoices']['languages'], 'option', 'name');
 
-        $this->actingAs($this->admin)->get($page)
-            ->assertSee('<span>Korean</span><span class="f-form-row__value"', false)
-            ->assertSee('<span>Chinese (Traditional)</span><span class="f-form-row__value"', false)
-            ->assertSee('Japanese (日本語)');
-
-        $dutch = $this->createAdmin(['locale' => 'nl']);
-        $this->actingAs($dutch)->withSession(['user_locale' => 'nl'])->get($page)
-            ->assertSee('<span>Koreaans</span><span class="f-form-row__value"', false)
-            ->assertSee('Japans (日本語)');
+        $english = $names($this->admin);
+        $this->assertArrayHasKey('Korean', $english);
+        $this->assertArrayHasKey('Chinese (Traditional)', $english);
+        $this->assertSame('Japanese (日本語)', $english['Japanese']);
+        $dutch = $names($this->createAdmin(['locale' => 'nl']), ['user_locale' => 'nl']);
+        $this->assertArrayHasKey('Koreaans', $dutch);
+        $this->assertSame('Japans (日本語)', $dutch['Japans']);
 
         // Korean can be edited.
-        $this->postForm($this->admin, $page, $this->form(['ko' => ['subject' => '감사합니다', 'message' => '<p>곧 답변드리겠습니다.</p>'], 'zh-Hant' => ['subject' => '謝謝', 'message' => '<p>謝謝</p>']]))
-            ->assertSessionHasNoErrors();
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $this->mailbox, $this->form(['ko' => ['subject' => '감사합니다', 'message' => '<p>곧 답변드리겠습니다.</p>'], 'zh-Hant' => ['subject' => '謝謝', 'message' => '<p>謝謝</p>']])));
         $this->assertSame('감사합니다', AutoReplies::versions($this->mailbox)['ko']->subject);
     }
 

@@ -397,14 +397,11 @@ PHP;
     {
         $mailbox = $this->createMailbox();
 
-        $this->postForm($this->admin, route('mailboxes.auto_reply.save', ['id' => $mailbox->id]), [
-            'auto_reply_enabled' => 1,
-            'messages'           => ['mailbox' => ['texts' => [
-                'default' => ['subject' => 'We got it', 'message' => '<p>Thanks!</p>'],
-                'tlh'     => ['subject' => 'Qapla', 'message' => 'Qapla'],
-                'de'      => ['subject' => 'Danke', 'message' => '<p>Danke!</p>'],
-            ]]],
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->changeAutomaticMessages($this->admin, $mailbox, ['autoReply' => ['isEnabled' => true, 'texts' => [
+            'default' => ['subject' => 'We got it', 'message' => '<p>Thanks!</p>'],
+            'tlh'     => ['subject' => 'Qapla', 'message' => 'Qapla'],
+            'de'      => ['subject' => 'Danke', 'message' => '<p>Danke!</p>'],
+        ]]]));
 
         $this->assertSame(['de'], MailboxAutoReply::where('mailbox_id', $mailbox->id)->pluck('language')->all());
     }

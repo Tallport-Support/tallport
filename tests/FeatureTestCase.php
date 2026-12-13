@@ -476,6 +476,18 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * A change to a mailbox's Greeting or Auto Reply (AutomaticMessages/set) as the user: null when
+     * it's saved, else why not (its SetError).
+     */
+    protected function changeAutomaticMessages($user, \App\Mailbox $mailbox, array $patch)
+    {
+        $result = $this->mailboxApi($user, 'AutomaticMessages/set', ['update' => [(string) $mailbox->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated'][(string) $mailbox->id] ?? null;
+    }
+
+    /**
      * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
      * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
      * 'settings', on its Email's tabs its Email as 'email'), which js/app/mailboxsettings.js and
