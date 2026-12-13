@@ -106,11 +106,12 @@ class AiDraftsTest extends FeatureTestCase
         return array_values(array_filter($events, fn ($event) => !isset($event['step'])));
     }
 
-    protected function postForm($user, $uri, array $data)
+    /**
+     * The customer context's test for the mailbox (MailboxAi/testContext) as the user: its answer, or ['error' => its type].
+     */
+    protected function contextTest($user, array $arguments)
     {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
+        return $this->mailboxApi($user, 'MailboxAi/testContext', ['mailboxId' => (string) $this->mailbox->id] + $arguments);
     }
 
     public function testButtonOnlyWhereDraftingIsAllowed()
@@ -527,59 +528,44 @@ class AiDraftsTest extends FeatureTestCase
         $admin = $this->createAdmin();
         Http::fake(['https://crm.example.org/*' => Http::response(str_repeat('x', 10000))]);
 
-        $response = $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $answer = $this->contextTest($admin, [
+            'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
-        $this->assertSame(200, $response->json('http_status'));
-        $this->assertSame(10000, $response->json('bytes'));
-        $this->assertSame(str_repeat('x', 4096).'…', $response->json('body'));
+        $this->assertSame([200, 10000, str_repeat('x', 4096).'…', null], [$answer['httpStatus'], $answer['bytes'], $answer['body'], $answer['error']]);
 
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::fake(['https://crm.example.org/*' => Http::response('Authorization: Bearer secret-from-error', 500)]);
-        $failed = $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $failed = $this->contextTest($admin, [
+            'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
-        $this->assertSame('error', $failed->json('status'));
-        $this->assertSame(500, $failed->json('http_status'));
-        $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $failed->json('msg'));
-        $this->assertStringNotContainsString('secret-from-error', $failed->getContent());
+        $this->assertSame([500, ''], [$failed['httpStatus'], $failed['body']]);
+        $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $failed['error']);
+        $this->assertStringNotContainsString('secret-from-error', json_encode($failed));
     }
 
     public function testCustomerContextSettings()
     {
         $admin = $this->createAdmin();
         $id = $this->mailbox->id;
-        // On the mailbox's AI Assistant page; only with Drafts on.
-        $form = function (array $context) {
-            return [
-                'features'                          => ['summaries' => 1, 'translations' => 1, 'drafts' => 1],
-                'customer_context_url'              => $context['url'],
-                'customer_context_secret_key'       => $context['secret'],
-                'customer_context_signature_header' => 'X-HELPSCOUT-SIGNATURE',
-                'customer_context_guidance'         => ' Be brief. ',
-            ];
-        };
-        $page = route('mailboxes.ai.save', ['id' => $id]);
+        // On the mailbox's AI page, saved as it changes.
+        $context = fn (array $values) => $this->changeAi($admin, $this->mailbox, ['customerContext' => $values]);
 
-        $this->postForm($admin, $page, $form(['url' => 'https://crm.example.org/context', 'secret' => 's3cret']));
-        Option::$cache = [];
+        $this->assertNull($context(['url' => 'https://crm.example.org/context', 'secretKey' => 's3cret', 'signatureHeader' => 'X-HELPSCOUT-SIGNATURE', 'guidance' => ' Be brief. ']));
         $this->assertSame([
             'url' => 'https://crm.example.org/context', 'secret_key' => 's3cret', 'signature_header' => 'X-HELPSCOUT-SIGNATURE', 'guidance' => 'Be brief.',
         ], CustomerContext::settings($this->mailbox));
         $this->assertNotSame('s3cret', Option::get('aiassistant.customer_context_secret_key')[$id]);
+        $this->assertSame('******', $this->mailboxApi($admin, 'MailboxAi/get', ['ids' => [(string) $id]])['list'][0]['customerContext']['secretKey'], 'Never shown.');
 
-        // A masked secret is kept.
-        $this->postForm($admin, $page, $form(['url' => 'https://crm.example.org/context', 'secret' => '******']));
-        Option::$cache = [];
-        $this->assertSame('s3cret', CustomerContext::settings($this->mailbox)['secret_key']);
+        // A masked secret is kept; a change to one leaves the others.
+        $this->assertNull($context(['secretKey' => '******', 'guidance' => 'Be kind.']));
+        $settings = CustomerContext::settings($this->mailbox);
+        $this->assertSame(['s3cret', 'https://crm.example.org/context', 'Be kind.'], [$settings['secret_key'], $settings['url'], $settings['guidance']]);
 
-        // Drafts off: the group's off, and kept as it was.
-        $this->postForm($admin, $page, ['features' => ['summaries' => 1]]);
-        Option::$cache = [];
+        $refused = $context(['url' => 'file:///etc/passwd']);
+        $this->assertSame(['customerContext/url'], array_keys($refused['messages']));
+        $this->assertSame('invalidProperties', $context(['signatureHeader' => 'X-OTHER'])['type']);
         $this->assertSame('https://crm.example.org/context', CustomerContext::settings($this->mailbox)['url']);
-
-        $this->postForm($admin, $page, $form(['url' => 'file:///etc/passwd', 'secret' => '']))
-            ->assertSessionHasErrors('customer_context_url');
     }
 
     public function testCustomerContextTest()
@@ -587,23 +573,18 @@ class AiDraftsTest extends FeatureTestCase
         $admin = $this->createAdmin();
         Http::fake(['https://crm.example.org/*' => Http::response('{"plan":"Pro"}')]);
 
-        $response = $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $answer = $this->contextTest($admin, [
+            'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
-        $this->assertSame('success', $response->json('status'));
-        $this->assertSame(200, $response->json('http_status'));
-        $this->assertSame('{"plan":"Pro"}', $response->json('body'));
-        $this->assertSame(14, $response->json('bytes'));
-        $this->assertIsInt($response->json('ms'));
-        $this->assertNull($response->json('payload'));
+        $this->assertSame([null, 200, '{"plan":"Pro"}', 14, 'X-FREESCOUT-SIGNATURE'], [$answer['error'], $answer['httpStatus'], $answer['body'], $answer['bytes'], $answer['signatureHeader']]);
+        $this->assertIsInt($answer['ms']);
+        $this->assertArrayNotHasKey('payload', $answer);
         Http::assertSent(function (HttpRequest $request) {
             return $request['test'] === true && $request->hasHeader('X-FREESCOUT-SIGNATURE');
         });
 
-        $this->assertSame('error', $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'gopher://x',
-        ])->json('status'));
-        $this->assertSame(403, $this->postAjax($this->agent, '/ai-assistant/customer-context/test', ['mailbox_id' => $this->mailbox->id])->status());
+        $this->assertSame(['error' => 'The URL format is invalid.'], $this->contextTest($admin, ['email' => 'casey@customer.example.org', 'url' => 'gopher://x']));
+        $this->assertSame(['error' => 'forbidden'], $this->contextTest($this->agent, ['email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context']));
     }
 
     public function testCustomerContextDoesNotForwardSignedPayloadOnRedirect()
@@ -616,12 +597,12 @@ class AiDraftsTest extends FeatureTestCase
             return Http::response('', 307, ['Location' => 'https://other.example.org/collect']);
         });
 
-        $response = $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $answer = $this->contextTest($admin, [
+            'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
 
-        $this->assertSame('error', $response->json('status'));
-        $this->assertSame(307, $response->json('http_status'));
+        $this->assertNotNull($answer['error']);
+        $this->assertSame(307, $answer['httpStatus']);
         Http::assertSentCount(1);
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'other.example.org'));
     }
@@ -637,12 +618,12 @@ class AiDraftsTest extends FeatureTestCase
             throw new \RuntimeException('Transfer aborted');
         });
 
-        $response = $this->postAjax($admin, '/ai-assistant/customer-context/test', [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $answer = $this->contextTest($admin, [
+            'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
 
-        $this->assertSame('error', $response->json('status'));
-        $this->assertMatchesRegularExpression('/^Error occurred \\(ID: [A-F0-9]{12}\\)$/', $response->json('msg'));
+        $this->assertSame(['error'], array_keys($answer));
+        $this->assertMatchesRegularExpression('/^Error occurred \\(ID: [A-F0-9]{12}\\)$/', $answer['error']);
     }
 
     public function testPlainTextSecretsAreEncrypted()

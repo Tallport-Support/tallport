@@ -476,6 +476,27 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * A change to a mailbox's AI (MailboxAi/set) as the user: null when it's saved, else why not (its
+     * SetError); the options it's in read anew.
+     */
+    protected function changeAi($user, \App\Mailbox $mailbox, array $patch)
+    {
+        $result = $this->mailboxApi($user, 'MailboxAi/set', ['update' => [(string) $mailbox->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+        \App\Option::$cache = [];
+
+        return $result['notUpdated'][(string) $mailbox->id] ?? null;
+    }
+
+    /**
+     * One of MailboxDocumentation's methods for the mailbox as the user: its answer, or ['error' => its type].
+     */
+    protected function documentation($user, \App\Mailbox $mailbox, $method, array $arguments = [])
+    {
+        return $this->mailboxApi($user, 'MailboxDocumentation/'.$method, ['mailboxId' => (string) $mailbox->id] + $arguments);
+    }
+
+    /**
      * A change to a mailbox's Greeting or Auto Reply (AutomaticMessages/set) as the user: null when
      * it's saved, else why not (its SetError).
      */

@@ -63,13 +63,6 @@ class AiChatAgentTest extends FeatureTestCase
         ];
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function answer(array $values = [])
     {
         return array_merge([
@@ -507,20 +500,19 @@ class AiChatAgentTest extends FeatureTestCase
     {
         Option::set('aiassistant.mailbox_agent_channels', []);
         Option::$cache = [];
-        $this->actingAs($this->admin)->get(route('mailboxes.ai', ['id' => $this->mailbox->id]))
-            ->assertOk()->assertSee('Agent')->assertSee('name="agent_channels[]"', false)->assertSee('value="email"', false)->assertSee('value="webchat"', false)->assertSee('Not set up');
+        $channels = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.ai', ['id' => $this->mailbox->id])))['ai']['list'][0]['agentChannels'];
+        $this->assertSame(['email', 'webchat', 'telegram', 'matrix', 'nostr'], array_column($channels, 'key'));
+        $this->assertSame([false, false], [$channels[0]['isOn'], $channels[1]['isOn']]);
+        $this->assertContains(false, array_column($channels, 'isSetUp'), 'Some aren\'t set up.');
 
-        $this->postForm($this->admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['agent_channels' => ['webchat', 'telegram', 'sms']])
-            ->assertSessionHasNoErrors();
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, ['agentChannels' => ['webchat', 'telegram', 'sms']]));
         $this->assertSame(['webchat', 'telegram'], ChatAgent::channels($this->mailbox));
         // With the other features off, it's what makes AI On for the mailbox.
         Option::set('aiassistant.mailbox_features_off', [$this->mailbox->id => \App\Ai\Settings::FEATURES]);
         Option::$cache = [];
         $this->assertStringStartsWith('On', \App\Ai\Settings::mailboxSummary($this->mailbox));
 
-        $this->postForm($this->admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), []);
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, ['agentChannels' => []]));
         $this->assertSame([], ChatAgent::channels($this->mailbox));
         $this->assertSame('Off', \App\Ai\Settings::mailboxSummary($this->mailbox));
     }

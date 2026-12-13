@@ -26,6 +26,7 @@ import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMe
 import { MailboxEmail } from './mailboxemail.js';
 import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
 import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
+import { MailboxAi, MailboxDocumentation } from './mailboxai.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -224,6 +225,8 @@ function mountAll() {
     mountPart('[data-app-mailbox-nostr]', MailboxNostr, false);
     mountPart('[data-app-mailbox-greeting]', MailboxGreeting, false);
     mountPart('[data-app-mailbox-auto-reply]', MailboxAutoReply, false);
+    mountPart('[data-app-mailbox-ai]', MailboxAi, false);
+    mountPart('[data-app-mailbox-documentation]', MailboxDocumentation, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

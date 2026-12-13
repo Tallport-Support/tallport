@@ -147,15 +147,14 @@ class AiResolvedTest extends FeatureTestCase
     public function testTheMailboxsAiPageTurnsItOff()
     {
         $admin = $this->createAdmin();
-        $page = route('mailboxes.ai', ['id' => $this->mailbox->id]);
-        $this->actingAs($admin)->get($page)->assertOk()->assertSeeInOrder(['Drafts', 'Close When Resolved', 'A conversation closes when the customer writes'], false);
+        $data = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.ai', ['id' => $this->mailbox->id])));
+        $this->assertSame(['summaries', 'translations', 'drafts', 'closing'], array_keys($data['ai']['list'][0]['features']));
+        $this->assertSame(['Close When Resolved', 'A conversation closes when the customer writes that their request is resolved and asks for nothing more.'],
+            [$data['labels']['close_when_resolved'], $data['labels']['close_when_resolved_help']]);
 
-        \Session::start();
-        $this->actingAs($admin)->post(route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['_token' => csrf_token(), 'features' => ['summaries' => 1]])->assertRedirect($page);
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($admin, $this->mailbox, ['features' => ['closing' => false]]));
         $this->assertFalse(\App\Ai\Settings::enabled('closing', $this->mailbox));
-        $this->actingAs($admin)->post(route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['_token' => csrf_token(), 'features' => ['closing' => 1]]);
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($admin, $this->mailbox, ['features' => ['closing' => true]]));
         $this->assertTrue(\App\Ai\Settings::enabled('closing', $this->mailbox));
     }
 }

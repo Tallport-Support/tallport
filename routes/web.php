@@ -62,7 +62,6 @@ Route::post('/app-settings/{section?}', ['uses' => 'SettingsController@save', 'm
 Route::get('/customers/{id}/nostr', ['uses' => 'NostrController@customerKeys', 'middleware' => ['auth']])->name('customers.nostr');
 
 // AI Assistant
-Route::post('/ai-assistant/customer-context/test', ['uses' => 'AiDraftsController@testCustomerContext', 'middleware' => ['auth', 'roles'], 'roles' => ['admin'], 'laroute' => true])->name('ai.customer_context.test');
 // AI Assistant reply drafts, and a reply's translation previewed
 Route::post('/ai-assistant/conversations/{id}/draft-reply', 'AiDraftsController@store')->middleware(['auth', 'throttle:30,1'])->name('ai.drafts.store');
 Route::post('/ai-assistant/conversations/{id}/reply-translation', 'AiTranslationsController@reply')->middleware(['auth', 'throttle:60,1'])->name('ai.translations.reply');
@@ -130,9 +129,7 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{id}/settings/matrix', ['uses' => 'MatrixController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.matrix');
     Route::get('/mailbox/{id}/settings/nostr', ['uses' => 'NostrController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.nostr');
     Route::get('/mailbox/{id}/settings/ai', 'MailboxesController@ai')->name('mailboxes.ai');
-    Route::post('/mailbox/{id}/settings/ai', 'MailboxesController@aiSave')->name('mailboxes.ai.save');
     Route::get('/mailbox/{id}/settings/documentation', ['uses' => 'AiDocumentsController@index', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.documentation');
-    Route::post('/mailbox/{id}/settings/documentation', ['uses' => 'AiDocumentsController@action', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.documentation.action');
     Route::get('/mailbox/{mailbox_id}/settings/workflows', 'WorkflowsController@index')->name('mailboxes.workflows');
     Route::get('/mailbox/{mailbox_id}/settings/workflows/new', 'WorkflowsController@edit')->name('mailboxes.workflows.create');
     Route::post('/mailbox/{mailbox_id}/settings/workflows/save', 'WorkflowsController@save')->name('mailboxes.workflows.save');

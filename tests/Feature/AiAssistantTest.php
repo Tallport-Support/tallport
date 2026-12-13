@@ -178,16 +178,23 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame('On · Dutch', collect($pages)->firstWhere('label', 'AI')['value']);
         // Only in the mailbox's settings: the AI page doesn't lead to a mailbox's.
         $this->actingAs($this->admin)->get('/app-settings/ai')->assertDontSee('href="'.$page.'"', false);
-        $this->actingAs($this->admin)->get($page)->assertOk()
-            ->assertDontSee('app-sidebar__back', false)
-            ->assertSee('ai-context-test-status', false)
-            ->assertSeeInOrder(['>AI</h1>', 'Features', 'Summaries', 'Language', 'Default (Dutch)', 'Glossary', 'Translation', 'Translate Chats', 'Translate Emails', 'Mark Translated Replies', 'Customer Context'], false);
+        $response = $this->actingAs($this->admin)->get($page)->assertOk()->assertDontSee('app-sidebar__back', false)->assertSeeInOrder(['>AI</h1>', 'data-app-mailbox-ai'], false);
+        $data = $this->mailboxesPage($response);
+        $ai = $data['ai']['list'][0];
+        $this->assertSame([true, 'Dutch', ''], [$ai['isConfigured'], $ai['defaultLanguage'], $ai['language']]);
+        $this->assertSame(['summaries' => true, 'translations' => true, 'drafts' => true, 'closing' => true], $ai['features']);
+        $this->assertSame(['url' => '', 'secretKey' => '', 'signatureHeader' => 'X-FREESCOUT-SIGNATURE', 'guidance' => ''], $ai['customerContext']);
+        $this->assertContains(['code' => 'de', 'option' => 'German (Deutsch)'], $data['aiChoices']['languages']);
+        $this->assertSame('Default (:language)', $data['labels']['default_language']);
         $this->actingAs($this->agent)->get($page)->assertForbidden();
+        $this->assertSame([], $this->mailboxApi($this->agent, 'MailboxAi/get', ['ids' => [(string) $this->mailbox->id]])['list']);
+        $this->assertSame('notFound', $this->changeAi($this->agent, $this->mailbox, ['glossary' => 'Hijacked'])['type']);
 
-        $this->postForm($this->admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), [
-            'features' => ['summaries' => 1], 'language' => 'de', 'glossary' => " 12VPX\n", 'chat_translation' => 1, 'translation_note' => 1,
-        ])->assertRedirect($page);
-        Option::$cache = [];
+        // Saved as it changes: what's given.
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, [
+            'features' => ['translations' => false, 'drafts' => false, 'closing' => false], 'language' => 'de', 'glossary' => " 12VPX\n", 'chatTranslation' => true,
+            'translationNote' => true,
+        ]));
         $this->assertSame('de', Settings::language($this->mailbox));
         $this->assertTrue(Settings::enabled('summaries', $this->mailbox));
         $this->assertFalse(Settings::enabled('translations', $this->mailbox));
@@ -196,20 +203,22 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertTrue(Settings::translationNote($this->mailbox));
         $this->assertSame('12VPX', Settings::glossary($this->mailbox));
 
-        // Chat translation off: the note kept (its control was off); everything off: "Off".
-        $this->postForm($this->admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['language' => '']);
-        Option::$cache = [];
+        // Chat translation off: the note kept (its control is off); everything off: "Off".
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, ['features' => ['summaries' => false], 'chatTranslation' => false, 'language' => '']));
         $this->assertFalse(Settings::chatTranslation($this->mailbox));
         $this->assertTrue(Settings::translationNote($this->mailbox));
         $this->assertSame('nl', Settings::language($this->mailbox));
         $this->assertSame('Off', Settings::mailboxSummary($this->mailbox));
 
+        $this->assertSame(['glossary'], array_keys($this->changeAi($this->admin, $this->mailbox, ['glossary' => str_repeat('a', 3001)])['messages']));
+        $this->assertSame(['language'], array_keys($this->changeAi($this->admin, $this->mailbox, ['language' => 'tlh'])['messages']));
+        $this->assertSame('invalidProperties', $this->changeAi($this->admin, $this->mailbox, ['features' => ['drafts' => 1]])['type']);
+
         // Not set up: says so, and saving changes nothing.
         Option::set('aiassistant.api_key', '');
         Option::$cache = [];
-        $this->actingAs($this->admin)->get($page)->assertSee('AI isn&#039;t set up yet.', false)->assertDontSee('form="page-form"', false);
-        $this->postForm($this->admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['features' => ['drafts' => 1]]);
-        Option::$cache = [];
+        $this->assertFalse($this->mailboxesPage($this->actingAs($this->admin)->get($page))['ai']['list'][0]['isConfigured']);
+        $this->assertSame(['forbidden', 'AI isn\'t set up yet.'], array_values(array_intersect_key($this->changeAi($this->admin, $this->mailbox, ['features' => ['drafts' => true]]), ['type' => 1, 'description' => 1])));
         $this->assertFalse(Settings::enabled('drafts', $this->mailbox));
         $this->assertSame('Not set up', Settings::mailboxSummary($this->mailbox));
     }
@@ -226,10 +235,8 @@ class AiAssistantTest extends FeatureTestCase
         $worker_cache = Option::$cache;
         $worker = app('queue.worker');
         $queue = \Queue::connection('database_ai');
-        $save = route('mailboxes.ai.save', ['id' => $this->mailbox->id]);
 
-        $this->postForm($this->admin, $save, ['features' => ['summaries' => 1, 'drafts' => 1], 'glossary' => 'New term'])
-            ->assertRedirect(route('mailboxes.ai', ['id' => $this->mailbox->id]));
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, ['features' => ['translations' => false], 'glossary' => 'New term']));
         $this->assertFalse(Settings::enabled('translations', $this->mailbox));
         Option::$cache = $worker_cache;
         $queue->push(new \App\Jobs\AiTranslateThread($thread->id, 'en'), '', 'ai');
@@ -238,7 +245,7 @@ class AiAssistantTest extends FeatureTestCase
         ThreadTranslator::assertNeverPrompted();
 
         $worker_cache = Option::$cache;
-        $this->postForm($this->admin, $save, ['features' => ['summaries' => 1, 'translations' => 1, 'drafts' => 1], 'glossary' => 'Latest term']);
+        $this->assertNull($this->changeAi($this->admin, $this->mailbox, ['features' => ['translations' => true], 'glossary' => 'Latest term']));
         Option::$cache = $worker_cache;
         $queue->push(new \App\Jobs\AiTranslateThread($thread->id, 'en'), '', 'ai');
         $worker->runNextJob('database_ai', 'ai', new \Illuminate\Queue\WorkerOptions());

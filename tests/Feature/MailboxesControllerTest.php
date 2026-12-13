@@ -40,13 +40,6 @@ class MailboxesControllerTest extends FeatureTestCase
         }
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function mailboxAjax($user, array $data)
     {
         return $this->postAjax($user, '/mailbox/ajax', $data)->json();
@@ -278,7 +271,7 @@ PHP;
         $mailbox = $this->createMailbox([$agent]);
         $mailbox->users()->updateExistingPivot($agent->id, ['access' => json_encode([Mailbox::ACCESS_PERM_EDIT])]);
 
-        $this->postForm($agent, route('mailboxes.ai.save', ['id' => $mailbox->id]), ['glossary' => 'Hijacked'])->assertStatus(403);
+        $this->assertSame('notFound', $this->changeAi($agent, $mailbox, ['glossary' => 'Hijacked'])['type']);
         $this->assertEmpty(\Option::get('aiassistant.translation_glossary'));
     }
 

@@ -107,22 +107,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "ai-assistant/customer-context/test",
-        "name": "ai.customer_context.test",
-        "action": "AiDraftsController@testCustomerContext",
-        "middleware": [
-            "web",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "api-keys",
@@ -1915,23 +1899,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/ai",
-        "name": "mailboxes.ai.save",
-        "action": "MailboxesController@aiSave",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{id}/settings/auto-reply",
@@ -1984,24 +1951,6 @@
         "uri": "mailbox/{id}/settings/documentation",
         "name": "mailboxes.documentation",
         "action": "AiDocumentsController@index",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/documentation",
-        "name": "mailboxes.documentation.action",
-        "action": "AiDocumentsController@action",
         "middleware": [
             "web",
             "mailbox.address",

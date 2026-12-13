@@ -228,6 +228,8 @@ return array(
     'App\\Jmap\\Types\\Details' => $baseDir . '/app/Jmap/Types/Details.php',
     'App\\Jmap\\Types\\Folders' => $baseDir . '/app/Jmap/Types/Folders.php',
     'App\\Jmap\\Types\\Logs' => $baseDir . '/app/Jmap/Types/Logs.php',
+    'App\\Jmap\\Types\\MailboxAi' => $baseDir . '/app/Jmap/Types/MailboxAi.php',
+    'App\\Jmap\\Types\\MailboxDocumentation' => $baseDir . '/app/Jmap/Types/MailboxDocumentation.php',
     'App\\Jmap\\Types\\MailboxEmail' => $baseDir . '/app/Jmap/Types/MailboxEmail.php',
     'App\\Jmap\\Types\\MailboxMatrix' => $baseDir . '/app/Jmap/Types/MailboxMatrix.php',
     'App\\Jmap\\Types\\MailboxNostr' => $baseDir . '/app/Jmap/Types/MailboxNostr.php',

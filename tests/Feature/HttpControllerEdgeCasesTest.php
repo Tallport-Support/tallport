@@ -65,13 +65,12 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
     {
         Http::fake(['https://crm.example.org/*' => Http::failedConnection('Could not resolve host: crm.example.org')]);
 
-        $response = $this->postAjax($this->admin, route('ai.customer_context.test'), [
-            'mailbox_id' => $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secret_key' => 'k',
+        $answer = $this->mailboxApi($this->admin, 'MailboxAi/testContext', [
+            'mailboxId' => (string) $this->mailbox->id, 'email' => 'casey@customer.example.org', 'url' => 'https://crm.example.org/context', 'secretKey' => 'k',
         ]);
 
-        $response->assertJsonPath('status', 'error');
-        $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $response->json('msg'));
-        $this->assertStringNotContainsString('Could not resolve host: crm.example.org', $response->getContent());
+        $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $answer['error']);
+        $this->assertStringNotContainsString('Could not resolve host: crm.example.org', json_encode($answer));
     }
 
     // All Mailboxes.

@@ -12,10 +12,6 @@
         "name": "settings.ajax"
     },
     {
-        "uri": "ai-assistant\/customer-context\/test",
-        "name": "ai.customer_context.test"
-    },
-    {
         "uri": "users",
         "name": "users"
     },

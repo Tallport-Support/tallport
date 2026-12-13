@@ -67,13 +67,6 @@ class EmailTranslationTest extends FeatureTestCase
         return $this->sendFromComposer($this->conversation->fresh(), $message);
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function setCustomerLanguage($language, array $languages = [])
     {
         $customer = $this->conversation->customer;
@@ -91,19 +84,17 @@ class EmailTranslationTest extends FeatureTestCase
         Option::$cache = [];
         $this->assertSame('Off', Settings::mailboxSummary($this->mailbox));
 
-        $this->actingAs($admin)->get($page)->assertOk()
-            ->assertSeeInOrder(['Translation', 'Translate Chats', 'Translate Emails', 'Email conversations, both ways', 'Mark Translated Replies', 'Replies sent translated end with'], false);
+        $ai = $this->mailboxesPage($this->actingAs($admin)->get($page))['ai']['list'][0];
+        $this->assertSame([false, false, false], [$ai['chatTranslation'], $ai['emailTranslation'], $ai['translationNote']]);
 
         // Emails alone: the note goes with them.
-        $this->postForm($admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), ['email_translation' => 1, 'translation_note' => 1])->assertRedirect($page);
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($admin, $this->mailbox, ['emailTranslation' => true, 'translationNote' => true]));
         $this->assertTrue(Settings::emailTranslation($this->mailbox));
         $this->assertFalse(Settings::chatTranslation($this->mailbox));
         $this->assertTrue(Settings::translationNote($this->mailbox));
         $this->assertStringStartsWith('On', Settings::mailboxSummary($this->mailbox));
 
-        $this->postForm($admin, route('mailboxes.ai.save', ['id' => $this->mailbox->id]), []);
-        Option::$cache = [];
+        $this->assertNull($this->changeAi($admin, $this->mailbox, ['emailTranslation' => false]));
         $this->assertFalse(Settings::emailTranslation($this->mailbox));
         $this->assertTrue(Settings::translationNote($this->mailbox), 'Kept while its control is off.');
     }

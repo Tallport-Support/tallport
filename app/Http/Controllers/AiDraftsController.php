@@ -2,15 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Ai\CustomerContext;
 use App\Ai\DraftJob;
 use App\Ai\Drafts;
 use App\Ai\Errors;
 use App\Ai\Settings;
 use App\Ai\StreamThrottle;
 use App\Conversation;
-use App\Mailbox;
-use Illuminate\Http\Request;
 
 /**
  * AI Assistant reply drafts: asked for in a conversation, and written into the browser as the
@@ -116,58 +113,5 @@ class AiDraftsController extends Controller
             'Cache-Control'     => 'no-cache, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
-    }
-
-    /**
-     * A test's answer shown up to this much (Settings › Mailboxes › AI Assistant).
-     */
-    const TEST_BODY_BYTES = 4096;
-
-    /**
-     * Send a test request to a mailbox's customer context URL (admins).
-     */
-    public function testCustomerContext(Request $request)
-    {
-        $mailbox = Mailbox::findOrFail((int) $request->mailbox_id);
-        $validator = \Validator::make($request->all(), [
-            'email' => 'required|email|max:191',
-            'url'   => 'required|url:http,https|max:2048',
-        ]);
-        if ($validator->fails()) {
-            return response()->json(['status' => 'error', 'msg' => $validator->errors()->first()]);
-        }
-        $settings = CustomerContext::settings($mailbox);
-        $secret = (string) $request->secret_key;
-
-        $started = microtime(true);
-        try {
-            $result = CustomerContext::test($mailbox, $request->email, [
-                'url'              => $request->url,
-                'secret_key'       => preg_match('/^\*+$/', $secret) ? $settings['secret_key'] : $secret,
-                'signature_header' => $request->signature_header,
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json(['status' => 'error', 'msg' => Errors::message($e, 'Customer context test for mailbox '.$mailbox->id.':')]);
-        }
-        // How long and how much, and the start of a long answer.
-        $result['ms'] = (int) round((microtime(true) - $started) * 1000);
-        $result['bytes'] = strlen($result['body']);
-        if ($result['http_status'] < 200 || $result['http_status'] >= 300) {
-            $e = new \RuntimeException('HTTP '.$result['http_status']);
-
-            return response()->json([
-                'status'      => 'error',
-                'msg'         => Errors::message($e, 'Customer context test for mailbox '.$mailbox->id.':'),
-                'http_status' => $result['http_status'],
-                'bytes'       => $result['bytes'],
-                'ms'          => $result['ms'],
-            ]);
-        }
-        if ($result['bytes'] > self::TEST_BODY_BYTES) {
-            $result['body'] = mb_strcut($result['body'], 0, self::TEST_BODY_BYTES).'…';
-        }
-        unset($result['payload']);
-
-        return response()->json(['status' => 'success'] + $result);
     }
 }

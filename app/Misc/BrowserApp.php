@@ -594,6 +594,45 @@ class BrowserApp
             'translate_default' => 'Translate from Default', 'translate_into' => 'Translate Default into :languages?',
             'translate_replaces' => 'Their text is replaced with Default’s, translated.', 'translate_confirm' => 'Translate',
             'translated_into' => 'Translated into :languages. Check each before customers get it.', 'write_default_first' => 'Write Default first.',
+            // AI (js/app/mailboxai.js).
+            'ai_not_set_up' => 'AI isn\'t set up yet.', 'set_up_ai' => 'Set Up AI', 'ai_features' => 'Features', 'summaries' => 'Summaries',
+            'summaries_help' => 'A short summary at the top of each conversation.', 'translations' => 'Translations',
+            'translations_help' => 'Customer messages in another language, translated for agents.', 'drafts_help' => 'Reply drafts for agents to review and send.',
+            'close_when_resolved' => 'Close When Resolved',
+            'close_when_resolved_help' => 'A conversation closes when the customer writes that their request is resolved and asks for nothing more.',
+            'ai_agent' => 'Agent',
+            'ai_agent_footer' => 'On these channels the AI takes new conversations first. It asks the customer for what your team needs to know, at most three times and without answering, then hands the conversation to your team, with a draft reply if Drafts is on.',
+            'not_set_up' => 'Not set up', 'ai_language_help' => 'Summaries and translations use this language, unless an agent has chosen their own.',
+            'default_language' => 'Default (:language)', 'glossary' => 'Glossary',
+            'glossary_help' => 'One term per line: kept as written, or translated a fixed way (term = translation).', 'translate_chats' => 'Translate Chats',
+            'translate_chats_help' => 'Telegram and Nostr chats, both ways: agents read and write in their own language, and see a reply\'s translation before it\'s sent.',
+            'translate_emails' => 'Translate Emails',
+            'translate_emails_help' => 'Email conversations, both ways: agents read and write in their own language, and see a reply\'s translation before it\'s sent.',
+            'mark_translated' => 'Mark Translated Replies', 'mark_translated_help' => 'Replies sent translated end with “Translated automatically”, in the customer\'s language.',
+            'customer_context' => 'Customer Context', 'url' => 'URL', 'secret_key' => 'Secret Key', 'signature_header' => 'Signature Header',
+            'reply_guidance' => 'Reply Guidance', 'reply_guidance_help' => 'How replies should sound, and what to avoid. Up to 6,000 characters.',
+            'context_test_help' => 'Asks the URL about this customer and shows the answer.', 'customer_email' => 'Customer email address',
+            'enter_customer_email' => 'Enter a customer\'s email address.', 'test_success' => ':status · :size in :time ms',
+            'test_failure' => 'HTTP :status · The URL answered with an error.', 'show_response' => 'Show Response', 'test_result' => 'Test result',
+            'context_footer_on' => 'When drafting a reply, the AI asks this URL about the customer, signed with the key, and uses the answer.',
+            'context_footer_off' => 'Used when drafting replies. Turn on Drafts to use it.',
+            // Documentation (js/app/mailboxai.js).
+            'docs_unavailable' => 'The selected embedding provider does not support embeddings, so drafts are made without documentation. Summaries and translations are not affected.',
+            'docs_help' => 'Drafted replies use the documentation of the conversation\'s mailbox. Pages added by URL are fetched as Markdown (the URL plus .md) and fetched again daily.',
+            'docs_github_help' => 'GitHub links are read from the repository. A link to a folder or repository adds each Markdown file in it, and keeps the list up to date.',
+            'add_pages' => 'Add Pages', 'urls' => 'URLs', 'urls_help' => 'One URL per line. Pages already added are fetched again.', 'add' => 'Add',
+            'github_footer_private' => 'For private repositories: a token that can read them (fine-grained, or classic with the repo scope).',
+            'github_footer_owners' => 'Each token is for an owner, the account or organization in the links; a token without an owner is for all others.',
+            'remove_token' => 'Remove this token?', 'all_others' => 'All Others', 'owner' => 'Owner', 'github_token' => 'GitHub Access Token', 'doc_pages' => 'Pages',
+            'fetch_changes' => 'Fetch and Index Changes', 'index_all' => 'Index All Again',
+            'index_all_confirm' => 'Index all documentation again? This makes new embeddings for every page.', 'doc_title' => 'Title', 'chunks' => 'Chunks',
+            'doc_indexed' => 'Indexed', 'doc_failed' => 'Failed', 'doc_pending' => 'Pending', 'index' => 'Index', 'disable' => 'Disable', 'enable' => 'Enable',
+            'delete_folder_confirm' => 'Delete this folder and its pages from the documentation?', 'delete_page_confirm' => 'Delete this page from the documentation?',
+            'doc_page_count' => '1 page|:count pages', 'no_docs' => 'No documentation has been added yet.', 'docs_api' => 'Documentation API',
+            'docs_api_footer' => 'Websites and build jobs can push Markdown pages into a mailbox\'s documentation with the mailbox\'s API key.',
+            'make_key' => 'Make Key', 'revoke' => 'Revoke', 'last_used' => 'Last Used',
+            'new_key_confirm' => 'Make a new API key? Websites using the current key stop working.', 'revoke_confirm' => 'Revoke this API key? Websites using it stop working.',
+            'documentation' => 'Documentation',
         ],
     ];
 
@@ -878,6 +917,12 @@ class BrowserApp
         if ($messages) {
             $calls[] = ['AutomaticMessages/get', $account + ['properties' => [$messages, 'canTranslate']], 'messages'];
         }
+        // AI, Documentation.
+        if ($current == 'mailboxes.ai') {
+            $calls[] = ['MailboxAi/get', $account, 'ai'];
+        } elseif ($current == 'mailboxes.documentation') {
+            $calls[] = ['MailboxDocumentation/get', $account, 'documentation'];
+        }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
         $labels = self::pageLabels('mailboxes');
         $labels['from_name_help'] = strip_tags($labels['from_name_help']);
@@ -893,6 +938,7 @@ class BrowserApp
             'emailChoices'    => $tab ? self::emailChoices() : null,
             'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,
             'messageChoices'  => $messages ? self::messageChoices() : null,
+            'aiChoices'       => $current == 'mailboxes.ai' ? self::aiChoices() : null,
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
@@ -944,6 +990,20 @@ class BrowserApp
         }
 
         return ['languages' => $languages, 'editorVars' => $vars, 'uploadUrl' => route('uploads.upload')];
+    }
+
+    /**
+     * The AI page's choices: the languages (by their names in the user's), the signature headers,
+     * and where the installation's AI is set up.
+     */
+    protected static function aiChoices()
+    {
+        $languages = [];
+        foreach (\App\Ai\Settings::displayNames() as $code => $name) {
+            $languages[] = ['code' => $code, 'option' => \App\Ai\Settings::optionName($code)];
+        }
+
+        return ['languages' => $languages, 'signatureHeaders' => \App\Ai\CustomerContext::HEADERS, 'setUpUrl' => route('settings', ['section' => 'ai'])];
     }
 
     public static function systemData()

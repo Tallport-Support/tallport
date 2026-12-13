@@ -37,11 +37,6 @@ class AiDocumentsControllerTest extends FeatureTestCase
         $this->token = DocumentApiKey::issue($this->mailbox->id);
     }
 
-    protected function pageUrl()
-    {
-        return route('mailboxes.documentation', ['id' => $this->mailbox->id]);
-    }
-
     protected function api(array $data)
     {
         return $this->withHeaders(['Authorization' => 'Bearer '.$this->token])->postJson('/ai-assistant/api/documents', $data);
@@ -68,10 +63,10 @@ class AiDocumentsControllerTest extends FeatureTestCase
         $second = $this->document('second');
         Bus::fake([AiIndexDocument::class]);
 
-        \Session::start();
-        $this->actingAs($this->admin)->post($this->pageUrl(), [
-            '_token' => csrf_token(), 'action' => 'index', 'document_id' => $second->id, 'force' => 1,
-        ])->assertRedirect($this->pageUrl());
+        $this->assertSame(
+            ['message' => 'Documentation is being fetched and indexed.', 'error' => null],
+            $this->documentation($this->admin, $this->mailbox, 'index', ['documentId' => (string) $second->id, 'force' => true])
+        );
 
         Bus::assertDispatchedTimes(AiIndexDocument::class, 1);
         Bus::assertDispatched(AiIndexDocument::class, function ($job) use ($second) {

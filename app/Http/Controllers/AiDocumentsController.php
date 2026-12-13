@@ -5,13 +5,12 @@ namespace App\Http\Controllers;
 use App\Ai\Document;
 use App\Ai\DocumentApiKey;
 use App\Ai\Documents;
-use App\Ai\GitHub;
 use App\Jobs\AiIndexDocument;
 use App\Mailbox;
 use Illuminate\Http\Request;
 
 /**
- * A mailbox's AI documentation (Mailboxes › the mailbox › Documentation),
+ * A mailbox's AI documentation page (Mailboxes › the mailbox › Documentation, js/app/mailboxai.js),
  * and the API websites push documents to.
  */
 class AiDocumentsController extends Controller
@@ -20,133 +19,7 @@ class AiDocumentsController extends Controller
 
     public function index($id)
     {
-        $mailbox = Mailbox::findOrFail($id);
-        // A folder's files right after it.
-        $documents = Document::where('mailbox_id', $mailbox->id)->withCount('chunks')->orderBy('title')->get();
-        $files = $documents->groupBy(fn ($document) => (int) ($document->metadata['folder_id'] ?? 0));
-        $listed = collect();
-        foreach ($files->get(0, collect()) as $document) {
-            $listed->push($document);
-            if ($document->isFolder()) {
-                $listed = $listed->concat($files->get($document->id, collect()));
-            }
-        }
-
-        return view('mailboxes/documentation', [
-            'mailbox'      => $mailbox,
-            'documents'    => $listed,
-            'files'        => $files,
-            'api_key'      => DocumentApiKey::where('mailbox_id', $mailbox->id)->first(),
-            'github_tokens' => GitHub::tokens($mailbox->id),
-            'embedding_fingerprint' => Documents::embeddingFingerprint(),
-        ]);
-    }
-
-    public function action($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        $redirect = redirect()->route('mailboxes.documentation', ['id' => $mailbox->id]);
-        switch ($request->action) {
-            case 'add':
-                $urls = array_unique(array_filter(array_map([Document::class, 'normalizeSourceUrl'], preg_split('/\R+/', (string) $request->urls))));
-                $invalid = array_filter($urls, function ($url) {
-                    return !Document::isHttpUrl($url) || mb_strlen($url) > 2048;
-                });
-                if (!$urls || $invalid) {
-                    return back()->withInput()->withErrors(['urls' => $invalid
-                        ? __('Not an http or https URL').': '.implode(', ', $invalid)
-                        : __('Enter at least one URL.')]);
-                }
-                foreach ($urls as $url) {
-                    $github = GitHub::parse($url);
-                    $document = Document::firstOrNew([
-                        'mailbox_id'        => $mailbox->id,
-                        'source_identifier' => hash('sha256', $url),
-                    ]);
-                    if (!$document->exists) {
-                        $document->mailbox_id = $mailbox->id;
-                        $document->source_identifier = hash('sha256', $url);
-                        $document->source_type = $github && $github['type'] == 'folder' ? Document::SOURCE_TYPE_FOLDER : Document::SOURCE_TYPE_URL;
-                        $document->source_url = $url;
-                        $document->title = mb_substr($github && $github['type'] == 'folder'
-                            ? $github['repo'].($github['path'] === '' ? '' : '/'.$github['path'])
-                            : (basename((string) parse_url($url, PHP_URL_PATH)) ?: $url), 0, 191);
-                        $document->localized_urls = Document::localizedUrlsFor($url);
-                        $document->status = Document::STATUS_PENDING;
-                    }
-                    $document->enabled = true;
-                    $document->save();
-                    AiIndexDocument::dispatch($document->id, true);
-                }
-                \Session::flash('flash_success_floating', __('Documentation added. It is being fetched and indexed.'));
-                break;
-
-            case 'toggle':
-                $document = Document::where('mailbox_id', $mailbox->id)->findOrFail((int) $request->document_id);
-                $document->enabled = !$document->enabled;
-                $document->save();
-                if ($document->enabled) {
-                    AiIndexDocument::dispatch($document->id, true);
-                }
-                break;
-
-            case 'delete':
-                $document = Document::where('mailbox_id', $mailbox->id)->findOrFail((int) $request->document_id);
-                // A folder with its files.
-                foreach ($document->isFolder() ? $document->files()->push($document) : [$document] as $deleted) {
-                    $deleted->chunks()->delete();
-                    $deleted->delete();
-                }
-                \Session::flash('flash_success_floating', __('Documentation deleted.'));
-                break;
-
-            case 'index':
-                $documents = Document::where('mailbox_id', $mailbox->id)->where('enabled', true);
-                if ($request->document_id) {
-                    $documents->where('id', (int) $request->document_id);
-                }
-                foreach ($documents->pluck('id') as $document_id) {
-                    AiIndexDocument::dispatch($document_id, true, (bool) $request->force);
-                }
-                \Session::flash('flash_success_floating', __('Documentation is being fetched and indexed.'));
-                break;
-
-            case 'github_token':
-                // For an owner (the account or organization in the links), or blank for the others.
-                $owner = strtolower(trim((string) $request->input('github_owner', '')));
-                $token = trim((string) $request->input('github_token', ''));
-                if ($owner !== '' && !preg_match('/^[a-z0-9][a-z0-9-]{0,38}$/', $owner)) {
-                    return back()->withInput()->withErrors(['github_owner' => __('Not a GitHub account or organization name.')]);
-                }
-                if ($token !== '') {
-                    // Replaces the owner's token, if it had one.
-                    $tokens = GitHub::tokens($mailbox->id);
-                    $tokens[$owner] = $token;
-                    GitHub::setTokens($mailbox->id, $tokens);
-                    \Session::flash('flash_success_floating', __('Saved'));
-                }
-                break;
-
-            case 'remove_github_token':
-                $tokens = GitHub::tokens($mailbox->id);
-                unset($tokens[strtolower((string) $request->github_owner)]);
-                GitHub::setTokens($mailbox->id, $tokens);
-                break;
-
-            case 'issue_key':
-                \Session::flash('ai_new_key', ['mailbox' => $mailbox->name, 'key' => DocumentApiKey::issue($mailbox->id)]);
-                break;
-
-            case 'revoke_key':
-                DocumentApiKey::where('mailbox_id', $mailbox->id)->delete();
-                \Session::flash('flash_success_floating', __('API key revoked.'));
-                break;
-
-            default:
-                abort(404);
-        }
-
-        return $redirect;
+        return view('mailboxes/documentation', ['mailbox' => Mailbox::findOrFail($id)]);
     }
 
     /**

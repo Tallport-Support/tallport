@@ -1,6 +1,5 @@
 /**
- * Manage screens: settings (test email, AI customer context test), System
- * Status (updates, failed job details) and Modules.
+ * Manage screens: settings (test email).
  */
 document.addEventListener('alpine:init', function () {
 	// Settings » Mail Settings: the test email, and the log when it fails.
@@ -23,52 +22,6 @@ document.addEventListener('alpine:init', function () {
 						self.log = response.log || '';
 					}
 					Tallport.busy(button, false);
-				});
-			}
-		};
-	});
-
-	// Settings » AI Assistant: a mailbox's customer context, sent a test request with the settings shown.
-	window.Alpine.data('tallportAiContextTest', function (mailbox_id) {
-		return {
-			result: null,
-			test: function (event) {
-				var self = this;
-				var button = event.currentTarget;
-				var value = function (selector) {
-					return self.$root.querySelector(selector).value;
-				};
-				// A customer's address to ask about: said on the field (cleared as it changes, so Save isn't held up).
-				var email = this.$root.querySelector('.ai-context-test-email');
-				if (!email.value.trim() && email.dataset.required) {
-					email.setCustomValidity(email.dataset.required);
-					email.reportValidity();
-					return;
-				}
-				var texts = this.$root.querySelector('.ai-context-test-status').dataset;
-				var size = function (bytes) {
-					return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KB';
-				};
-				Tallport.busy(button, true);
-				Tallport.post(laroute.route('ai.customer_context.test'), {
-					mailbox_id: mailbox_id,
-					email: value('.ai-context-test-email'),
-					url: value('.ai-context-url'),
-					secret_key: value('.ai-context-secret'),
-					signature_header: value('.ai-context-header')
-				}).then(function (response) {
-					Tallport.busy(button, false);
-					// A status line, then the answer (an error's collapsed).
-					if (!Tallport.isSuccess(response)) {
-						self.result = {ok: false, line: (response.http_status ? texts.failure.replace(':status', response.http_status) + ' ' : '') + (response.msg || Lang.get('messages.error_occurred')), body: ''};
-						return;
-					}
-					var ok = response.http_status >= 200 && response.http_status < 300;
-					self.result = {
-						ok: ok,
-						line: (ok ? texts.success : texts.failure).replace(':status', response.http_status).replace(':size', size(response.bytes)).replace(':time', response.ms),
-						body: response.signature_header + ': ' + response.signature + '\n\n' + response.body
-					};
 				});
 			}
 		};

@@ -42,13 +42,6 @@ class AiDocumentsTest extends FeatureTestCase
         });
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function fakePages(array $pages)
     {
         // A fresh fake: earlier ones would answer first.
@@ -59,9 +52,10 @@ class AiDocumentsTest extends FeatureTestCase
     protected function addDocument($markdown = "# Android setup\n\nOpen the app on Android.")
     {
         $this->fakePages(['https://93.184.215.14/en/android.md' => Http::response($markdown)]);
-        $this->postForm($this->admin, $this->pageUrl(), [
-            'action' => 'add', 'urls' => "https://93.184.215.14/en/android\n",
-        ])->assertRedirect($this->pageUrl());
+        $this->assertSame(
+            ['message' => 'Documentation added. It is being fetched and indexed.', 'error' => null],
+            $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => "https://93.184.215.14/en/android\n"])
+        );
 
         return Document::where('mailbox_id', $this->mailbox->id)->first();
     }
@@ -69,6 +63,14 @@ class AiDocumentsTest extends FeatureTestCase
     protected function pageUrl()
     {
         return route('mailboxes.documentation', ['id' => $this->mailbox->id]);
+    }
+
+    /**
+     * The mailbox's documentation as its page has it (MailboxDocumentation).
+     */
+    protected function documentationPage()
+    {
+        return $this->mailboxesPage($this->actingAs($this->admin)->get($this->pageUrl()))['documentation']['list'][0];
     }
 
     protected function api($token, array $data)
@@ -201,9 +203,13 @@ class AiDocumentsTest extends FeatureTestCase
     public function testPageRendersForAdminsOnly()
     {
         // A page of the mailbox's settings, its row in the list; Settings › AI doesn't list pages.
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertStatus(200)->assertSee('Documentation API')
-            ->assertSeeInOrder(['>Settings</h1>', $this->mailbox->name, route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()]), '0 pages', '>Documentation</h1>'], false);
-        $this->actingAs($this->createUser())->get($this->pageUrl())->assertStatus(403);
+        $this->actingAs($this->admin)->get($this->pageUrl())->assertStatus(200)
+            ->assertSeeInOrder(['>Settings</h1>', $this->mailbox->name, route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()]), '0 pages', '>Documentation</h1>', 'data-app-mailbox-documentation'], false);
+        $this->assertSame(['documents' => [], 'githubTokens' => [], 'apiKey' => null], array_intersect_key($this->documentationPage(), array_flip(['documents', 'githubTokens', 'apiKey'])));
+        $user = $this->createUser();
+        $this->actingAs($user)->get($this->pageUrl())->assertStatus(403);
+        $this->assertSame([], $this->mailboxApi($user, 'MailboxDocumentation/get', ['ids' => [(string) $this->mailbox->id]])['list']);
+        $this->assertSame(['error' => 'forbidden'], $this->documentation($user, $this->mailbox, 'newApiKey'));
         $this->actingAs($this->admin)->get('/app-settings/ai')->assertDontSee($this->pageUrl())->assertDontSee('Manage Documentation');
     }
 
@@ -212,9 +218,9 @@ class AiDocumentsTest extends FeatureTestCase
         $document = $this->addDocument();
         $other = $this->createMailbox();
 
-        $this->postForm($this->admin, route('mailboxes.documentation.action', ['id' => $other->id]), ['action' => 'delete', 'document_id' => $document->id])->assertStatus(404);
+        $this->assertSame(['error' => 'invalidArguments'], $this->documentation($this->admin, $other, 'delete', ['documentId' => (string) $document->id]));
         $this->assertNotNull($document->fresh());
-        $this->actingAs($this->admin)->get(route('mailboxes.documentation', ['id' => $other->id]))->assertDontSee('93.184.215.14/en/android');
+        $this->assertSame([], $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.documentation', ['id' => $other->id])))['documentation']['list'][0]['documents']);
     }
 
     public function testAddedPageIsFetchedAndIndexed()
@@ -227,14 +233,19 @@ class AiDocumentsTest extends FeatureTestCase
         $this->assertSame(1, $document->chunks()->count());
         $this->assertEquals([1, 0, 0.1], $document->chunks()->first()->embedding);
 
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertSee('Android setup');
+        $this->assertSame(
+            ['id' => (string) $document->id, 'title' => 'Android setup', 'sourceUrl' => 'https://93.184.215.14/en/android', 'isLink' => true, 'apiIdentifier' => null, 'isEnabled' => true, 'isFolder' => false, 'inFolder' => false, 'status' => 'indexed', 'lastError' => null, 'chunks' => 1],
+            array_diff_key($this->documentationPage()['documents'][0], ['lastIndexedAt' => true])
+        );
     }
 
     public function testOnlyHttpUrlsCanBeAdded()
     {
-        $this->postForm($this->admin, $this->pageUrl(), [
-            'action' => 'add', 'urls' => "javascript:alert(1)\nfile:///etc/passwd",
-        ])->assertSessionHasErrors('urls');
+        $this->assertSame(
+            ['message' => null, 'error' => 'Not an http or https URL: javascript:alert(1), file:///etc/passwd'],
+            $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => "javascript:alert(1)\nfile:///etc/passwd"])
+        );
+        $this->assertSame('Enter at least one URL.', $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => " \n"])['error']);
 
         $this->assertSame(0, Document::count());
     }
@@ -242,35 +253,32 @@ class AiDocumentsTest extends FeatureTestCase
     public function testFailedFetchIsShown()
     {
         $this->fakePages([]);
-        $this->postForm($this->admin, $this->pageUrl(), [
-            'action' => 'add', 'urls' => 'https://93.184.215.14/en/missing',
-        ]);
+        $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => 'https://93.184.215.14/en/missing']);
 
         $document = Document::first();
         $this->assertSame(Document::STATUS_FAILED, $document->status);
         $this->assertMatchesRegularExpression('/^Error occurred \(ID: [A-F0-9]{12}\)$/', $document->last_error);
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertSee($document->last_error)->assertDontSee('HTTP 404');
+        $this->assertSame(['failed', $document->last_error], [$this->documentationPage()['documents'][0]['status'], $this->documentationPage()['documents'][0]['lastError']]);
     }
 
     public function testDisableIndexAndDelete()
     {
         $document = $this->addDocument();
 
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'toggle', 'document_id' => $document->id]);
+        $this->documentation($this->admin, $this->mailbox, 'enable', ['documentId' => (string) $document->id, 'isEnabled' => false]);
         $this->assertFalse($document->fresh()->enabled);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'toggle', 'document_id' => $document->id]);
+        $this->documentation($this->admin, $this->mailbox, 'enable', ['documentId' => (string) $document->id, 'isEnabled' => true]);
         $this->assertTrue($document->fresh()->enabled);
+        $this->assertSame(['error' => 'invalidArguments'], $this->documentation($this->admin, $this->mailbox, 'enable', ['documentId' => (string) $document->id]));
 
         // Changed page: indexed again.
         $this->fakePages(['https://93.184.215.14/en/android.md' => Http::response("# Android\n\nInvoices on Android.")]);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'index'])->assertRedirect($this->pageUrl());
+        $this->assertSame('Documentation is being fetched and indexed.', $this->documentation($this->admin, $this->mailbox, 'index')['message']);
         $this->assertEquals([1, 1, 0.1], $document->chunks()->first()->embedding);
 
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'delete', 'document_id' => $document->id]);
+        $this->assertSame('Documentation deleted.', $this->documentation($this->admin, $this->mailbox, 'delete', ['documentId' => (string) $document->id])['message']);
         $this->assertNull(Document::find($document->id));
         $this->assertSame(0, \App\Ai\DocumentChunk::count());
-
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'nonsense'])->assertStatus(404);
     }
 
     public function testSearchFindsTheMailboxesBestChunks()
@@ -293,14 +301,17 @@ class AiDocumentsTest extends FeatureTestCase
 
     public function testApiKeys()
     {
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'issue_key'])
-            ->assertSessionHas('ai_new_key');
-        $token = session('ai_new_key')['key'];
+        $answer = $this->documentation($this->admin, $this->mailbox, 'newApiKey');
+        $token = $answer['key'];
+        $this->assertSame('New API key for '.$this->mailbox->name.'. Copy it now: it is not shown again.', $answer['message']);
         $this->assertStringStartsWith('fsai_', $token);
         $this->assertSame($this->mailbox->id, DocumentApiKey::findByToken($token)->mailbox_id);
         $this->assertNotSame($token, DocumentApiKey::first()->key_hash);
+        // Shown by its start and end only.
+        $this->assertSame(['preview' => DocumentApiKey::first()->key_preview, 'lastUsedAt' => null], $this->documentationPage()['apiKey']);
+        $this->assertStringNotContainsString($token, $this->actingAs($this->admin)->get($this->pageUrl())->getContent());
 
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'revoke_key']);
+        $this->assertSame('API key revoked.', $this->documentation($this->admin, $this->mailbox, 'revokeApiKey')['message']);
         $this->assertNull(DocumentApiKey::findByToken($token));
     }
 
@@ -461,16 +472,18 @@ class AiDocumentsTest extends FeatureTestCase
      */
     public function testPrivateGitHubFileIsReadWithItsOwnersToken()
     {
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'github_token', 'github_owner' => 'Acme', 'github_token' => 'github_pat_acme'])->assertRedirect($this->pageUrl());
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'github_token', 'github_owner' => '', 'github_token' => 'ghp_classic_others']);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'github_token', 'github_owner' => 'not/valid', 'github_token' => 'x'])->assertSessionHasErrors('github_owner');
+        $this->assertSame(['message' => 'Saved', 'error' => null, 'property' => null], $this->documentation($this->admin, $this->mailbox, 'addGithubToken', ['owner' => 'Acme', 'token' => 'github_pat_acme']));
+        $this->documentation($this->admin, $this->mailbox, 'addGithubToken', ['owner' => '', 'token' => 'ghp_classic_others']);
+        $this->assertSame('owner', $this->documentation($this->admin, $this->mailbox, 'addGithubToken', ['owner' => 'not/valid', 'token' => 'x'])['property']);
+        $this->assertSame('token', $this->documentation($this->admin, $this->mailbox, 'addGithubToken', ['owner' => 'other', 'token' => ' '])['property']);
         $this->assertSame(['acme' => 'github_pat_acme', '' => 'ghp_classic_others'], GitHub::tokens($this->mailbox->id));
         $this->assertStringNotContainsString('github_pat_acme', json_encode(Option::get('aiassistant.github_token')));
         // Shown by owner, the token's kind and last characters only.
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertDontSee('github_pat_acme')->assertSeeInOrder(['acme', 'github_pat_…acme', 'All Others', 'ghp_…hers']);
+        $this->assertSame([['owner' => 'acme', 'preview' => 'github_pat_…acme'], ['owner' => '', 'preview' => 'ghp_…hers']], $this->documentationPage()['githubTokens']);
+        $this->assertStringNotContainsString('github_pat_acme', $this->actingAs($this->admin)->get($this->pageUrl())->getContent());
 
         $this->fakeGitHub(['guides/setup.md' => "# Setup\n\nOpen the app on Android."]);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'add', 'urls' => 'https://github.com/acme/docs/blob/main/guides/setup.md']);
+        $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => 'https://github.com/acme/docs/blob/main/guides/setup.md']);
 
         $document = Document::first();
         $this->assertSame(Document::STATUS_INDEXED, $document->status);
@@ -485,7 +498,7 @@ class AiDocumentsTest extends FeatureTestCase
         $this->assertSame('ghp_classic_others', GitHub::tokenFor('someone-else', $this->mailbox->id));
 
         // Removed one by one; the token saved before owners is for all of them.
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'remove_github_token', 'github_owner' => 'acme']);
+        $this->documentation($this->admin, $this->mailbox, 'removeGithubToken', ['owner' => 'acme']);
         $this->assertSame(['' => 'ghp_classic_others'], GitHub::tokens($this->mailbox->id));
         Option::set('aiassistant.github_token', [$this->mailbox->id => encrypt('github_pat_old')]);
         $this->assertSame('github_pat_old', GitHub::tokenFor('acme', $this->mailbox->id));
@@ -499,7 +512,7 @@ class AiDocumentsTest extends FeatureTestCase
             'guides/billing/invoices.mdx' => "# Invoices\n\nInvoices are monthly.",
             'README.md'               => '# Not in the folder',
         ], false);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'add', 'urls' => 'https://github.com/acme/docs/tree/main/guides']);
+        $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => 'https://github.com/acme/docs/tree/main/guides']);
 
         $folder = Document::where('source_type', Document::SOURCE_TYPE_FOLDER)->first();
         $this->assertSame('docs/guides', $folder->title);
@@ -508,12 +521,13 @@ class AiDocumentsTest extends FeatureTestCase
         $this->assertSame([Document::STATUS_INDEXED], $folder->files()->pluck('status')->unique()->values()->all());
         $this->assertFalse($folder->files()->first()->isPrivate());
         $this->assertSame(0, $folder->chunks()->count());
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertSeeInOrder(['docs/guides', '2 pages', 'Android', 'Invoices']);
+        $documents = $this->documentationPage()['documents'];
+        $this->assertSame([['docs/guides', true, false, 2], ['Android', false, true, 1], ['Invoices', false, true, 1]], array_map(fn ($document) => [$document['title'], $document['isFolder'], $document['inFolder'], $document['chunks']], $documents));
         $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertSee('2 pages');
 
         // A file disabled stays so; one gone from the folder is deleted.
         $android = $folder->files()->firstWhere('title', 'Android');
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'toggle', 'document_id' => $android->id]);
+        $this->documentation($this->admin, $this->mailbox, 'enable', ['documentId' => (string) $android->id, 'isEnabled' => false]);
         $this->fakeGitHub(['guides/android.md' => "# Android\n\nOpen the app on Android."], false);
         $this->artisan('tallport:ai-index-documents', ['--fetch' => true])->assertExitCode(0);
         $this->assertSame(['Android'], $folder->files()->pluck('title')->all());
@@ -523,14 +537,14 @@ class AiDocumentsTest extends FeatureTestCase
         $this->assertSame(Document::STATUS_INDEXED, $folder->fresh()->status);
 
         // Deleted with its files.
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'delete', 'document_id' => $folder->id]);
+        $this->documentation($this->admin, $this->mailbox, 'delete', ['documentId' => (string) $folder->id]);
         $this->assertSame(0, Document::count());
     }
 
     public function testFailedGitHubFolderIsShown()
     {
         $this->fakePages(['https://api.github.com/repos/acme/docs' => Http::response(['message' => 'Not Found'], 404)]);
-        $this->postForm($this->admin, $this->pageUrl(), ['action' => 'add', 'urls' => 'https://github.com/acme/docs']);
+        $this->documentation($this->admin, $this->mailbox, 'addPages', ['urls' => 'https://github.com/acme/docs']);
 
         $folder = Document::first();
         $this->assertSame(Document::STATUS_FAILED, $folder->status);

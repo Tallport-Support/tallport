@@ -134,71 +134,7 @@ class MailboxesController extends Controller
             \Helper::denyAccess();
         }
 
-        return view('mailboxes/ai', [
-            'mailbox'    => $mailbox,
-            'configured' => \App\Ai\Settings::isConfigured(),
-            'context'    => \App\Ai\CustomerContext::settings($mailbox),
-        ]);
-    }
-
-    public function aiSave($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        if (!auth()->user()->isAdmin()) {
-            \Helper::denyAccess();
-        }
-        // Not set up: the page's controls are off, nothing to save.
-        if (!\App\Ai\Settings::isConfigured()) {
-            return redirect()->route('mailboxes.ai', ['id' => $id]);
-        }
-        $validator = Validator::make($request->all(), [
-            'glossary'                 => 'nullable|string|max:3000',
-            'customer_context_url'     => 'nullable|url:http,https|max:2048',
-            'customer_context_guidance' => 'nullable|string|max:6000',
-        ]);
-        if ($validator->fails()) {
-            return $this->savedResponse(redirect()->route('mailboxes.ai', ['id' => $id])->withErrors($validator)->withInput(), $validator);
-        }
-
-        // One mailbox's entry in an option keyed by mailbox (removed when empty).
-        $set = function ($name, $value) use ($mailbox) {
-            $all = (array) \Option::get($name, []);
-            if ($value === null || $value === '' || $value === []) {
-                unset($all[$mailbox->id]);
-            } else {
-                $all[$mailbox->id] = $value;
-            }
-            \Option::set($name, $all);
-        };
-        $features = (array) $request->input('features', []);
-        $set('aiassistant.mailbox_features_off', array_values(array_filter(\App\Ai\Settings::FEATURES, fn ($feature) => empty($features[$feature]))));
-        $set('aiassistant.mailbox_agent_channels', array_values(array_intersect(\App\Ai\ChatAgent::CHANNELS, (array) $request->input('agent_channels', []))));
-        $language = (string) $request->input('language', '');
-        $set('aiassistant.mailbox_language', \App\Ai\Settings::isLanguage($language) ? $language : '');
-        $set('aiassistant.translation_glossary', trim((string) $request->input('glossary', '')));
-        $set('aiassistant.mailbox_chat_translation', $request->boolean('chat_translation') ? 1 : '');
-        $set('aiassistant.mailbox_email_translation', $request->boolean('email_translation') ? 1 : '');
-        // Off controls aren't sent: what they hold is kept while their switch is off.
-        if ($request->boolean('chat_translation') || $request->boolean('email_translation')) {
-            $set('aiassistant.mailbox_translation_note', $request->boolean('translation_note') ? 1 : '');
-        }
-        if (!empty($features['drafts'])) {
-            $set('aiassistant.customer_context_url', trim((string) $request->input('customer_context_url', '')));
-            $secret = (string) $request->input('customer_context_secret_key', '');
-            if (!preg_match('/^\*+$/', $secret)) {
-                $set('aiassistant.customer_context_secret_key', $secret === '' ? '' : encrypt($secret));
-            }
-            $header = (string) $request->input('customer_context_signature_header', '');
-            $set('aiassistant.customer_context_signature_header', in_array($header, \App\Ai\CustomerContext::HEADERS) ? $header : '');
-            $set('aiassistant.customer_context_guidance', trim((string) $request->input('customer_context_guidance', '')));
-        }
-        \Option::$cache = [];
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Settings updated'));
-        }
-
-        return $this->savedResponse(redirect()->route('mailboxes.ai', ['id' => $id]));
+        return view('mailboxes/ai', ['mailbox' => $mailbox]);
     }
 
     /**
