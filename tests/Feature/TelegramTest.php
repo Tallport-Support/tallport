@@ -145,13 +145,18 @@ class TelegramTest extends FeatureTestCase
 
     public function testSettingsConnectTheBot()
     {
-        $this->actingAs($this->admin)->get('/mailbox/'.$this->mailbox->id.'/settings/telegram')
-            ->assertStatus(200)->assertSee('@help_bot')->assertSee('Receiving messages')->assertDontSee(self::TOKEN);
+        $bot = $this->telegramPage()->assertDontSee(self::TOKEN);
+        $bot = $this->mailboxesPage($bot)['channel']['list'][0];
+        $this->assertSame([true, str_repeat('*', strlen(self::TOKEN)), false], [$bot['isEnabled'], $bot['token'], $bot['ignoreStart']]);
+        $this->assertSame(['username' => 'help_bot', 'url' => 'https://t.me/help_bot'], $bot['connection']['bot']);
+        $this->assertSame([true, null], [$bot['connection']['receiving'], $bot['connection']['error']]);
+        // Admins only.
         $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/settings/telegram')->assertStatus(403);
+        $this->assertSame('notFound', $this->changeTelegram($this->agent, ['isEnabled' => false])['notUpdated'][$this->mailbox->id]['type']);
 
-        $this->postForm($this->admin, '/mailbox/'.$this->mailbox->id.'/settings/telegram', [
-            'enabled' => 1, 'token' => '******', 'ignore_start' => 1,
-        ])->assertRedirect(route('mailboxes.telegram', ['id' => $this->mailbox->id]));
+        $this->assertSame([(string) $this->mailbox->id => null], $this->changeTelegram($this->admin, [
+            'isEnabled' => true, 'token' => '**********', 'ignoreStart' => true,
+        ])['updated']);
 
         $mailbox = $this->mailbox->fresh();
         $this->assertSame(['enabled' => true, 'token' => self::TOKEN, 'auto_reply' => '', 'auto_replies' => [], 'ignore_start' => true], Telegram::settings($mailbox));
@@ -164,18 +169,35 @@ class TelegramTest extends FeatureTestCase
         $this->assertSame(route('telegram.webhook', ['mailbox_id' => $mailbox->id]), $set['url']);
         $this->assertSame(Telegram::webhookSecret($mailbox), $set['secret_token']);
 
-        $this->postForm($this->admin, '/mailbox/'.$this->mailbox->id.'/settings/telegram', ['token' => '******']);
+        // On without a token: refused, on its row.
+        $refused = $this->changeTelegram($this->admin, ['isEnabled' => true, 'token' => ''])['notUpdated'][$this->mailbox->id];
+        $this->assertSame([['token'], 'Enter the bot token from @BotFather.'], [$refused['properties'], $refused['messages']['token']]);
+        $this->assertSame(['ignoreStart'], $this->changeTelegram($this->admin, ['ignoreStart' => 'yes'])['notUpdated'][$this->mailbox->id]['properties']);
+
+        $this->changeTelegram($this->admin, ['isEnabled' => false, 'token' => '******']);
         $this->assertCount(1, $this->sentTo('deleteWebhook'));
-        $this->assertFalse(Telegram::settings($this->mailbox->fresh())['enabled']);
+        $this->assertSame([false, self::TOKEN], [Telegram::settings($this->mailbox->fresh())['enabled'], Telegram::settings($this->mailbox->fresh())['token']]);
+    }
+
+    protected function telegramPage()
+    {
+        return $this->actingAs($this->admin)->get('/mailbox/'.$this->mailbox->id.'/settings/telegram')->assertOk();
+    }
+
+    protected function changeTelegram($user, array $patch)
+    {
+        return $this->mailboxApi($user, 'MailboxTelegram/set', ['update' => [(string) $this->mailbox->id => $patch]]);
     }
 
     public function testWrongTokenIsShown()
     {
         $this->fakeTelegram(['getMe' => $this->error(401, 'Unauthorized')]);
 
-        $this->postForm($this->admin, '/mailbox/'.$this->mailbox->id.'/settings/telegram', ['enabled' => 1, 'token' => 'wrong'])
-            ->assertSessionHas('flash_error_floating', 'Telegram: Unauthorized');
-        $this->actingAs($this->admin)->get('/mailbox/'.$this->mailbox->id.'/settings/telegram')->assertSee('Unauthorized');
+        // Kept as written, with why Telegram refused.
+        $updated = $this->changeTelegram($this->admin, ['isEnabled' => true, 'token' => 'wrong'])['updated'][$this->mailbox->id];
+        $this->assertSame('Telegram: Unauthorized', $updated['connection']['error']);
+        $this->assertSame('wrong', Telegram::settings($this->mailbox->fresh())['token']);
+        $this->assertSame('Telegram: Unauthorized', $this->mailboxesPage($this->telegramPage())['channel']['list'][0]['connection']['error']);
         $entry = \App\ActivityLog::where('log_name', 'telegram')->where('properties->status', 'failed')->firstOrFail();
         $this->assertSame('connection', $entry->properties['type']);
     }

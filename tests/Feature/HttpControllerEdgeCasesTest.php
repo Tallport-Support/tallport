@@ -107,12 +107,4 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
         $this->assertSame(0, \DB::table('telegram_updates')->count());
         $this->assertSame(0, Conversation::where('mailbox_id', $this->mailbox->id)->count());
     }
-
-    public function testTelegramNeedsATokenToBeEnabled()
-    {
-        $this->postForm($this->admin, route('mailboxes.telegram.save', ['id' => $this->mailbox->id]), ['enabled' => 1, 'token' => ''])
-            ->assertSessionHasErrors(['token' => 'Enter the bot token from @BotFather.']);
-
-        $this->assertFalse(Telegram::isEnabled($this->mailbox->fresh()));
-    }
 }

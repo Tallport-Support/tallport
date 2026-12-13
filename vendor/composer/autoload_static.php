@@ -1055,6 +1055,8 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Types\\Logs' => __DIR__ . '/../..' . '/app/Jmap/Types/Logs.php',
         'App\\Jmap\\Types\\MailboxEmail' => __DIR__ . '/../..' . '/app/Jmap/Types/MailboxEmail.php',
         'App\\Jmap\\Types\\MailboxSettings' => __DIR__ . '/../..' . '/app/Jmap/Types/MailboxSettings.php',
+        'App\\Jmap\\Types\\MailboxTelegram' => __DIR__ . '/../..' . '/app/Jmap/Types/MailboxTelegram.php',
+        'App\\Jmap\\Types\\MailboxWebChat' => __DIR__ . '/../..' . '/app/Jmap/Types/MailboxWebChat.php',
         'App\\Jmap\\Types\\Mailboxes' => __DIR__ . '/../..' . '/app/Jmap/Types/Mailboxes.php',
         'App\\Jmap\\Types\\Messages' => __DIR__ . '/../..' . '/app/Jmap/Types/Messages.php',
         'App\\Jmap\\Types\\Modules' => __DIR__ . '/../..' . '/app/Jmap/Types/Modules.php',

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Mailbox;
 use App\Telegram\Incoming;
 use App\Telegram\Telegram;
-use App\Telegram\TelegramException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -62,86 +61,12 @@ class TelegramController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /**
+     * A mailbox's Telegram bot, drawn in the browser (js/app/mailboxchannels.js) and changed with
+     * MailboxTelegram/set.
+     */
     public function settings($id)
     {
-        $mailbox = Mailbox::findOrFail($id);
-        $settings = Telegram::settings($mailbox);
-
-        $bot = null;
-        $webhook = null;
-        $error = '';
-        if ($settings['token'] !== '') {
-            try {
-                $client = Telegram::client($mailbox);
-                $bot = $client->getMe();
-                $webhook = $client->getWebhookInfo();
-            } catch (TelegramException $e) {
-                \App\Misc\ChatLog::failure('telegram', $mailbox->id, 'connection', $e);
-                $error = $e->getMessage();
-            }
-        }
-
-        return view('mailboxes/telegram', [
-            'mailbox'         => $mailbox,
-            'settings'        => $settings,
-            'bot'             => $bot,
-            'webhook'         => $webhook,
-            'webhook_ok'      => $webhook && ($webhook['url'] ?? '') == Telegram::webhookUrl($mailbox),
-            'telegram_error'  => $error,
-        ]);
-    }
-
-    public function settingsSave($id, Request $request)
-    {
-        $mailbox = Mailbox::findOrFail($id);
-        $before = Telegram::settings($mailbox);
-
-        $token = trim((string) $request->input('token'));
-        if (\Helper::isSafePassword($token)) {
-            $token = $before['token'];
-        }
-        $settings = [
-            'enabled'      => (bool) $request->input('enabled'),
-            'token'        => $token,
-            'ignore_start' => (bool) $request->input('ignore_start'),
-        ];
-        if ($settings['enabled'] && $token === '') {
-            if ($request->ajax()) {
-                return response()->json(['status' => 'error', 'msg' => __('Enter the bot token from @BotFather.'), 'errors' => ['token' => [__('Enter the bot token from @BotFather.')]]], 422);
-            }
-
-            return back()->withInput()->withErrors(['token' => __('Enter the bot token from @BotFather.')]);
-        }
-        Telegram::saveSettings($mailbox, $settings);
-
-        // Saved as it changes (in the background): Telegram is asked only when the bot or its being on
-        // changed; a form sent the usual way connects it again.
-        $reconnect = !$request->ajax() || $settings['enabled'] != $before['enabled'] || $settings['token'] !== $before['token'];
-        try {
-            if (!$reconnect) {
-                // Nothing to tell Telegram.
-            } elseif ($settings['enabled']) {
-                Telegram::client($mailbox)->getMe();
-                Telegram::registerWebhook($mailbox);
-                // Its description: the greeting.
-                Telegram::syncDescriptionLater($mailbox);
-            } elseif ($before['enabled'] && $before['token'] !== '') {
-                (new \App\Telegram\Client($before['token']))->deleteWebhook();
-            }
-        } catch (TelegramException $e) {
-            \App\Misc\ChatLog::failure('telegram', $mailbox->id, 'connection', $e);
-            if ($request->ajax()) {
-                return response()->json(['status' => 'error', 'msg' => __('Telegram').': '.$e->getMessage()]);
-            }
-            \Session::flash('flash_error_floating', __('Telegram').': '.$e->getMessage());
-
-            return redirect()->route('mailboxes.telegram', ['id' => $mailbox->id]);
-        }
-
-        if (!$request->ajax()) {
-            \Session::flash('flash_success_floating', __('Settings updated'));
-        }
-
-        return $this->savedResponse(redirect()->route('mailboxes.telegram', ['id' => $mailbox->id]));
+        return view('mailboxes/telegram', ['mailbox' => Mailbox::findOrFail($id)]);
     }
 }

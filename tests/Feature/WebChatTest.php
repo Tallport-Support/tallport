@@ -346,11 +346,11 @@ class WebChatTest extends FeatureTestCase
         $this->api('POST', '/t/v', [], null, ['X-Tallport-Proxy' => $secret, 'X-Forwarded-For' => '203.0.113.7'])->assertStatus(429);
         $this->api('POST', '/t/v', [], null, ['X-Tallport-Proxy' => $secret, 'X-Forwarded-For' => '203.0.113.8'])->assertOk();
 
-        // Made and rotated on the settings page.
-        \Session::start();
-        $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $this->mailbox->id]))->assertSee('Proxy Secret');
-        $this->actingAs($this->admin)->post(route('mailboxes.web_chat.save', ['id' => $this->mailbox->id]), ['_token' => csrf_token(), 'action' => 'rotate_proxy_secret'])->assertRedirect();
-        $this->assertNotSame($secret, WebChat::secret($this->mailbox->fresh(), 'proxy_secret'));
+        // Shown and rotated on the settings page.
+        $this->assertSame($secret, $this->webChatPage()['channel']['proxySecret']);
+        $rotated = $this->mailboxApi($this->admin, 'MailboxWebChat/newSecret', ['mailboxId' => (string) $this->mailbox->id, 'secret' => 'proxy'])['secret'];
+        $this->assertNotSame($secret, $rotated);
+        $this->assertSame($rotated, WebChat::secret($this->mailbox->fresh(), 'proxy_secret'));
     }
 
     /**
@@ -383,8 +383,10 @@ class WebChatTest extends FeatureTestCase
         $this->assertSame('', $this->api('GET', '/t/m', [], $token)->json('greeting'));
 
         // Its page links to its part of the Greeting page.
-        $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $this->mailbox->id]))->assertOk()
-            ->assertSee(route('mailboxes.greeting', ['id' => $this->mailbox->getSlug()]).'#greeting-webchat', false)->assertSee('None');
+        $this->assertContains(
+            ['label' => 'Greeting', 'value' => 'None', 'url' => route('mailboxes.greeting', ['id' => $this->mailbox->getSlug()]).'#greeting-webchat'],
+            $this->webChatPage()['channel']['automaticMessages']
+        );
     }
 
     /**
@@ -505,6 +507,7 @@ class WebChatTest extends FeatureTestCase
         // Set with the mailbox, for every channel: the Website Chat settings have no image of their own.
         $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $this->mailbox->id]))->assertOk()
             ->assertDontSee($this->mailbox->getPhotoUrl());
+        $this->assertNotContains('photoUrl', array_keys($this->webChatPage()['channel']));
     }
 
     /**
@@ -605,22 +608,63 @@ class WebChatTest extends FeatureTestCase
     public function testSettings()
     {
         $mailbox = $this->createMailbox([], ['name' => 'Studio']);
-        $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $mailbox->id]))->assertOk()->assertDontSee("tallport('init'");
+        $chat = $this->webChatPage($mailbox)['channel'];
+        $this->assertSame([false, [], 'blue', ['newChats' => 30, 'messages' => 300, 'uploadsMb' => 200], null, null], [
+            $chat['isEnabled'], $chat['origins'], $chat['accent'], $chat['limits'], $chat['snippet'], $chat['proxySecret'],
+        ]);
+        // Admins only.
         $this->actingAs($this->agent)->get(route('mailboxes.web_chat', ['id' => $mailbox->id]))->assertForbidden();
+        $this->assertSame([(string) $mailbox->id], $this->mailboxApi($this->agent, 'MailboxWebChat/get', ['ids' => [(string) $mailbox->id]])['notFound']);
+        $this->assertSame('notFound', $this->changeWebChat($this->agent, $mailbox, ['isEnabled' => true])['type']);
+        $this->assertSame(['error' => 'forbidden'], $this->mailboxApi($this->agent, 'MailboxWebChat/newSecret', ['mailboxId' => (string) $mailbox->id, 'secret' => 'identity']));
 
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('mailboxes.web_chat.save', ['id' => $mailbox->id]), [
-            '_token' => csrf_token(), 'enabled' => 1, 'origins' => "studio.example\nhttps://www.studio.example:443/shop\nhttp://localhost:8080", 'accent' => 'purple',
-        ])->assertRedirect();
+        $this->assertNull($this->changeWebChat($this->admin, $mailbox, [
+            'isEnabled' => true, 'origins' => ['studio.example', 'https://www.studio.example:443/shop', 'http://localhost:8080', ''], 'accent' => 'purple',
+            'replyTime' => ' We usually reply within an hour ', 'limits' => ['newChats' => 5, 'messages' => null, 'uploadsMb' => 50],
+        ]));
         $settings = WebChat::settings($mailbox->fresh());
         $this->assertTrue($settings['enabled']);
         $this->assertMatchesRegularExpression('/^[a-z0-9]{12}$/', $settings['widget']);
         $this->assertSame(['https://studio.example', 'https://www.studio.example', 'http://localhost:8080'], $settings['origins']);
-        $this->assertSame('purple', $settings['accent']);
-        $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $mailbox->id]))->assertSee("tallport('init', { widget: '".$settings['widget']."' });");
+        $this->assertSame(['purple', 'We usually reply within an hour'], [$settings['accent'], $settings['reply_time']]);
+        $this->assertSame(['new_chats' => 5, 'messages' => 300, 'uploads_mb' => 50], \App\WebChat\Spam::limits($mailbox->fresh()), 'Empty: the default.');
+        $chat = $this->webChatPage($mailbox)['channel'];
+        $this->assertStringContainsString("tallport('init', { widget: '".$settings['widget']."' });", $chat['snippet']);
+        $this->assertSame(url('/t/w').'?widget='.$settings['widget'], $chat['link']);
 
-        $this->actingAs($this->admin)->post(route('mailboxes.web_chat.save', ['id' => $mailbox->id]), ['_token' => csrf_token(), 'origins' => 'not a website'])->assertSessionHasErrors('origins');
-        $this->assertSame($settings['widget'], WebChat::settings($mailbox->fresh())['widget'], 'The widget ID stays.');
+        // Refused as a whole, saying why on its row.
+        $refused = $this->changeWebChat($this->admin, $mailbox, ['isEnabled' => false, 'origins' => ['not a website'], 'limits' => ['newChats' => 0]]);
+        $this->assertSame(['origins', 'limits'], $refused['properties']);
+        $this->assertSame('Not a website address: not a website', $refused['messages']['origins']);
+        $this->assertSame('The New Chats must be at least 1.', $refused['messages']['limits/newChats']);
+        $this->assertSame(['origins', 'accent'], $this->changeWebChat($this->admin, $mailbox, ['accent' => 'teal', 'origins' => 'studio.example'])['properties']);
+        $this->assertSame(['accent'], $this->changeWebChat($this->admin, $mailbox, ['accent' => 'teal'])['properties']);
+        $this->assertSame(['color'], $this->changeWebChat($this->admin, $mailbox, ['color' => 'teal'])['properties']);
+        $this->assertTrue(WebChat::settings($mailbox->fresh())['enabled'], 'Nothing saved.');
+
+        // A change on its own keeps the rest.
+        $this->assertNull($this->changeWebChat($this->admin, $mailbox, ['isEnabled' => false]));
+        $after = WebChat::settings($mailbox->fresh());
+        $this->assertSame([false, $settings['widget'], $settings['origins'], 'purple'], [$after['enabled'], $after['widget'], $after['origins'], $after['accent']], 'The widget ID stays.');
+    }
+
+    /**
+     * Its Website Chat page's data (BrowserApp::mailboxSettingsData()), its settings as 'channel'.
+     */
+    protected function webChatPage($mailbox = null)
+    {
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => ($mailbox ?? $this->mailbox)->id])));
+        $data['channel'] = $data['channel']['list'][0];
+
+        return $data;
+    }
+
+    protected function changeWebChat($user, $mailbox, array $patch)
+    {
+        $result = $this->mailboxApi($user, 'MailboxWebChat/set', ['update' => [(string) $mailbox->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated'][(string) $mailbox->id] ?? null;
     }
 
     protected function signed(array $claims, $secret = null)
@@ -687,8 +731,8 @@ class WebChatTest extends FeatureTestCase
 
         // Rotated: the old secret no longer signs.
         $old = $this->signed(['sub' => 'a']);
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('mailboxes.web_chat.save', ['id' => $this->mailbox->id]), ['_token' => csrf_token(), 'action' => 'rotate_secret'])->assertRedirect();
+        $this->assertSame($secret, $this->webChatPage()['channel']['identitySecret']);
+        $this->mailboxApi($this->admin, 'MailboxWebChat/newSecret', ['mailboxId' => (string) $this->mailbox->id, 'secret' => 'identity']);
         $this->assertNotSame($secret, \App\WebChat\Identity::secret($this->mailbox->fresh()));
         $this->api('POST', '/t/i', ['identity' => $old])->assertStatus(422);
         $this->assertTrue(WebChat::settings($this->mailbox->fresh())['enabled'], 'Rotating changes nothing else.');

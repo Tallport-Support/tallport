@@ -129,9 +129,7 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::post('/mailbox/{id}/settings/translate', 'AutomaticMessagesController@translate')->name('mailboxes.automatic_messages.translate');
     Route::get('/mailbox/{id}/settings/permissions', 'MailboxesController@permissions')->name('mailboxes.permissions');
     Route::get('/mailbox/{id}/settings/website-chat', ['uses' => 'WebChatSettingsController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.web_chat');
-    Route::post('/mailbox/{id}/settings/website-chat', ['uses' => 'WebChatSettingsController@settingsSave', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.web_chat.save');
     Route::get('/mailbox/{id}/settings/telegram', ['uses' => 'TelegramController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.telegram');
-    Route::post('/mailbox/{id}/settings/telegram', ['uses' => 'TelegramController@settingsSave', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.telegram.save');
     Route::get('/mailbox/{id}/settings/matrix', ['uses' => 'MatrixController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.matrix');
     Route::get('/mailbox/{id}/settings/nostr', ['uses' => 'NostrController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.nostr');
     Route::post('/mailbox/{id}/settings/nostr', ['uses' => 'NostrController@mailboxSettingsSave', 'middleware' => ['auth']])->name('mailboxes.nostr.save');

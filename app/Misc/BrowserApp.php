@@ -495,6 +495,27 @@ class BrowserApp
             'after_mark_read' => 'Mark email as read', 'after_move' => 'Move to IMAP folder', 'after_remove' => 'Remove from the mail server', 'imap_folder' => 'IMAP Folder',
             'check_help' => 'Make sure to save settings before checking connection.', 'check_connection' => 'Check Connection',
             'connection_established' => 'Connection established!',
+            'web_chat_help' => 'A chat button on your websites. Visitors’ messages become conversations in this mailbox, and they see your replies in the chat.',
+            'enabled' => 'Enabled', 'websites' => 'Websites', 'websites_help' => 'The websites the chat may be on, one per line, such as https://www.example.com.',
+            'what_visitors_see' => 'What Visitors See', 'reply_time' => 'Reply Time',
+            'reply_time_help' => 'Below the mailbox’s name, such as “We usually reply within an hour”. Leave it empty for none.', 'accent_color' => 'Accent Color',
+            'limits_per_hour' => 'Limits Per Hour',
+            'limits_help' => 'So the chat can’t be used to fill your database or load your server. When new chats reach their limit, the chat button doesn’t show for new visitors until the hour is over; visitors who already write keep their chat.',
+            'new_chats' => 'New Chats', 'chat_messages' => 'Messages', 'files_mb' => 'Files (MB)', 'on_your_website' => 'On Your Website',
+            'snippet_help' => 'Add the code to every page, before the closing body tag.', 'chat_link' => 'Chat Link',
+            'chat_link_help' => 'The chat on a page of its own: for a “Chat with Us” link in your menu or emails, and for visitors without JavaScript.',
+            'through_domain' => 'Through Your Website’s Domain',
+            'through_domain_help' => 'Your website serves the chat’s folder, /t/, so visitors’ browsers only talk to it. Its proxy sends this secret, so Tallport counts each visitor’s own address for its limits.',
+            'proxy_secret' => 'Proxy Secret', 'rotate' => 'Rotate', 'make_secret' => 'Make Secret',
+            'rotate_proxy_confirm' => 'Make a new proxy secret? Until your website’s proxy sends the new one, its visitors are counted together for the limits.',
+            'examples' => 'Examples', 'signed_in_visitors' => 'Signed-In Visitors',
+            'signed_in_help' => 'Your website’s server signs who the visitor is with this secret, and the page passes it on. They get their chat back on any device, and your team sees who they are.',
+            'secret' => 'Secret', 'rotate_secret_confirm' => 'Make a new secret? Signing in with the old one stops working until your website uses the new one.',
+            'secret_rotated' => 'Secret rotated', 'secret_made' => 'Secret made',
+            'telegram_help' => 'Messages customers send to your Telegram bot become conversations in this mailbox, and your replies are sent back to them on Telegram. Create a bot with @BotFather and enter its token here.',
+            'bot' => 'Bot', 'receiving' => 'Receiving messages', 'messages_waiting' => 'Messages waiting to be received',
+            'not_receiving' => 'Not receiving messages: save the settings to connect the bot.', 'last_error' => 'Last error', 'bot_token' => 'Bot Token',
+            'bot_token_help' => 'The token @BotFather gives you for the bot.', 'ignore_start' => 'Don\'t add the /start message to conversations',
         ],
     ];
 
@@ -767,6 +788,11 @@ class BrowserApp
         if ($tab) {
             $calls[] = ['MailboxEmail/get', $account + ['properties' => array_merge(['tabs', 'canSend', 'canReceive', 'myRights'], MailboxEmail::TAB_PROPERTIES[$tab])], 'email'];
         }
+        // A channel's page: its settings.
+        $channel = ['mailboxes.web_chat' => 'MailboxWebChat', 'mailboxes.telegram' => 'MailboxTelegram'][(string) $current] ?? null;
+        if ($channel) {
+            $calls[] = [$channel.'/get', $account, 'channel'];
+        }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
         $labels = self::pageLabels('mailboxes');
         $labels['from_name_help'] = strip_tags($labels['from_name_help']);
@@ -780,6 +806,7 @@ class BrowserApp
             'accents'         => \FruitUI\Fruit::ACCENTS,
             'emailTab'        => $tab,
             'emailChoices'    => $tab ? self::emailChoices() : null,
+            'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];

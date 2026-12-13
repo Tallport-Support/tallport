@@ -94,7 +94,8 @@ class AutomaticMessagesTest extends FeatureTestCase
         $this->postForm($this->url('greeting.save'), $form(['mode' => 'own', 'texts' => ['default' => 'Hi there.', 'nl' => 'Hallo daar.']], ['mode' => 'own', 'texts' => ['default' => 'Welcome to the shop.']]))
             ->assertSessionHasNoErrors();
         $this->assertSame('Welcome to the shop.', ChannelMessages::greeting($this->mailbox->fresh(), 'webchat', 'nl'));
-        $this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $this->mailbox->id]))->assertSeeInOrder(['Automatic Messages', 'Greeting', 'Its Own']);
+        $rows = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.web_chat', ['id' => $this->mailbox->id])))['channel']['list'][0]['automaticMessages'];
+        $this->assertSame([['Greeting', 'Its Own'], ['Auto Reply', 'The Mailbox’s']], array_map(fn ($row) => [$row['label'], $row['value']], $rows));
 
         // A channel's own: a language added before its Default has a text stays (unused until it has one).
         $this->postForm($this->url('greeting.save'), $form(['mode' => 'tallport', 'texts' => ['default' => 'Hi there.', 'nl' => 'Hallo daar.']], ['mode' => 'own', 'texts' => ['default' => '']]) + ['add_language' => 'webchat:de'])

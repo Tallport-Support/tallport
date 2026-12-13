@@ -187,13 +187,12 @@ class MarkdownTextsTest extends FeatureTestCase
 
     /**
      * What customers receive is saved with a Save button, never as it's typed: the auto
-     * replies, Telegram's too, the signature and From name, and the emails' branding.
+     * replies, the website chat, the signature and From name, and the emails' branding.
      */
     public function testCustomerFacingTextsHaveASaveButton()
     {
         foreach ([
             route('mailboxes.auto_reply', ['id' => $this->mailbox->id]) => 'page-form',
-            route('mailboxes.telegram', ['id' => $this->mailbox->id]) => 'page-form',
             route('settings', ['section' => 'branding']) => 'page-form',
         ] as $url => $form) {
             $html = $this->actingAs($this->admin)->get($url)->assertOk()->getContent();
@@ -206,5 +205,10 @@ class MarkdownTextsTest extends FeatureTestCase
             '#<form id="mailbox-form" class="settings-form" onSubmit=\$\{submit\}>.*<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
             file_get_contents(public_path('js/app/mailboxsettings.js'))
         );
+        // So are Website Chat (what visitors see) and Telegram.
+        $this->assertSame(2, preg_match_all(
+            '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
+            file_get_contents(public_path('js/app/mailboxchannels.js'))
+        ));
     }
 }

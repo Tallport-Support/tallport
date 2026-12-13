@@ -205,6 +205,27 @@ class MailboxSettings
         return null;
     }
 
+    /**
+     * A channel's automatic messages ($key, App\AutoReply\ChannelMessages), each a row leading to the
+     * channel's group on the Greeting or Auto Reply page, with its choice (the mailbox's, its own or none).
+     */
+    public static function automaticMessages(Mailbox $mailbox, $key)
+    {
+        $rows = [];
+        if (\App\AutoReply\ChannelMessages::channels()[$key]['greets']) {
+            $rows[] = [
+                'label' => __('Greeting'), 'value' => \App\AutoReply\ChannelMessages::modeName($mailbox, $key, \App\AutoReply\ChannelMessages::GREETING),
+                'url'   => route('mailboxes.greeting', ['id' => $mailbox->getSlug()]).'#greeting-'.$key,
+            ];
+        }
+        $rows[] = [
+            'label' => __('Auto Reply'), 'value' => \App\AutoReply\ChannelMessages::modeName($mailbox, $key, \App\AutoReply\ChannelMessages::AUTO_REPLY),
+            'url'   => route('mailboxes.auto_reply', ['id' => $mailbox->getSlug()]).'#auto-reply-'.$key,
+        ];
+
+        return $rows;
+    }
+
     protected static function page($label, $url, $value = null, $problem = false, array $routes = [], $group = null)
     {
         return ['id' => $routes[0] ?? $url, 'label' => $label, 'url' => $url, 'value' => $value, 'problem' => $problem, 'routes' => $routes, 'group' => $group];

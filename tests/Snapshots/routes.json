@@ -2324,24 +2324,6 @@
         "methods": [
             "POST"
         ],
-        "uri": "mailbox/{id}/settings/telegram",
-        "name": "mailboxes.telegram.save",
-        "action": "TelegramController@settingsSave",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
         "uri": "mailbox/{id}/settings/translate",
         "name": "mailboxes.automatic_messages.translate",
         "action": "AutomaticMessagesController@translate",
@@ -2362,24 +2344,6 @@
         "uri": "mailbox/{id}/settings/website-chat",
         "name": "mailboxes.web_chat",
         "action": "WebChatSettingsController@settings",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/website-chat",
-        "name": "mailboxes.web_chat.save",
-        "action": "WebChatSettingsController@settingsSave",
         "middleware": [
             "web",
             "mailbox.address",

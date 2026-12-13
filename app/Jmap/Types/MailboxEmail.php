@@ -2,7 +2,6 @@
 
 namespace App\Jmap\Types;
 
-use App\AutoReply\ChannelMessages;
 use App\Incoming\AfterFetch;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
@@ -409,7 +408,7 @@ class MailboxEmail extends Type
             'emailHeader'         => $if($settings, fn () => (string) $mailbox->before_reply),
             'signature'           => $if($signature, fn () => (string) $mailbox->signature),
             'signatureMarkdown'   => $if($signature, fn () => $markdown ? (string) $mailbox->signature_markdown : null),
-            'automaticMessages'   => $if($mailbox->hasEmail() && $this->user->can('updateAutoReply', $mailbox), fn () => $this->automaticMessages($mailbox)),
+            'automaticMessages'   => $if($mailbox->hasEmail() && $this->user->can('updateAutoReply', $mailbox), fn () => Pages::automaticMessages($mailbox, 'email')),
             'sendingMethod'       => $if($connection, fn () => self::methods()[(int) $mailbox->out_method] ?? 'phpMail'),
             'smtpServer'          => $if($connection, fn () => (string) $mailbox->out_server),
             'smtpPort'            => $if($connection, fn () => $mailbox->out_port ? (int) $mailbox->out_port : null),
@@ -456,20 +455,6 @@ class MailboxEmail extends Type
         }
 
         return $tabs;
-    }
-
-    /**
-     * Its email's automatic messages, each a row leading to the channel's group on its page.
-     */
-    protected function automaticMessages(Mailbox $mailbox)
-    {
-        $rows = [];
-        if (ChannelMessages::channels()['email']['greets']) {
-            $rows[] = ['label' => __('Greeting'), 'value' => ChannelMessages::modeName($mailbox, 'email', ChannelMessages::GREETING), 'url' => route('mailboxes.greeting', ['id' => $mailbox->getSlug()]).'#greeting-email'];
-        }
-        $rows[] = ['label' => __('Auto Reply'), 'value' => ChannelMessages::modeName($mailbox, 'email', ChannelMessages::AUTO_REPLY), 'url' => route('mailboxes.auto_reply', ['id' => $mailbox->getSlug()]).'#auto-reply-email'];
-
-        return $rows;
     }
 
     /**
