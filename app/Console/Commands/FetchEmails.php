@@ -1344,7 +1344,8 @@ class FetchEmails extends Command
         $new = false;
         $conversation = null;
         $prev_customer_id = null;
-        $now = date('Y-m-d H:i:s');
+        // The app's clock, as the date sent's (a test's frozen time too).
+        $now = now()->format('Y-m-d H:i:s');
         $conv_cc = $cc;
         //$prev_conv_cc = $conv_cc;
 
