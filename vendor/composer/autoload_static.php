@@ -1051,6 +1051,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Types\\Mailboxes' => __DIR__ . '/../..' . '/app/Jmap/Types/Mailboxes.php',
         'App\\Jmap\\Types\\Messages' => __DIR__ . '/../..' . '/app/Jmap/Types/Messages.php',
         'App\\Jmap\\Types\\NostrKeys' => __DIR__ . '/../..' . '/app/Jmap/Types/NostrKeys.php',
+        'App\\Jmap\\Types\\Notifications' => __DIR__ . '/../..' . '/app/Jmap/Types/Notifications.php',
         'App\\Jmap\\Types\\Presence' => __DIR__ . '/../..' . '/app/Jmap/Types/Presence.php',
         'App\\Jmap\\Types\\SearchSnippets' => __DIR__ . '/../..' . '/app/Jmap/Types/SearchSnippets.php',
         'App\\Jmap\\Types\\Type' => __DIR__ . '/../..' . '/app/Jmap/Types/Type.php',

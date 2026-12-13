@@ -353,6 +353,30 @@ export function Avatar({ src = null, label = null, class: extra, children, ...re
   >`;
 }
 
+/** Notifications under a heading, such as Today: the heading and the list it names. */
+export function NotificationGroup({ heading, class: extra, children, ...rest }) {
+  return html`<h3 class="f-notifications__heading">${heading}</h3>
+    <ol class=${classes('f-notifications', extra)} aria-label=${heading} ...${rest}>
+      ${children}
+    </ol>`;
+}
+
+/**
+ * One notification: a link to what it's about (children, its props as the link's), with an
+ * `avatar`, a `meta` line and a `badge` (its attributes in `slots.badge`), such as New for one not
+ * read yet: read state stays in the application.
+ */
+export function Notification({ avatar, meta, badge, slots = {}, children, ...rest }) {
+  if (typeof rest.href !== 'string') throw new Error('FruitUI Notification needs an href.');
+  return html`<li class="f-notifications__item">
+    ${avatar}<a ...${rest}>${children}${meta != null && meta !== false && html`<small>${meta}</small>`}</a>${
+      badge != null &&
+      badge !== false &&
+      html`<span ...${slots.badge} class=${classes('f-badge', slots.badge?.class)}>${badge}</span>`
+    }
+  </li>`;
+}
+
 export function Alert({ tone = 'info', icon, actions, class: extra, children, ...rest }) {
   check('Alert', 'tone', tone, ['info', 'success', 'warning', 'danger']);
   return html`<div class=${classes('f-alert', `f-alert--${tone}`, extra)} ...${rest}>

@@ -1,43 +1,12 @@
 {{-- The sidebar's footer: notifications and the account menu. --}}
+{{-- The notifications (js/app/notifications.js): the bell, with how many are unread, until it's drawn. --}}
 @php
-    $web_notifications_info = Auth::user()->getWebsiteNotificationsInfo();
+    $sidebar_unread_notifications = Auth::user()->unreadNotificationsCount();
 @endphp
-<div class="web-notifications-host" x-data="tallportNotifications({{ (int) $web_notifications_info['unread_count'] }})">
-<x-fruit::floating-disclosure placement="above" class="web-notifications" x-data="fruitFloatingDisclosure">
-    <x-slot:trigger class="f-button f-button--ghost f-button--icon web-notifications-trigger" x-bind:class="{ 'has-unread': unread > 0 }" :aria-label="__('Notifications')" :title="__('Notifications')">
-        <x-icon.bell class="f-icon" aria-hidden="true" />
-    </x-slot:trigger>
-    <x-slot:content class="web-notifications-panel">
-        <div class="web-notifications-header">
-            <h2>
-                {{ __('Notifications') }}
-                <small class="web-notifications-count f-badge f-badge--warning" title="{{ __('Unread Notifications') }}" x-show="unread > 0" x-text="unread">{{ $web_notifications_info['unread_count'] ?: '' }}</small>
-            </h2>
-            <button type="button" class="f-button f-button--ghost f-button--small web-notifications-mark-read" x-show="unread > 0" x-on:click="markRead($el)">{{ __('Mark all as read') }}</button>
-        </div>
-        <ul class="web-notifications-list">
-            @if (count($web_notifications_info['data']))
-                @if (!empty($web_notifications_info['html']))
-                    {!! $web_notifications_info['html'] !!}
-                @else
-                    @include('users/partials/web_notifications', ['web_notifications_info_data' => $web_notifications_info['data']])
-                @endif
-                @if ($web_notifications_info['notifications']->hasMorePages())
-                    <li class="web-notification-more">
-                        <button type="button" class="f-button f-button--ghost" x-on:click="more($el)">{{ __('Load More') }}</button>
-                    </li>
-                @endif
-            @else
-                <li class="web-notifications-empty">
-                    <x-fruit::empty-state>
-                        <x-slot:title>{{ __('Notifications will start showing up here soon') }}</x-slot:title>
-                        <a href="{{ route('own.notifications') }}">{{ __('Update your notification settings') }}</a>
-                    </x-fruit::empty-state>
-                </li>
-            @endif
-        </ul>
-    </x-slot:content>
-</x-fruit::floating-disclosure>
+<div class="web-notifications-host" data-app-notifications data-unread="{{ $sidebar_unread_notifications }}">
+    <details class="f-floating-disclosure f-floating-disclosure--above web-notifications">
+        <summary @class(['f-button f-button--ghost f-button--icon web-notifications-trigger', 'has-unread' => $sidebar_unread_notifications]) aria-label="{{ __('Notifications') }}" title="{{ __('Notifications') }}"><x-icon.bell class="f-icon" aria-hidden="true" /></summary>
+    </details>
 </div>
 
 <x-fruit::menu :title="__('Account')" placement="above" class="app-sidebar__account">

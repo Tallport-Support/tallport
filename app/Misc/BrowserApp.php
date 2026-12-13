@@ -131,6 +131,9 @@ class BrowserApp
                 'search'                 => route('conversations.search'),
                 'customer_merge'         => route('customers.merge', ['id' => ':id']),
                 'customer_photo'         => route('customers.photo', ['id' => ':id']),
+                // The sidebar's notifications (js/app/notifications.js).
+                'team_chat'              => route('mailboxes.team_chat', ['id' => ':id']),
+                'own_notifications'      => route('own.notifications'),
             ],
             'labels'    => self::labels(),
         ];
@@ -253,6 +256,10 @@ class BrowserApp
         'save_label' => 'Save label', 'remove_key_confirm' => 'Remove this key from the customer?', 'no_keys' => 'No Nostr public keys are linked to this customer yet.',
         'link_key' => 'Link a Public Key', 'key_help' => 'npub, nprofile or 64 character hex key.', 'key_label_placeholder' => 'e.g. Personal, Android app',
         'add_key' => 'Add Key', 'key_added' => 'Public key added', 'key_removed' => 'Public key removed', 'label_updated' => 'Label updated',
+        // The sidebar's notifications (js/app/notifications.js).
+        'notifications' => 'Notifications', 'unread_notifications' => 'Unread Notifications', 'mark_all_read' => 'Mark All as Read',
+        'load_more' => 'Load More', 'notifications_soon' => 'Notifications will start showing up here soon',
+        'notification_settings' => 'Update your notification settings',
     ];
 
     protected static function labels()

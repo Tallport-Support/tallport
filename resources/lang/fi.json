@@ -2025,5 +2025,6 @@
     "Close When Resolved": "Sulje Kun Ratkaistu",
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Keskustelu suljetaan, kun asiakas kirjoittaa, että hänen asiansa on ratkaistu, eikä pyydä mitään muuta.",
     "Don’t Translate": "Älä Käännä",
-    "Sent as written where replies are translated, for a reply already in several languages": "Lähetetään kääntämättä silloinkin, kun vastaukset käännetään – vastaukselle, joka on jo usealla kielellä"
+    "Sent as written where replies are translated, for a reply already in several languages": "Lähetetään kääntämättä silloinkin, kun vastaukset käännetään – vastaukselle, joka on jo usealla kielellä",
+    "Mark All as Read": "Merkitse Kaikki Luetuksi"
 }

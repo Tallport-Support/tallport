@@ -52,3 +52,25 @@ export function dateTitle(conversation) {
     }
     return label('last_reply_by', { person: conversation.lastReplyBy ? person(conversation.lastReplyBy) : '' }) + ' ' + full(conversation.lastReplyAt || conversation.createdAt);
 }
+
+/** The day of a date in the user's time zone ("2026-12-12"). */
+export function dayKey(date) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: appConfig().timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.parse(date)));
+}
+
+/** A day for a heading (App\Misc\Helper::dayName()): Today, Yesterday, or "Monday, October 5" (with the year when it's another year). */
+export function dayName(date) {
+    const config = appConfig();
+    const day = dayKey(date);
+    if (day === dayKey(new Date().toISOString())) {
+        return label('today');
+    }
+    if (day === dayKey(new Date(Date.now() - 86400000).toISOString())) {
+        return label('yesterday');
+    }
+    const sameYear = day.slice(0, 4) === dayKey(new Date().toISOString()).slice(0, 4);
+    const name = new Intl.DateTimeFormat(config.locale, {
+        timeZone: config.timezone, weekday: 'long', month: 'long', day: 'numeric', year: sameYear ? undefined : 'numeric',
+    }).format(new Date(Date.parse(date)));
+    return name.charAt(0).toLocaleUpperCase(config.locale) + name.slice(1);
+}

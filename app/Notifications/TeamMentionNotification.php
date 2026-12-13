@@ -86,7 +86,8 @@ class TeamMentionNotification extends Notification
             return [];
         }
 
-        $data['web']['html'] = view('users/partials/web_notifications', ['web_notifications_info_data' => [$entry]])->render();
+        // The menu's notifications have a new one (js/app/notifications.js fetches them).
+        $data['web'] = true;
         if (!empty($payload->browser)) {
             $data['browser']['text'] = self::description($entry['team_message']);
             $data['browser']['url'] = route('mailboxes.team_chat', ['id' => $entry['team_message']->mailbox_id]);

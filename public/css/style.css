@@ -540,114 +540,6 @@ label.disabled {
     display: none;
 }
 
-/**
- * Website notifications
- */
-.web-notifications-list {
-    overflow-y: auto;
-    list-style: none;
-    padding: 0;
-    max-height: 70vh;
-    clear: both;
-}
-.web-notifications-header {
-    background-color: var(--f-surface);
-    border-bottom: 1px solid var(--f-border);
-    -webkit-box-shadow: 0 2px 3px -1px rgba(0,0,0,.05);
-    box-shadow: 0 2px 3px -1px rgba(0,0,0,.05);
-    padding: 13px 16px 10px;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
-}
-.web-notifications-header h1 {
-    font-size: 1.125rem;
-    font-weight: normal;
-    display: inline-block;
-    margin: 0;
-}
-.web-notifications-header a {
-    color: var(--f-tertiary);
-}
-.web-notifications-header a:hover,
-.web-notifications-header a:focus {
-    color:var(--f-secondary);
-    text-decoration:none
-}
-.web-notifications-count {
-    margin-left: 3px;
-    position: relative;
-    top: -1px;
-    cursor: default;
-}
-.web-notifications-mark-read {
-    float: right;
-    position: relative;
-    top: 1px;
-}
-.web-notification-date {
-    background-color: var(--f-surface-secondary);
-    border-bottom: 1px solid var(--f-border);
-    color: var(--f-tertiary);
-    font-size: 0.6875rem;
-    font-weight: bold;
-    letter-spacing: .5px;
-    line-height: 1;
-    padding: 9px 16px 8px;
-    text-transform: uppercase;
-}
-.web-notification {
-    border-bottom: 1px solid var(--f-border);
-}
-.web-notification a,
-.web-notification a:hover,
-.web-notification a:focus {
-    color: var(--f-secondary);
-    padding: 16px 16px 14px 14px;
-    text-decoration: none;
-    outline: 0;
-    display: flex;
-}
-.web-notification a:hover,
-.web-notification a:focus {
-    background-color: var(--f-surface-secondary);
-}
-.web-notification.is-unread a {
-    background-color: #d5f0ff;
-}
-.web-notification.is-unread a:hover,
-.web-notification.is-unread a:focus {
-    background-color: #bce7ff;
-}
-.web-notification-msg {
-    line-height: 18px;
-    overflow: hidden;
-}
-.web-notification-msg-header {
-    margin-bottom: 4px;
-}
-.web-notification-img {
-    width: 36px;
-    min-width: 36px;
-    margin-right: 8px;
-    overflow: hidden;
-}
-.web-notification-img .person-photo {
-    -webkit-box-shadow: 0 1px 0 0 #e3e8eb;
-    box-shadow: 0 1px 0 0 #e3e8eb;
-    height: 36px;
-    width: 36px;
-    line-height: 32px;
-    border: 2px solid #fff;
-    border-radius: 50%;
-    font-size: 0.8125rem;
-}
-.web-notification-msg-preview {
-    color: var(--f-tertiary);
-    overflow: hidden!important;
-    -o-text-overflow: ellipsis!important;
-    text-overflow: ellipsis!important;
-    white-space: nowrap!important;
-}
 
 /**
  * Modules
@@ -1753,12 +1645,14 @@ a.disabled:focus {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     margin-bottom: 8px;
 }
-.web-notifications-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+.web-notifications-more,
+.web-notifications-loading {
+    display: flex;
+    justify-content: center;
+    padding: 8px;
 }
 .web-notifications-trigger.has-unread {
     color: var(--f-accent);
@@ -3376,7 +3270,7 @@ h1.settings-toolbar__title {
     }
 }
 
-/* The sidebar's notifications (tallportNotifications): its Alpine host stays out of the layout. */
+/* The sidebar's notifications (js/app/notifications.js): their host stays out of the layout. */
 .web-notifications-host {
     display: contents;
 }

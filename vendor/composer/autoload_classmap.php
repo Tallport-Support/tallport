@@ -230,6 +230,7 @@ return array(
     'App\\Jmap\\Types\\Mailboxes' => $baseDir . '/app/Jmap/Types/Mailboxes.php',
     'App\\Jmap\\Types\\Messages' => $baseDir . '/app/Jmap/Types/Messages.php',
     'App\\Jmap\\Types\\NostrKeys' => $baseDir . '/app/Jmap/Types/NostrKeys.php',
+    'App\\Jmap\\Types\\Notifications' => $baseDir . '/app/Jmap/Types/Notifications.php',
     'App\\Jmap\\Types\\Presence' => $baseDir . '/app/Jmap/Types/Presence.php',
     'App\\Jmap\\Types\\SearchSnippets' => $baseDir . '/app/Jmap/Types/SearchSnippets.php',
     'App\\Jmap\\Types\\Type' => $baseDir . '/app/Jmap/Types/Type.php',

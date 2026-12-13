@@ -2547,27 +2547,11 @@
         ]
     },
     {
-        "type": "action",
-        "name": "web_notification.after_body",
-        "arguments": 1,
-        "files": [
-            "resources/views/users/partials/web_notifications.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "web_notification.header",
-        "arguments": 2,
-        "files": [
-            "resources/views/users/partials/web_notifications.blade.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "web_notification.person",
         "arguments": 2,
         "files": [
-            "resources/views/users/partials/web_notifications.blade.php"
+            "app/Jmap/Types/Notifications.php"
         ]
     },
     {

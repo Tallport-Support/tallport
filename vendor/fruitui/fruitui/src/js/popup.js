@@ -46,14 +46,18 @@ export function fruitPopup(popup, anchor, { stretch = false, above = false, poin
     popup.style.left = `${Math.max(left + 8, Math.min(x, left + width - size.width - 8))}px`;
     popup.style.top = `${Math.max(top + 8, Math.min(placeAbove ? rect.top - actualHeight - 4 : rect.bottom + 4, top + height - actualHeight - 8))}px`;
   };
+  // Content that changes while it shows (fetched once it opens) keeps it beside its anchor.
+  const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => position()) : null;
   const show = () => {
     showing = true;
     if (supported) popup.popover = 'manual';
     if (supported && !popup.matches(':popover-open')) popup.showPopover();
     position();
+    resized?.observe(popup);
   };
   const hide = () => {
     showing = false;
+    resized?.disconnect();
     if (supported && popup.matches(':popover-open')) popup.hidePopover();
   };
   window.addEventListener('resize', position);

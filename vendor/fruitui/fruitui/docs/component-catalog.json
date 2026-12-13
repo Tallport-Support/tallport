@@ -1054,6 +1054,7 @@
     "kind": "pattern",
     "classes": ["f-notifications"],
     "blade": ["notification-group", "notification"],
+    "preact": ["NotificationGroup", "Notification"],
     "uses": ["admin.html", "chat.html"],
     "contracts": {
       "notification-group": {

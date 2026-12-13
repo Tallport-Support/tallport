@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Thread;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -13,6 +14,8 @@ use Tests\FeatureTestCase;
  */
 class RealtimePayloadsTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $outsider;
     protected $mailbox;
@@ -210,24 +213,23 @@ class RealtimePayloadsTest extends FeatureTestCase
         $this->assertSame($reply->id, $payloads[0]['payload']['thread_id']);
         $this->assertSame('App\Notifications\BroadcastNotification', $payloads[0]['payload']['type']);
         $data = $payloads[0]['data'];
-        $this->assertStringContainsString('Casey Customer replied to conversation #'.$conversation->number, $data['web']['html']);
-        $this->assertStringContainsString('/conversation/'.$conversation->id.'#thread-', $data['web']['html']);
+        $this->assertTrue($data['web'], 'The menu fetches its notifications anew.');
         $this->assertStringContainsString('Casey Customer replied', $data['browser']['text']);
         $this->assertStringStartsWith(url('/conversation/'.$conversation->id.'#'), $data['browser']['url']);
         $this->assertStringEndsWith('#thread-'.$reply->id, $data['browser']['url']);
     }
 
     /**
-     * The menu entry previews the new message, as it does after a reload
-     * (WebsiteNotification).
+     * The menu's entry, fetched when it comes (Notification/get), previews the new message.
      */
     public function testNotificationPreviewsTheNewMessage()
     {
-        [$conversation, $payloads] = $this->notifiedReply();
+        $this->notifiedReply();
 
-        $html = $payloads[0]['data']['web']['html'];
-        $this->assertStringContainsString('Any news on the parcel?', $html);
-        $this->assertStringNotContainsString('Where is my parcel?', $html);
+        $ids = $this->result('Notification/query', [])['ids'];
+        $preview = $this->result('Notification/get', ['ids' => $ids])['list'][0]['preview'];
+        $this->assertStringContainsString('Any news on the parcel?', $preview);
+        $this->assertStringNotContainsString('Where is my parcel?', $preview);
     }
 
     public function testNotificationPayloadIsOnlyFilledForUsersWhoSeeTheMailbox()
@@ -255,7 +257,7 @@ class RealtimePayloadsTest extends FeatureTestCase
 
         $this->assertCount(1, $payloads);
         $data = $payloads[0]['data'];
-        $this->assertStringContainsString('Cole League mentioned you in Shop Support Team Chat', $data['web']['html']);
+        $this->assertTrue($data['web']);
         $this->assertStringContainsString('Cole League', $data['browser']['text']);
         $this->assertSame(route('mailboxes.team_chat', ['id' => $this->mailbox->id]), $data['browser']['url']);
     }

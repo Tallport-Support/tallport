@@ -358,36 +358,6 @@ class UsersController extends Controller
                 }
                 break;
 
-            // Load website notifications
-            case 'web_notifications':
-                if (!$auth_user) {
-                    $response['msg'] = __('You are not logged in');
-                }
-                if (!$response['msg']) {
-                    $web_notifications_info = $auth_user->getWebsiteNotificationsInfo(false);
-                    $response['html'] = view('users/partials/web_notifications', [
-                        'web_notifications_info_data' => $web_notifications_info['data'],
-                    ])->render();
-
-                    $response['has_more_pages'] = (int) $web_notifications_info['notifications']->hasMorePages();
-
-                    $response['status'] = 'success';
-                }
-                break;
-
-            // Mark all user website notifications as read
-            case 'mark_notifications_as_read':
-                if (!$auth_user) {
-                    $response['msg'] = __('You are not logged in');
-                }
-                if (!$response['msg']) {
-                    $auth_user->unreadNotifications()->update(['read_at' => now()]);
-                    $auth_user->clearWebsiteNotificationsCache();
-
-                    $response['status'] = 'success';
-                }
-                break;
-
             // Delete user photo
             // Delete user
             case 'delete_user':

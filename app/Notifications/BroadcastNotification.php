@@ -93,34 +93,13 @@ class BroadcastNotification extends Notification implements ShouldQueue
             return $data;
         }
 
-        // Dummy DB notification to pass to the template
-        $db_notification = new \Illuminate\Notifications\DatabaseNotification();
-
-        // HTML for the menu notification (uses same medium as for email)
-        if (in_array(Subscription::MEDIUM_EMAIL, $mediums)) {
-            $web_notifications_info = [];
-
-            // The new message's text, as WebsiteNotification shows it.
-            $last_thread_body = $thread->body;
-
-            //$db_notification->id = 'dummy';
-            $web_notifications_info['notification'] = $db_notification;
-            $web_notifications_info['created_at'] = \Carbon\Carbon::now();
-            // ['notification']->read_at
-            // ['notification']->id
-            $web_notifications_info['conversation'] = $conversation;
-            $web_notifications_info['thread'] = $thread;
-            $web_notifications_info['last_thread_body'] = $last_thread_body;
-
-            $data['web']['html'] = view('users/partials/web_notifications', [
-                'web_notifications_info_data' => [$web_notifications_info],
-            ])->render();
-        }
+        // The menu's notifications have a new one (js/app/notifications.js fetches them).
+        $data['web'] = true;
 
         // Text and url for the browser push notification
         if (in_array(Subscription::MEDIUM_BROWSER, $mediums)) {
             $data['browser']['text'] = \Helper::stripTags($thread->getActionDescription($conversation->number));
-            $data['browser']['url'] = $conversation->url(null, $thread->id, ['mark_as_read' => $db_notification->id]);
+            $data['browser']['url'] = $conversation->url(null, $thread->id);
         }
 
         return $data;

@@ -151,26 +151,6 @@ class ConversationExtrasTest extends FeatureTestCase
         $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
     }
 
-    // Web notifications.
-
-    public function testWebNotificationsListAndMarkRead()
-    {
-        // The customer answering the agent's reply notifies the agent.
-        $conversation = $this->receiveConversation(['message_id' => 'first@customer.example.org']);
-        $this->reply($conversation);
-        $reply_id = $this->sentEmailsTo('casey@customer.example.org')[0]->getId();
-        $this->receiveConversation(['in_reply_to' => $reply_id, 'body' => 'Follow-up']);
-        $this->assertSame(1, $this->agent->unreadNotifications()->count());
-
-        $list = $this->postAjax($this->agent, '/users/ajax', ['action' => 'web_notifications'])->json();
-        $this->assertSame('success', $list['status']);
-        $this->assertStringContainsString('Casey Customer replied to conversation #'.$conversation->number, $list['html']);
-        $this->assertStringContainsString('Follow-up', $list['html']);
-
-        $this->assertSame('success', $this->postAjax($this->agent, '/users/ajax', ['action' => 'mark_notifications_as_read'])->json()['status']);
-        $this->assertSame(0, $this->agent->unreadNotifications()->count());
-    }
-
     // Uploads.
 
     public function testUploadStoresFileAndRenamesExecutables()

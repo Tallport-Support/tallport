@@ -2016,5 +2016,6 @@
     "Close When Resolved": "Fermer une Fois Résolu",
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Une conversation est fermée quand le client écrit que sa demande est résolue et ne demande rien de plus.",
     "Don’t Translate": "Ne Pas Traduire",
-    "Sent as written where replies are translated, for a reply already in several languages": "Envoyée telle quelle là où les réponses sont traduites, pour une réponse déjà en plusieurs langues"
+    "Sent as written where replies are translated, for a reply already in several languages": "Envoyée telle quelle là où les réponses sont traduites, pour une réponse déjà en plusieurs langues",
+    "Mark All as Read": "Tout Marquer comme Lu"
 }

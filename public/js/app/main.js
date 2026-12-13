@@ -13,6 +13,7 @@ import * as navigate from './navigate.js';
 import { NewConversation, NewCustomer } from './new.js';
 import { Search } from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
+import { Notifications } from './notifications.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -179,6 +180,7 @@ function mountAll() {
     mountPart('[data-app-customer-card]', CustomerCard, false);
     mountPart('[data-app-customer]', CustomerPage, false);
     mountPart('[data-app-customer-footer]', CustomerFooter, false);
+    mountPart('[data-app-notifications]', Notifications, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

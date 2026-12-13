@@ -301,13 +301,13 @@ function maybeShowConnectionRestored()
 		});
 		window.addEventListener('focus', refreshOnReturn);
 
-		// Notifications: in the menu (tallportNotifications) and from the browser.
+		// Notifications: in the sidebar (js/app/notifications.js fetches them) and from the browser.
 		poly.subscribe('private-App.User.'+user_id).on('App\\Events\\RealtimeBroadcastNotificationCreated', function (data, event) {
 			if (!event.data) {
 				return;
 			}
-			if (event.data.web && event.data.web.html) {
-				window.dispatchEvent(new CustomEvent('tallport-notification', {detail: {html: event.data.web.html}}));
+			if (event.data.web) {
+				window.dispatchEvent(new CustomEvent('tallport:notification'));
 			}
 			if (event.data.browser && event.data.browser.text) {
 				var url = event.data.browser.url;
@@ -436,66 +436,4 @@ function maybeShowConnectionRestored()
 	};
 
 	document.addEventListener('DOMContentLoaded', connect);
-
-	/**
-	 * The sidebar's notifications: new ones as they come, more on request, all read.
-	 */
-	document.addEventListener('alpine:init', function () {
-		window.Alpine.data('tallportNotifications', function (unread) {
-			return {
-				unread: unread,
-				page: 2,
-				init: function () {
-					var self = this;
-					window.addEventListener('tallport-notification', function (event) {
-						var list = self.$root.querySelector('.web-notifications-list');
-						var empty = list.querySelector('.web-notifications-empty');
-						if (empty) {
-							empty.remove();
-						}
-						list.insertAdjacentHTML('afterbegin', event.detail.html);
-						// One heading per day.
-						var first = list.querySelector('.web-notification-date');
-						if (first) {
-							list.querySelectorAll('.web-notification-date[data-date="'+first.getAttribute('data-date')+'"]').forEach(function (date, i) {
-								if (i > 0) {
-									date.remove();
-								}
-							});
-						}
-						self.unread++;
-					});
-				},
-				more: function (button) {
-					var self = this;
-					Tallport.busy(button, true);
-					Tallport.post(laroute.route('users.ajax'), {action: 'web_notifications', wn_page: this.page}).then(function (response) {
-						Tallport.busy(button, false);
-						if (Tallport.isSuccess(response)) {
-							button.closest('li').insertAdjacentHTML('beforebegin', response.html);
-							self.page++;
-						} else {
-							Tallport.result(response);
-						}
-						if (!response.has_more_pages) {
-							button.closest('li').remove();
-						}
-					});
-				},
-				markRead: function (button) {
-					var self = this;
-					Tallport.busy(button, true);
-					Tallport.post(laroute.route('users.ajax'), {action: 'mark_notifications_as_read'}).then(function (response) {
-						Tallport.busy(button, false);
-						if (Tallport.result(response)) {
-							self.unread = 0;
-							self.$root.querySelectorAll('.web-notification.is-unread').forEach(function (item) {
-								item.classList.remove('is-unread');
-							});
-						}
-					});
-				}
-			};
-		});
-	});
 })();

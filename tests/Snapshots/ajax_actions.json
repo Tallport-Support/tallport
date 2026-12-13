@@ -65,10 +65,8 @@
     ],
     "UsersController@ajax": [
         "delete_user",
-        "mark_notifications_as_read",
         "reset_password",
-        "send_invite",
-        "web_notifications"
+        "send_invite"
     ],
     "WorkflowsController@ajax": [
         "delete",

@@ -7,10 +7,10 @@ use App\Conversation;
 use App\Events\RealtimeTeamMessage;
 use App\Livewire\TeamChat;
 use App\Notifications\TeamMentionNotification;
-use App\Notifications\WebsiteNotification;
 use App\TeamMessage;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -20,6 +20,8 @@ use Tests\FeatureTestCase;
  */
 class TeamChatTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $ann;
     protected $bob;
     protected $mailbox;
@@ -236,11 +238,11 @@ class TeamChatTest extends FeatureTestCase
         $notification = $this->bob->unreadNotifications()->first();
         $this->assertSame(TeamMentionNotification::class, $notification->type);
         $this->assertCount(0, $this->ann->unreadNotifications()->get());
-        $entries = WebsiteNotification::fetchNotificationsData([$notification], $this->bob);
-        $this->assertCount(1, $entries);
-        $html = view('users/partials/web_notifications', ['web_notifications_info_data' => $entries])->render();
-        $this->assertStringContainsString('Ann Lee mentioned you in Support Team Chat', $html);
-        $this->assertStringContainsString(route('mailboxes.team_chat', ['id' => $this->mailbox->id]), $html);
+        $mention = $this->result('Notification/get', ['ids' => [$notification->id]], $this->bob)['list'][0];
+        $this->assertSame(['mention', 'Ann Lee mentioned you in Support Team Chat', 'Ann Lee', (string) $this->mailbox->id, null, false], [
+            $mention['kind'], $mention['text'], $mention['personName'], $mention['mailboxId'], $mention['conversationId'], $mention['isRead'],
+        ]);
+        $this->assertSame('@Bob can you take this?', $mention['preview']);
 
         Livewire::actingAs($this->bob)->test(TeamChat::class, ['mailbox' => $this->mailbox]);
         $this->assertCount(0, $this->bob->unreadNotifications()->get());

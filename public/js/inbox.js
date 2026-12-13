@@ -258,10 +258,20 @@
         return response[1];
     }
 
-    /** What the lists show besides conversations, each time: folders, mailboxes and people. */
+    /** What the lists show besides conversations, each time: folders, mailboxes and people (and the unread notifications, for the sidebar's bell). */
     var OTHERS = { folders: 'Folder/get', mailboxes: 'Mailbox/get', users: 'User/get' };
+    var NOTIFICATIONS = ['Notification/query', { filter: { isRead: false }, limit: 0, calculateTotal: true }, 'notifications'];
     function others() {
-        return Object.keys(OTHERS).map(function (id) { return [OTHERS[id], { ids: null }, id]; });
+        return Object.keys(OTHERS).map(function (id) { return [OTHERS[id], { ids: null }, id]; }).concat([NOTIFICATIONS]);
+    }
+
+    /** How many notifications are unread, if the answer says. */
+    function unreadNotifications(responses) {
+        try {
+            return result(responses, 'notifications').total;
+        } catch (e) {
+            return undefined;
+        }
     }
 
     function byId(responses, id) {
@@ -278,7 +288,7 @@
             objects[id] = byId(responses, id);
             return encrypt(objects[id]).then(function (box) { return setMeta(id, box); });
         })).then(function () {
-            sidebar(objects.folders, objects.mailboxes);
+            sidebar(objects.folders, objects.mailboxes, unreadNotifications(responses));
             announce({ folders: result(responses, 'folders').list, mailboxes: result(responses, 'mailboxes').list, users: result(responses, 'users').list });
         });
     }
@@ -299,8 +309,8 @@
      * API gave: unread, the dot, and the totals that show Drafts and Deleted; here and in the other
      * tabs, which don't sync. Only from a sync, never from the copy: the page's are newer.
      */
-    function sidebar(folders, mailboxes) {
-        var counts = { folders: {}, mailboxes: {}, totals: {}, for_you: { folders: {}, mailboxes: {} } };
+    function sidebar(folders, mailboxes, notifications) {
+        var counts = { folders: {}, mailboxes: {}, totals: {}, for_you: { folders: {}, mailboxes: {} }, notifications: notifications };
         Object.keys(folders).forEach(function (id) {
             counts.folders[id] = folders[id].unreadConversations;
             counts.totals[id] = folders[id].totalConversations;
@@ -318,8 +328,8 @@
 
     /** Without a copy (canKeep()): the folders and mailboxes alone, for the sidebar. */
     function refresh() {
-        return api([['Folder/get', { ids: null }, 'folders'], ['Mailbox/get', { ids: null }, 'mailboxes']]).then(function (responses) {
-            sidebar(byId(responses, 'folders'), byId(responses, 'mailboxes'));
+        return api([['Folder/get', { ids: null }, 'folders'], ['Mailbox/get', { ids: null }, 'mailboxes'], NOTIFICATIONS]).then(function (responses) {
+            sidebar(byId(responses, 'folders'), byId(responses, 'mailboxes'), unreadNotifications(responses));
         }).catch(function () {});
     }
 

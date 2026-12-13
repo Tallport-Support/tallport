@@ -307,6 +307,10 @@ window.tallportRowLabel = function (row) {
 // Drafts and Deleted show only with something in them, or open (Sidebar::visibleFolders()).
 window.tallportSidebarCounts = function (counts) {
 	var for_you = counts.for_you || {};
+	// The bell's (js/app/notifications.js).
+	if (typeof counts.notifications == 'number') {
+		window.dispatchEvent(new CustomEvent('tallport:notifications-unread', {detail: counts.notifications}));
+	}
 	// A folder's or mailbox's row: its count, its dot, or nothing; and its name for screen readers.
 	function badge(row, selector, className, count, dot) {
 		var element = row.querySelector(selector);

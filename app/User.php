@@ -11,7 +11,6 @@ use App\Events\UserDeleted;
 use App\Follower;
 use App\Mail\PasswordChanged;
 use App\Mail\UserInvite;
-use App\Notifications\WebsiteNotification;
 use Carbon\Carbon;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -111,7 +110,6 @@ class User extends Authenticatable implements \Laravel\Passkeys\Contracts\Passke
     ];
 
     const WEBSITE_NOTIFICATIONS_PAGE_SIZE = 25;
-    const WEBSITE_NOTIFICATIONS_PAGE_PARAM = 'wp_page';
 
     /**
      * The attributes that are not mass assignable.
@@ -914,46 +912,18 @@ class User extends Authenticatable implements \Laravel\Passkeys\Contracts\Passke
         $this->notify(new ResetPasswordNotification($token));
     }
 
-    public function getWebsiteNotifications()
+    /**
+     * How many of the user's notifications are unread (the sidebar's bell), until one comes or is
+     * read (clearWebsiteNotificationsCache()).
+     */
+    public function unreadNotificationsCount()
     {
-        return $this->notifications()->paginate(self::WEBSITE_NOTIFICATIONS_PAGE_SIZE, ['*'], self::WEBSITE_NOTIFICATIONS_PAGE_PARAM, request()->wn_page);
-    }
-
-    public function getWebsiteNotificationsInfo($cache = true)
-    {
-        if ($cache) {
-            // Get from cache
-            $user = $this;
-
-            return \Cache::rememberForever('user_web_notifications_'.$user->id, function () use ($user) {
-                $notifications = $user->getWebsiteNotifications();
-
-                $info = [
-                    'data'          => WebsiteNotification::fetchNotificationsData($notifications, $this),
-                    'notifications' => $notifications,
-                    'unread_count'  => $user->unreadNotifications()->count(),
-                ];
-
-                $info['html'] = view('users/partials/web_notifications', ['web_notifications_info_data' => $info['data']])->render();
-
-                return $info;
-            });
-        } else {
-            $notifications = $this->getWebsiteNotifications();
-
-            $info = [
-                'data'          => WebsiteNotification::fetchNotificationsData($notifications, $this),
-                'notifications' => $notifications,
-                'unread_count'  => $this->unreadNotifications()->count(),
-            ];
-
-            return $info;
-        }
+        return (int) \Cache::rememberForever('user_unread_notifications_'.$this->id, fn () => $this->unreadNotifications()->count());
     }
 
     public function clearWebsiteNotificationsCache()
     {
-        \Cache::forget('user_web_notifications_'.$this->id);
+        \Cache::forget('user_unread_notifications_'.$this->id);
     }
 
     public function getPhotoUrl($default_if_empty = true)
