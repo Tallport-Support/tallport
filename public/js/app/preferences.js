@@ -176,8 +176,6 @@ export function NotificationSettings() {
     if (!data || !settings || !choices) {
         return null;
     }
-    const mediums = ['email', 'browser'];
-    const all = Object.values(choices.events).flat();
     const change = async (medium, events) => {
         if (medium === 'browser' && events.length > settings.notifications.browser.length) {
             if (location.protocol !== 'https:') {
@@ -191,39 +189,50 @@ export function NotificationSettings() {
         }
         save({ notifications: { [medium]: events } });
     };
-    const toggle = (medium, event, on) => {
-        const events = settings.notifications[medium].filter(chosen => chosen !== event);
-        change(medium, on ? [...events, event] : events);
-    };
-    const heading = (group, withAll) => html`<tr class="table-header">
-        <th>${label({ general: 'notify_general', customerReplied: 'notify_customer', userReplied: 'notify_user' }[group])}</th>
-        ${mediums.map(medium => html`<td key=${medium} class="subs-cb">${withAll && html`
-            <span id=${'subs-medium-' + medium}>${label(medium)}</span><br />
-            <input type="checkbox" class="f-check" aria-labelledby=${'subs-medium-' + medium}
-                checked=${all.every(event => settings.notifications[medium].includes(event))}
-                onChange=${event => change(medium, event.currentTarget.checked ? all : [])} />`}</td>`)}
-    </tr>`;
     return html`
-        <div class="f-table__scroll" tabindex="0" role="region" aria-label=${label('notifications')}>
-            <table class="f-table subscriptions-table">
-                ${Object.entries(choices.events).map(([group, events], index) => html`
-                    ${heading(group, index === 0)}
-                    ${events.map(event => html`<tr key=${event}>
-                        <th scope="row" id=${'subs-event-' + event}>${label('event_' + event)}</th>
-                        ${mediums.map(medium => html`<td key=${medium} class=${'subs-cb subscriptions-' + medium} data-label=${label(medium)}>
-                            <input type="checkbox" class="f-check" aria-labelledby=${'subs-medium-' + medium + ' subs-event-' + event}
-                                checked=${settings.notifications[medium].includes(event)}
-                                onChange=${changed => toggle(medium, event, changed.currentTarget.checked)} />
-                        </td>`)}
-                    </tr>`)}`)}
-            </table>
-        </div>
+        <${NotificationTable} events=${choices.events} chosen=${settings.notifications} onChange=${change} title=${label('notifications')} />
         <${Dialog} open=${blocked} onClose=${() => setBlocked(false)} aria-label=${label('browser')}>
             <div class="f-dialog__body"><img src=${data.urls.enablePush} alt="" /></div>
             <footer class="f-dialog__footer">
                 <${Button} variant="primary" autofocus onClick=${() => setBlocked(false)}>${label('close')}<//>
             </footer>
         <//>`;
+}
+
+/**
+ * What one is told of (choices.events, by group), by email and in the browser: chosen, the events
+ * of each ({ email, browser }); onChange(medium, events) with a medium's new events. Also new
+ * users' defaults (Settings › Alerts).
+ */
+export function NotificationTable({ events, chosen, onChange, title }) {
+    const mediums = ['email', 'browser'];
+    const all = Object.values(events).flat();
+    const toggle = (medium, event, on) => {
+        const others = chosen[medium].filter(one => one !== event);
+        onChange(medium, on ? [...others, event] : others);
+    };
+    const heading = (group, withAll) => html`<tr class="table-header">
+        <th>${label({ general: 'notify_general', customerReplied: 'notify_customer', userReplied: 'notify_user' }[group])}</th>
+        ${mediums.map(medium => html`<td key=${medium} class="subs-cb">${withAll && html`
+            <span id=${'subs-medium-' + medium}>${label(medium)}</span><br />
+            <input type="checkbox" class="f-check" aria-labelledby=${'subs-medium-' + medium}
+                checked=${all.every(event => chosen[medium].includes(event))}
+                onChange=${event => onChange(medium, event.currentTarget.checked ? all : [])} />`}</td>`)}
+    </tr>`;
+    return html`<div class="f-table__scroll" tabindex="0" role="region" aria-label=${title}>
+        <table class="f-table subscriptions-table">
+            ${Object.entries(events).map(([group, ofGroup], index) => html`
+                ${heading(group, index === 0)}
+                ${ofGroup.map(event => html`<tr key=${event}>
+                    <th scope="row" id=${'subs-event-' + event}>${label('event_' + event)}</th>
+                    ${mediums.map(medium => html`<td key=${medium} class=${'subs-cb subscriptions-' + medium} data-label=${label(medium)}>
+                        <input type="checkbox" class="f-check" aria-labelledby=${'subs-medium-' + medium + ' subs-event-' + event}
+                            checked=${chosen[medium].includes(event)}
+                            onChange=${changed => toggle(medium, event, changed.currentTarget.checked)} />
+                    </td>`)}
+                </tr>`)}`)}
+        </table>
+    </div>`;
 }
 
 /** Profile › Change Your Password: the current one with the new one, typed twice; saved with its button. */

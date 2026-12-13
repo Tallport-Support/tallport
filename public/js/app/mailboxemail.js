@@ -396,12 +396,12 @@ function SendingTab({ choices }) {
     </form>`;
 }
 
-/** A sending service's settings (App\Misc\MailProviders), and the webhook URL for its delivery events. */
-function Service({ service, form, set, saveNow, errors, choices }) {
-    const current = email.value;
-    const values = form.serviceSettings || {};
-    const error = name => errors['serviceSettings/' + name] || null;
-    const change = (name, value, now = false) => set('serviceSettings', { ...values, [name]: value }, now);
+/**
+ * A sending service's settings (App\Misc\MailProviders), a mailbox's or the system's (Settings ›
+ * Mail Settings): values by name, changed with change(name, value, now), saved when a field is left
+ * (saveNow); error(name) says why one was refused.
+ */
+export function ServiceFields({ service, values, change, saveNow, error, choices }) {
     const field = (name, title, attributes = {}, description = null) => html`<${Field} label=${title} for=${'out_api_' + name} layout="row" description=${description} error=${error(name)}>
         <input class="f-input" id=${'out_api_' + name} value=${values[name] ?? ''} autocomplete=${attributes.type === 'password' ? 'new-password' : 'off'}
             aria-invalid=${error(name) ? 'true' : undefined} aria-describedby=${described('out_api_' + name, description, error(name))}
@@ -411,6 +411,32 @@ function Service({ service, form, set, saveNow, errors, choices }) {
         <${Select} id=${'out_api_' + name} value=${values[name]} onChange=${event => change(name, event.currentTarget.value, true)}>
             ${options.map(option => html`<option key=${option.id} value=${option.id}>${option.name}</option>`)}
         <//>
+    <//>`;
+    return html`
+        ${service.id === 'ses' && html`
+            ${field('ses_key', label('access_key_id'), { maxLength: 128 })}
+            ${field('ses_secret', label('secret_access_key'), { type: 'password', maxLength: 255 })}
+            ${select('ses_region', label('region'), choices.sesRegions.map(region => ({ id: region, name: region })))}`}
+        ${service.id === 'mailgun' && html`
+            ${field('mailgun_domain', label('domain'), { maxLength: 255 })}
+            ${field('mailgun_secret', label('api_key'), { type: 'password', maxLength: 255 })}
+            ${select('mailgun_region', label('region'), choices.mailgunRegions)}`}
+        ${service.id === 'postmark' && html`
+            ${field('postmark_token', label('server_token'), { type: 'password', maxLength: 255 })}
+            ${field('postmark_stream', label('message_stream'), { maxLength: 100, placeholder: 'outbound' }, label('message_stream_help'))}`}
+        ${service.id === 'resend' && field('resend_key', label('api_key'), { type: 'password', maxLength: 255 })}`;
+}
+
+/** A mailbox's sending service: its settings, and the webhook URL for its delivery events. */
+function Service({ service, form, set, saveNow, errors, choices }) {
+    const current = email.value;
+    const values = form.serviceSettings || {};
+    const error = name => errors['serviceSettings/' + name] || null;
+    const change = (name, value, now = false) => set('serviceSettings', { ...values, [name]: value }, now);
+    const field = (name, title, attributes = {}) => html`<${Field} label=${title} for=${'out_api_' + name} layout="row" error=${error(name)}>
+        <input class="f-input" id=${'out_api_' + name} value=${values[name] ?? ''} autocomplete=${attributes.type === 'password' ? 'new-password' : 'off'}
+            aria-invalid=${error(name) ? 'true' : undefined} aria-describedby=${described('out_api_' + name, null, error(name))}
+            onInput=${event => change(name, event.currentTarget.value)} onChange=${saveNow} ...${attributes} />
     <//>`;
     const regenerate = async () => {
         if (!(await confirm({ title: label('regenerate_confirm', { provider: service.name }), confirm: label('regenerate'), tone: 'danger' }))) {
@@ -427,18 +453,7 @@ function Service({ service, form, set, saveNow, errors, choices }) {
     const url = current.webhookUrls[service.id];
     const help = service.id === 'ses' ? label('ses_webhook_help') : label('webhook_help', { provider: service.name });
     return html`<${FormSection} title=${service.name} level=${3} id=${'service-' + service.id}>
-        ${service.id === 'ses' && html`
-            ${field('ses_key', label('access_key_id'), { maxLength: 128 })}
-            ${field('ses_secret', label('secret_access_key'), { type: 'password', maxLength: 255 })}
-            ${select('ses_region', label('region'), choices.sesRegions.map(region => ({ id: region, name: region })))}`}
-        ${service.id === 'mailgun' && html`
-            ${field('mailgun_domain', label('domain'), { maxLength: 255 })}
-            ${field('mailgun_secret', label('api_key'), { type: 'password', maxLength: 255 })}
-            ${select('mailgun_region', label('region'), choices.mailgunRegions)}`}
-        ${service.id === 'postmark' && html`
-            ${field('postmark_token', label('server_token'), { type: 'password', maxLength: 255 })}
-            ${field('postmark_stream', label('message_stream'), { maxLength: 100, placeholder: 'outbound' }, label('message_stream_help'))}`}
-        ${service.id === 'resend' && field('resend_key', label('api_key'), { type: 'password', maxLength: 255 })}
+        <${ServiceFields} service=${service} values=${values} change=${change} saveNow=${saveNow} error=${error} choices=${choices} />
         <${Field} label=${label('webhook_url')} for=${'out_webhook_' + service.id} layout="row" description=${help}>
             <div class="f-input-group">
                 <input id=${'out_webhook_' + service.id} type="text" class="f-input" value=${url} readOnly aria-describedby=${'out_webhook_' + service.id + '-description'} />

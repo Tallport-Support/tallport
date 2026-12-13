@@ -58,23 +58,12 @@ class NoreplyTest extends FeatureTestCase
         // The composers warn about the address (public/js/app/composer.js and new.js, from Address/get).
         $this->assertSame([true, false], array_column($this->result('Address/get', ['ids' => ['no-reply@shop.example', 'casey@customer.example.org']], $agent)['list'], 'isNoreply'));
 
-        // Mail Settings also write the environment file: a temporary one.
-        $env_dir = sys_get_temp_dir().'/tallport-env-'.uniqid();
-        mkdir($env_dir);
-        file_put_contents($env_dir.'/.env.testing', "APP_TIMEZONE=UTC\n");
-        $this->app->useEnvironmentPath($env_dir);
-        $this->beforeApplicationDestroyed(function () use ($env_dir) {
-            @unlink($env_dir.'/.env.testing');
-            @rmdir($env_dir);
-        });
-
+        // Settings › Mail Settings: one per line, with the defaults always included.
         $admin = $this->createAdmin();
-        $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk()->assertSee('No-Reply Addresses');
-        \Session::start();
-        $this->post(route('settings.save', ['section' => 'emails']), ['_token' => csrf_token(), 'settings' => [
-            'mail_from' => 'help@example.com', 'mail_driver' => 'mail', 'noreply_emails' => "alerts\nbounces",
-        ]])->assertRedirect();
+        $this->assertSame(Noreply::DEFAULT_PATTERNS, $this->appSettings($admin)['choices']['noreplyDefaults']);
+        $this->assertNull($this->changeAppSettings($admin, ['noreplyAddresses' => "alerts\nbounces"]));
         \Option::$cache = [];
         $this->assertSame(['alerts', 'bounces'], Noreply::customPatterns());
+        $this->assertSame("alerts\nbounces", $this->appSettings($admin)['noreplyAddresses']);
     }
 }

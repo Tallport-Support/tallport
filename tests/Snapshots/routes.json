@@ -642,22 +642,6 @@
         "methods": [
             "POST"
         ],
-        "uri": "app-settings/ajax",
-        "name": "settings.ajax",
-        "action": "SettingsController@ajax",
-        "middleware": [
-            "web",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
         "uri": "app-settings/api/action",
         "name": "settings.api.action",
         "action": "ApiSettingsController@action",

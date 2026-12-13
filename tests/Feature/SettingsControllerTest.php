@@ -70,22 +70,17 @@ class SettingsControllerTest extends FeatureTestCase
     public function testUnknownSectionIsNotFound()
     {
         $this->postForm('/app-settings/no-such-section', ['settings' => ['x' => 1]])->assertNotFound();
-        $this->assertNull((new SettingsController())->getSectionParams('emails', 'no_such_param'));
+        $this->assertNull((new SettingsController())->getSectionParams('api', 'no_such_param'));
     }
 
     /**
-     * A checkbox left unticked is stored as off when it is on by default,
-     * and a list as empty, rather than falling back to the default.
+     * Off is stored as off when it is on by default, and an empty list as empty, rather than
+     * falling back to the default; a medium of new users' notifications left out stays as it is.
      */
-    public function testLeftOutFieldsAreStoredAsOffOrEmpty()
+    public function testOffAndEmptyAreStored()
     {
         Option::set('email_branding', true);
-        $this->postForm('/app-settings/general', ['settings' => [
-            'company_name'     => 'Tallport Inc.',
-            'timezone'         => 'UTC',
-            'locale'           => 'en',
-            'user_permissions' => [\App\User::PERM_DELETE_CONVERSATIONS],
-        ]])->assertRedirect(route('settings', ['section' => 'general']));
+        $this->assertNull($this->changeAppSettings($this->admin, ['poweredBy' => false, 'userPermissions' => [\App\User::PERM_DELETE_CONVERSATIONS]]));
 
         Option::$cache = [];
         $this->assertFalse((bool) Option::get('email_branding', true));
@@ -93,12 +88,14 @@ class SettingsControllerTest extends FeatureTestCase
         $this->assertEquals([\App\User::PERM_DELETE_CONVERSATIONS], Option::get('user_permissions'));
         $this->assertStringNotContainsString('APP_USER_PERMISSIONS', $this->envFile());
 
-        Option::set('subscription_defaults', ['1' => ['1' => 1]]);
-        $this->postForm('/app-settings/alerts', ['settings' => ['alert_recipients' => 'ops@example.org']])
-            ->assertRedirect(route('settings', ['section' => 'alerts']));
+        Option::set('subscription_defaults', ['1' => [1], '2' => [2]]);
+        $this->assertNull($this->changeAppSettings($this->admin, ['defaultNotifications' => ['email' => []], 'alertRecipients' => 'ops@example.org']));
         Option::$cache = [];
-        $this->assertSame([], Option::get('subscription_defaults', 'default'));
+        $this->assertEquals([\App\Subscription::MEDIUM_EMAIL => [], \App\Subscription::MEDIUM_BROWSER => [2]], Option::get('subscription_defaults', 'default'));
         $this->assertSame('ops@example.org', Option::get('alert_recipients'));
+        $refused = $this->changeAppSettings($this->admin, ['alertRecipients' => 'ops@example.org, nobody']);
+        $this->assertSame(['alertRecipients'], $refused['properties']);
+        $this->assertSame(['email' => [], 'browser' => [2]], $this->appSettings($this->admin)['defaultNotifications']);
     }
 
     public function testAiSettingsAreTidied()
@@ -125,20 +122,23 @@ class SettingsControllerTest extends FeatureTestCase
     }
 
     /**
-     * Saved as they change (Tallport.autoSave()), in the background: the section as a level beside
-     * the sidebar, no Save button; what's wrong is answered, and nothing is saved then.
+     * Saved as they change (Tallport.autoSave(); General, Mail Settings and Alerts in the browser), in
+     * the background: the section as a level beside the sidebar, no Save button; what's wrong is
+     * answered, and nothing is saved then.
      */
     public function testSavedAsTheyChange()
     {
         $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('f-drilldown', false)->assertSee('>General</h2>', false)->assertSee('Tallport.autoSave($el)', false)
+            ->assertSee('f-drilldown', false)->assertSee('>General</h2>', false)->assertSee('data-app-settings', false)
             ->assertDontSee('form="page-form"', false);
+        $this->actingAs($this->admin)->get(route('settings', ['section' => 'api']))->assertOk()
+            ->assertSee('Tallport.autoSave($el)', false)->assertDontSee('form="page-form"', false);
 
         \Session::start();
-        $this->postAjax($this->admin, '/app-settings/general', ['settings' => ['company_name' => 'Saved Inc.', 'timezone' => 'UTC', 'locale' => 'en']])
+        $this->postAjax($this->admin, '/app-settings/api', ['settings' => ['api.cors_hosts' => 'https://app.example.org']])
             ->assertOk()->assertJson(['status' => 'success', 'reload' => false]);
         Option::$cache = [];
-        $this->assertSame('Saved Inc.', Option::get('company_name'));
+        $this->assertSame('https://app.example.org', Option::get('api.cors_hosts'));
         $this->assertNull(session('flash_success_floating'), 'Nothing to show on the next page.');
 
         // Said on the field's row (its control found by the key), beside its label.
@@ -223,10 +223,10 @@ class SettingsControllerTest extends FeatureTestCase
 
     public function testTestEmailNeedsARecipient()
     {
-        $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'send_test'])
-            ->assertJson(['status' => 'error', 'msg' => 'Please specify recipient of the test email']);
-        $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'nonsense'])
-            ->assertJson(['status' => 'error', 'msg' => 'Unknown action']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->appSettingsApi($this->admin, 'testSending'));
+        $this->assertCount(0, SendLog::all());
+        // The test email was sent with the old page's ajax.
+        $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org'])->assertNotFound();
     }
 
     /**
@@ -266,9 +266,9 @@ class SettingsControllerTest extends FeatureTestCase
     {
         $this->failSending('Connection refused by smtp.example.org');
 
-        $response = $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org']);
+        $result = $this->appSettingsApi($this->admin, 'testSending', ['to' => 'me@example.org']);
 
-        $response->assertJson(['status' => 'error', 'msg' => 'Connection refused by smtp.example.org']);
+        $this->assertSame([false, 'Connection refused by smtp.example.org'], [$result['sent'], $result['message']]);
         $this->assertEquals(SendLog::STATUS_SEND_ERROR, SendLog::where('email', 'me@example.org')->value('status'));
         $this->assertSame('me@example.org', Option::get('send_test_to'), 'The address is remembered.');
     }
@@ -281,7 +281,8 @@ class SettingsControllerTest extends FeatureTestCase
     {
         $this->failSending('');
 
-        $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org'])
-            ->assertJson(['status' => 'error', 'msg' => 'Error occurred sending email. Please check your mail server logs for more details.']);
+        $result = $this->appSettingsApi($this->admin, 'testSending', ['to' => 'me@example.org']);
+
+        $this->assertSame([false, 'Error occurred sending email. Please check your mail server logs for more details.'], [$result['sent'], $result['message']]);
     }
 }

@@ -63,8 +63,8 @@ class MailProviders
 
     /**
      * Validation rules for a provider's settings, with the fields' prefix
-     * ("out_api." or "settings.mail_"). A secret left as it is (asterisks)
-     * passes.
+     * (App\Jmap\Types\MailboxEmail and AppSettings give none). A secret
+     * left as it is (asterisks) passes.
      */
     public static function rules($provider, $prefix)
     {
@@ -94,37 +94,6 @@ class MailProviders
         }
 
         return $prefixed;
-    }
-
-    /**
-     * Validation rules for the system emails' settings (Settings › Mail
-     * Settings): a provider's are required when it's the method chosen.
-     */
-    public static function systemRules()
-    {
-        $rules = [];
-        foreach (array_keys(self::SETTINGS) as $provider) {
-            foreach (self::rules($provider, 'settings.mail_') as $name => $rule) {
-                $rules[$name] = str_replace('required|', 'nullable|required_if:settings.mail_driver,'.$provider.'|', $rule);
-            }
-        }
-
-        return $rules;
-    }
-
-    /**
-     * The system emails' settings (options): name => ['safe_password' => true, 'encrypt' => true] for secrets.
-     */
-    public static function systemSettingsParams()
-    {
-        $params = [];
-        foreach (self::SETTINGS as $settings) {
-            foreach (array_keys(array_filter($settings)) as $name) {
-                $params['mail_'.$name] = ['safe_password' => true, 'encrypt' => true];
-            }
-        }
-
-        return $params;
     }
 
     /**

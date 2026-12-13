@@ -61,72 +61,91 @@ class SettingsAndSystemTest extends FeatureTestCase
 
     public function testSettingsPagesRender()
     {
+        // Drawn in the browser from their AppSettings/get (js/app/appsettings.js).
         foreach (['general', 'emails', 'alerts'] as $section) {
-            $this->actingAs($this->admin)->get('/app-settings/'.$section)->assertStatus(200);
+            $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/'.$section), 'app-settings-data');
+            $this->assertSame($section, $data['page']);
+            $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'], array_keys($data['settings']));
         }
         $this->actingAs($this->admin)->get('/app-settings/no-such-section')->assertStatus(404);
+        // Saved with the API, not the form.
+        $this->postForm($this->admin, '/app-settings/general', ['settings' => ['company_name' => 'Old Form']])->assertNotFound();
+        $this->assertNull(Option::where('name', 'company_name')->value('value'));
     }
 
     public function testSaveGeneralSettings()
     {
-        $response = $this->postForm($this->admin, '/app-settings/general', ['settings' => [
-            'company_name'     => 'Tallport Inc.',
-            'email_branding'   => '',
-            'open_tracking'    => 1,
-            'time_format'      => 1,
-            'timezone'         => 'Europe/Amsterdam',
-            'locale'           => 'nl',
-            'max_message_size' => 20,
-        ]]);
+        $this->assertNull($this->changeAppSettings($this->admin, [
+            'companyName'    => ' Tallport Inc. ',
+            'poweredBy'      => false,
+            'openTracking'   => true,
+            'timeFormat'     => 12,
+            'timezone'       => 'Europe/Amsterdam',
+            'language'       => 'nl',
+            'maxMessageSize' => 20,
+        ]));
 
-        $response->assertRedirect(route('settings', ['section' => 'general']));
         $this->assertSame('Tallport Inc.', Option::where('name', 'company_name')->value('value'));
         // Options, not .env (App\Misc\DatabaseSettings); queue workers restart to read them.
         Option::$cache = [];
         $this->assertSame('Europe/Amsterdam', Option::get('timezone'));
         $this->assertSame('nl', Option::get('locale'));
         $this->assertSame('20', Option::get('max_message_size'));
+        $this->assertEquals(\App\User::TIME_FORMAT_12, Option::get('time_format'));
         $this->assertSame("APP_TIMEZONE=UTC\nAPP_LOCALE=en\n", $this->envFile());
         $this->assertNotContains('tallport:clear-cache', array_column(\Tests\Support\StubCommand::$calls, 'name'));
         $this->assertTrue(\App\Job::pending('default', 'App\Jobs\RestartQueueWorker')->isNotEmpty());
+        $settings = $this->appSettings($this->admin);
+        $this->assertSame(['Tallport Inc.', false, true, 12, 'Europe/Amsterdam', 'nl', 20], [
+            $settings['companyName'], $settings['poweredBy'], $settings['openTracking'], $settings['timeFormat'], $settings['timezone'],
+            $settings['language'], $settings['maxMessageSize'],
+        ]);
     }
 
     public function testSaveMailSettings()
     {
-        $this->postForm($this->admin, '/app-settings/emails', ['settings' => [
-            'mail_from' => 'not-an-email', 'mail_driver' => 'mail', 'mail_password' => '',
-        ]])->assertSessionHasErrors('settings.mail_from');
+        $refused = $this->changeAppSettings($this->admin, ['mailFrom' => 'not-an-email', 'sendingMethod' => 'phpMail', 'smtpPassword' => '']);
+        $this->assertSame(['mailFrom'], $refused['properties']);
+        $this->assertSame(__('validation.email', ['attribute' => __('value')]), $refused['messages']['mailFrom']);
+        // SMTP needs its server and port.
+        $refused = $this->changeAppSettings($this->admin, ['sendingMethod' => 'smtp', 'smtpServer' => '', 'smtpPort' => 587]);
+        $this->assertSame(['smtpServer'], $refused['properties']);
+        $this->assertNull(Option::where('name', 'mail_driver')->value('value'));
 
-        $this->postForm($this->admin, '/app-settings/emails', ['settings' => [
-            'mail_from'     => 'helpdesk@example.org',
-            'mail_driver'   => 'smtp',
-            'mail_host'     => '',
-            'mail_port'     => 587,
-            'mail_username' => 'helpdesk',
-            'mail_password' => 'smtp-secret',
-        ]])->assertRedirect(route('settings', ['section' => 'emails']));
+        $this->assertNull($this->changeAppSettings($this->admin, [
+            'mailFrom'     => 'helpdesk@example.org',
+            'sendingMethod' => 'smtp',
+            'smtpServer'   => 'smtp.example.org',
+            'smtpPort'     => 587,
+            'smtpUsername' => 'helpdesk',
+            'smtpPassword' => 'smtp-secret',
+        ]));
 
         $this->assertSame('helpdesk@example.org', Option::where('name', 'mail_from')->value('value'));
         $this->assertSame('smtp', Option::where('name', 'mail_driver')->value('value'));
         $stored_password = Option::where('name', 'mail_password')->value('value');
         $this->assertNotSame('smtp-secret', $stored_password, 'Stored encrypted.');
         $this->assertSame('smtp-secret', decrypt($stored_password));
+        // The password comes as asterisks.
+        Option::$cache = [];
+        $settings = $this->appSettings($this->admin);
+        $this->assertSame(['smtp', 'smtp.example.org', 587, \Helper::safePassword('smtp-secret')], [
+            $settings['sendingMethod'], $settings['smtpServer'], $settings['smtpPort'], $settings['smtpPassword'],
+        ]);
     }
 
     /**
-     * Leaving out the password keeps it, like the masked value the form
-     * sends; it used to give a 500 (S1).
+     * The asterisks sent back, or no password, keep it; it used to give a 500 (S1).
      */
     public function testMailSettingsWithoutPasswordKeepIt()
     {
-        $this->postForm($this->admin, '/app-settings/emails', ['settings' => [
-            'mail_from' => 'helpdesk@example.org', 'mail_driver' => 'smtp', 'mail_password' => 'smtp-secret',
-        ]]);
+        $this->assertNull($this->changeAppSettings($this->admin, [
+            'mailFrom' => 'helpdesk@example.org', 'sendingMethod' => 'smtp', 'smtpServer' => 'smtp.example.org', 'smtpPort' => 25, 'smtpPassword' => 'smtp-secret',
+        ]));
         Option::$cache = [];
 
-        $this->postForm($this->admin, '/app-settings/emails', ['settings' => [
-            'mail_from' => 'support@example.org', 'mail_driver' => 'smtp',
-        ]])->assertRedirect(route('settings', ['section' => 'emails']));
+        $this->assertNull($this->changeAppSettings($this->admin, ['mailFrom' => 'support@example.org', 'sendingMethod' => 'smtp']));
+        $this->assertNull($this->changeAppSettings($this->admin, ['smtpPassword' => \Helper::safePassword('smtp-secret')]));
 
         $this->assertSame('support@example.org', Option::where('name', 'mail_from')->value('value'));
         $this->assertSame('smtp-secret', decrypt(Option::where('name', 'mail_password')->value('value')));
@@ -134,22 +153,28 @@ class SettingsAndSystemTest extends FeatureTestCase
 
     public function testSystemTestEmail()
     {
-        $response = $this->postAjax($this->admin, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org']);
+        $result = $this->appSettingsApi($this->admin, 'testSending', ['to' => 'me@example.org']);
 
-        $this->assertSame('success', $response->json()['status'], json_encode($response->json()));
+        $this->assertTrue($result['sent'], json_encode($result));
         $emails = $this->sentEmailsTo('me@example.org');
         $this->assertCount(1, $emails);
         $this->assertSame('test.mailbox', $emails[0]->getHeaders()->get('X-Tallport-Mail-Type')->getFieldBody());
         $this->assertEquals(SendLog::MAIL_TYPE_TEST, SendLog::where('email', 'me@example.org')->value('mail_type'));
+        // Remembered for the next test.
+        $this->assertSame('me@example.org', $this->appSettings($this->admin)['sendTestTo']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->appSettingsApi($this->admin, 'testSending', ['to' => 'not an address']));
     }
 
     public function testSettingsAreAdminOnly()
     {
         $agent = $this->createUser();
 
-        $this->postForm($agent, '/app-settings/general', ['settings' => ['company_name' => 'Hijacked']])->assertStatus(403);
-        $this->assertSame(403, $this->postAjax($agent, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org'])->status());
+        $this->actingAs($agent)->get('/app-settings/general')->assertStatus(403);
+        foreach (['get' => [], 'set' => ['update' => ['singleton' => ['companyName' => 'Hijacked']]], 'testSending' => ['to' => 'me@example.org']] as $method => $arguments) {
+            $this->assertSame(['error' => 'forbidden'], $this->appSettingsApi($agent, $method, $arguments), $method);
+        }
         $this->assertNull(Option::where('name', 'company_name')->value('value'));
+        $this->assertCount(0, $this->sentEmailsTo('me@example.org'));
     }
 
     // System.

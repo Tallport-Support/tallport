@@ -2,15 +2,18 @@
 
 namespace App\Http\Controllers;
 
-use App\Conversation;
 use App\Option;
-use App\Subscription;
-use App\User;
 use Illuminate\Http\Request;
 use Validator;
 
 class SettingsController extends Controller
 {
+    /**
+     * Sections drawn in the browser (js/app/appsettings.js, App\Jmap\Types\AppSettings), saved as
+     * they change with the API.
+     */
+    const BROWSER_SECTIONS = ['general', 'emails', 'alerts'];
+
     /**
      * Create a new controller instance.
      *
@@ -38,7 +41,7 @@ class SettingsController extends Controller
     {
         $settings = $this->getSectionSettings($section);
 
-        if (!$settings) {
+        if (!$settings && !in_array($section, self::BROWSER_SECTIONS)) {
             abort(404);
         }
 
@@ -95,92 +98,6 @@ class SettingsController extends Controller
         $params = [];
 
         switch ($section) {
-            case 'emails':
-                $params = [
-                    'template_vars' => [
-                        'sendmail_path' => ini_get('sendmail_path'),
-                        'mail_drivers'  => [
-                            'mail'     => __("PHP's mail() function"),
-                            'sendmail' => __('Sendmail'),
-                            'smtp'     => 'SMTP',
-                        ] + \App\Misc\MailProviders::NAMES,
-                    ],
-                    // The system's mail is the operator's (HOSTING.md); the no-reply addresses aren't.
-                    'validator_rules' => auth()->user()?->can('operate') ? [
-                        'settings.mail_host' => 'safehost',
-                        'settings.mail_from' => 'required|email',
-                    ] + \App\Misc\MailProviders::systemRules() : [],
-                    'settings' => \App\Misc\MailProviders::systemSettingsParams() + [
-                        'fetch_schedule' => [
-                            'env' => 'APP_FETCH_SCHEDULE',
-                        ],
-                        'mail_password' => [
-                            'safe_password' => true,
-                            'encrypt' => true,
-                        ],
-                    ],
-                ];
-                break;
-            case 'general':
-                $params = [
-                    'settings' => [
-                        'custom_number' => [
-                            'env' => 'APP_CUSTOM_NUMBER',
-                        ],
-                        'max_message_size' => [
-                            'env' => 'APP_MAX_MESSAGE_SIZE',
-                        ],
-                        'email_conv_history' => [
-                            'env' => 'APP_EMAIL_CONV_HISTORY',
-                        ],
-                        'email_user_history' => [
-                            'env' => 'APP_EMAIL_USER_HISTORY',
-                        ],
-                        'locale' => [
-                            'env' => 'APP_LOCALE',
-                        ],
-                        'timezone' => [
-                            'env' => 'APP_TIMEZONE',
-                        ],
-                        'user_permissions' => [
-                            'env' => 'APP_USER_PERMISSIONS',
-                            'env_encode' => true,
-                        ],
-                    ],
-                ];
-                break;
-            case 'alerts':
-                $subscriptions_defaults = Subscription::getDefaultSubscriptions();
-                $subscriptions = array();
-                foreach ($subscriptions_defaults as $medium => $subscriptions_for_medium) {
-                    foreach ($subscriptions_defaults[$medium] as $subscription) {
-                        $subscriptions[] = (object) array("medium" => $medium, "event" => $subscription);
-                    }
-                }
-                $params = [
-                    'template_vars' => [
-                        'logs' => \App\ActivityLog::getAvailableLogs(),
-                        'person' => null,
-                        'subscriptions' => $subscriptions,
-                    ],
-                    'settings' => [
-                        'alert_logs' => [
-                            'env' => 'APP_ALERT_LOGS',
-                        ],
-                        'alert_logs_period' => [
-                            'env' => 'APP_ALERT_LOGS_PERIOD',
-                        ],
-                    ],
-                ];
-
-                // todo: monitor App Logs
-                foreach ($params['template_vars']['logs'] as $i => $log) {
-                    if ($log == \App\ActivityLog::NAME_APP_LOGS || $log == \App\ActivityLog::NAME_OUT_EMAILS) {
-                        unset($params['template_vars']['logs'][$i]);
-                    }
-                }
-
-                break;
             case 'ai':
                 $params = [
                     'template_vars' => [
@@ -266,63 +183,6 @@ class SettingsController extends Controller
         $settings = [];
 
         switch ($section) {
-            case 'general':
-                $settings = [
-                    'company_name'         => Option::get('company_name', \Config::get('app.name')),
-                    'next_ticket'          => (Option::get('next_ticket') >= Conversation::max('number') + 1) ? Option::get('next_ticket') : Conversation::max('number') + 1,
-                    'custom_number'        => (int)config('app.custom_number'),
-                    'user_permissions'     => User::getGlobalUserPermissions(),
-                    'email_branding'       => Option::get('email_branding'),
-                    'open_tracking'        => Option::get('open_tracking'),
-                    'email_conv_history'   => config('app.email_conv_history'),
-                    'max_message_size'     => config('app.max_message_size'),
-                    'email_user_history'   => config('app.email_user_history'),
-                    \App\Misc\CustomerPhotos::OPTION => \App\Misc\CustomerPhotos::service() ?: \App\Misc\CustomerPhotos::NONE,
-                    \App\Misc\CustomerPhotos::DEFAULT_OPTION => Option::get(\App\Misc\CustomerPhotos::DEFAULT_OPTION, ''),
-                    'time_format'          => Option::get('time_format', User::TIME_FORMAT_24),
-                    'locale'               => \Helper::getRealAppLocale(),
-                    'timezone'             => config('app.timezone'),
-                    'attachment_reminder_phrases' => Option::get(\App\Http\Controllers\AttachmentsController::REMINDER_OPTION, \App\Http\Controllers\AttachmentsController::REMINDER_DEFAULT),
-                ];
-                break;
-            case 'emails':
-                $settings = [
-                    'mail_from'       => \App\Misc\Mail::getSystemMailFrom(),
-                    'mail_driver'     => Option::get('mail_driver', \Config::get('mail.driver')),
-                    'mail_host'       => Option::get('mail_host', \Config::get('mail.host')),
-                    'mail_port'       => Option::get('mail_port', \Config::get('mail.port')),
-                    'mail_username'   => Option::get('mail_username', \Config::get('mail.username')),
-                    'mail_password'   => \Helper::decrypt(Option::get('mail_password', \Config::get('mail.password'))),
-                    'mail_encryption' => Option::get('mail_encryption', \Config::get('mail.encryption')),
-                    'noreply_emails'  => implode("\n", \App\Misc\Noreply::customPatterns()),
-                ];
-                foreach (\App\Misc\MailProviders::systemSettings() as $name => $value) {
-                    $settings['mail_'.$name] = $value;
-                }
-                $settings += [
-                    'fetch_schedule'  => config('app.fetch_schedule'),
-                ];
-                // The system's mail and fetching are the operator's (HOSTING.md).
-                if (!auth()->user()?->can('operate')) {
-                    $settings = ['noreply_emails' => $settings['noreply_emails']];
-                }
-                break;
-            case 'alerts':
-                $settings = Option::getOptions([
-                    'alert_recipients',
-                    'alert_fetch',
-                    'alert_fetch_period',
-                    'alert_logs_names',
-                    'alert_logs_fetch_min_occurrences',
-                    'subscription_defaults',
-                ], [
-                    'alert_logs_names'                 => [],
-                    'alert_logs_fetch_min_occurrences' => \App\Console\Commands\LogsMonitor::FETCH_ERRORS_MIN_OCCURRENCES_DEFAULT,
-                ]) + [
-                    'alert_logs'        => config('app.alert_logs'),
-                    'alert_logs_period' => config('app.alert_logs_period'),
-                ];
-                break;
             case 'ai_host':
                 $settings = [];
                 foreach (auth()->user()?->isOperator() ? [\App\Ai\Settings::HOST] : [] as $set) {
@@ -419,7 +279,7 @@ class SettingsController extends Controller
     {
         $settings = $this->getSectionSettings($section);
 
-        if (!$settings) {
+        if (!$settings || in_array($section, self::BROWSER_SECTIONS)) {
             abort(404);
         }
 
@@ -728,71 +588,5 @@ class SettingsController extends Controller
         }
 
         return $response;
-    }
-
-    /**
-     * Users ajax controller.
-     */
-    public function ajax(Request $request)
-    {
-        $response = [
-            'status' => 'error',
-            'msg'    => '', // this is error message
-        ];
-
-        $user = auth()->user();
-
-        switch ($request->action) {
-
-            // Test sending emails from mailbox
-            case 'send_test':
-                // Through the system's mail: the operator's (HOSTING.md).
-                if (!auth()->user()->can('operate')) {
-                    abort(403);
-                }
-
-                if (empty($request->to)) {
-                    $response['msg'] = __('Please specify recipient of the test email');
-                }
-
-                if (!$response['msg']) {
-                    $test_result = [
-                        'status' => 'error',
-                    ];
-
-                    try {
-                        $test_result = \MailHelper::sendTestMail($request->to);
-                    } catch (\Exception $e) {
-                        $test_result['msg'] = $e->getMessage();
-                    }
-
-                    if ($test_result['status'] == 'error') {
-                        $response['msg'] = $test_result['msg']
-                            ?: __('Error occurred sending email. Please check your mail server logs for more details.');
-                    }
-
-                    $response['log'] = $test_result['log'] ?? '';
-                }
-
-                if (!$response['msg']) {
-                    $response['status'] = 'success';
-                }
-
-                // Remember email address
-                if (!empty($request->to)) {
-                    \App\Option::set('send_test_to', $request->to);
-                }
-                break;
-
-            default:
-                $response['msg'] = 'Unknown action';
-                break;
-        }
-
-        if ($response['status'] == 'error' && empty($response['msg'])) {
-            $response['msg'] = 'Unknown error occurred';
-        }
-
-        return \Response::json($response);
     }
 }

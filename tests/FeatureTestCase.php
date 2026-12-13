@@ -550,6 +550,37 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * An AppSettings/* call as the user: its result, or ['error' => its type].
+     */
+    protected function appSettingsApi($user, $method, array $arguments = [])
+    {
+        return $this->systemCall($user, 'AppSettings/'.$method, $arguments);
+    }
+
+    /**
+     * The installation's settings as AppSettings/get gives them to the user, with 'choices'.
+     */
+    protected function appSettings($user)
+    {
+        $result = $this->appSettingsApi($user, 'get');
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['list'][0] + ['choices' => $result['choices']];
+    }
+
+    /**
+     * A change to the installation's settings (AppSettings/set) as the user: null when it's saved,
+     * else why not (its SetError).
+     */
+    protected function changeAppSettings($user, array $patch)
+    {
+        $result = $this->appSettingsApi($user, 'set', ['update' => ['singleton' => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated']['singleton'] ?? null;
+    }
+
+    /**
      * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
      * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
      * 'settings', on its Email's tabs its Email as 'email'), which js/app/mailboxsettings.js and

@@ -83,48 +83,24 @@ class CustomerPhotosTest extends FeatureTestCase
 
     public function testTheServiceIsChosenInTheSettings()
     {
-        // Saves write .env: a temporary copy, as in SettingsControllerTest.
-        $env_dir = sys_get_temp_dir().'/tallport-env-'.uniqid();
-        mkdir($env_dir);
-        file_put_contents($env_dir.'/.env.testing', "APP_TIMEZONE=UTC\nAPP_LOCALE=en\n");
-        $this->app->useEnvironmentPath($env_dir);
+        $admin = $this->createAdmin();
+        $settings = $this->appSettings($admin);
+        $this->assertSame('gravatar', $settings['customerPhotos']);
+        $this->assertSame([['gravatar', 'Gravatar'], ['unavatar', 'Unavatar']], $settings['choices']['photoServices']);
+        $this->assertContains(['robohash', 'Robohash'], $settings['choices']['photoDefaults']);
 
-        try {
-            $admin = $this->createAdmin();
-            $this->actingAs($admin)->get(route('settings', ['section' => 'general']))->assertOk()
-                ->assertSee('name="settings[customer_photos]"', false)
-                ->assertSee('<option value="gravatar" selected>Gravatar</option>', false)
-                ->assertSee('<option value="unavatar" >Unavatar</option>', false)
-                ->assertSee('Without a Photo')
-                ->assertSee('x-show="customerPhotos != \'none\'"', false);
+        $this->assertNull($this->changeAppSettings($admin, ['customerPhotos' => 'unavatar', 'customerPhotoDefault' => 'robohash']));
+        \Option::$cache = [];
+        $this->assertSame('unavatar', CustomerPhotos::service());
+        $this->assertSame('robohash', \Option::get(CustomerPhotos::DEFAULT_OPTION));
+        $this->assertSame(['unavatar', 'robohash'], array_values(array_intersect_key($this->appSettings($admin), array_flip(['customerPhotos', 'customerPhotoDefault']))));
+        $this->assertSame(['customerPhotos'], $this->changeAppSettings($admin, ['customerPhotos' => 'facebook'])['properties']);
 
-            \Session::start();
-            $this->post(route('settings.save', ['section' => 'general']), ['_token' => csrf_token(), 'settings' => [
-                'company_name'    => 'Tallport Inc.',
-                'timezone'        => 'UTC',
-                'locale'          => 'en',
-                'customer_photos' => 'unavatar',
-                'customer_gravatar_default' => 'robohash',
-            ]])->assertRedirect(route('settings', ['section' => 'general']));
-            \Option::$cache = [];
-            $this->assertSame('unavatar', CustomerPhotos::service());
-            $this->assertSame('robohash', \Option::get(CustomerPhotos::DEFAULT_OPTION));
-            $this->get(route('settings', ['section' => 'general']))
-                ->assertSee('<option value="unavatar" selected>Unavatar</option>', false);
-
-            \Session::start();
-            $this->post(route('settings.save', ['section' => 'general']), ['_token' => csrf_token(), 'settings' => [
-                'company_name' => 'Tallport Inc.', 'timezone' => 'UTC', 'locale' => 'en', 'customer_photos' => 'none',
-            ]]);
-            \Option::$cache = [];
-            $this->assertNull(CustomerPhotos::service());
-            $this->assertFalse(CustomerPhotos::isEnabled());
-            $this->get(route('settings', ['section' => 'general']))
-                ->assertSee('<option value="none" selected>', false);
-        } finally {
-            @unlink($env_dir.'/.env.testing');
-            @rmdir($env_dir);
-        }
+        $this->assertNull($this->changeAppSettings($admin, ['customerPhotos' => 'none']));
+        \Option::$cache = [];
+        $this->assertNull(CustomerPhotos::service());
+        $this->assertFalse(CustomerPhotos::isEnabled());
+        $this->assertSame('none', $this->appSettings($admin)['customerPhotos']);
     }
 
     public function testRefreshesAndOwnPhotos()

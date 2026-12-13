@@ -88,17 +88,21 @@ class OperatorTest extends FeatureTestCase
         $operator = $this->makeOperator();
         Option::set('mail_host', 'smtp.host.example.org');
 
-        $this->actingAs($this->admin)->get('/app-settings/emails')->assertOk()
-            ->assertDontSee('smtp.host.example.org')->assertDontSee('Send Test')->assertSee('No-Reply Addresses');
-        $this->postForm($this->admin, '/app-settings/emails', ['settings' => [
-            'mail_driver' => 'smtp', 'mail_host' => 'smtp.customer.example.org', 'noreply_emails' => 'robot',
-        ]])->assertRedirect();
+        $settings = $this->appSettings($this->admin);
+        $this->assertNull($settings['smtpServer']);
+        $this->assertSame([], $settings['choices']['services']);
+        $refused = $this->changeAppSettings($this->admin, ['sendingMethod' => 'smtp', 'smtpServer' => 'smtp.customer.example.org', 'noreplyAddresses' => 'robot']);
+        $this->assertSame(['forbidden', ['sendingMethod', 'smtpServer']], [$refused['type'], $refused['properties']]);
+        $this->assertNull($this->changeAppSettings($this->admin, ['noreplyAddresses' => 'robot']));
         Option::$cache = [];
         $this->assertSame('smtp.host.example.org', Option::get('mail_host'));
         $this->assertSame(['robot'], \App\Misc\Noreply::customPatterns());
-        $this->postAjax($this->admin, route('settings.ajax'), ['action' => 'send_test', 'to' => 'someone@example.org'])->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->appSettingsApi($this->admin, 'testSending', ['to' => 'someone@example.org']));
+        // The page shows them only the no-reply addresses.
+        $this->assertFalse($this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/emails'), 'app-settings-data')['operator']);
 
-        $this->actingAs($operator)->get('/app-settings/emails')->assertOk()->assertSee('smtp.host.example.org')->assertSee('Send Test');
+        $this->assertSame('smtp.host.example.org', $this->appSettings($operator)['smtpServer']);
+        $this->assertTrue($this->mailboxesPage($this->actingAs($operator)->get('/app-settings/emails'), 'app-settings-data')['operator']);
 
         Option::set('branding.widget_powered_by', true);
         $this->actingAs($this->admin)->get('/app-settings/branding')->assertOk()->assertDontSee('Powered By');

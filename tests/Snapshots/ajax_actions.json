@@ -39,9 +39,6 @@
         "save_from_reply",
         "template"
     ],
-    "SettingsController@ajax": [
-        "send_test"
-    ],
     "SystemController@ajax": [
         "check_updates",
         "update",

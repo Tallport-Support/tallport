@@ -8,10 +8,6 @@
             rootUrl: Vars.public_url,
             routes : [
     {
-        "uri": "app-settings\/ajax",
-        "name": "settings.ajax"
-    },
-    {
         "uri": "users",
         "name": "users"
     },

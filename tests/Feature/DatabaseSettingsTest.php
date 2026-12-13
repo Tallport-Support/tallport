@@ -37,13 +37,6 @@ class DatabaseSettingsTest extends FeatureTestCase
         parent::tearDown();
     }
 
-    protected function postForm($uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($this->admin)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     public function testSavedSettingsAreConfig()
     {
         Option::set('timezone', 'Europe/Amsterdam');
@@ -81,21 +74,23 @@ class DatabaseSettingsTest extends FeatureTestCase
         $this->assertFalse(DatabaseSettings::lockedByEnv('locale'));
 
         // Shown locked, and not saved.
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('Set by APP_TIMEZONE in the .env file')
-            ->assertSee('name="settings[timezone]" required="required" disabled="disabled"', false)
-            ->assertDontSee('Set by APP_LOCALE in the .env file');
-        $this->postForm('/app-settings/general', ['settings' => ['company_name' => 'Tallport', 'timezone' => 'America/Chicago', 'locale' => 'de']])
-            ->assertRedirect(route('settings', ['section' => 'general']));
+        $this->assertSame(['timezone' => 'Set by APP_TIMEZONE in the .env file'], $this->appSettings($this->admin)['locked']);
+        $refused = $this->changeAppSettings($this->admin, ['timezone' => 'America/Chicago', 'language' => 'de']);
+        $this->assertSame(['type' => 'invalidProperties', 'description' => 'Set by APP_TIMEZONE in the .env file', 'properties' => ['timezone'],
+            'messages' => ['timezone' => 'Set by APP_TIMEZONE in the .env file']], $refused);
+        $this->assertNull($this->changeAppSettings($this->admin, ['companyName' => 'Tallport', 'language' => 'de']));
         Option::$cache = [];
         $this->assertSame('Europe/Amsterdam', Option::get('timezone'));
         $this->assertSame('de', Option::get('locale'));
 
         // Every such setting can be shown locked.
         config(['app.settings_in_env' => array_column(DatabaseSettings::SETTINGS, 'env')]);
-        foreach (['general' => 'APP_USER_PERMISSIONS', 'emails' => 'APP_FETCH_SCHEDULE', 'alerts' => 'APP_ALERT_LOGS_PERIOD', 'api' => 'APIWEBHOOKS_CORS_HOSTS'] as $section => $variable) {
-            $this->actingAs($this->admin)->get(route('settings', ['section' => $section]))->assertOk()->assertSee('Set by '.$variable.' in the .env file');
+        $locked = $this->appSettings($this->admin)['locked'];
+        $this->assertCount(count(DatabaseSettings::SETTINGS) - 1, $locked, 'All but the API\'s.');
+        foreach (['userPermissions' => 'APP_USER_PERMISSIONS', 'fetchSchedule' => 'APP_FETCH_SCHEDULE', 'alertLogsPeriod' => 'APP_ALERT_LOGS_PERIOD'] as $property => $variable) {
+            $this->assertSame('Set by '.$variable.' in the .env file', $locked[$property]);
         }
+        $this->actingAs($this->admin)->get(route('settings', ['section' => 'api']))->assertOk()->assertSee('Set by APIWEBHOOKS_CORS_HOSTS in the .env file');
     }
 
     public function testVariablesSetInTheEnvironment()

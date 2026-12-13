@@ -70,7 +70,7 @@ class BrandingTest extends FeatureTestCase
     {
         $admin = $this->createAdmin();
 
-        $this->postAjax($admin, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'me@example.org']);
+        $this->assertTrue($this->appSettingsApi($admin, 'testSending', ['to' => 'me@example.org'])['sent']);
 
         $email = $this->sentEmailsTo('me@example.org')[0];
         $this->assertSame('Tallport Test Email', $email->getSubject());

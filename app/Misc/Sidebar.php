@@ -63,6 +63,19 @@ class Sidebar
     }
 
     /**
+     * What Settings' search finds a section of Settings by: a page drawn in the browser by its
+     * words (BrowserApp::PAGE_KEYWORDS), another by its template's.
+     */
+    public static function sectionKeywords($section)
+    {
+        if (isset(BrowserApp::PAGE_KEYWORDS['settings_'.$section])) {
+            return self::pageKeywords('settings_'.$section);
+        }
+
+        return self::settingsKeywords('settings/'.$section, ...(in_array($section, ['ai', 'ai_host']) ? ['settings/partials/ai_keys'] : []));
+    }
+
+    /**
      * Lucide icons of folder types.
      */
     const FOLDER_ICONS = [

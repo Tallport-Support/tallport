@@ -669,6 +669,43 @@ class BrowserApp
             'error_occurred' => 'Error occurred', 'insert_variable' => 'Insert Variable', 'switch_markdown' => 'Switch to Markdown',
             'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
         ],
+        // Settings › General, Mail Settings and Alerts (js/app/appsettings.js), with Notifications' words (new users' defaults).
+        'settings' => [
+            'general' => 'General', 'company_name' => 'Company Name', 'default_language' => 'Default Language', 'timezone' => 'Timezone',
+            'time_format' => 'Time Format', 'time_12' => '12-hour clock (e.g. 2:13pm)', 'time_24' => '24-hour clock (e.g. 14:13)',
+            'conversations' => 'Conversations', 'conversation_number' => 'Conversation Number', 'number_id' => 'Equal to conversation ID',
+            'number_custom' => 'Custom', 'next_number' => 'Next Conversation #',
+            'next_number_help' => 'This number is not visible to customers. It is only used to track conversations within :app_name',
+            'user_permissions' => 'User Permissions', 'emails_to_customers' => 'Emails to Customers', 'conv_history' => 'Conversation History',
+            'history_none' => 'Do not include previous messages', 'history_last' => 'Include the last message',
+            'history_full' => 'Send full conversation history', 'max_message_size' => 'Max. Message Size', 'open_tracking' => 'Open Tracking',
+            'customer_photos' => 'Customer Photos', 'none' => 'None', 'without_photo' => 'Without a Photo', 'initials' => 'Initials',
+            'customer_photos_help' => 'For customers without a photo of their own. Gravatar receives a hash of their email address; Unavatar receives the address itself.',
+            'spread_word' => 'Spread the Word',
+            'spread_word_help' => 'Add "Powered by :app_name" footer text to the outgoing emails to invite more developers to the project and make the application better.',
+            'emails_to_users' => 'Notification Emails to Users', 'reminder_words' => 'Attachment Reminder', 'words' => 'Words',
+            'attachment_reminder_help' => 'When a reply contains one of these (one per line) but has no attachment, Tallport asks before sending. Empty: never.',
+            'system_emails' => 'System Emails', 'system_emails_help' => 'These settings are used to send system emails (alerts to admin and invitation emails to users).',
+            'system_webmail_help' => 'If you want to send system emails via webmail providers (Gmail, Yahoo, etc), use only SMTP method and make sure that SMTP username is equal to \'Mail From\', otherwise webmail provider won\'t send emails.',
+            'mail_from' => 'Mail From', 'send_method' => 'Send Method', 'php_mail' => 'PHP\'s mail() function', 'sendmail' => 'Sendmail', 'smtp' => 'SMTP',
+            'sendmail_path' => 'PHP sendmail path:', 'smtp_server' => 'SMTP Server', 'port' => 'Port', 'username' => 'Username', 'password' => 'Password',
+            'encryption' => 'Encryption', 'access_key_id' => 'Access Key ID', 'secret_access_key' => 'Secret Access Key', 'region' => 'Region',
+            'domain' => 'Domain', 'api_key' => 'API Key', 'server_token' => 'Server Token', 'message_stream' => 'Message Stream',
+            'message_stream_help' => 'Optional; the default transactional stream when empty.', 'send_test' => 'Send Test', 'send_test_to' => 'Send Test To',
+            'send_test_help' => 'Make sure to save settings before testing.',
+            'email_sent' => 'Email passed for delivery. If you don\'t receive a test email, check your mail server logs.',
+            'fetching_emails' => 'Fetching Emails', 'fetching_interval' => 'Fetching Interval', 'every_minute' => 'Every minute',
+            'every_minutes' => 'Every :number minutes', 'hourly' => 'Hourly', 'noreply_addresses' => 'No-Reply Addresses', 'addresses' => 'Addresses',
+            'noreply_help' => 'Agents are warned when writing to these addresses, and auto replies are not sent to them. One per line: a name before the @ (part of it is enough) or a whole address; * matches anything, a dash also matches an underscore or nothing.',
+            'always_included' => 'Always included', 'admin_alerts' => 'Email Alerts For Administrators', 'fetching_problems' => 'Fetching Problems',
+            'fetching_problems_help' => 'Send alert if application could not fetch emails for a period of time.', 'check_interval' => 'Check Interval (minutes)',
+            'logs_monitoring' => 'Logs Monitoring', 'logs_monitoring_help' => 'Send new log records by email.', 'logs_to_monitor' => 'Logs to Monitor',
+            'check_frequency' => 'Check Frequency', 'daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly',
+            'fetch_threshold' => 'Fetch Errors Threshold',
+            'fetch_threshold_help' => 'Suppress transient fetch errors (e.g. brief IMAP connection drops) unless the same error occurs at least this many times within the check frequency window. Set to 1 to disable filtering.',
+            'extra_recipients' => 'Extra Recipients', 'extra_recipients_help' => 'Comma separated emails of extra recipients.',
+            'default_subscriptions' => 'Default Subscriptions For New Users', 'error_occurred' => 'Error occurred',
+        ],
     ];
 
     /**
@@ -696,6 +733,19 @@ class BrowserApp
         'security' => ['Two-Factor Authentication', 'Passkeys', 'Recovery codes', 'Add a Passkey', 'Turn On Two-Factor Authentication'],
         'api_keys' => ['API Keys', 'New API Key', 'Name', 'Access', 'Mailboxes', 'Create API Key'],
         'mailboxes' => ['Mailboxes', 'New Mailbox', 'Mailbox Settings', 'Open Mailbox', 'Delete Mailbox'],
+        'settings_general' => [
+            'General', 'Company Name', 'Default Language', 'Timezone', 'Time Format', 'Conversations', 'Conversation Number', 'Next Conversation #',
+            'User Permissions', 'Emails to Customers', 'Conversation History', 'Max. Message Size', 'Open Tracking', 'Customer Photos',
+            'Without a Photo', 'Spread the Word', 'Notification Emails to Users', 'Attachment Reminder', 'Words',
+        ],
+        'settings_emails' => [
+            'System Emails', 'Mail From', 'Send Method', 'SMTP Server', 'Port', 'Username', 'Password', 'Encryption', 'Send Test',
+            'Send Test To', 'Fetching Emails', 'Fetching Interval', 'No-Reply Addresses', 'Addresses',
+        ],
+        'settings_alerts' => [
+            'Email Alerts For Administrators', 'Fetching Problems', 'Check Interval (minutes)', 'Logs Monitoring', 'Logs to Monitor',
+            'Check Frequency', 'Fetch Errors Threshold', 'Extra Recipients', 'Default Subscriptions For New Users',
+        ],
         'users' => [
             'Create a New User', 'Account', 'First Name', 'Last Name', 'Email', 'Role', 'Disabled', 'AI Drafts Per Day', 'Permissions',
             'Mailboxes', 'User Permissions', 'Password', 'Send an Invite Email', 'Danger Zone',
@@ -885,6 +935,30 @@ class BrowserApp
             'page'            => 'apiKeys',
             'email'           => $user->email,
             'labels'          => self::pageLabels('security'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * Settings › General, Mail Settings or Alerts (js/app/appsettings.js): the section's settings
+     * (AppSettings/get) and their choices.
+     */
+    public static function appSettingsData(User $user, $section)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [['AppSettings/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked']], 'settings']],
+        ]));
+        $app_name = ['app_name' => config('app.name')];
+        $labels = self::pageLabels('settings') + array_filter(self::pageLabels('preferences'), fn ($key) => preg_match('/^(event_|notify_|email$|browser$|notifications$)/', $key), ARRAY_FILTER_USE_KEY);
+        $labels['next_number_help'] = __(self::PAGE_LABELS['settings']['next_number_help'], $app_name);
+        $labels['spread_word_help'] = __(self::PAGE_LABELS['settings']['spread_word_help'], $app_name);
+        $labels['notify_user'] = __(self::PAGE_LABELS['preferences']['notify_user'], $app_name);
+
+        return [
+            'page'            => $section,
+            'operator'        => $user->can('operate'),
+            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

@@ -67,6 +67,7 @@ return [
     'public/installer/fonts/ionicons.ttf' => ['c4e4632486d863337c1c73478ddb3c20726c55a0'],
     'public/installer/fonts/ionicons.woff' => ['5f3a14e0a5ca6d20cc4fac708979e807b0d51bc3'],
     'public/installer/img/pattern.png' => ['8b3a825817449bcc2f145f91a789f99277629b12'],
+    'public/js/admin.js' => ['157a36196adcb5c5fe6f34a62c4c9bfee7854594', '1b9d4ccef59ff7752537a96ec3fa079603a67300', '3f5c129973811bf9e9bb6f434d60f821c5665392', '563512b1428e7215356356d58a1ec491ef5c85c5', '6c0bacd92e4769444803f18d794108f692ceec19', '71130f001dd4bed07aa99755f7758f8637996ca9', '9a03e24cd4875f8b8d9e311386acc93168492664', 'a5579294677c54314977501f1143e54028abca12', 'a75119c0f35aceab67e6ee79b647ac5448a8273d', 'ad42b737a3cf19784cf07fd017e8b9ac37ddd987', 'd72d4944882e87c64f9f7d0ccd5ebe2d0672dbac', 'eb0514d0482d8883b69fd077d58eeb1418d393fb'],
     'public/js/bootstrap.js' => ['aacb4a60ef268f070a9cc9000c206cbd2ab20252'],
     'public/js/bootstrap3-editable/css/bootstrap-editable.css' => ['3a0d28220b9a88c3c69005e013bd3a683dca484e'],
     'public/js/bootstrap3-editable/img/clear.png' => ['580b52a5be8a644f826def0c7ed6a13f90c0915c'],

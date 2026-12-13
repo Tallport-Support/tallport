@@ -1733,30 +1733,6 @@
     },
     {
         "type": "action",
-        "name": "notifications_table.general.append",
-        "arguments": 1,
-        "files": [
-            "resources/views/users/subscriptions_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "notifications_table.td",
-        "arguments": 3,
-        "files": [
-            "resources/views/users/subscriptions_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "notifications_table.th",
-        "arguments": 0,
-        "files": [
-            "resources/views/users/subscriptions_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "polycast.receive",
         "arguments": 3,
         "files": [
@@ -1932,14 +1908,6 @@
         "arguments": 3,
         "files": [
             "app/Http/Controllers/SettingsController.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "settings.general.append",
-        "arguments": 2,
-        "files": [
-            "resources/views/settings/general.blade.php"
         ]
     },
     {

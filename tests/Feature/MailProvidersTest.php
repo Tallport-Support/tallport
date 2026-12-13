@@ -303,28 +303,32 @@ class MailProvidersTest extends FeatureTestCase
 
     public function testSystemEmailsThroughAService()
     {
-        $this->actingAs($this->agent)->post('/app-settings/emails', ['settings' => [
-            'mail_from'            => 'helpdesk@shop.example.com',
-            'mail_driver'          => 'postmark',
-            'mail_postmark_token'  => 'system-token',
-            'mail_postmark_stream' => '',
-        ]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertNull($this->changeAppSettings($this->agent, [
+            'mailFrom'        => 'helpdesk@shop.example.com',
+            'sendingMethod'   => 'postmark',
+            'serviceSettings' => ['postmark_token' => 'system-token', 'postmark_stream' => ''],
+        ]));
 
         $this->assertSame('postmark', Option::get('mail_driver'));
         $this->assertNotSame('system-token', Option::get('mail_postmark_token'));
-        $this->actingAs($this->agent)->get('/app-settings/emails')->assertOk()->assertSee('Server Token')->assertDontSee('system-token');
+        $settings = $this->appSettings($this->agent);
+        $this->assertSame(\Helper::safePassword('system-token'), $settings['serviceSettings']['postmark_token'], 'As asterisks.');
+        $this->assertContains(['id' => 'postmark', 'name' => 'Postmark'], $settings['choices']['services']);
+        // The asterisks sent back keep it.
+        $this->assertNull($this->changeAppSettings($this->agent, ['serviceSettings' => $settings['serviceSettings']]));
 
-        $response = $this->postAjax($this->agent, '/app-settings/ajax', ['action' => 'send_test', 'to' => 'admin@example.org'])->json();
+        $result = $this->appSettingsApi($this->agent, 'testSending', ['to' => 'admin@example.org']);
 
-        $this->assertSame('success', $response['status'], json_encode($response));
+        $this->assertTrue($result['sent'], json_encode($result));
         $this->assertSame('system-token', $this->provider_requests[0]['headers']['x-postmark-server-token']);
     }
 
     public function testSystemServiceSettingsAreRequired()
     {
-        $this->actingAs($this->agent)->post('/app-settings/emails', ['settings' => [
-            'mail_from'   => 'helpdesk@shop.example.com',
-            'mail_driver' => 'ses',
-        ]])->assertSessionHasErrors(['settings.mail_ses_key', 'settings.mail_ses_secret', 'settings.mail_ses_region']);
+        $refused = $this->changeAppSettings($this->agent, ['mailFrom' => 'helpdesk@shop.example.com', 'sendingMethod' => 'ses']);
+
+        $this->assertSame(['serviceSettings'], $refused['properties']);
+        $this->assertSame(['serviceSettings/ses_key', 'serviceSettings/ses_secret'], array_keys($refused['messages']));
+        $this->assertFalse(Option::where('name', 'mail_driver')->exists());
     }
 }
