@@ -8,25 +8,36 @@ use App\Http\Controllers\AttachmentsController;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
+use App\Jmap\Blobs;
+use App\Misc\Branding;
 use App\Misc\CustomerPhotos;
 use App\Misc\DatabaseSettings;
 use App\Misc\MailProviders;
+use App\Misc\Markdown;
 use App\Misc\Noreply;
 use App\Option;
+use App\Retention\Retention;
 use App\Subscription;
 use App\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
  * The installation's settings, one object ("singleton"), for admins, as Settings › General, Mail
- * Settings and Alerts show them (js/app/appsettings.js). General: the company's name, the default
- * language, timezone and time format, conversation numbers, what users may do, what emails to
- * customers and users include, and the attachment reminder's words. Mail Settings: how system
- * emails are sent and how often mailboxes are fetched (the operator's, HOSTING.md: null for
- * others), and the no-reply addresses. Alerts: what admins are told of by email, and new users'
- * notifications. A setting the environment (.env) sets is locked (locked: its note) and isn't
+ * Settings, Alerts, Retention and Appearance show them (js/app/appsettings.js). General: the
+ * company's name, the default language, timezone and time format, conversation numbers, what users
+ * may do, what emails to customers and users include, and the attachment reminder's words. Mail
+ * Settings: how system emails are sent and how often mailboxes are fetched (the operator's,
+ * HOSTING.md: null for others), and the no-reply addresses. Alerts: what admins are told of by
+ * email, and new users' notifications. Retention: how long things are kept (App\Retention\Retention).
+ * Appearance: the images (…Url; replaced with an uploaded one as …BlobId, removed with null), the
+ * accent, the name in browser tabs, the pages' footer, the emails' header and footer (in Markdown as
+ * …Markdown; null: rich text, written before Markdown), custom CSS, and "Powered by" in widgets (the
+ * operator's). A setting the environment (.env) sets is locked (locked: its note) and isn't
  * changed. Passwords and secrets come as asterisks, which saved again keep them. get also gives
- * the choices; testSending sends a test email with the system's mail.
+ * the choices; testSending sends a test email with the system's mail; previewRetention counts
+ * what a retention run would do with periods not saved yet.
  */
 class AppSettings extends Type
 {
@@ -50,21 +61,50 @@ class AppSettings extends Type
         'defaultNotifications',
     ];
 
+    const RETENTION = [
+        'retentionEnabled', 'retentionKeepMonths', 'retentionGraceDays', 'retentionMaxAgeYears', 'retentionTrashDays', 'retentionSpamDays',
+        'retentionCustomerMonths', 'retentionTeamChatMonths', 'retentionSendLogMonths', 'retentionNotificationMonths', 'retentionActivityLogDays',
+    ];
+
+    const BRANDING = [
+        'logoUrl', 'logoDarkUrl', 'bannerUrl', 'bannerDarkUrl', 'faviconUrl', 'accent', 'title', 'footer', 'footerMarkdown', 'css', 'emailHeader',
+        'emailHeaderMarkdown', 'emailFooter', 'emailFooterMarkdown', 'emailCss', 'widgetPoweredBy',
+    ];
+
     const PROPERTIES = [
         'id', 'companyName', 'language', 'timezone', 'timeFormat', 'customNumber', 'nextNumber', 'userPermissions', 'customerHistory',
         'maxMessageSize', 'openTracking', 'customerPhotos', 'customerPhotoDefault', 'poweredBy', 'userHistory', 'attachmentReminder',
         'mailFrom', 'sendingMethod', 'smtpServer', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'serviceSettings',
         'fetchSchedule', 'sendTestTo', 'noreplyAddresses', 'alertFetch', 'alertFetchPeriod', 'alertLogs', 'alertLogNames',
-        'alertLogsPeriod', 'fetchErrorsThreshold', 'alertRecipients', 'defaultNotifications', 'locked',
+        'alertLogsPeriod', 'fetchErrorsThreshold', 'alertRecipients', 'defaultNotifications', ...self::RETENTION, ...self::BRANDING, 'locked',
     ];
+
+    /**
+     * The operator's (HOSTING.md): null for other admins, who can't change them.
+     */
+    const OPERATOR = [...self::MAIL, 'widgetPoweredBy'];
 
     /**
      * Each page's properties (the page asks for its own).
      */
     const SECTIONS = [
-        'general' => self::GENERAL,
-        'emails'  => [...self::MAIL, 'noreplyAddresses'],
-        'alerts'  => self::ALERTS,
+        'general'   => self::GENERAL,
+        'emails'    => [...self::MAIL, 'noreplyAddresses'],
+        'alerts'    => self::ALERTS,
+        'retention' => self::RETENTION,
+        'branding'  => self::BRANDING,
+    ];
+
+    /**
+     * Appearance's images (…Url, set as …BlobId) and texts (and …Markdown), by option.
+     */
+    const IMAGES = ['logo' => 'branding.logo', 'logoDark' => 'branding.logo_dark', 'banner' => 'branding.banner', 'bannerDark' => 'branding.banner_dark', 'favicon' => 'branding.favicon'];
+
+    const TEXTS = ['footer' => 'branding.footer', 'emailHeader' => 'branding.email_header', 'emailFooter' => 'branding.email_footer'];
+
+    const IMAGE_TYPES = [
+        'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/svg+xml' => 'svg', 'image/vnd.microsoft.icon' => 'ico',
+        'image/x-icon' => 'ico',
     ];
 
     /**
@@ -81,7 +121,13 @@ class AppSettings extends Type
         'noreplyAddresses' => Noreply::OPTION, 'alertFetch' => 'alert_fetch', 'alertFetchPeriod' => 'alert_fetch_period',
         'alertLogs' => 'alert_logs', 'alertLogNames' => 'alert_logs_names', 'alertLogsPeriod' => 'alert_logs_period',
         'fetchErrorsThreshold' => 'alert_logs_fetch_min_occurrences', 'alertRecipients' => 'alert_recipients',
-        'defaultNotifications' => 'subscription_defaults',
+        'defaultNotifications' => 'subscription_defaults', 'retentionEnabled' => 'retention_enabled', 'retentionKeepMonths' => 'retention_keep_months',
+        'retentionGraceDays' => 'retention_grace_days', 'retentionMaxAgeYears' => 'retention_max_age_years', 'retentionTrashDays' => 'retention_trash_days',
+        'retentionSpamDays' => 'retention_spam_days', 'retentionCustomerMonths' => 'retention_customer_months',
+        'retentionTeamChatMonths' => 'retention_team_chat_months', 'retentionSendLogMonths' => 'retention_send_log_months',
+        'retentionNotificationMonths' => 'retention_notification_months', 'retentionActivityLogDays' => 'retention_activity_log_days',
+        'accent' => 'branding.accent', 'title' => 'branding.title', 'css' => 'branding.css', 'emailCss' => 'branding.email_css',
+        'widgetPoweredBy' => 'branding.widget_powered_by',
     ];
 
     const HISTORIES = ['none', 'last', 'full'];
@@ -161,6 +207,35 @@ class AppSettings extends Type
         ];
     }
 
+    /**
+     * What a retention run would do now with these periods ({settings: {retentionKeepMonths: 12, …}}),
+     * saved or not: {expired, deleted, customers}, and whether it's on (enabled, as saved).
+     */
+    public function previewRetention(array $arguments)
+    {
+        $this->mayChange();
+        $overrides = [];
+        foreach ((array) ($arguments['settings'] ?? []) as $property => $value) {
+            $option = self::OPTIONS[$property] ?? null;
+            if ($option && isset(Retention::CHOICES[$option]) && is_int($value) && in_array($value, Retention::CHOICES[$option], true)) {
+                $overrides[$option] = $value;
+            }
+        }
+        Retention::$overrides = $overrides;
+        try {
+            $preview = Retention::run(true);
+        } finally {
+            Retention::$overrides = [];
+        }
+
+        return [
+            'expired'   => $preview['expired'],
+            'deleted'   => $preview['deleted'] + $preview['trash'] + $preview['spam'],
+            'customers' => $preview['customers'],
+            'enabled'   => Retention::isEnabled(),
+        ];
+    }
+
     protected function mayChange()
     {
         if (!$this->user->isAdmin()) {
@@ -176,7 +251,7 @@ class AppSettings extends Type
         $subscriptions = (array) Subscription::getDefaultSubscriptions();
         $locked = [];
         foreach (self::OPTIONS as $property => $option) {
-            if (DatabaseSettings::lockedByEnv($option) && ($operator || !in_array($property, self::MAIL))) {
+            if (DatabaseSettings::lockedByEnv($option) && ($operator || !in_array($property, self::OPERATOR))) {
                 $locked[$property] = DatabaseSettings::lockedNote($option);
             }
         }
@@ -220,8 +295,47 @@ class AppSettings extends Type
                 'email'   => array_values(array_map('intval', (array) ($subscriptions[Subscription::MEDIUM_EMAIL] ?? []))),
                 'browser' => array_values(array_map('intval', (array) ($subscriptions[Subscription::MEDIUM_BROWSER] ?? []))),
             ],
-            'locked'               => (object) $locked,
+        ] + $this->retention() + $this->branding() + [
+            'widgetPoweredBy' => $if(fn () => (bool) Option::get('branding.widget_powered_by', true)),
+            'locked'          => (object) $locked,
         ];
+    }
+
+    /**
+     * Retention's settings: on or off, and each period.
+     */
+    protected function retention()
+    {
+        $values = [];
+        foreach (array_keys(Retention::OPTIONS) as $option) {
+            $values[Str::camel($option)] = Retention::get($option);
+        }
+
+        return $values;
+    }
+
+    /**
+     * Appearance's settings, but the operator's: the images' URLs (null: Tallport's), and the texts
+     * as written.
+     */
+    protected function branding()
+    {
+        $values = [];
+        foreach (self::IMAGES as $name => $option) {
+            $values[$name.'Url'] = Branding::imageUrl($option) ?: null;
+        }
+        $values['accent'] = Branding::accent();
+        $values['title'] = (string) Branding::get('branding.title');
+        foreach (self::TEXTS as $name => $option) {
+            $html = (string) Branding::get($option);
+            $markdown = (string) Branding::get($option.'_markdown');
+            $values[$name] = $html;
+            $values[$name.'Markdown'] = Markdown::isMarkdown($markdown ?: null, $html) ? $markdown : null;
+        }
+        $values['css'] = (string) Branding::get('branding.css');
+        $values['emailCss'] = (string) Branding::get('branding.email_css');
+
+        return $values;
     }
 
     /**
@@ -247,6 +361,16 @@ class AppSettings extends Type
             'sesRegions'      => $operator ? MailProviders::SES_REGIONS : [],
             'mailgunRegions'  => $operator ? array_map(fn ($id, $name) => ['id' => $id, 'name' => $name], array_keys(MailProviders::MAILGUN_REGIONS), MailProviders::MAILGUN_REGIONS) : [],
             'sendmailPath'    => $operator ? (string) ini_get('sendmail_path') : '',
+            // Each period's choices as people say them (0: off).
+            'retentionPeriods' => array_map(
+                fn ($option) => array_map(fn ($value) => [$value, $value ? Retention::period($option, $value) : __('Off')], Retention::CHOICES[$option]),
+                array_combine(array_map(fn ($option) => Str::camel($option), array_keys(Retention::CHOICES)), array_keys(Retention::CHOICES))
+            ),
+            'accents'         => \FruitUI\Fruit::ACCENTS,
+            'imageTypes'      => array_map(fn ($option) => Branding::IMAGES[$option], self::IMAGES),
+            'logoMark'        => asset('img/logo-brand.svg'),
+            'favicon'         => asset('favicon.ico'),
+            'uploadUrl'       => route('uploads.upload'),
         ];
     }
 
@@ -289,12 +413,16 @@ class AppSettings extends Type
      */
     protected function save($patch)
     {
-        $settable = array_values(array_diff(self::PROPERTIES, ['id', 'locked', 'sendTestTo']));
+        $images = array_keys(self::IMAGES);
+        $settable = array_merge(
+            array_diff(self::PROPERTIES, ['id', 'locked', 'sendTestTo', ...array_map(fn ($name) => $name.'Url', $images)]),
+            array_map(fn ($name) => $name.'BlobId', $images)
+        );
         if (!is_array($patch) || ($patch && array_is_list($patch)) || array_diff(array_keys($patch), $settable)) {
             throw new SetError('invalidProperties', 'Unknown properties.', array_values(array_diff(array_keys((array) $patch), $settable)));
         }
-        if (!$this->user->can('operate') && array_intersect(array_keys($patch), self::MAIL)) {
-            throw new SetError('forbidden', __('Not enough permissions'), array_values(array_intersect(array_keys($patch), self::MAIL)));
+        if (!$this->user->can('operate') && array_intersect(array_keys($patch), self::OPERATOR)) {
+            throw new SetError('forbidden', __('Not enough permissions'), array_values(array_intersect(array_keys($patch), self::OPERATOR)));
         }
         foreach (array_keys($patch) as $property) {
             if (DatabaseSettings::lockedByEnv(self::OPTIONS[$property] ?? '')) {
@@ -310,7 +438,21 @@ class AppSettings extends Type
         $this->validate($patch);
 
         $restart_workers = false;
+        $saved_texts = [];
         foreach ($patch as $property => $value) {
+            if (str_ends_with($property, 'BlobId')) {
+                $this->saveImage(substr($property, 0, -6), $value);
+                continue;
+            }
+            // A text with its Markdown: saved once.
+            $text = preg_replace('/Markdown$/', '', $property);
+            if (isset(self::TEXTS[$text])) {
+                if (!isset($saved_texts[$text])) {
+                    $this->saveText($text, $patch);
+                    $saved_texts[$text] = true;
+                }
+                continue;
+            }
             $option = self::OPTIONS[$property] ?? null;
             $value = $this->stored($property, $value);
             if ($property == 'serviceSettings') {
@@ -347,6 +489,42 @@ class AppSettings extends Type
     }
 
     /**
+     * Appearance's text, in Markdown (…Markdown) or rich text (written before Markdown): its HTML, made
+     * safe, and its Markdown (none for rich text).
+     */
+    protected function saveText($name, array $patch)
+    {
+        $option = self::TEXTS[$name];
+        $markdown = $patch[$name.'Markdown'] ?? null;
+        [$html, $markdown] = $markdown !== null ? Markdown::fromInput(['text_markdown' => $markdown], 'text') : [(string) ($patch[$name] ?? ''), null];
+        Option::set($option, \Helper::stripDangerousTags($html));
+        $markdown === null ? Option::remove($option.'_markdown') : Option::set($option.'_markdown', $markdown);
+    }
+
+    /**
+     * An uploaded image (Blobs) as Appearance's, or none (null): Tallport's shows.
+     */
+    protected function saveImage($name, $blob_id)
+    {
+        $option = self::IMAGES[$name];
+        if ($blob_id === null) {
+            Option::set($option, Branding::saveImage($option, null, true));
+
+            return;
+        }
+        $contents = (string) Blobs::get($this->user, $blob_id);
+        $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
+        $path = tempnam(sys_get_temp_dir(), 'branding');
+        try {
+            file_put_contents($path, $contents);
+            Option::set($option, Branding::saveImage($option, new UploadedFile($path, 'image.'.self::IMAGE_TYPES[$type], $type, null, true), false));
+        } finally {
+            @unlink($path);
+        }
+        Blobs::delete($this->user, $blob_id);
+    }
+
+    /**
      * A setting's value as it's kept.
      */
     protected function stored($property, $value)
@@ -378,11 +556,17 @@ class AppSettings extends Type
                 ];
             case 'alertLogNames':
                 return array_values(array_unique($value));
+            case 'css':
+            case 'emailCss':
+                return Branding::sanitizeCss($value);
             case 'openTracking':
             case 'poweredBy':
             case 'alertFetch':
+            case 'retentionEnabled':
+            case 'widgetPoweredBy':
                 return (bool) $value;
             case 'companyName':
+            case 'title':
             case 'alertRecipients':
             case 'mailFrom':
             case 'smtpServer':
@@ -437,7 +621,23 @@ class AppSettings extends Type
             'defaultNotifications'   => 'array',
             'defaultNotifications.*' => 'array|list',
             'defaultNotifications.*.*' => 'integer|in:'.implode(',', $events),
+            'retentionEnabled'       => 'boolean:strict',
+            'accent'                 => 'string|in:'.implode(',', \FruitUI\Fruit::ACCENTS),
+            'title'                  => 'nullable|string|max:100',
+            'css'                    => 'nullable|string|max:65535',
+            'emailCss'               => 'nullable|string|max:65535',
+            'widgetPoweredBy'        => 'boolean:strict',
         ];
+        foreach (Retention::CHOICES as $option => $choices) {
+            $rules[Str::camel($option)] = 'integer|in:'.implode(',', $choices);
+        }
+        foreach (array_keys(self::TEXTS) as $name) {
+            $rules[$name] = 'nullable|string|max:65535';
+            $rules[$name.'Markdown'] = 'nullable|string|max:65535';
+        }
+        foreach (array_keys(self::IMAGES) as $name) {
+            $rules[$name.'BlobId'] = 'nullable|string';
+        }
         $property = fn ($name) => explode('.', $name)[0];
         // The rules of what's given; a message says "The value …", shown at its field.
         $given = array_filter($rules, fn ($name) => array_key_exists($property($name), $patch), ARRAY_FILTER_USE_KEY);
@@ -445,6 +645,17 @@ class AppSettings extends Type
         $messages = [];
         foreach ($validator->errors()->messages() as $name => $errors) {
             $messages[$property($name)] ??= $errors[0];
+        }
+        // An image of a type it can be.
+        foreach (self::IMAGES as $name => $option) {
+            $blob_id = $patch[$name.'BlobId'] ?? null;
+            if (is_string($blob_id) && !isset($messages[$name.'BlobId'])) {
+                $contents = Blobs::get($this->user, $blob_id);
+                $type = $contents === null ? null : (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
+                if (!in_array(self::IMAGE_TYPES[$type] ?? null, Branding::IMAGES[$option], true)) {
+                    $messages[$name.'BlobId'] = $contents === null ? __('Error occurred') : __('Unsupported file type');
+                }
+            }
         }
         if (isset($patch['defaultNotifications']) && is_array($patch['defaultNotifications']) && array_diff(array_keys($patch['defaultNotifications']), ['email', 'browser'])) {
             $messages['defaultNotifications'] ??= 'defaultNotifications is {email, browser}.';

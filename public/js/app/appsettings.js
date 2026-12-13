@@ -1,19 +1,23 @@
 import { html } from 'htm/preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { Checkbox, Field, FormSection, Select, Switch } from 'fruitui/preact';
+import { AccentPicker, Button, Checkbox, Field, FormSection, Select, Switch } from 'fruitui/preact';
 import { addLabels, label } from './config.js';
-import { api, byId, result } from './api.js';
-import { described, toast } from './mailboxsettings.js';
+import { api, byId, result, upload } from './api.js';
+import { described, navigate, toast } from './mailboxsettings.js';
 import { ServiceFields } from './mailboxemail.js';
 import { NotificationTable } from './preferences.js';
+import { editorMessages, useEditorModule } from './composer.js';
+import { switchToMarkdown } from './mailboxmessages.js';
 
 /*
- * Settings › General, Mail Settings and Alerts (App\Misc\BrowserApp::appSettingsData(),
- * App\Jmap\Types\AppSettings), saved as they change: a field when it's left, a choice at once.
- * Refused, it says why at the field, and that change is sent again with the next. A setting the
- * environment (.env) sets is shown disabled, with why. The system's mail and fetching are the
- * operator's: others see only the no-reply addresses on Mail Settings.
+ * Settings › General, Mail Settings, Alerts, Retention and Appearance (App\Misc\BrowserApp::appSettingsData(),
+ * App\Jmap\Types\AppSettings). General, Mail Settings and Alerts save as they change: a field when
+ * it's left, a choice at once. Refused, it says why at the field, and that change is sent again
+ * with the next. A setting the environment (.env) sets is shown disabled, with why. The system's
+ * mail and fetching are the operator's: others see only the no-reply addresses on Mail Settings.
+ * Retention and Appearance save with their button: Retention shows what a run would do with its
+ * periods first; Appearance's emails' header and footer go to customers, never half-written.
  */
 
 const ID = 'singleton';
@@ -137,7 +141,7 @@ export function AppSettings() {
     if (!data || !saved.value || !choices) {
         return null;
     }
-    const Section = { general: General, emails: MailSettings, alerts: Alerts }[data.page];
+    const Section = { general: General, emails: MailSettings, alerts: Alerts, retention: RetentionSettings, branding: Appearance }[data.page];
     return Section ? html`<${Section} key=${data.page} />` : null;
 }
 
@@ -329,5 +333,266 @@ function Alerts() {
             <${NotificationTable} events=${choices.events} chosen=${form.defaultNotifications} title=${label('default_subscriptions')}
                 onChange=${(medium, events) => set('defaultNotifications', { ...form.defaultNotifications, [medium]: events }, true)} />
         <//>
+    </form>`;
+}
+
+/** Saves the changes made with a page's button: null, or why they were refused ({ messages, description }). */
+async function saveAll(patch) {
+    const refused = await save(patch);
+    if (refused && !refused.messages) {
+        toast(refused.description || label('error_occurred'), 'danger');
+    }
+    return refused;
+}
+
+/** A select of a period's choices ([value, as said]). */
+function Period({ name, title, value, description = null, error = null, onChange }) {
+    const id = 'settings-' + name;
+    return html`<${Field} label=${title} for=${id} layout="row" description=${description} error=${error}>
+        <${Select} id=${id} value=${String(value)} aria-describedby=${described(id, description, error)}
+            onChange=${event => onChange(Number(event.currentTarget.value))}>
+            ${choices.retentionPeriods[name].map(([period, said]) => html`<option key=${period} value=${period}>${said}</option>`)}
+        <//>
+    <//>`;
+}
+
+/** Retention: how long conversations, customers, team chat and logs are kept; saved with its button. */
+function RetentionSettings() {
+    const names = Object.keys(choices.retentionPeriods);
+    const [form, setForm] = useState(() => Object.fromEntries(['retentionEnabled', ...names].map(name => [name, saved.value[name]])));
+    const [preview, setPreview] = useState(null);
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+    const periods = JSON.stringify(Object.fromEntries(names.map(name => [name, form[name]])));
+    // What a run would do with the periods as they are, saved or not.
+    useEffect(() => {
+        let current = true;
+        const timer = setTimeout(async () => {
+            try {
+                const answer = result(await api([['AppSettings/previewRetention', { settings: JSON.parse(periods) }, 'p']]), 'p');
+                current && setPreview(answer);
+            } catch (error) {
+                current && setPreview(null);
+            }
+        }, 250);
+        return () => {
+            current = false;
+            clearTimeout(timer);
+        };
+    }, [periods]);
+    const set = (name, value) => setForm(previous => ({ ...previous, [name]: value }));
+    const period = (name, title, description = null) => html`<${Period} name=${name} title=${title} value=${form[name]} description=${description}
+        error=${errors[name] || null} onChange=${value => set(name, value)} />`;
+    const submit = async event => {
+        event.preventDefault();
+        setBusy(true);
+        const refused = await saveAll(form);
+        setBusy(false);
+        setErrors((refused && refused.messages) || {});
+        if (!refused) {
+            toast(label('settings_updated'));
+        }
+    };
+    return html`<form id="page-form" class="settings-form" onSubmit=${submit}>
+        <${FormSection} title=${label('retention')} level=${3} footer=${label('retention_footer')}>
+            <${Field} label=${label('delete_old')} for="settings-retentionEnabled" layout="row" description=${label('delete_old_help')}>
+                <${Switch} id="settings-retentionEnabled" checked=${form.retentionEnabled} aria-describedby="settings-retentionEnabled-description"
+                    onChange=${event => set('retentionEnabled', event.currentTarget.checked)} />
+            <//>
+            <div class="f-form-row retention-preview" aria-live="polite">
+                <span>${saved.value.retentionEnabled ? label('next_run') : label('if_on')}</span>
+                <span class=${'f-help' + (preview ? '' : ' f-muted')}>${preview && label('retention_preview', preview)}</span>
+            </div>
+        <//>
+        <${FormSection} title=${label('conversations')} level=${3} footer=${label('conversations_footer')}>
+            ${period('retentionKeepMonths', label('keep_closed'), label('keep_closed_help'))}
+            ${period('retentionGraceDays', label('delete_expired'), label('delete_expired_help'))}
+            ${period('retentionMaxAgeYears', label('max_age'), label('max_age_help'))}
+        <//>
+        <${FormSection} title=${label('deleted_spam')} level=${3}>
+            ${period('retentionTrashDays', label('empty_deleted'), label('empty_deleted_help'))}
+            ${period('retentionSpamDays', label('delete_spam'))}
+        <//>
+        <${FormSection} title=${label('retention_customers')} level=${3}>
+            ${period('retentionCustomerMonths', label('delete_customers'), label('delete_customers_help'))}
+        <//>
+        <${FormSection} title=${label('retention_team_chat')} level=${3}>
+            ${period('retentionTeamChatMonths', label('delete_team_chat'), label('delete_team_chat_help'))}
+        <//>
+        <${FormSection} title=${label('retention_logs')} level=${3} footer=${label('logs_footer')}>
+            ${period('retentionSendLogMonths', label('outgoing_emails'), label('outgoing_emails_help'))}
+            ${period('retentionNotificationMonths', label('notifications'))}
+            ${period('retentionActivityLogDays', label('activity_log'))}
+        <//>
+        <footer class="f-form-row settings-form__actions">
+            <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined} disabled=${busy}>${label('save')}<//>
+        </footer>
+    </form>`;
+}
+
+/** Tallport's mark, in the current colour. */
+const Mark = ({ className }) => html`<span class=${'branding-mark ' + className} aria-hidden="true"
+    style=${{ maskImage: 'url(' + choices.logoMark + ')', WebkitMaskImage: 'url(' + choices.logoMark + ')' }}></span>`;
+
+const IMAGE_GROUPS = [
+    ['header_logo', '22 × 22, JPG PNG GIF SVG', [['logo', 'light'], ['logoDark', 'dark']]],
+    ['login_banner', '184 × 36, JPG PNG GIF SVG', [['banner', 'light'], ['bannerDark', 'dark']]],
+    ['favicon', '16 × 16 / 32 × 32, ICO PNG', [['favicon', 'image_file']]],
+];
+
+const TEXTS = ['footer', 'emailHeader', 'emailFooter'];
+
+/** An image: the one in use (Tallport's without one), a file to replace it, and Remove. */
+function BrandingImage({ name, title, chosen, choose, error }) {
+    const url = saved.value[name + 'Url'];
+    const id = 'branding_' + name;
+    const shown = chosen.preview || (chosen.remove ? null : url);
+    const fallback = name.startsWith('logo') ? html`<${Mark} className="branding-default branding-default--logo" />`
+        : name.startsWith('banner') ? html`<span class="banner__default branding-default"><${Mark} className="banner__logo" />Tallport</span>`
+            : html`<img src=${choices.favicon} alt="" class="branding-default" />`;
+    return html`<div class=${'f-stack branding-image__item' + (name.endsWith('Dark') ? ' branding-image__item--dark' : '')}>
+        <div class="branding-image">${shown ? html`<img src=${shown} alt="" />` : fallback}</div>
+        <${Field} label=${title} for=${id} error=${error}>
+            <input type="file" class="f-input f-file" id=${id} accept=${choices.imageTypes[name].map(type => '.' + type).join(',')}
+                aria-invalid=${error ? 'true' : undefined} aria-describedby=${described(id, false, error)} aria-busy=${chosen.uploading ? 'true' : undefined}
+                onChange=${event => choose(event.currentTarget.files[0] || null, event.currentTarget)} />
+        <//>
+        ${url && html`<${Checkbox} checked=${!!chosen.remove} disabled=${!!chosen.preview}
+            onChange=${event => choose(null, null, event.currentTarget.checked)}>${label('remove_image')}<//>`}
+    </div>`;
+}
+
+/** Appearance: the images, accent, name and footer of the pages, and the emails' header, footer and CSS; saved with its button. */
+function Appearance() {
+    const data = page.value;
+    const Editor = useEditorModule()?.Editor;
+    const current = saved.value;
+    const [form, setForm] = useState(() => ({
+        accent: current.accent, title: current.title, css: current.css, emailCss: current.emailCss, widgetPoweredBy: current.widgetPoweredBy,
+        ...Object.fromEntries(TEXTS.map(name => [name, current[name + 'Markdown'] ?? current[name]])),
+    }));
+    // Rich text written before Markdown stays so, unless switched.
+    const [markdown, setMarkdown] = useState(() => Object.fromEntries(TEXTS.map(name => [name, current[name + 'Markdown'] !== null])));
+    // By image: { blobId, preview, uploading } for a file chosen, { remove: true } to remove it.
+    const [images, setImages] = useState({});
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(false);
+    const set = (name, value) => setForm(previous => ({ ...previous, [name]: value }));
+    const choose = name => async (file, input, remove = false) => {
+        setErrors(previous => ({ ...previous, [name + 'BlobId']: null }));
+        if (!file) {
+            setImages(previous => ({ ...previous, [name]: remove ? { remove: true } : {} }));
+            return;
+        }
+        // A data: URL: the pages' Content-Security-Policy doesn't allow blob: images.
+        const preview = await new Promise(resolve => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+        });
+        setImages(previous => ({ ...previous, [name]: { preview, uploading: true } }));
+        try {
+            const blob = await upload(file);
+            setImages(previous => ({ ...previous, [name]: { preview, blobId: blob.blobId } }));
+        } catch (error) {
+            input.value = '';
+            setImages(previous => ({ ...previous, [name]: {} }));
+            setErrors(previous => ({ ...previous, [name + 'BlobId']: label('error_occurred') }));
+        }
+    };
+    const toMarkdown = name => {
+        const value = switchToMarkdown('branding_' + name);
+        if (value !== null) {
+            set(name, value);
+            setMarkdown(previous => ({ ...previous, [name]: true }));
+        }
+    };
+    const accent = value => {
+        document.documentElement.dataset.fruitAccent = value;
+        set('accent', value);
+    };
+    const submit = async event => {
+        event.preventDefault();
+        if (busy || Object.values(images).some(image => image.uploading)) {
+            return;
+        }
+        const patch = { accent: form.accent, title: form.title, css: form.css, emailCss: form.emailCss };
+        if (data.operator) {
+            patch.widgetPoweredBy = form.widgetPoweredBy;
+        }
+        for (const name of TEXTS) {
+            Object.assign(patch, markdown[name] ? { [name + 'Markdown']: form[name] } : { [name]: form[name], [name + 'Markdown']: null });
+        }
+        for (const [name, image] of Object.entries(images)) {
+            if (image.blobId || image.remove) {
+                patch[name + 'BlobId'] = image.blobId || null;
+            }
+        }
+        setBusy(true);
+        const refused = await saveAll(patch);
+        if (!refused) {
+            // The pages show it: drawn again.
+            navigate(window.location.href, label('settings_updated'));
+            return;
+        }
+        setBusy(false);
+        setErrors(refused.messages || {});
+    };
+    const editor = (name, title, description = null) => html`<${Field} label=${title} for=${'branding_' + name} description=${description}
+        error=${errors[name] || errors[name + 'Markdown'] || null}>
+        <div aria-busy=${!Editor ? 'true' : undefined}>
+            ${Editor && html`<${Editor} id=${'branding_' + name} value=${form[name]} mode=${markdown[name] ? 'markdown' : 'rich'} rows=${3}
+                messages=${editorMessages()} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }}
+                aria-describedby=${description ? 'branding_' + name + '-description' : undefined} onInput=${event => set(name, event.currentTarget.value)} />`}
+        </div>
+    <//>
+    ${!markdown[name] && Editor && html`<div class="f-row editor-switch">
+        <${Button} size="small" onClick=${() => toMarkdown(name)} aria-describedby=${'branding_' + name + '-switch'}>${label('switch_markdown')}<//>
+        <span class="f-help" id=${'branding_' + name + '-switch'}>${label('before_markdown')}</span>
+    </div>`}`;
+    const css = (name, rows) => html`<${Field} label=${label('custom_css')} for=${'branding_' + name} error=${errors[name] || null}>
+        <textarea class="f-input branding-css" id=${'branding_' + name} rows=${rows} value=${form[name]} spellcheck="false"
+            onInput=${event => set(name, event.currentTarget.value)}></textarea>
+    <//>`;
+    return html`<form id="page-form" class="settings-form" onSubmit=${submit}>
+        <${FormSection} title=${label('branding')} level=${3}>
+            ${IMAGE_GROUPS.map(([title, help, items]) => html`<fieldset key=${title} class="f-fieldset branding-images">
+                <legend>${label(title)}</legend>
+                <p class="f-help">${help}</p>
+                <div class="branding-images__row">
+                    ${items.map(([name, appearance]) => html`<${BrandingImage} key=${name} name=${name} title=${label(appearance)}
+                        chosen=${images[name] || {}} choose=${choose(name)} error=${errors[name + 'BlobId'] || null} />`)}
+                </div>
+            </fieldset>`)}
+            <div class="f-form-row">
+                <div>
+                    <span>${label('accent')}</span>
+                    <p class="f-help">${label('accent_help')}</p>
+                </div>
+                <${AccentPicker} value=${form.accent} onChange=${accent}
+                    messages=${Object.fromEntries(['label', ...choices.accents].map(name => [name, label(name === 'label' ? 'accent' : name)]))} />
+            </div>
+            <${Field} label=${label('tab_name')} for="branding_title" layout="row" description=${label('tab_name_help')} error=${errors.title || null}>
+                <input class="f-input" id="branding_title" value=${form.title} placeholder=${choices.appName} maxLength="100"
+                    aria-describedby="branding_title-description" onInput=${event => set('title', event.currentTarget.value)} />
+            <//>
+            ${editor('footer', label('page_footer'), label('page_footer_help'))}
+            ${css('css', 6)}
+        <//>
+        <${FormSection} title=${label('emails_to_customers')} level=${3}>
+            ${editor('emailHeader', label('email_header'), label('email_header_help'))}
+            ${editor('emailFooter', label('page_footer'))}
+            ${css('emailCss', 5)}
+        <//>
+        ${data.operator && html`<${FormSection} title=${label('widgets')} level=${3}>
+            <${Field} label=${label('powered_by')} for="branding_powered_by" layout="row" description=${label('powered_by_help')}>
+                <${Switch} id="branding_powered_by" checked=${form.widgetPoweredBy} aria-describedby="branding_powered_by-description"
+                    onChange=${event => set('widgetPoweredBy', event.currentTarget.checked)} />
+            <//>
+        <//>`}
+        <footer class="f-form-row settings-form__actions">
+            <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined} disabled=${busy}>${label('save')}<//>
+        </footer>
     </form>`;
 }

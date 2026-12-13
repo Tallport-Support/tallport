@@ -167,9 +167,8 @@ class MarkdownTextsTest extends FeatureTestCase
 
     public function testBranding()
     {
-        $this->postForm(route('settings.save', ['section' => 'branding']), [
-            'settings' => ['branding.accent' => 'blue', 'branding.email_footer_markdown' => '*Example Inc.*', 'branding.footer' => '<p>Old</p>'],
-        ]);
+        Option::set('branding.footer_markdown', 'Before');
+        $this->assertNull($this->changeAppSettings($this->admin, ['emailFooterMarkdown' => '*Example Inc.*', 'footer' => '<p>Old</p>', 'footerMarkdown' => null]));
         Option::$cache = [];
         $this->assertSame('*Example Inc.*', Option::get('branding.email_footer_markdown'));
         $this->assertSame('<p><em>Example Inc.</em></p>', Option::get('branding.email_footer'));
@@ -183,9 +182,10 @@ class MarkdownTextsTest extends FeatureTestCase
      */
     public function testCustomerFacingTextsHaveASaveButton()
     {
-        $html = $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<form id="page-form"(?![^>]*autoSave)[^>]*>/', $html);
-        $this->assertMatchesRegularExpression('#>\s*Save\s*</button>#', $html);
+        // Appearance and Retention: drawn in the browser, each saved with its button.
+        $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->assertSee('data-app-settings', false);
+        $forms = '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s';
+        $this->assertSame(2, preg_match_all($forms, file_get_contents(public_path('js/app/appsettings.js'))));
         // A mailbox's General (its name and image) is drawn in the browser: its form, saved with its button.
         $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-general', false);
         $this->assertMatchesRegularExpression(

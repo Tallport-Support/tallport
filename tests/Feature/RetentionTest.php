@@ -8,7 +8,6 @@ use App\Customer;
 use App\Folder;
 use App\Retention\Retention;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
@@ -260,14 +259,20 @@ class RetentionTest extends FeatureTestCase
 
     public function testSettingsAndLegalHolds()
     {
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'retention']))->assertOk()
-            ->assertSee('Keep Closed Conversations For')->assertSee('2 years')->assertSee('18 months');
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('settings', ['section' => 'retention']), [
-            '_token' => csrf_token(), 'settings' => ['retention_enabled' => 1, 'retention_keep_months' => 36, 'retention_grace_days' => 13],
-        ])->assertRedirect();
+        // Settings › Retention (js/app/appsettings.js): each period's choices as people say them.
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'retention'])), 'app-settings-data');
+        $this->assertSame([true, 24], [$data['settings']['retentionEnabled'], $data['settings']['retentionKeepMonths']]);
+        $periods = $this->appSettings($this->admin)['choices']['retentionPeriods'];
+        $this->assertContains([24, '2 years'], $periods['retentionKeepMonths']);
+        $this->assertContains([18, '18 months'], $periods['retentionKeepMonths']);
+        $this->assertSame([0, 'Off'], $periods['retentionMaxAgeYears'][0]);
+        $this->assertSame('Keep Closed Conversations For', $data['labels']['keep_closed']);
+
+        $this->assertNull($this->changeAppSettings($this->admin, ['retentionEnabled' => false, 'retentionKeepMonths' => 36]));
+        $this->assertSame(['retentionGraceDays'], $this->changeAppSettings($this->admin, ['retentionGraceDays' => 13])['properties'], 'Not one of the choices.');
+        $this->assertFalse(Retention::isEnabled());
         $this->assertSame(36, Retention::get('retention_keep_months'));
-        $this->assertSame(90, Retention::get('retention_grace_days'), 'Not one of the choices: the default.');
+        $this->assertSame(90, Retention::get('retention_grace_days'));
 
         // A conversation on legal hold (its toolbar's menu: Details/set), a customer (their profile).
         $conversation = $this->conversation('casey@customer.example.org', 1);
@@ -314,13 +319,14 @@ class RetentionTest extends FeatureTestCase
         $this->conversation('casey@customer.example.org', 8);
         $this->conversation('sam@customer.example.org', 30);
 
-        $preview = Livewire::actingAs($this->admin)->test(\App\Livewire\RetentionPreview::class)
-            ->assertSee('1 conversations expire');
-        $preview->dispatch('retention-settings-changed', settings: ['_token' => 'x', 'settings[retention_keep_months]' => '6'])
-            ->assertSee('2 conversations expire');
+        $preview = fn ($user, array $settings) => $this->appSettingsApi($user, 'previewRetention', ['settings' => $settings]);
+
+        $this->assertSame(['expired' => 1, 'deleted' => 0, 'customers' => 0, 'enabled' => true], $preview($this->admin, []));
+        $this->assertSame(2, $preview($this->admin, ['retentionKeepMonths' => 6])['expired']);
+        $this->assertSame(1, $preview($this->admin, ['retentionKeepMonths' => 5])['expired'], 'Not a choice: as saved.');
         $this->assertSame(24, Retention::get('retention_keep_months'), 'Not saved.');
 
-        Livewire::actingAs($this->createUser())->test(\App\Livewire\RetentionPreview::class)->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $preview($this->createUser(), ['retentionKeepMonths' => 6]));
     }
 
     /**

@@ -3,13 +3,14 @@
 namespace Tests\Feature;
 
 use App\Conversation;
+use App\Jmap\Blobs;
 use App\Misc\Branding;
 use Illuminate\Http\UploadedFile;
 use Tests\FeatureTestCase;
 
 /**
- * Settings » Branding: logo, banner, favicon, colour, name, footer, CSS,
- * emails to customers, "Powered by" in widgets.
+ * Settings » Appearance (AppSettings, js/app/appsettings.js): logo, banner, favicon, colour, name,
+ * footer, CSS, emails to customers, "Powered by" in widgets.
  */
 class BrandingSettingsTest extends FeatureTestCase
 {
@@ -34,31 +35,38 @@ class BrandingSettingsTest extends FeatureTestCase
         parent::tearDown();
     }
 
+    /**
+     * An image uploaded for the settings (Blobs): its blob ID.
+     */
+    protected function image($name, $width, $height)
+    {
+        return Blobs::store($this->admin, UploadedFile::fake()->image($name, $width, $height)->get(), 'image/png')['blobId'];
+    }
+
     public function testSettings()
     {
-        \Session::start();
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->assertSee('Header Logo');
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'branding'])), 'app-settings-data');
+        $this->assertSame([null, 'blue', true], [$data['settings']['logoUrl'], $data['settings']['accent'], $data['settings']['widgetPoweredBy']]);
+        $this->assertSame('Header Logo', $data['labels']['header_logo']);
 
-        $this->post(route('settings.save', ['section' => 'branding']), [
-            '_token'           => csrf_token(),
-            'branding_logo'    => UploadedFile::fake()->image('logo.png', 22, 22),
-            'branding_favicon' => UploadedFile::fake()->createWithContent('icon.php', '<?php'),
-            'settings'         => ['branding.accent' => 'purple'],
-        ])->assertSessionHasErrors('branding_favicon');
+        $php = Blobs::store($this->admin, '<?php echo 1;', 'text/plain')['blobId'];
+        $refused = $this->changeAppSettings($this->admin, ['logoBlobId' => $this->image('logo.png', 22, 22), 'faviconBlobId' => $php, 'accent' => 'purple']);
+        $this->assertSame(['faviconBlobId'], $refused['properties']);
+        $this->assertSame('Unsupported file type', $refused['messages']['faviconBlobId']);
+        $this->assertSame(['accent'], $this->changeAppSettings($this->admin, ['accent' => 'magenta'])['properties']);
 
-        $this->post(route('settings.save', ['section' => 'branding']), [
-            '_token'        => csrf_token(),
-            'branding_logo' => UploadedFile::fake()->image('logo.png', 22, 22),
-            'settings'      => [
-                'branding.accent'       => 'orange',
-                'branding.title'        => 'Acme Support',
-                'branding.footer'       => '<p>Acme Inc.<script>alert(1)</script></p>',
-                'branding.css'          => '.a { color: red; } .b { background: url(javascript:alert(1)); } @import url(x.css); }',
-                'branding.email_header' => '<p>Acme header</p>',
-                'branding.email_footer' => '<p>Acme footer</p>',
-                'branding.email_css'    => 'p { color: #123; }',
-            ],
-        ])->assertRedirect();
+        $this->assertNull($this->changeAppSettings($this->admin, [
+            'logoBlobId'  => $this->image('logo.png', 22, 22),
+            'accent'      => 'orange',
+            'title'       => 'Acme Support',
+            'footer'      => '<p>Acme Inc.<script>alert(1)</script></p>',
+            'footerMarkdown' => null,
+            'css'         => '.a { color: red; } .b { background: url(javascript:alert(1)); } @import url(x.css); }',
+            'emailHeader' => '<p>Acme header</p>',
+            'emailFooter' => '<p>Acme footer</p>',
+            'emailCss'    => 'p { color: #123; }',
+            'widgetPoweredBy' => false,
+        ]));
         \Option::$cache = [];
 
         $logo = \Option::get('branding.logo');
@@ -68,7 +76,9 @@ class BrandingSettingsTest extends FeatureTestCase
         $this->assertStringNotContainsString('<script>', \Option::get('branding.footer'));
         $this->assertStringNotContainsString('javascript:', \Option::get('branding.css'));
         $this->assertStringNotContainsString('@import', \Option::get('branding.css'));
-        $this->assertFalse((bool) \Option::get('branding.widget_powered_by', true), 'Unticked: off.');
+        $this->assertFalse((bool) \Option::get('branding.widget_powered_by', true));
+        $settings = $this->appSettings($this->admin);
+        $this->assertSame([\Helper::uploadedFileUrl($logo), 'Acme Support', null], [$settings['logoUrl'], $settings['title'], $settings['footerMarkdown']]);
 
         $page = $this->get(route('settings', ['section' => 'branding']))->assertOk();
         $this->get('/?dashboard=1')->assertSee('Dashboard - Acme Support', false);
@@ -79,10 +89,11 @@ class BrandingSettingsTest extends FeatureTestCase
         $this->assertMatchesRegularExpression('#<link[^>]+\.css[^>]*>.*<style>\.a \{#s', $page->getContent());
 
         // Removed: the standard logo again, the file gone.
-        $this->post(route('settings.save', ['section' => 'branding']), ['_token' => csrf_token(), 'branding_logo_remove' => 1, 'settings' => ['branding.widget_powered_by' => 1]]);
+        $this->assertNull($this->changeAppSettings($this->admin, ['logoBlobId' => null]));
         \Option::$cache = [];
         $this->assertSame('', (string) \Option::get('branding.logo'));
         $this->assertFalse(\Storage::exists('uploads/'.$logo));
+        $this->assertNull($this->appSettings($this->admin)['logoUrl']);
     }
 
     /**
@@ -93,14 +104,11 @@ class BrandingSettingsTest extends FeatureTestCase
     {
         $this->get(route('login'))->assertOk()->assertSee('banner__default', false)->assertSee('Tallport')->assertDontSee('img/banner.png', false);
 
-        \Session::start();
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->assertSee('Appearance');
-        $this->post(route('settings.save', ['section' => 'branding']), [
-            '_token'               => csrf_token(),
-            'branding_logo'        => UploadedFile::fake()->image('logo.png', 22, 22),
-            'branding_banner'      => UploadedFile::fake()->image('banner.png', 184, 36),
-            'branding_banner_dark' => UploadedFile::fake()->image('banner-dark.png', 184, 36),
-        ])->assertRedirect();
+        $this->assertNull($this->changeAppSettings($this->admin, [
+            'logoBlobId'       => $this->image('logo.png', 22, 22),
+            'bannerBlobId'     => $this->image('banner.png', 184, 36),
+            'bannerDarkBlobId' => $this->image('banner-dark.png', 184, 36),
+        ]));
         \Option::$cache = [];
         $logo = \Helper::uploadedFileUrl(\Option::get('branding.logo'));
         $dark_banner = \Helper::uploadedFileUrl(\Option::get('branding.banner_dark'));

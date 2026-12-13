@@ -154,10 +154,6 @@ class SettingsControllerTest extends FeatureTestCase
         $this->postAjax($this->admin, '/app-settings/ai', ['settings' => ['aiassistant.providers' => [
             'p1' => ['provider' => 'openai', 'api_key' => '******'], 'p2' => ['provider' => 'anthropic', 'api_key' => '******'],
         ]]])->assertJson(['status' => 'success', 'reload' => false]);
-
-        // Retention keeps its Save button: what it deletes is shown before it's saved.
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'retention']))->assertOk()
-            ->assertSee('form="page-form"', false)->assertDontSee('Tallport.autoSave', false);
     }
 
     public function testChangingEmbeddingSettingsQueuesExistingDocumentsAgain()

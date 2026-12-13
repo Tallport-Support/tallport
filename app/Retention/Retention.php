@@ -76,7 +76,7 @@ class Retention
 
     /**
      * Values to use instead of the saved ones: the settings page's preview of
-     * unsaved changes (App\Livewire\RetentionPreview).
+     * unsaved changes (App\Jmap\Types\AppSettings::previewRetention()).
      */
     public static $overrides = [];
 

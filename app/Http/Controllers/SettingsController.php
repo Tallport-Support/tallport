@@ -12,7 +12,7 @@ class SettingsController extends Controller
      * Sections drawn in the browser (js/app/appsettings.js, App\Jmap\Types\AppSettings), saved as
      * they change with the API.
      */
-    const BROWSER_SECTIONS = ['general', 'emails', 'alerts'];
+    const BROWSER_SECTIONS = ['general', 'emails', 'alerts', 'retention', 'branding'];
 
     /**
      * Create a new controller instance.
@@ -222,22 +222,6 @@ class SettingsController extends Controller
                     'api.cors_hosts' => config('api.cors_hosts'),
                 ];
                 break;
-            case 'retention':
-                $settings = [];
-                foreach (array_keys(\App\Retention\Retention::OPTIONS) as $name) {
-                    $settings[$name] = \App\Retention\Retention::get($name);
-                }
-                break;
-            case 'branding':
-                $settings = [];
-                foreach (\App\Misc\Branding::SETTINGS as $name) {
-                    $settings[$name] = \App\Misc\Branding::get($name, $name == 'branding.widget_powered_by' ? true : '');
-                }
-                // "Powered by" is the host's choice (HOSTING.md).
-                if (!auth()->user()?->can('operate')) {
-                    unset($settings['branding.widget_powered_by']);
-                }
-                break;
             default:
                 $settings = \Eventy::filter('settings.section_settings', $settings, $section);
                 break;
@@ -287,17 +271,6 @@ class SettingsController extends Controller
             $providers = $this->aiProviderIds();
             $this->normalizeAiSettings(request());
         }
-        if ($section == 'branding') {
-            $error = $this->prepareBrandingSettings(request());
-            if ($error) {
-                if (request()->ajax()) {
-                    return response()->json(['status' => 'error', 'msg' => collect($error)->flatten()->first()], 422);
-                }
-
-                return redirect()->route('settings', ['section' => $section])->withErrors($error)->withInput();
-            }
-        }
-
         $response = $this->processSave($section, array_keys($settings));
 
         // Saved as it changes: a provider added or removed shows on a reload (the form's new
@@ -311,39 +284,6 @@ class SettingsController extends Controller
         }
 
         return $response;
-    }
-
-    /**
-     * Branding settings as stored: images saved (or removed), HTML and CSS
-     * made safe. Returns errors by field, or null.
-     */
-    protected function prepareBrandingSettings(Request $request)
-    {
-        $values = (array) $request->settings;
-        foreach (array_keys(\App\Misc\Branding::IMAGES) as $name) {
-            $field = str_replace('.', '_', $name);
-            try {
-                $values[$name] = \App\Misc\Branding::saveImage($name, $request->file($field), $request->input($field.'_remove'));
-            } catch (\Throwable $e) {
-                return [$field => $e->getMessage()];
-            }
-        }
-        foreach (['branding.footer', 'branding.email_header', 'branding.email_footer'] as $name) {
-            // Written in Markdown, or in rich text before (no Markdown then).
-            [$html, $markdown] = \App\Misc\Markdown::fromInput($values, $name) ?? ['', null];
-            $values[$name] = \Helper::stripDangerousTags($html);
-            if ($markdown === null) {
-                unset($values[$name.'_markdown']);
-            }
-        }
-        foreach (['branding.css', 'branding.email_css'] as $name) {
-            $values[$name] = \App\Misc\Branding::sanitizeCss($values[$name] ?? '');
-        }
-        $values['branding.accent'] = in_array($values['branding.accent'] ?? '', \FruitUI\Fruit::ACCENTS, true) ? $values['branding.accent'] : 'blue';
-        $values['branding.widget_powered_by'] = !empty($values['branding.widget_powered_by']);
-        $request->merge(['settings' => $values]);
-
-        return null;
     }
 
     /**
@@ -582,9 +522,9 @@ class SettingsController extends Controller
 
         $response = \Eventy::filter('settings.after_save', $response, $request, $section, $settings);
 
-        // Saved as it changes (Tallport.autoSave()); the page shows the branding, so it reloads.
+        // Saved as it changes (Tallport.autoSave()).
         if ($request->ajax()) {
-            return response()->json(['status' => 'success', 'reload' => $section == 'branding']);
+            return response()->json(['status' => 'success', 'reload' => false]);
         }
 
         return $response;

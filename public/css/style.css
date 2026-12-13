@@ -630,10 +630,21 @@ label.disabled {
     color: var(--f-accent);
     opacity: 1;
 }
+/* Tallport's mark (js/app/appsettings.js): img/logo-brand.svg as a mask, in the current colour. */
+.branding-mark {
+    display: inline-block;
+    background: currentColor;
+    mask: center / contain no-repeat;
+    -webkit-mask: center / contain no-repeat;
+}
+.branding-css {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
 /* Logo and banner: the light and dark versions side by side, each on its own background. */
 .branding-images__row {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-start;
     gap: 16px;
 }
 .branding-images__row > .branding-image__item {

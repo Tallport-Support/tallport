@@ -104,11 +104,12 @@ class OperatorTest extends FeatureTestCase
         $this->assertSame('smtp.host.example.org', $this->appSettings($operator)['smtpServer']);
         $this->assertTrue($this->mailboxesPage($this->actingAs($operator)->get('/app-settings/emails'), 'app-settings-data')['operator']);
 
-        Option::set('branding.widget_powered_by', true);
-        $this->actingAs($this->admin)->get('/app-settings/branding')->assertOk()->assertDontSee('Powered By');
-        $this->postForm($this->admin, '/app-settings/branding', ['settings' => []]);
+        // "Powered by" in widgets: the operator's.
+        $this->assertNull($this->appSettings($this->admin)['widgetPoweredBy']);
+        $this->assertSame('forbidden', $this->changeAppSettings($this->admin, ['widgetPoweredBy' => false])['type']);
+        $this->assertTrue($this->appSettings($operator)['widgetPoweredBy']);
+        $this->assertNull($this->changeAppSettings($operator, ['widgetPoweredBy' => false]));
         Option::$cache = [];
-        $this->assertTrue((bool) Option::get('branding.widget_powered_by'));
-        $this->actingAs($operator)->get('/app-settings/branding')->assertOk()->assertSee('Powered By');
+        $this->assertFalse((bool) Option::get('branding.widget_powered_by', true));
     }
 }
