@@ -192,25 +192,29 @@ class Messages extends Type
         foreach ($update as $id => $patch) {
             $id = (string) $id;
             try {
-                $thread = $this->thread($id);
-                if ($thread->conversation->state == Conversation::STATE_DRAFT) {
-                    $this->saveNew($patch, $thread);
-                    $updated[$id] = null;
-                    continue;
-                }
-                if ($thread->state == Thread::STATE_DRAFT && $thread->type == Thread::TYPE_MESSAGE) {
-                    $this->saveDraft($thread->conversation, $patch, $thread);
-                    $updated[$id] = null;
-                    continue;
-                }
-                if (!is_array($patch) || !$patch || array_is_list($patch) || array_diff(array_keys($patch), ['bodyHtml', 'bodyMarkdown'])) {
-                    throw new SetError('invalidProperties', 'Only a note\'s body is changed here.', array_values(array_diff(array_keys((array) $patch), ['bodyHtml', 'bodyMarkdown'])));
-                }
-                $property = $thread->body_markdown !== null ? 'bodyMarkdown' : 'bodyHtml';
-                if (!is_string($patch[$property] ?? null) || count($patch) != 1) {
-                    throw new SetError('invalidProperties', 'This message is edited as '.$property.'.', array_keys($patch));
-                }
-                $this->result(\App\Misc\ConversationActions::editThread($thread, $patch[$property], $this->user));
+                // Locked, as sending it locks it: a draft saved while it's being sent waits, and finds
+                // it sent, instead of writing over what went out.
+                \DB::transaction(function () use ($id, $patch) {
+                    $thread = $this->thread($id, true);
+                    if ($thread->conversation->state == Conversation::STATE_DRAFT) {
+                        $this->saveNew($patch, $thread);
+
+                        return;
+                    }
+                    if ($thread->state == Thread::STATE_DRAFT && $thread->type == Thread::TYPE_MESSAGE) {
+                        $this->saveDraft($thread->conversation, $patch, $thread);
+
+                        return;
+                    }
+                    if (!is_array($patch) || !$patch || array_is_list($patch) || array_diff(array_keys($patch), ['bodyHtml', 'bodyMarkdown'])) {
+                        throw new SetError('invalidProperties', 'Only a note\'s body is changed here.', array_values(array_diff(array_keys((array) $patch), ['bodyHtml', 'bodyMarkdown'])));
+                    }
+                    $property = $thread->body_markdown !== null ? 'bodyMarkdown' : 'bodyHtml';
+                    if (!is_string($patch[$property] ?? null) || count($patch) != 1) {
+                        throw new SetError('invalidProperties', 'This message is edited as '.$property.'.', array_keys($patch));
+                    }
+                    $this->result(\App\Misc\ConversationActions::editThread($thread, $patch[$property], $this->user));
+                });
                 $updated[$id] = null;
             } catch (SetError $e) {
                 $not_updated[$id] = $e->toArray();
@@ -792,11 +796,12 @@ class Messages extends Type
     }
 
     /**
-     * A message of a conversation the user sees, or notFound.
+     * A message of a conversation the user sees, or notFound; with lock, its row locked for the
+     * transaction it's read in.
      */
-    protected function thread($id)
+    protected function thread($id, $lock = false)
     {
-        $thread = is_string($id) && ctype_digit($id) ? Thread::find((int) $id) : null;
+        $thread = is_string($id) && ctype_digit($id) ? Thread::whereKey((int) $id)->when($lock, fn ($query) => $query->lockForUpdate())->first() : null;
         $conversation = $thread ? $this->conversation($thread->conversation_id) : null;
         if (!$conversation) {
             throw new SetError('notFound');

@@ -367,6 +367,8 @@ function ComposerFor({ conversation, context, chat }) {
     const body = useRef('');
     const dirty = useRef(false);
     const saving = useRef(Promise.resolve());
+    // While a message is being sent: no draft saved (its field is emptied at once in a chat), not over it.
+    const sendingNow = useRef(false);
     const [saved, setSaved] = useState(false);
     const [uploading, setUploading] = useState([]);
     const [busy, setBusy] = useState(false);
@@ -452,7 +454,7 @@ function ComposerFor({ conversation, context, chat }) {
         }
         saving.current = saving.current.then(async () => {
             const now = formRef.current;
-            if (!['reply', 'forward'].includes(now.mode) || (!force && !now.draftId && !hasText(body.current, now.markdown) && !now.attachments.length)) {
+            if (sendingNow.current || !['reply', 'forward'].includes(now.mode) || (!force && !now.draftId && !hasText(body.current, now.markdown) && !now.attachments.length)) {
                 return;
             }
             dirty.current = false;
@@ -822,6 +824,7 @@ function ComposerFor({ conversation, context, chat }) {
             return;
         }
         dirty.current = false;
+        sendingNow.current = true;
         await saving.current;
         const kind = current.mode;
         const message = written(kind, translation ? translation.html : text);
@@ -832,7 +835,8 @@ function ComposerFor({ conversation, context, chat }) {
         }
         Object.assign(message, {
             conversationId: conversation.id,
-            draftId: current.draftId,
+            // As saved by now (a draft created while saving finished).
+            draftId: formRef.current.draftId,
             submissionKey: current.submissionKey,
             status: status ?? current.status,
             assigneeId: current.assigneeId || null,
@@ -868,11 +872,13 @@ function ComposerFor({ conversation, context, chat }) {
         try {
             answer = result(await api([['Message/send', { send: { message } }, 'send']]), 'send');
         } catch (error) {
+            sendingNow.current = false;
             setBusy(false);
             restore();
             toast(label('error'), { tone: 'danger' });
             return;
         }
+        sendingNow.current = false;
         setBusy(false);
         const refused = answer.notSent && answer.notSent.message;
         if (refused) {

@@ -228,6 +228,13 @@ class ConversationComposerTest extends FeatureTestCase
         $this->assertSame(['forbidden', 'Message has been already sent. Please discard this draft.'], [$refused['type'], $refused['description']]);
         $this->assertSame(0, $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->count());
 
+        // A draft saved once it's sent (a chat's field is empty right after sending) leaves what went out.
+        $draft = $this->createDraft(['kind' => 'reply', 'bodyHtml' => '<p>Half</p>'])['created']['d']['id'];
+        $reply = $this->send(['kind' => 'reply', 'draftId' => $draft, 'bodyHtml' => '<p>The whole answer</p>']);
+        $this->assertSame($draft, $reply['id']);
+        $this->assertArrayHasKey($draft, $this->setDraft(['update' => [$draft => ['bodyHtml' => '', 'cc' => [], 'bcc' => []]]])['notUpdated']);
+        $this->assertSame('<p>The whole answer</p>', Thread::find($draft)->body);
+
         $this->assertSame('invalidProperties', $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Hi</p>', 'status' => Conversation::STATUS_SPAM])['type']);
         $this->assertSame('invalidProperties', $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Hi</p>', 'submissionKey' => 'again'])['type']);
     }
