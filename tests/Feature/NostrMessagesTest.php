@@ -184,10 +184,10 @@ class NostrMessagesTest extends FeatureTestCase
         $this->assertStringContainsString('retired key', $thread->fresh()->headers);
         $admin = $this->createAdmin();
 
-        $html = $this->actingAs($admin)->get('/mailbox/'.$this->cfg->mailbox_id.'/settings/nostr')->assertStatus(200)->getContent();
+        $retired = $this->mailboxesPage($this->actingAs($admin)->get('/mailbox/'.$this->cfg->mailbox_id.'/settings/nostr'))['channel']['list'][0]['retiredKeys'];
 
-        $this->assertStringContainsString(Keys::npub($old).'</code>', $html);
-        $this->assertMatchesRegularExpression('#<td data-label="Messages">1 <small class="f-muted">\(last [A-Z][a-z]{2} \d{1,2}, \d{4}\)</small></td>#', $html);
+        $this->assertSame([Keys::npub($old), 1], [$retired[0]['npub'], $retired[0]['messages']]);
+        $this->assertNotNull($retired[0]['lastMessageAt']);
     }
 
     // URL-based file messages.

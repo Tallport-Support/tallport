@@ -2,26 +2,39 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\MatrixSettings;
 use App\Matrix\Crypto\Account;
 use App\Matrix\CryptoRecord;
 use App\Matrix\MatrixEvent;
 use App\Matrix\MatrixMailbox;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
+/**
+ * A mailbox's Matrix settings (MailboxMatrix/*, drawn by js/app/mailboxchannels.js).
+ */
 class MatrixSettingsTest extends FeatureTestCase
 {
+    /**
+     * One of MailboxMatrix's methods for the mailbox, as the user: its answer.
+     */
+    protected function matrix($user, $mailbox, $method, array $arguments = [])
+    {
+        return $this->mailboxApi($user, 'MailboxMatrix/'.$method, ['mailboxId' => (string) $mailbox->id] + $arguments);
+    }
+
+    protected function matrixSettings($user, $mailbox)
+    {
+        return $this->mailboxApi($user, 'MailboxMatrix/get', ['ids' => [(string) $mailbox->id]])['list'][0] ?? null;
+    }
+
     public function testTransportDiagnosticsDoNotLogRequestSecrets()
     {
         \Log::spy();
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::preventStrayRequests();
         Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('cURL error 28: private-password private-token'));
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $this->createMailbox()->id])
-            ->set('homeserver', 'matrix.example.org')->call('checkHomeserver')
-            ->assertSee('Could not reach the Matrix homeserver. Check the connection and try again.')->assertDontSee('private-password')->assertDontSee('private-token');
+        $answer = $this->matrix($this->createAdmin(), $this->createMailbox(), 'checkHomeserver', ['homeserver' => 'matrix.example.org']);
+        $this->assertSame(['homeserver' => null, 'error' => 'Could not reach the Matrix homeserver. Check the connection and try again.'], $answer);
         $entry = \App\ActivityLog::where('log_name', 'matrix')->firstOrFail();
         $this->assertSame('connection', $entry->properties['type']);
         $this->assertStringNotContainsString('private-password', $entry->toJson());
@@ -41,22 +54,21 @@ class MatrixSettingsTest extends FeatureTestCase
             'https://matrix.example.org/_matrix/client/versions' => Http::response(['versions' => ['v1.11']]),
             'https://matrix.example.org/_matrix/client/v3/login' => Http::response(['flows' => [['type' => 'm.login.password']]]),
         ]);
-        $component = Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $this->createMailbox()->id])
-            ->set('homeserver', 'matrix.example.org')->call('checkHomeserver')
-            ->assertSee('Domain or IP address is not allowed: 198.19.94.180.')
-            ->assertDontSee('Password login and Matrix v1.11')->assertDontSee('matrix-password');
+        $admin = $this->createAdmin();
+        $mailbox = $this->createMailbox();
+        $check = fn () => $this->matrix($admin, $mailbox, 'checkHomeserver', ['homeserver' => 'matrix.example.org']);
+        $this->assertStringStartsWith('Domain or IP address is not allowed: 198.19.94.180.', $check()['error']);
         Http::assertNothingSent();
         config(['app.remote_host_white_list' => '198.19.94.180']);
-        $component->call('checkHomeserver')->assertSet('error', false)->assertSee('matrix-password');
+        $this->assertSame(['homeserver' => 'https://matrix.example.org', 'error' => null], $check());
         Http::assertSentCount(2);
         \Helper::$resolver = fn ($host) => ['198.19.94.181'];
-        $component->call('changeHomeserver')->call('checkHomeserver')
-            ->assertSee('Domain or IP address is not allowed: 198.19.94.181.')->assertDontSee('matrix-password');
+        $this->assertStringStartsWith('Domain or IP address is not allowed: 198.19.94.181.', $check()['error']);
         Http::assertSentCount(2);
     }
 
     /** @dataProvider unsupportedHomeservers */
-    public function testCredentialsStayHiddenUntilTheHomeserverSupportsLogin($versions, $flows, $status)
+    public function testCredentialsAreNotSentUntilTheHomeserverSupportsLogin($versions, $flows, $status)
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::preventStrayRequests();
@@ -64,10 +76,12 @@ class MatrixSettingsTest extends FeatureTestCase
             'https://matrix.example.org/_matrix/client/versions' => Http::response(['versions' => $versions], $status),
             'https://matrix.example.org/_matrix/client/v3/login' => Http::response(['flows' => $flows]),
         ]);
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $this->createMailbox()->id])
-            ->assertDontSee('matrix-password')->set('homeserver', 'matrix.example.org')->call('checkHomeserver')
-            ->assertSet('checked_homeserver', null)->assertDontSee('matrix-password')
-            ->assertSee($status === 503 ? 'The Matrix homeserver could not complete the request. Try again later. (HTTP 503)' : 'Password login and Matrix v1.11 or newer are required.');
+        $admin = $this->createAdmin();
+        $mailbox = $this->createMailbox();
+        $error = $status === 503 ? 'The Matrix homeserver could not complete the request. Try again later. (HTTP 503)' : 'Check the homeserver address. Password login and Matrix v1.11 or newer are required.';
+        $this->assertSame(['homeserver' => null, 'error' => $error], $this->matrix($admin, $mailbox, 'checkHomeserver', ['homeserver' => 'matrix.example.org']));
+        $this->assertSame(['connected' => false, 'error' => $error],
+            $this->matrix($admin, $mailbox, 'connect', ['homeserver' => 'matrix.example.org', 'user' => 'support', 'password' => 'private-password']));
         Http::assertSent(fn ($request) => $request->method() === 'GET' && str_ends_with($request->url(), '/versions'));
         Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
     }
@@ -81,24 +95,25 @@ class MatrixSettingsTest extends FeatureTestCase
         ];
     }
 
-    public function testChangingTheHomeserverRequiresAnotherCheckBeforeSendingCredentials()
+    public function testCredentialsGoOnlyToAHomeserverThatPassesTheCheck()
     {
         Http::swap(new \Illuminate\Http\Client\Factory());
         Http::preventStrayRequests();
         Http::fake([
             'https://matrix.example.org/_matrix/client/versions' => Http::response(['versions' => ['v1.11']]),
             'https://matrix.example.org/_matrix/client/v3/login' => Http::response(['flows' => [['type' => 'm.login.password']]]),
+            'https://other.example.org/_matrix/client/versions' => Http::response(['versions' => ['v1.10']]),
+            'https://other.example.org/_matrix/client/v3/login' => Http::response(['flows' => [['type' => 'm.login.password']]]),
         ]);
-        $component = Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $this->createMailbox()->id])
-            ->set('homeserver', 'matrix.example.org')->set('matrix_user', 'support')
-            ->call('connect', 'secret')->assertSet('error', true)->assertDontSee('matrix-password');
-        Http::assertNothingSent();
-        $component->call('checkHomeserver')->assertSet('error', false)->assertSee('matrix-password')
-            ->call('changeHomeserver')->assertSet('checked_homeserver', null)->assertDontSee('matrix-password')
-            ->call('checkHomeserver')->set('homeserver', 'other.example.org')->call('connect', 'secret')
-            ->assertSet('checked_homeserver', null)->assertSet('error', true)->assertDontSee('matrix-password');
-        Http::assertNotSent(fn ($request) => $request->method() !== 'GET' || str_contains($request->url(), 'other.example.org'));
+        $admin = $this->createAdmin();
+        $mailbox = $this->createMailbox();
+        $this->assertSame('https://matrix.example.org', $this->matrix($admin, $mailbox, 'checkHomeserver', ['homeserver' => 'matrix.example.org'])['homeserver']);
+        // Checked again when connecting: another homeserver than the one checked gets nothing.
+        $answer = $this->matrix($admin, $mailbox, 'connect', ['homeserver' => 'other.example.org', 'user' => 'support', 'password' => 'secret']);
+        $this->assertSame(['connected' => false, 'error' => 'Check the homeserver address. Password login and Matrix v1.11 or newer are required.'], $answer);
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
         $this->assertSame(0, MatrixMailbox::count());
+        $this->assertSame('invalidArguments', $this->matrix($admin, $mailbox, 'connect', ['homeserver' => 'matrix.example.org', 'user' => 'support'])['error']);
     }
 
     public function testSettingsRequireMailboxPermissionAndLinkFromChat()
@@ -109,15 +124,20 @@ class MatrixSettingsTest extends FeatureTestCase
         $url = '/mailbox/'.$mailbox->id.'/settings/matrix';
         $this->get($url)->assertRedirect();
         $this->actingAs($user)->get($url)->assertForbidden();
-        $this->actingAs($admin)->get($url)->assertOk()->assertSee('Homeserver URL')->assertSeeLivewire(MatrixSettings::class);
+        $data = $this->mailboxesPage($this->actingAs($admin)->get($url)->assertSee('data-app-mailbox-matrix', false));
+        $this->assertSame(['id' => (string) $mailbox->id, 'account' => null, 'problem' => null, 'homeserver' => '', 'matrixUser' => '', 'verification' => null,
+            'reviews' => [], 'automaticMessages' => null], $data['channel']['list'][0]);
+        $this->assertSame('Homeserver URL', $data['labels']['homeserver_url']);
         $pages = \App\Misc\MailboxSettings::pages($mailbox, $admin);
         $matrix = collect($pages)->firstWhere('label', 'Matrix');
         $this->assertSame('channels', $matrix['group']);
         $this->assertSame(route('mailboxes.matrix', ['id' => $mailbox->getSlug()]), $matrix['url']);
-        Livewire::actingAs($user)->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])->assertForbidden();
+        $this->assertNull($this->matrixSettings($user, $mailbox));
+        $this->assertSame('forbidden', $this->matrix($user, $mailbox, 'checkHomeserver', ['homeserver' => 'matrix.example.org'])['error']);
+        $this->assertSame('forbidden', $this->matrix($user, $mailbox, 'resetDevice')['error']);
     }
 
-    public function testPasswordIsNeverStoredInTheComponentAndErrorsCannotEchoServerSecrets()
+    public function testPasswordIsNeverStoredAndErrorsCannotEchoServerSecrets()
     {
         \Log::spy();
         $admin = $this->createAdmin();
@@ -131,10 +151,8 @@ class MatrixSettingsTest extends FeatureTestCase
             }
             return Http::response(['errcode' => 'M_FORBIDDEN', 'error' => 'private-password'], 403);
         });
-        Livewire::actingAs($admin)->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])
-            ->set('homeserver', 'https://matrix.example.org')->call('checkHomeserver')->set('matrix_user', '@support:example.org')
-            ->call('connect', 'private-password')->assertSee('The homeserver rejected the login. Check the Matrix account and password. (HTTP 403, M_FORBIDDEN)')
-            ->assertDontSee('Check the Matrix connection and device verification.')->assertDontSee('private-password');
+        $answer = $this->matrix($admin, $mailbox, 'connect', ['homeserver' => 'https://matrix.example.org', 'user' => '@support:example.org', 'password' => 'private-password']);
+        $this->assertSame(['connected' => false, 'error' => 'The homeserver rejected the login. Check the Matrix account and password. (HTTP 403, M_FORBIDDEN)'], $answer);
         $this->assertSame(0, MatrixMailbox::count());
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/login') && $request->method() === 'POST' && $request['password'] === 'private-password');
         \Log::shouldHaveReceived('error')->with('Matrix request failed.', ['method' => 'POST', 'path' => '/_matrix/client/v3/login', 'status' => 403, 'code' => 'M_FORBIDDEN'])->once();
@@ -159,11 +177,8 @@ class MatrixSettingsTest extends FeatureTestCase
             }
             return Http::response(['errcode' => $code, 'error' => '<script>private-password private-token</script>'], $status);
         });
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $this->createMailbox()->id])
-            ->set('homeserver', 'matrix.example.org')->call('checkHomeserver')->set('matrix_user', 'support')
-            ->call('connect', 'private-password')->assertSee($message)
-            ->assertDontSee('Check the Matrix connection and device verification.')
-            ->assertDontSee('private-password')->assertDontSee('private-token');
+        $answer = $this->matrix($this->createAdmin(), $this->createMailbox(), 'connect', ['homeserver' => 'matrix.example.org', 'user' => 'support', 'password' => 'private-password']);
+        $this->assertSame(['connected' => false, 'error' => $message], $answer);
         Http::assertSent(fn ($request) => $request->method() === 'POST' && str_ends_with($request->url(), '/'.$path));
         $entry = \App\ActivityLog::where('log_name', 'matrix')->firstOrFail();
         $this->assertStringNotContainsString('private-password', $entry->toJson());
@@ -196,9 +211,11 @@ class MatrixSettingsTest extends FeatureTestCase
         Http::fake(['https://matrix.example.org/_matrix/client/v3/refresh' => Http::response(['errcode' => 'M_UNKNOWN_TOKEN', 'error' => 'private-refresh'], 401)]);
         (new \App\Jobs\SyncMatrixMailbox($identity->id))->handle();
         $this->assertSame('login', $identity->fresh()->status);
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])
-            ->assertSee('The Matrix session is no longer valid. Sign in again. (HTTP 401, M_UNKNOWN_TOKEN)')
-            ->assertDontSee('Check the homeserver address.')->assertDontSee('private-refresh')->assertDontSee('private-token');
+        $page = $this->actingAs($this->createAdmin())->get('/mailbox/'.$mailbox->id.'/settings/matrix')->assertDontSee('private-refresh')->assertDontSee('private-token');
+        $matrix = $this->mailboxesPage($page)['channel']['list'][0];
+        $this->assertNull($matrix['account']);
+        $this->assertSame('The Matrix session is no longer valid. Sign in again. (HTTP 401, M_UNKNOWN_TOKEN)', $matrix['problem']);
+        $this->assertSame(['https://matrix.example.org', '@support:example.org'], [$matrix['homeserver'], $matrix['matrixUser']]);
         Http::assertSentCount(1);
     }
 
@@ -218,10 +235,18 @@ class MatrixSettingsTest extends FeatureTestCase
         CryptoRecord::write($identity->id, 'inbound', 'received', ['session_key' => 'kept']);
         CryptoRecord::write($identity->id, 'outbound', 'sending', ['session_key' => 'discarded']);
         $pending = MatrixEvent::outgoing($identity->id, 'pending', 'outgoing', ['ciphertext' => 'old']);
-        Livewire::actingAs($admin)->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])
-            ->assertSee('Reset device')->assertDontSee('private-access-token')
-            ->call('toggleEnabled')->assertSee('Disabled')->call('toggleEnabled')->assertSee('Connected')
-            ->call('resetDevice')->assertSee('Homeserver URL');
+        $matrix = $this->matrixSettings($admin, $mailbox);
+        $this->assertSame(['@support:example.org', 'ready', 'OLD', $account->signingKey()],
+            [$matrix['account']['userId'], $matrix['account']['status'], $matrix['account']['deviceId'], $matrix['account']['fingerprint']]);
+        $this->assertStringNotContainsString('private-access-token', json_encode($matrix));
+        $turn = fn ($enabled) => $this->mailboxApi($admin, 'MailboxMatrix/set', ['update' => [(string) $mailbox->id => ['isEnabled' => $enabled]]]);
+        $this->assertSame([(string) $mailbox->id => null], $turn(false)['updated']);
+        $this->assertSame('disabled', $this->matrixSettings($admin, $mailbox)['account']['status']);
+        $turn(true);
+        $this->assertSame('ready', $this->matrixSettings($admin, $mailbox)['account']['status']);
+        $this->assertSame(['isEnabled'], $this->mailboxApi($admin, 'MailboxMatrix/set', ['update' => [(string) $mailbox->id => ['isEnabled' => 'yes']]])['notUpdated'][$mailbox->id]['properties']);
+        $this->assertSame(['error' => null], $this->matrix($admin, $mailbox, 'resetDevice'));
+        $this->assertNull($this->matrixSettings($admin, $mailbox)['account']);
         $identity->refresh();
         $this->assertNotSame('OLD', $identity->device_id);
         $this->assertSame('login', $identity->status);
@@ -230,12 +255,31 @@ class MatrixSettingsTest extends FeatureTestCase
         $this->assertNull(CryptoRecord::read($identity->id, 'outbound', 'sending'));
         $this->assertSame('cancelled', $pending->fresh()->status);
         $this->assertNotSame($account->curveKey(), Account::restore(CryptoRecord::read($identity->id, 'account', 'device'))->curveKey());
-        $component = Livewire::actingAs($admin)->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id]);
-        $this->actingAs($this->createUser());
-        $component->call('resetDevice')->assertForbidden();
         Http::fake(['*' => Http::response([])]);
-        Livewire::actingAs($admin)->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])->call('disconnect');
+        $this->assertSame(['error' => null], $this->matrix($admin, $mailbox, 'disconnect'));
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/logout'));
         $this->assertNull(MatrixMailbox::forMailbox($mailbox->id));
+    }
+
+    public function testPollingSyncsSoonAndVerificationIsAnsweredOnlyForTheTransactionShown()
+    {
+        \Queue::fake();
+        $admin = $this->createAdmin();
+        $mailbox = $this->createMailbox();
+        $this->assertSame(['error' => null], $this->matrix($admin, $mailbox, 'poll'));
+        $identity = MatrixMailbox::create(['mailbox_id' => $mailbox->id, 'active_mailbox_id' => $mailbox->id,
+            'homeserver' => 'https://matrix.example.org', 'user_id' => '@support:example.org', 'user_hash' => hash('sha256', '@support:example.org'),
+            'device_id' => 'DEVICE', 'status' => 'ready', 'credentials' => ['access_token' => 'private-token']]);
+        CryptoRecord::write($identity->id, 'account', 'device', Account::create($identity->user_id, 'DEVICE')->export());
+        // A ready account syncs in the background, at most every few seconds however often the page asks.
+        $this->matrix($admin, $mailbox, 'poll');
+        $this->matrix($admin, $mailbox, 'poll');
+        \Queue::assertPushed(\App\Jobs\SyncMatrixMailbox::class, 1);
+
+        $identity->update(['status' => 'verification']);
+        $this->assertNull($this->matrixSettings($admin, $mailbox)['verification']);
+        $this->assertSame('invalidArguments', $this->matrix($admin, $mailbox, 'verify', ['action' => 'ignore', 'transaction' => 'abc'])['error']);
+        $this->assertSame(['error' => 'Check the Matrix connection and device verification.'], $this->matrix($admin, $mailbox, 'verify', ['action' => 'accept', 'transaction' => 'abc']));
+        $this->assertSame([], MatrixEvent::where('matrix_mailbox_id', $identity->id)->get()->all());
     }
 }

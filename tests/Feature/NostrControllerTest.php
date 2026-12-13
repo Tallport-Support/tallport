@@ -13,9 +13,9 @@ use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
- * NostrController: importing and replacing a mailbox's key, the settings
- * form's checks, publishing to relays (offline: a closed port) and a
- * customer's keys (NostrKey/get, query and set).
+ * A mailbox's Nostr channel (MailboxNostr/*): importing and replacing its key, the settings'
+ * checks, publishing to relays (offline: a closed port); and a customer's keys (NostrKey/get,
+ * query and set).
  */
 class NostrControllerTest extends FeatureTestCase
 {
@@ -36,18 +36,12 @@ class NostrControllerTest extends FeatureTestCase
         $this->mailbox = $this->createMailbox([$this->agent]);
     }
 
-    protected function postForm($user, $uri, array $data)
+    /**
+     * One of MailboxNostr's methods for the mailbox, as the administrator: its answer.
+     */
+    protected function nostr($method, array $arguments = [], $mailbox = null)
     {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
-    protected function settings(array $data, $mailbox = null)
-    {
-        $mailbox = $mailbox ?: $this->mailbox;
-
-        return $this->postForm($this->admin, '/mailbox/'.$mailbox->id.'/settings/nostr', $data);
+        return $this->result('MailboxNostr/'.$method, ['mailboxId' => (string) ($mailbox ?: $this->mailbox)->id] + $arguments, $this->admin);
     }
 
     protected function config($mailbox = null)
@@ -55,35 +49,41 @@ class NostrControllerTest extends FeatureTestCase
         return NostrMailbox::forMailbox(($mailbox ?: $this->mailbox)->id, false);
     }
 
-    protected function saveSettings(array $data)
+    /**
+     * Saves the channel's settings (MailboxNostr/set): null, or why not (its SetError).
+     */
+    protected function saveSettings(array $patch)
     {
-        return $this->settings(array_merge([
-            'action' => 'save', 'enabled' => '1', 'inbox_relays' => self::UNREACHABLE, 'announce_relays' => '',
-            'profile_name' => 'Support', 'auto_reply_enabled' => '0', 'auto_reply_text' => '',
-        ], $data));
+        $id = (string) $this->mailbox->id;
+        $result = $this->result('MailboxNostr/set', ['update' => [$id => array_merge(['isEnabled' => true, 'inboxRelays' => [self::UNREACHABLE], 'announceRelays' => [],
+            'profileName' => 'Support'], $patch)]], $this->admin);
+
+        return $result['notUpdated'][$id] ?? null;
     }
 
     // The mailbox's key.
 
     public function testImportKey()
     {
-        $this->settings(['action' => 'import', 'nsec' => 'nsec1notakey'])
-            ->assertSessionHas('flash_error_floating', 'This is not a valid private key (nsec or hex).');
+        $this->assertSame(['error' => 'This is not a valid private key (nsec or hex).'], $this->nostr('importKey', ['nsec' => 'nsec1notakey']));
         $this->assertNull($this->config());
 
         $private = Keys::generatePrivateKey();
-        $this->settings(['action' => 'import', 'nsec' => Keys::nsec($private)])
-            ->assertRedirect(route('mailboxes.nostr', ['id' => $this->mailbox->id]))
-            ->assertSessionHas('flash_success_floating');
+        $answer = $this->nostr('importKey', ['nsec' => Keys::nsec($private)]);
         $cfg = $this->config();
+        $this->assertSame([$cfg->getNpub(), null], [$answer['npub'], $answer['error']]);
+        $this->assertStringContainsString($cfg->getNpub(), $answer['message']);
         $this->assertSame(Keys::pubkeyFromPrivate($private), $cfg->pubkey);
         $this->assertSame($private, $cfg->getPrivateKey());
+        $this->assertSame(['error' => 'This mailbox already has a key. Use "Replace the key" below, which asks for your password.'], $this->nostr('generateKey'));
 
         // The same key can't serve a second mailbox.
         $other = $this->createMailbox();
-        $this->settings(['action' => 'import', 'nsec' => $private], $other)
-            ->assertSessionHas('flash_error_floating', 'This key is already used by a mailbox.');
+        $this->assertSame(['error' => 'This key is already used by a mailbox.'], $this->nostr('importKey', ['nsec' => $private], $other));
         $this->assertNull($this->config($other));
+        // Nor is it shown to who may not change the mailbox.
+        $this->assertSame('forbidden', $this->failure('MailboxNostr/importKey', ['mailboxId' => (string) $other->id, 'nsec' => $private], $this->agent));
+        $this->assertSame([(string) $this->mailbox->id], $this->result('MailboxNostr/get', ['ids' => [(string) $this->mailbox->id]], $this->agent)['notFound']);
     }
 
     public function testImportedKeyCantBeAnotherMailboxsRetiredKey()
@@ -97,8 +97,7 @@ class NostrControllerTest extends FeatureTestCase
         $retired->save();
 
         $other = $this->createMailbox();
-        $this->settings(['action' => 'import', 'nsec' => $retired_private], $other)
-            ->assertSessionHas('flash_error_floating', 'This key is already used by a mailbox.');
+        $this->assertSame(['error' => 'This key is already used by a mailbox.'], $this->nostr('importKey', ['nsec' => $retired_private], $other));
         $this->assertNull($this->config($other));
     }
 
@@ -106,81 +105,92 @@ class NostrControllerTest extends FeatureTestCase
     {
         Bus::fake([NostrTask::class]);
 
-        $this->settings(['action' => 'replace', 'password' => 'correct horse', 'confirm' => 'REPLACE'])
-            ->assertSessionHas('flash_error_floating', 'There is no key to replace yet.');
+        $this->assertSame(['error' => 'There is no key to replace yet.'], $this->nostr('replaceKey', ['password' => 'correct horse', 'confirm' => 'REPLACE']));
 
-        $this->settings(['action' => 'generate']);
-        $this->saveSettings([]);
+        $this->nostr('generateKey');
+        $this->assertNull($this->saveSettings([]));
         $first = $this->config()->pubkey;
         Bus::assertDispatched(NostrTask::class);
 
-        $replace = ['action' => 'replace', 'password' => 'correct horse', 'confirm' => 'REPLACE', 'replace_mode' => 'import'];
-        $this->settings(array_merge($replace, ['nsec' => 'garbage']))
-            ->assertSessionHas('flash_error_floating', 'This is not a valid private key (nsec or hex).');
-        $this->settings(array_merge($replace, ['nsec' => $this->config()->getPrivateKey()]))
-            ->assertSessionHas('flash_error_floating', 'This key is already used by a mailbox.');
+        $replace = ['password' => 'correct horse', 'confirm' => 'REPLACE'];
+        $this->assertSame(['error' => 'Wrong password. Nothing was changed.'], $this->nostr('replaceKey', ['password' => 'wrong'] + $replace));
+        $this->assertSame(['error' => 'Type REPLACE to confirm. Nothing was changed.'], $this->nostr('replaceKey', ['confirm' => 'DELETE'] + $replace));
+        $this->assertSame(['error' => 'This is not a valid private key (nsec or hex).'], $this->nostr('replaceKey', $replace + ['nsec' => 'garbage']));
+        $this->assertSame(['error' => 'This key is already used by a mailbox.'], $this->nostr('replaceKey', $replace + ['nsec' => $this->config()->getPrivateKey()]));
         $this->assertSame($first, $this->config()->pubkey);
 
         $new_private = Keys::generatePrivateKey();
-        $this->settings(array_merge($replace, ['nsec' => Keys::nsec($new_private)]))->assertSessionHas('flash_success_floating');
+        $answer = $this->nostr('replaceKey', $replace + ['nsec' => Keys::nsec($new_private)]);
+        $this->assertNull($answer['error']);
+        $this->assertStringContainsString('The key was replaced.', $answer['message']);
         $cfg = $this->config();
         $this->assertSame(Keys::pubkeyFromPrivate($new_private), $cfg->pubkey);
         $this->assertSame([$first], $cfg->getRetiredKeys()->pluck('pubkey')->all());
+        $this->assertSame([$first], array_column($this->result('MailboxNostr/get', ['ids' => [(string) $this->mailbox->id]], $this->admin)['list'][0]['retiredKeys'], 'pubkey'));
         // Enabled with relays: the new key is announced.
         Bus::assertDispatchedTimes(NostrTask::class, 2);
     }
 
-    public function testRevealAndDiagnoseNeedAKey()
+    public function testRevealAndCheckingRelaysNeedAKey()
     {
-        $this->settings(['action' => 'reveal', 'password' => 'correct horse'])
-            ->assertRedirect(route('mailboxes.nostr', ['id' => $this->mailbox->id]))
-            ->assertSessionMissing('nostr_reveal_nsec');
+        $this->assertSame(['error' => 'Generate a key first.'], $this->nostr('revealKey', ['password' => 'correct horse']));
+        $this->assertSame(['relays' => [], 'error' => 'Generate a key first.'], $this->nostr('checkRelays'));
 
-        $this->settings(['action' => 'diagnose'])
-            ->assertSessionHas('flash_error_floating', 'Generate a key first.')
-            ->assertSessionMissing('nostr_diagnose');
+        $this->nostr('generateKey');
+        $this->assertSame(['error' => 'Wrong password. Nothing was changed.'], $this->nostr('revealKey', ['password' => 'wrong']));
+        $this->assertSame(['nsec' => $this->config()->getNsec(), 'error' => null], $this->nostr('revealKey', ['password' => 'correct horse']));
     }
 
-    public function testDeletingAnUnknownRetiredKey()
+    public function testDeletingARetiredKey()
     {
-        $this->settings(['action' => 'generate']);
+        $this->nostr('generateKey');
+        $delete = ['password' => 'correct horse', 'confirm' => 'DELETE'];
 
-        $this->settings(['action' => 'delete_key', 'key_id' => 999999, 'password' => 'correct horse', 'confirm' => 'DELETE'])
-            ->assertSessionHas('flash_error_floating', 'Retired key not found.');
+        $this->assertSame(['error' => 'Retired key not found.'], $this->nostr('deleteRetiredKey', $delete + ['keyId' => '999999']));
+        $this->nostr('replaceKey', ['password' => 'correct horse', 'confirm' => 'REPLACE']);
+        $key = $this->config()->getRetiredKeys()->first();
+        $this->assertSame(['error' => 'Type DELETE to confirm. Nothing was changed.'], $this->nostr('deleteRetiredKey', ['confirm' => ''] + $delete + ['keyId' => (string) $key->id]));
+        $answer = $this->nostr('deleteRetiredKey', $delete + ['keyId' => (string) $key->id]);
+        $this->assertSame(['message' => 'The retired key '.$key->getShortNpub().' was deleted. Messages sent to it can no longer be read.', 'error' => null], $answer);
+        $this->assertCount(0, $this->config()->getRetiredKeys());
     }
 
     public function testAnnounce()
     {
-        $this->settings(['action' => 'announce'])
-            ->assertSessionHas('flash_error_floating', 'Generate a key and configure relays first.');
+        $this->assertSame(['error' => 'Generate a key and configure relays first.'], $this->nostr('announce'));
 
         Bus::fake([NostrTask::class]);
-        $this->settings(['action' => 'generate']);
+        $this->nostr('generateKey');
         $this->saveSettings([]);
 
         // No relay can be reached.
-        $this->settings(['action' => 'announce'])
-            ->assertRedirect(route('mailboxes.nostr', ['id' => $this->mailbox->id]))
-            ->assertSessionHas('flash_error_floating', 'No relay accepted the events.');
+        $this->assertSame(['error' => 'No relay accepted the events.'], $this->nostr('announce'));
         $this->assertNotNull($this->config()->last_announced_at);
     }
 
-    // Settings form.
+    // Settings.
 
     public function testSettingsChecks()
     {
-        $this->saveSettings([])->assertSessionHasErrors('enabled');
+        $refused = $this->saveSettings([]);
+        $this->assertSame(['isEnabled' => 'Generate or import a key before enabling the channel.'], $refused['messages']);
         $this->assertNull($this->config());
 
-        $this->settings(['action' => 'generate']);
+        $this->nostr('generateKey');
+        $refused = $this->saveSettings(['inboxRelays' => ['/no-host'], 'nip05' => 'not an address', 'profileName' => str_repeat('x', 256)]);
+        $this->assertEqualsCanonicalizing(['inboxRelays', 'profileName', 'nip05'], $refused['properties']);
+        $this->assertSame('At least one inbox relay is required.', $this->saveSettings(['inboxRelays' => []])['messages']['inboxRelays']);
+        $this->assertSame(['isEnabled'], $this->result('MailboxNostr/set', ['update' => [(string) $this->mailbox->id => ['isEnabled' => 'maybe']]], $this->admin)['notUpdated'][$this->mailbox->id]['properties']);
+        $this->assertSame(['enabled'], $this->result('MailboxNostr/set', ['update' => [(string) $this->mailbox->id => ['enabled' => true]]], $this->admin)['notUpdated'][$this->mailbox->id]['properties']);
+
         Bus::fake([NostrTask::class]);
         $this->mailbox->setMetaParam('chat_reopen_days', 14, true);
-        $this->saveSettings(['enabled' => '0', 'reopen_days' => '7'])->assertSessionHasNoErrors();
+        $this->assertNull($this->saveSettings(['isEnabled' => false, 'inboxRelays' => [' wss://relay.example.org/ '], 'nip05' => ' Support@Example.org ', 'profileAbout' => str_repeat('a', 2000)]));
         $this->assertSame(14, $this->mailbox->fresh()->getMeta('chat_reopen_days'));
-        // Its auto reply is on the Auto Reply page now (App\AutoReply\ChannelMessages).
-        $this->actingAs($this->admin)->get(route('mailboxes.nostr', ['id' => $this->mailbox->id]))
-            ->assertOk()->assertDontSee('name="reopen_days"', false)->assertDontSee('name="auto_reply_text"', false)
-            ->assertSee(route('mailboxes.auto_reply', ['id' => $this->mailbox->getSlug()]).'#auto-reply-nostr', false);
+        $saved = $this->result('MailboxNostr/get', ['ids' => [(string) $this->mailbox->id]], $this->admin)['list'][0];
+        $this->assertSame([false, ['wss://relay.example.org'], 'support@example.org'], [$saved['isEnabled'], $saved['inboxRelays'], $saved['nip05']]);
+        // Its auto reply is on the Auto Reply page (App\AutoReply\ChannelMessages).
+        $this->assertSame(route('mailboxes.auto_reply', ['id' => $this->mailbox->getSlug()]).'#auto-reply-nostr', last($saved['automaticMessages'])['url']);
         Bus::assertNotDispatched(NostrTask::class, 'Disabled: nothing is announced.');
     }
 

@@ -47,16 +47,35 @@ class NostrTest extends FeatureTestCase
         $this->customer_pubkey = Keys::pubkeyFromPrivate($this->customer_private);
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function settingsUrl()
     {
         return '/mailbox/'.$this->mailbox->id.'/settings/nostr';
+    }
+
+    /**
+     * One of MailboxNostr's methods for the mailbox, as the administrator: its answer.
+     */
+    protected function nostr($method, array $arguments = [])
+    {
+        return $this->mailboxApi($this->admin, 'MailboxNostr/'.$method, ['mailboxId' => (string) $this->mailbox->id] + $arguments);
+    }
+
+    /**
+     * Saves the channel's settings (MailboxNostr/set): null, or why not (its SetError).
+     */
+    protected function changeNostr(array $patch)
+    {
+        $result = $this->mailboxApi($this->admin, 'MailboxNostr/set', ['update' => [(string) $this->mailbox->id => $patch]]);
+
+        return $result['notUpdated'][$this->mailbox->id] ?? null;
+    }
+
+    /**
+     * The channel as its settings page has it (MailboxNostr/get's object).
+     */
+    protected function nostrPage()
+    {
+        return $this->mailboxesPage($this->actingAs($this->admin)->get($this->settingsUrl())->assertSee('data-app-mailbox-nostr', false))['channel']['list'][0];
     }
 
     /**
@@ -64,12 +83,10 @@ class NostrTest extends FeatureTestCase
      */
     protected function setUpNostr(array $settings = [])
     {
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'generate']);
-        $this->postForm($this->admin, $this->settingsUrl(), array_merge([
-            'action' => 'save', 'enabled' => '1', 'inbox_relays' => self::UNREACHABLE, 'announce_relays' => self::UNREACHABLE,
-            'profile_name' => 'Test Support', 'profile_about' => '', 'profile_picture' => '', 'nip05' => '',
-            'auto_reply_enabled' => '0', 'auto_reply_text' => '',
-        ], $settings));
+        $this->nostr('generateKey');
+        $this->assertNull($this->changeNostr(array_merge([
+            'isEnabled' => true, 'inboxRelays' => [self::UNREACHABLE], 'announceRelays' => [self::UNREACHABLE], 'profileName' => 'Test Support', 'profileAbout' => '', 'nip05' => '',
+        ], $settings)));
 
         return NostrMailbox::forMailbox($this->mailbox->id, false);
     }
@@ -86,10 +103,10 @@ class NostrTest extends FeatureTestCase
 
     public function testSettingsKeysAndAddress()
     {
-        $this->actingAs($this->admin)->get($this->settingsUrl())->assertStatus(200)->assertSee('Generate Keypair');
+        $this->assertSame([null, null, []], [$this->nostrPage()['identity'], $this->nostrPage()['nip05File'], $this->nostrPage()['retiredKeys']]);
         $this->actingAs($this->agent)->get($this->settingsUrl())->assertStatus(403);
 
-        $cfg = $this->setUpNostr(['inbox_relays' => self::UNREACHABLE."\nrelay.example.org/", 'nip05' => 'Support@Example.COM']);
+        $cfg = $this->setUpNostr(['inboxRelays' => [self::UNREACHABLE, 'relay.example.org/'], 'nip05' => 'Support@Example.COM']);
         $this->assertTrue((bool) $cfg->enabled);
         $this->assertSame(Keys::pubkeyFromPrivate($cfg->getPrivateKey()), $cfg->pubkey);
         $this->assertStringNotContainsString($cfg->getPrivateKey(), $cfg->private_key);
@@ -97,10 +114,13 @@ class NostrTest extends FeatureTestCase
         $this->assertSame('support@example.com', $cfg->nip05);
 
         // Enabling needs relays.
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'save', 'enabled' => '1', 'inbox_relays' => ''])
-            ->assertSessionHasErrors('inbox_relays');
+        $this->assertSame(['inboxRelays'], $this->changeNostr(['isEnabled' => true, 'inboxRelays' => []])['properties']);
 
-        $this->actingAs($this->admin)->get($this->settingsUrl())->assertSee($cfg->getNpub())->assertSee('https://example.com/.well-known/nostr.json');
+        $nostr = $this->nostrPage();
+        $this->assertSame([$cfg->getNpub(), 'support@example.com', false], [$nostr['identity']['npub'], $nostr['identity']['address'], $nostr['identity']['isAddressServedHere']]);
+        $this->assertSame('https://example.com/.well-known/nostr.json', $nostr['nip05File']['url']);
+        $this->assertSame(['support' => $cfg->pubkey], json_decode($nostr['nip05File']['json'], true)['names']);
+        $this->assertStringNotContainsString($cfg->getPrivateKey(), json_encode($nostr));
 
         // NIP-05.
         $json = $this->getJson('/.well-known/nostr.json?name=support')->assertStatus(200)->assertHeader('Access-Control-Allow-Origin', '*')->json();
@@ -114,15 +134,15 @@ class NostrTest extends FeatureTestCase
         $first = $cfg->pubkey;
         $first_private = $cfg->getPrivateKey();
 
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'generate'])->assertSessionHas('flash_error_floating');
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'replace', 'password' => 'wrong', 'confirm' => 'REPLACE']);
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'replace', 'password' => 'correct horse', 'confirm' => 'replace please']);
+        $this->assertNotNull($this->nostr('generateKey')['error']);
+        $this->nostr('replaceKey', ['password' => 'wrong', 'confirm' => 'REPLACE']);
+        $this->nostr('replaceKey', ['password' => 'correct horse', 'confirm' => 'replace please']);
         $this->assertSame($first, NostrMailbox::forMailbox($this->mailbox->id, false)->pubkey);
 
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'reveal'])->assertSessionMissing('nostr_reveal_nsec');
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'reveal', 'password' => 'correct horse'])->assertSessionHas('nostr_reveal_nsec', $cfg->getNsec());
+        $this->assertNotNull($this->nostr('revealKey')['error']);
+        $this->assertSame(['nsec' => $cfg->getNsec(), 'error' => null], $this->nostr('revealKey', ['password' => 'correct horse']));
 
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'replace', 'password' => 'correct horse', 'confirm' => ' replace ']);
+        $this->assertNull($this->nostr('replaceKey', ['password' => 'correct horse', 'confirm' => ' replace '])['error']);
         $cfg = NostrMailbox::forMailbox($this->mailbox->id, false);
         $this->assertNotSame($first, $cfg->pubkey);
         $retired = $cfg->getRetiredKeys();
@@ -133,9 +153,9 @@ class NostrTest extends FeatureTestCase
         // Messages to the retired key still arrive; deleting it needs the password and DELETE.
         $thread = $this->receive($cfg, 'To your old key', [['p', $first]]);
         $this->assertNotNull($thread);
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'delete_key', 'key_id' => $retired[0]->id, 'password' => 'correct horse', 'confirm' => 'nope']);
+        $this->nostr('deleteRetiredKey', ['keyId' => (string) $retired[0]->id, 'password' => 'correct horse', 'confirm' => 'nope']);
         $this->assertCount(1, $cfg->getRetiredKeys());
-        $this->postForm($this->admin, $this->settingsUrl(), ['action' => 'delete_key', 'key_id' => $retired[0]->id, 'password' => 'correct horse', 'confirm' => 'delete']);
+        $this->nostr('deleteRetiredKey', ['keyId' => (string) $retired[0]->id, 'password' => 'correct horse', 'confirm' => 'delete']);
         $this->assertCount(0, $cfg->getRetiredKeys());
     }
 
@@ -143,11 +163,13 @@ class NostrTest extends FeatureTestCase
     {
         $this->setUpNostr();
         \Option::set('nostr.listener', null);
-        $this->actingAs($this->admin)->get($this->settingsUrl())->assertSee('Not started yet');
+        $this->assertSame('never', $this->nostrPage()['listener']['state']);
 
         ListenerStatus::write(['pid' => 4242, 'host' => 'box', 'started_at' => time() - 100, 'lifetime' => 1200, 'ends_at' => time() + 1100, 'stopped_at' => null, 'stop_reason' => null,
             'connections' => [['mailbox_id' => $this->mailbox->id, 'url' => self::UNREACHABLE, 'state' => 'reconnecting', 'since' => null, 'caught_up' => false, 'authed' => false, 'events' => 0, 'last_event_at' => null, 'error' => 'Connection refused', 'retry_in' => 20]],]);
-        $this->actingAs($this->admin)->get($this->settingsUrl())->assertSee('>Running<', false)->assertSee('Process 4242 on box')->assertSee('Connection refused');
+        $listener = $this->nostrPage()['listener'];
+        $this->assertSame(['running', '4242', 'box'], [$listener['state'], $listener['pid'], $listener['host']]);
+        $this->assertSame([self::UNREACHABLE, 'reconnecting', 'Connection refused', 20], [$listener['relays'][0]['url'], $listener['relays'][0]['state'], $listener['relays'][0]['error'], $listener['relays'][0]['retryIn']]);
         $this->assertStringContainsString('tallport:nostr-listen', $this->systemStatusText($this->admin));
     }
 
@@ -392,7 +414,7 @@ class NostrTest extends FeatureTestCase
 
     public function testAutoReplyLineItem()
     {
-        $cfg = $this->setUpNostr(['auto_reply_enabled' => '1', 'auto_reply_text' => 'Thanks, we will get back to you.']);
+        $cfg = $this->setUpNostr();
         $conversation = $this->receive($cfg, 'Hello')->conversation;
 
         // Not delivered (no relay): no line item.

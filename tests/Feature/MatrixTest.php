@@ -601,7 +601,14 @@ class MatrixTest extends FeatureTestCase
         } catch (MatrixException $e) {
             $this->assertSame('pending', $outgoing->fresh()->status);
         }
-        (new CryptoManager($identity))->approve(self::PEER, $review['fingerprint']);
+        // Approved from the mailbox's settings, as shown there.
+        $admin = $this->createAdmin();
+        $reviews = $this->mailboxApi($admin, 'MailboxMatrix/get', ['ids' => [(string) $identity->active_mailbox_id]])['list'][0]['reviews'];
+        $this->assertSame([self::PEER, $review['fingerprint']], [$reviews[0]['user'], $reviews[0]['fingerprint']]);
+        $approve = fn ($fingerprint) => $this->mailboxApi($admin, 'MailboxMatrix/approveDevices',
+            ['mailboxId' => (string) $identity->active_mailbox_id, 'reviewId' => $reviews[0]['id'], 'fingerprint' => $fingerprint]);
+        $this->assertSame('invalidArguments', $approve(str_repeat('0', 64))['error']);
+        $this->assertSame(['error' => null], $approve($review['fingerprint']));
         $this->assertSame('cancelled', $outgoing->fresh()->status);
         $this->assertSame($peer->deviceKeys()['device_id'], (new CryptoManager($identity))->trusted(self::PEER)['PHONE']['id']);
         $this->assertNull(CryptoRecord::read($identity->id, 'trust_review', self::PEER));

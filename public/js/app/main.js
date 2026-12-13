@@ -24,7 +24,7 @@ import { ChangePassword, NotificationSettings, Preferences } from './preferences
 import { ApiKeys, Security } from './security.js';
 import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMenu } from './mailboxsettings.js';
 import { MailboxEmail } from './mailboxemail.js';
-import { MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
+import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -219,6 +219,8 @@ function mountAll() {
     mountPart('[data-app-mailbox-email]', MailboxEmail, false);
     mountPart('[data-app-mailbox-web-chat]', MailboxWebChat, false);
     mountPart('[data-app-mailbox-telegram]', MailboxTelegram, false);
+    mountPart('[data-app-mailbox-matrix]', MailboxMatrix, false);
+    mountPart('[data-app-mailbox-nostr]', MailboxNostr, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

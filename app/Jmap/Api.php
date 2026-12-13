@@ -41,6 +41,24 @@ class Api
         'MailboxWebChat/newSecret' => [Types\MailboxWebChat::class, 'newSecret', Session::TALLPORT],
         'MailboxTelegram/get'      => [Types\MailboxTelegram::class, 'get', Session::TALLPORT],
         'MailboxTelegram/set'      => [Types\MailboxTelegram::class, 'set', Session::TALLPORT],
+        'MailboxMatrix/get'        => [Types\MailboxMatrix::class, 'get', Session::TALLPORT],
+        'MailboxMatrix/set'        => [Types\MailboxMatrix::class, 'set', Session::TALLPORT],
+        'MailboxMatrix/checkHomeserver' => [Types\MailboxMatrix::class, 'checkHomeserver', Session::TALLPORT],
+        'MailboxMatrix/connect'    => [Types\MailboxMatrix::class, 'connect', Session::TALLPORT],
+        'MailboxMatrix/poll'       => [Types\MailboxMatrix::class, 'poll', Session::TALLPORT],
+        'MailboxMatrix/verify'     => [Types\MailboxMatrix::class, 'verify', Session::TALLPORT],
+        'MailboxMatrix/approveDevices' => [Types\MailboxMatrix::class, 'approveDevices', Session::TALLPORT],
+        'MailboxMatrix/disconnect' => [Types\MailboxMatrix::class, 'disconnect', Session::TALLPORT],
+        'MailboxMatrix/resetDevice' => [Types\MailboxMatrix::class, 'resetDevice', Session::TALLPORT],
+        'MailboxNostr/get'         => [Types\MailboxNostr::class, 'get', Session::TALLPORT],
+        'MailboxNostr/set'         => [Types\MailboxNostr::class, 'set', Session::TALLPORT],
+        'MailboxNostr/generateKey' => [Types\MailboxNostr::class, 'generateKey', Session::TALLPORT],
+        'MailboxNostr/importKey'   => [Types\MailboxNostr::class, 'importKey', Session::TALLPORT],
+        'MailboxNostr/replaceKey'  => [Types\MailboxNostr::class, 'replaceKey', Session::TALLPORT],
+        'MailboxNostr/revealKey'   => [Types\MailboxNostr::class, 'revealKey', Session::TALLPORT],
+        'MailboxNostr/deleteRetiredKey' => [Types\MailboxNostr::class, 'deleteRetiredKey', Session::TALLPORT],
+        'MailboxNostr/checkRelays' => [Types\MailboxNostr::class, 'checkRelays', Session::TALLPORT],
+        'MailboxNostr/announce'    => [Types\MailboxNostr::class, 'announce', Session::TALLPORT],
         'Composer/get'         => [Types\Composers::class, 'get', Session::TALLPORT],
         'Details/get'          => [Types\Details::class, 'get', Session::TALLPORT],
         'Details/set'          => [Types\Details::class, 'set', Session::TALLPORT],
@@ -135,9 +153,10 @@ class Api
     }
 
     /**
-     * The response to a request's body: [HTTP status, data].
+     * The response to a request's body: [HTTP status, data]. The body may hold a password, so it
+     * never shows in a logged trace.
      */
-    public function handle($body)
+    public function handle(#[\SensitiveParameter] $body)
     {
         [$status, $request] = $this->request($body);
 
@@ -147,7 +166,7 @@ class Api
     /**
      * A request's body checked: [null, the request], or a problem: [400, data].
      */
-    public function request($body)
+    public function request(#[\SensitiveParameter] $body)
     {
         if (strlen($body) > Session::MAX_SIZE_REQUEST) {
             return $this->problem('urn:ietf:params:jmap:error:limit', 'The request is too large.', ['limit' => 'maxSizeRequest']);
@@ -192,7 +211,7 @@ class Api
      * A checked request's response, its calls in order: [200, data]. $keep_alive is called now
      * and then while a method waits.
      */
-    public function run(array $request, ?callable $keep_alive = null)
+    public function run(#[\SensitiveParameter] array $request, ?callable $keep_alive = null)
     {
         $this->keep_alive = $keep_alive;
         $responses = [];
@@ -215,7 +234,7 @@ class Api
         return [200, $response];
     }
 
-    protected function call($name, array $arguments, array $using)
+    protected function call($name, #[\SensitiveParameter] array $arguments, array $using)
     {
         $method = self::METHODS[$name] ?? null;
         if (!$method || !in_array($method[2], $using, true)) {

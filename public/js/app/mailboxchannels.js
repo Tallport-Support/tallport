@@ -1,19 +1,21 @@
 import { html } from 'htm/preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { AccentPicker, Alert, Button, CopyButton, Field, FormSection, Switch, Checkbox, confirm } from 'fruitui/preact';
+import {
+    AccentPicker, Alert, Badge, Button, CopyButton, Dialog, Disclosure, Field, FormSection, Segment, Segmented, Switch, Checkbox, confirm,
+} from 'fruitui/preact';
 import { label } from './config.js';
 import { api, byId, result } from './api.js';
 import { described, go, loadSettings, settings, toast, why } from './mailboxsettings.js';
-import { full } from './time.js';
+import { full, relative } from './time.js';
 
 /*
  * A mailbox's channels besides Email (App\Misc\BrowserApp::mailboxSettingsData(): the channel's
- * settings as 'channel'): Website Chat and Telegram, each saved with its button, with
- * MailboxWebChat/get, /set, /newSecret and MailboxTelegram/get, /set.
+ * settings as 'channel'): Website Chat, Telegram and Nostr, each saved with its button, and Matrix,
+ * signed in to; with MailboxWebChat/*, MailboxTelegram/*, MailboxMatrix/* and MailboxNostr/*.
  */
 
-/** The open channel's settings (MailboxWebChat/get or MailboxTelegram/get). */
+/** The open channel's settings (MailboxWebChat/get, MailboxTelegram/get, MailboxMatrix/get or MailboxNostr/get). */
 const channel = signal(null);
 let channelFrom = null;
 
@@ -56,6 +58,30 @@ async function save(type, patch) {
         return { refused: { description: label('error_occurred') }, updated: null };
     }
 }
+
+/**
+ * Runs one of the channel's methods (type: MailboxMatrix or MailboxNostr) for the mailbox and gets
+ * the channel again: its answer, or why it failed ({ error }).
+ */
+async function act(type, method, args = {}) {
+    const id = channel.value.id;
+    try {
+        const answers = await api([
+            [type + '/' + method, { mailboxId: id, ...args }, 'r'],
+            [type + '/get', { ids: [id] }, 'g'],
+        ]);
+        const saved = result(answers, 'g').list[0];
+        if (saved) {
+            channel.value = saved;
+        }
+        return result(answers, 'r');
+    } catch (error) {
+        return { error: label('error_occurred') };
+    }
+}
+
+/** A row of facts: its name, and its value on the right. */
+const Fact = ({ name, children }) => html`<div class="f-form-row"><span>${name}</span><span class="f-form-row__value">${children}</span></div>`;
 
 const copyMessages = () => ({ copy: label('copy'), copied: label('copied'), failed: label('copy_failed') });
 
@@ -269,5 +295,530 @@ function Connection({ connection, enabled }) {
             <br />
             ${connection.receiving ? html`${label('receiving')}.${connection.pendingMessages ? ` ${label('messages_waiting')}: ${connection.pendingMessages}.` : ''}` : label('not_receiving')}
             ${connection.lastError && html`<br />${label('last_error')} (${full(connection.lastErrorAt)}): ${connection.lastError}`}`}
+    <//>`;
+}
+
+/**
+ * Matrix: signing in (the homeserver, checked first, then the account and its password), then the
+ * account, turned off or on at once, a device verification and device keys to review; synced every
+ * few seconds while the page is open.
+ */
+export function MailboxMatrix() {
+    const data = load();
+    const matrix = channel.value;
+    const [error, setError] = useState(null);
+    const [busy, setBusy] = useState(null);
+    const status = matrix && matrix.account ? matrix.account.status : null;
+    useEffect(() => {
+        if (status !== 'ready' && status !== 'verification') {
+            return undefined;
+        }
+        const timer = setInterval(() => {
+            if (!document.hidden) {
+                act('MailboxMatrix', 'poll').then(answer => answer.error && setError(answer.error));
+            }
+        }, 5000);
+        return () => clearInterval(timer);
+    }, [status]);
+    if (!data || !matrix || matrix.homeserver === undefined) {
+        return null;
+    }
+    const perform = async (name, method, args) => {
+        setBusy(name);
+        const answer = await act('MailboxMatrix', method, args);
+        setBusy(null);
+        setError(answer.error || null);
+        return answer;
+    };
+    const problem = error || matrix.problem;
+    return html`<div class="settings-form">
+        <p class="f-help">${label('matrix_help')}</p>
+        ${problem && html`<${Alert} tone="danger" role="alert">${problem}<//>`}
+        ${matrix.account
+            ? html`<${MatrixAccount} matrix=${matrix} perform=${perform} busy=${busy} />`
+            : html`<${MatrixLogin} key=${matrix.matrixUser} matrix=${matrix} perform=${perform} busy=${busy} clearError=${() => setError(null)} />`}
+        <${AutomaticMessages} rows=${matrix.automaticMessages} />
+    </div>`;
+}
+
+/** Signing in: the homeserver, checked (Next), then the account and its password, sent only to the checked homeserver. */
+function MatrixLogin({ matrix, perform, busy, clearError }) {
+    const [homeserver, setHomeserver] = useState(matrix.homeserver);
+    const [checked, setChecked] = useState(null);
+    const [user, setUser] = useState(matrix.matrixUser);
+    const [password, setPassword] = useState('');
+    const check = async event => {
+        event.preventDefault();
+        const answer = await perform('check', 'checkHomeserver', { homeserver });
+        if (!answer.error && answer.homeserver) {
+            setChecked(answer.homeserver);
+        }
+    };
+    const connect = async event => {
+        event.preventDefault();
+        await perform('connect', 'connect', { homeserver: checked, user, password });
+        setPassword('');
+    };
+    if (!checked) {
+        return html`<form class="settings-form" onSubmit=${check}>
+            <${FormSection}>
+                <${Field} label=${label('homeserver_url')} for="matrix_homeserver" layout="row">
+                    <input class="f-input" id="matrix_homeserver" inputMode="url" placeholder="matrix.example.org" required maxLength="1024" value=${homeserver}
+                        onInput=${event => setHomeserver(event.currentTarget.value)} />
+                <//>
+            <//>
+            <footer class="f-form-row settings-form__actions">
+                <${Button} type="submit" variant="primary" aria-busy=${busy === 'check' ? 'true' : undefined}>${label('next')}<//>
+            </footer>
+        </form>`;
+    }
+    return html`<form class="settings-form" onSubmit=${connect}>
+        <${FormSection}>
+            <div class="f-form-row">
+                <span>${label('homeserver_url')}</span>
+                <span class="f-row"><span class="f-form-row__value">${checked}</span>
+                    <${Button} size="small" onClick=${() => { setChecked(null); clearError(); }}>${label('change')}<//></span>
+            </div>
+            <${Field} label=${label('matrix_account')} for="matrix_user" layout="row">
+                <input class="f-input" id="matrix_user" placeholder="support / @support:example.org" autocomplete="username" required maxLength="255" autoFocus
+                    value=${user} onInput=${event => setUser(event.currentTarget.value)} />
+            <//>
+            <${Field} label=${label('password')} for="matrix_password" layout="row">
+                <input type="password" class="f-input" id="matrix_password" autocomplete="current-password" required value=${password}
+                    onInput=${event => setPassword(event.currentTarget.value)} />
+            <//>
+        <//>
+        <footer class="f-form-row settings-form__actions">
+            <${Button} type="submit" variant="primary" aria-busy=${busy === 'connect' ? 'true' : undefined}>${label('connect')}<//>
+        </footer>
+    </form>`;
+}
+
+/** The connected account: on or off, this device, a verification under way, keys to review, and signing out or a new device. */
+function MatrixAccount({ matrix, perform, busy }) {
+    const account = matrix.account;
+    const verification = matrix.verification;
+    const enable = async event => {
+        const { refused } = await save('MailboxMatrix', { isEnabled: event.currentTarget.checked });
+        if (refused) {
+            toast(why(refused), 'danger');
+        }
+    };
+    const reset = async () => {
+        if (await confirm({ title: label('reset_confirm'), confirm: label('reset_device'), tone: 'danger' })) {
+            perform('reset', 'resetDevice');
+        }
+    };
+    const verify = action => perform(action, 'verify', { action, transaction: verification.transaction });
+    const state = account.status === 'disabled' ? label('disabled') : account.isReady ? label('connected') : label('verify_device');
+    return html`
+        <${FormSection} footer=${account.status === 'verification' ? label('unverified_help') : null}>
+            <${Field} label=${label('enabled')} for="matrix_enabled" layout="row">
+                <${Switch} id="matrix_enabled" checked=${account.status !== 'disabled'} onChange=${enable} />
+            <//>
+            <${Fact} name=${label('matrix_account')}>${account.userId}<//>
+            <${Fact} name=${label('homeserver_url')}>${account.homeserver}<//>
+            <${Fact} name=${label('status')}><${Badge} tone=${account.isVerified ? 'success' : 'warning'}>${state}<//><//>
+            <${Fact} name=${label('device')}><code>${account.deviceId}</code><//>
+            ${account.fingerprint && html`<${Fact} name="Ed25519"><code>${account.fingerprint}</code><//>`}
+            ${account.lastSyncedAt && html`<${Fact} name=${label('last_sync')}>${relative(account.lastSyncedAt)}<//>`}
+        <//>
+        ${account.status === 'verification' && html`<${FormSection} title=${label('verify_device')} level=${3} footer=${label('verify_from_client')}>
+            ${verification && html`
+                <${Fact} name=${label('device')}><code>${verification.peer}</code><//>
+                ${verification.phase === 'requested' ? html`<div class="f-form-row">
+                    <span class="f-row">
+                        <${Button} size="small" variant="primary" aria-busy=${busy === 'accept' ? 'true' : undefined} onClick=${() => verify('accept')}>${label('accept')}<//>
+                        <${Button} size="small" aria-busy=${busy === 'cancel' ? 'true' : undefined} onClick=${() => verify('cancel')}>${label('cancel')}<//>
+                    </span>
+                </div>` : verification.numbers && !verification.confirmed ? html`<div class="f-form-row">
+                    <div>
+                        <span>${label('compare_numbers')}</span>
+                        <p class="f-title-2">${verification.numbers.join(' — ')}</p>
+                    </div>
+                    <span class="f-row">
+                        <${Button} size="small" variant="primary" aria-busy=${busy === 'confirm' ? 'true' : undefined} onClick=${() => verify('confirm')}>${label('numbers_match')}<//>
+                        <${Button} size="small" aria-busy=${busy === 'cancel' ? 'true' : undefined} onClick=${() => verify('cancel')}>${label('cancel')}<//>
+                    </span>
+                </div>` : html`<div class="f-form-row">
+                    <span>${label('waiting_client')}</span>
+                    <${Button} size="small" aria-busy=${busy === 'cancel' ? 'true' : undefined} onClick=${() => verify('cancel')}>${label('cancel')}<//>
+                </div>`}`}
+        <//>`}
+        ${matrix.reviews.map(review => html`<${FormSection} key=${review.id} title=${label('review_keys')} level=${3} footer=${label('review_help')}>
+            <${Fact} name=${label('matrix_account')}>${review.user}<//>
+            <div class="f-form-row"><code class="channel-key">${review.master}</code></div>
+            ${review.devices.map(device => html`<div class="f-form-row" key=${device.id}>
+                <div>
+                    <span>${device.id}</span>
+                    <p class="f-help">Ed25519: <code class="channel-key">${device.signing}</code></p>
+                    <p class="f-help">Curve25519: <code class="channel-key">${device.curve}</code></p>
+                </div>
+            </div>`)}
+            <div class="f-form-row">
+                <${Button} size="small" aria-busy=${busy === 'review' + review.id ? 'true' : undefined}
+                    onClick=${() => perform('review' + review.id, 'approveDevices', { reviewId: review.id, fingerprint: review.fingerprint })}>${label('checked_keys')}<//>
+            </div>
+        <//>`)}
+        <${FormSection} footer=${label('reset_help')}>
+            <div class="f-form-row">
+                <span class="f-row">
+                    <${Button} size="small" aria-busy=${busy === 'disconnect' ? 'true' : undefined} onClick=${() => perform('disconnect', 'disconnect')}>${label('disconnect')}<//>
+                    <${Button} size="small" variant="danger" aria-busy=${busy === 'reset' ? 'true' : undefined} onClick=${reset}>${label('reset_device')}<//>
+                </span>
+            </div>
+        <//>`;
+}
+
+const LISTENER = {
+    running: ['success', 'running'], restarting: ['accent', 'restarting'], stale: ['danger', 'not_responding'], stopped: ['danger', 'stopped'],
+    never: ['warning', 'not_started'], disabled: ['neutral', 'off'],
+};
+const RELAY = { connected: ['success', 'relay_connected'], connecting: ['warning', 'relay_connecting'], reconnecting: ['warning', 'relay_reconnecting'], none: ['neutral', 'relay_none'] };
+
+/** The form for the channel's settings as saved: relays one per line. */
+const nostrForm = nostr => ({
+    isEnabled: nostr.isEnabled, inboxRelays: nostr.inboxRelays.join('\n'), announceRelays: nostr.announceRelays.join('\n'),
+    profileName: nostr.profileName, profileAbout: nostr.profileAbout, nip05: nostr.nip05,
+});
+
+/**
+ * Nostr: the mailbox's identity, the relay listener (and what each relay holds, when checked), its
+ * keys (each change asks for the user's password), and its settings, saved with the button.
+ */
+export function MailboxNostr() {
+    const data = load();
+    const nostr = channel.value;
+    const [form, setForm] = useState(() => (nostr && nostr.isEnabled !== undefined ? nostrForm(nostr) : null));
+    const [errors, setErrors] = useState({});
+    const [busy, setBusy] = useState(null);
+    const [notice, setNotice] = useState(null);
+    const [nsec, setNsec] = useState(null);
+    const [checked, setChecked] = useState(null);
+    const [dialog, setDialog] = useState(null);
+    if (!data || !nostr || !form) {
+        return null;
+    }
+    const set = (name, value) => setForm(previous => ({ ...previous, [name]: value }));
+    const error = name => errors[name] || null;
+    const relays = text => text.split(/[\s,]+/).filter(Boolean);
+    const submit = async event => {
+        event.preventDefault();
+        setBusy('save');
+        const { refused } = await save('MailboxNostr', {
+            isEnabled: form.isEnabled, inboxRelays: relays(form.inboxRelays), announceRelays: relays(form.announceRelays),
+            profileName: form.profileName, profileAbout: form.profileAbout, nip05: form.nip05,
+        });
+        setBusy(null);
+        setErrors(refused ? refused.messages || {} : {});
+        if (!refused) {
+            setForm(nostrForm(channel.value));
+            toast(label('settings_saved'));
+        } else if (!refused.messages) {
+            toast(why(refused), 'danger');
+        }
+    };
+    const perform = async (name, method, args) => {
+        setBusy(name);
+        const answer = await act('MailboxNostr', method, args);
+        setBusy(null);
+        return answer;
+    };
+    const announce = async () => {
+        const answer = await perform('announce', 'announce');
+        toast(answer.error || answer.message, answer.error ? 'danger' : 'success');
+    };
+    const checkRelays = async () => {
+        const answer = await perform('check', 'checkRelays');
+        if (answer.error) {
+            toast(answer.error, 'danger');
+        }
+        setChecked(answer.relays && answer.relays.length ? answer.relays : null);
+    };
+    const keyChanged = answer => {
+        setDialog(null);
+        if (answer.nsec) {
+            setNsec(answer.nsec);
+        } else {
+            setNotice(answer.message);
+        }
+    };
+    const identity = nostr.identity;
+    return html`<div class="settings-form">
+        <p class="f-help">${label('nostr_help')}</p>
+        ${identity && html`<${NostrIdentity} identity=${identity} />`}
+        <${NostrListener} nostr=${nostr} busy=${busy === 'check'} checkRelays=${checkRelays} />
+        ${checked && html`<${RelayCheck} rows=${checked} />`}
+        ${nsec && html`<${Alert} tone="warning">
+            <strong>${label('private_key')}</strong> <small>${label('private_key_note')}</small>
+            <pre class="channel-key">${nsec}</pre>
+            <${CopyButton} size="small" value=${nsec} messages=${copyMessages()}>${label('copy')}<//>
+        <//>`}
+        ${notice && html`<${Alert} tone="success" role="status">${notice}<//>`}
+        ${identity
+            ? html`<${NostrKeys} nostr=${nostr} open=${setDialog} />`
+            : html`<${FirstKey} perform=${perform} busy=${busy} done=${answer => setNotice(answer.message)} />`}
+        <form id="page-form" class="settings-form" onSubmit=${submit}>
+            <${FormSection}>
+                <${Field} label=${label('enabled')} for="nostr_enabled" layout="row" error=${error('isEnabled')}>
+                    <${Switch} id="nostr_enabled" checked=${form.isEnabled} aria-invalid=${error('isEnabled') ? 'true' : undefined}
+                        aria-describedby=${described('nostr_enabled', false, error('isEnabled'))}
+                        onChange=${event => set('isEnabled', event.currentTarget.checked)} />
+                <//>
+            <//>
+            <${FormSection} title=${label('relays')} level=${3}>
+                ${[['inboxRelays', 'nostr_inbox_relays', 'inbox_relays'], ['announceRelays', 'nostr_announce_relays', 'announce_relays']].map(([name, id, text]) => html`
+                    <${Field} key=${name} label=${label(text)} for=${id} description=${label(text + '_help')} error=${error(name)}>
+                        <textarea class="f-input f-textarea" id=${id} rows="4" placeholder="wss://" value=${form[name]} aria-invalid=${error(name) ? 'true' : undefined}
+                            aria-describedby=${described(id, true, error(name))} onInput=${event => set(name, event.currentTarget.value)}></textarea>
+                    <//>`)}
+            <//>
+            <${FormSection} title=${label('public_profile')} level=${3}>
+                <${Field} label=${label('name')} for="nostr_profile_name" layout="row" error=${error('profileName')}>
+                    <input class="f-input" id="nostr_profile_name" maxLength="255" placeholder=${settings.value ? settings.value.name : ''} value=${form.profileName}
+                        aria-invalid=${error('profileName') ? 'true' : undefined} aria-describedby=${described('nostr_profile_name', false, error('profileName'))}
+                        onInput=${event => set('profileName', event.currentTarget.value)} />
+                <//>
+                <${Field} label=${label('about')} for="nostr_profile_about" error=${error('profileAbout')}>
+                    <textarea class="f-input f-textarea" id="nostr_profile_about" rows="3" value=${form.profileAbout} aria-invalid=${error('profileAbout') ? 'true' : undefined}
+                        aria-describedby=${described('nostr_profile_about', false, error('profileAbout'))} onInput=${event => set('profileAbout', event.currentTarget.value)}></textarea>
+                <//>
+                <${Field} label=${label('address')} for="nostr_nip05" description=${label('nip05_help')} error=${error('nip05')}>
+                    <input class="f-input" id="nostr_nip05" maxLength="255" placeholder="support@yourdomain.com" value=${form.nip05} aria-invalid=${error('nip05') ? 'true' : undefined}
+                        aria-describedby=${described('nostr_nip05', true, error('nip05'))} onInput=${event => set('nip05', event.currentTarget.value)} />
+                <//>
+                ${identity && identity.addressDomain && identity.isAddressServedHere && html`<div class="f-form-row">
+                    <${Badge} tone="success">${label('served_automatically', { domain: identity.addressDomain })}<//></div>`}
+            <//>
+            ${nostr.nip05File && html`<${FormSection} title=${label('host_file', { url: nostr.nip05File.url })} level=${3} footer=${label('host_file_help')}>
+                <div class="f-form-row">
+                    <pre>${nostr.nip05File.json}</pre>
+                    <${CopyButton} size="small" value=${nostr.nip05File.json} messages=${copyMessages()}>${label('copy')}<//>
+                </div>
+            <//>`}
+            <footer class="f-form-row settings-form__actions">
+                ${identity && html`<${Button} title=${label('publish_title')} aria-busy=${busy === 'announce' ? 'true' : undefined} onClick=${announce}>${label('publish_now')}<//>`}
+                <${Button} type="submit" variant="primary" aria-busy=${busy === 'save' ? 'true' : undefined}>${label('save')}<//>
+            </footer>
+        </form>
+        <${FormSection} title=${label('how_it_works')} level=${3}>
+            ${['how_listener', 'how_customers', 'how_replies'].map(key => html`<div class="f-form-row" key=${key}><span class="f-help">${label(key)}</span></div>`)}
+        <//>
+        <${AutomaticMessages} rows=${nostr.automaticMessages} />
+        ${dialog && html`<${KeyDialog} dialog=${dialog} close=${() => setDialog(null)} done=${keyChanged} />`}
+    </div>`;
+}
+
+/** The mailbox's identity: its key, its address and where that is served, and the messages that came and went. */
+function NostrIdentity({ identity }) {
+    return html`<${FormSection} title=${label('identity')} level=${3}>
+        <${Fact} name=${label('public_key')}>
+            <code class="channel-key">${identity.npub}</code> <${CopyButton} size="small" value=${identity.npub} messages=${copyMessages()} />
+        <//>
+        <${Fact} name=${label('hex')}>
+            <small class="f-muted channel-key">${identity.pubkey}</small> <${CopyButton} size="small" value=${identity.pubkey} messages=${copyMessages()} />
+        <//>
+        ${identity.keyCreatedAt && html`<${Fact} name=${label('key_since')}>${full(identity.keyCreatedAt)}<//>`}
+        ${identity.address && html`<${Fact} name=${label('address')}>
+            ${identity.address} ${identity.isAddressServedHere ? html`<${Badge} tone="success">${label('served_here')}<//>`
+                : html`<${Badge} tone="warning">${label('needs_file', { domain: identity.addressDomain })}<//>`}
+        <//>`}
+        <${Fact} name=${label('messages')}>
+            ${label('in_out', { in: identity.received, out: identity.sent })}${identity.failed > 0 && html`, <span class="f-error nostr-inline">${label('failed_count', { failed: identity.failed })}</span>`}
+        <//>
+        <${Fact} name=${label('last_message')}>${identity.lastMessageAt ? full(identity.lastMessageAt) : label('never')}<//>
+        <${Fact} name=${label('last_announced')}>${identity.lastAnnouncedAt ? full(identity.lastAnnouncedAt) : label('never')}<//>
+    <//>`;
+}
+
+/** The relay listener: its state, the cron job, each inbox relay's connection, legacy messages and its log. */
+function NostrListener({ nostr, busy, checkRelays }) {
+    const listener = nostr.listener;
+    const [tone, text] = LISTENER[listener.state] || ['neutral', listener.state];
+    const legacy = nostr.legacy;
+    const alerts = {
+        stopped: ['danger', label('listener_stopped', { ago: relative(listener.stoppedAt), reason: listener.stopReason || '?' })],
+        stale: ['danger', label('listener_stale', { ago: relative(listener.heartbeatAt) })],
+        never: ['warning', label('listener_never')],
+    };
+    const alert = alerts[listener.state];
+    return html`
+        ${alert && html`<${Alert} tone=${alert[0]}>${alert[1]}<//>`}
+        ${listener.cronOk === false && html`<${Alert} tone="danger">${label('cron_down', { ago: relative(listener.cronLastRun) })}<//>`}
+        ${legacy && html`<${Alert} tone="warning">${label('legacy_dms', { count: legacy.count, ago: relative(legacy.lastAt), npub: legacy.from })} ${label('legacy_help')}<//>`}
+        <${FormSection} title=${label('listener')} level=${3} footer=${listener.cronOk === true ? label('cron_ran', { ago: relative(listener.cronLastRun) }) : null}>
+            <div class="f-form-row">
+                <div>
+                    <${Badge} tone=${tone}>${label(text)}<//>
+                    ${listener.state === 'disabled' && html`<p class="f-help">${label('listener_off')}</p>`}
+                    ${listener.state === 'running' && html`<p class="f-help">
+                        ${label('listener_running', { pid: listener.pid || '?', host: listener.host || '?', started: relative(listener.startedAt), ends: relative(listener.endsAt) })}
+                        ${' '}${label('last_heartbeat', { ago: relative(listener.heartbeatAt) })}</p>`}
+                    ${listener.state === 'restarting' && html`<p class="f-help">${label('listener_restarting', { ago: relative(listener.stoppedAt) })}</p>`}
+                </div>
+            </div>
+            ${listener.state !== 'disabled' && listener.relays.map(relay => html`<${ListenerRelay} key=${relay.url} relay=${relay} />`)}
+            ${listener.state !== 'disabled' && html`<div class="f-form-row">
+                <span class="f-help">${label('check_relays_help')}</span>
+                <${Button} size="small" aria-busy=${busy ? 'true' : undefined} onClick=${checkRelays}>${label('check_relays')}<//>
+            </div>`}
+            ${listener.log !== '' && html`<${Disclosure} title=${label('show_log')}>
+                <p class="f-muted">storage/logs/nostr-listen.log</p>
+                <pre class="nostr-log">${listener.log}</pre>
+            <//>`}
+        <//>`;
+}
+
+/** An inbox relay as the listener sees it: connected since, its messages, and whether it is subscribed or why not. */
+function ListenerRelay({ relay }) {
+    const [tone, text] = RELAY[relay.state] || ['neutral', relay.state];
+    const details = relay.state === 'connected'
+        ? (relay.isCaughtUp ? label('subscribed') : label('waiting_relay')) + (relay.isAuthed ? ', ' + label('authenticated') : '')
+        : relay.state === 'reconnecting' ? label('retry_in', { s: relay.retryIn ?? '?' }) : '';
+    return html`<div class="f-form-row">
+        <div>
+            <code class="channel-key">${relay.url}</code>
+            <p class="f-help">
+                ${label('messages')}: ${relay.messages}${relay.lastEventAt && ` (${label('last')} ${relative(relay.lastEventAt)})`}
+                ${details && ` · ${details}`}
+            </p>
+            ${relay.error && html`<p class="f-error">${relay.error}</p>`}
+        </div>
+        <span class="f-row">
+            ${relay.state === 'connected' && relay.since && html`<small class="f-muted">${label('since')} ${relative(relay.since)}</small>`}
+            <${Badge} tone=${tone}>${label(text)}<//>
+        </span>
+    </div>`;
+}
+
+/** What each relay holds for the mailbox (Check Relays): gift wraps, legacy messages, its profile and DM relay list. */
+function RelayCheck({ rows }) {
+    return html`<${FormSection} title=${label('check_relays')} level=${3} footer=${label('check_relays_footer')}>
+        ${rows.map(row => html`<div class="f-form-row" key=${row.url}>
+            <div>
+                <code class="channel-key">${row.url}</code>${row.isInbox && html` <small class="f-muted">${label('inbox')}</small>`}
+                <p class="f-help">
+                    ${[
+                        `${label('gift_wraps')}: ${row.wraps}`, `${label('legacy_nip04')}: ${row.legacy}`,
+                        `${label('profile')}: ${row.hasProfile ? label('found') : label('missing')}`,
+                        `${label('dm_relays')}: ${row.dmRelays === null ? label('missing') : row.dmRelays.join(' ')}`,
+                    ].join(' · ')}
+                    ${row.unseenWraps > 0 && html` <${Badge} tone="warning">${label('not_yet_received', { n: row.unseenWraps })}<//>`}
+                </p>
+                ${row.error && html`<p class="f-error">${row.error}</p>`}
+            </div>
+            <${Badge} tone=${row.ok ? 'success' : 'danger'}>${row.ok ? label('ok') : label('failed')}<//>
+        </div>`)}
+    <//>`;
+}
+
+/** The mailbox's first key: made here, or imported. */
+function FirstKey({ perform, busy, done }) {
+    const [nsec, setNsec] = useState('');
+    const [error, setError] = useState(null);
+    const run = async (name, method, args) => {
+        const answer = await perform(name, method, args);
+        setError(answer.error || null);
+        if (!answer.error) {
+            setNsec('');
+            done(answer);
+        }
+    };
+    return html`<${FormSection} title=${label('keys')} level=${3}>
+        <${Alert} tone="warning">${label('no_keypair')}<//>
+        <div class="f-form-row">
+            <${Button} variant="primary" aria-busy=${busy === 'generate' ? 'true' : undefined} onClick=${() => run('generate', 'generateKey')}>${label('generate_keypair')}<//>
+        </div>
+        <form onSubmit=${event => { event.preventDefault(); run('import', 'importKey', { nsec }); }}>
+            <${Field} label=${label('import_key')} for="nostr_nsec" description=${label('import_key_help')} error=${error}>
+                <div class="f-input-group">
+                    <input type="password" id="nostr_nsec" class="f-input" placeholder="nsec1…" autocomplete="off" required value=${nsec}
+                        aria-invalid=${error ? 'true' : undefined} aria-describedby=${described('nostr_nsec', true, error)} onInput=${event => setNsec(event.currentTarget.value)} />
+                    <${Button} type="submit" aria-busy=${busy === 'import' ? 'true' : undefined}>${label('import')}<//>
+                </div>
+            <//>
+        </form>
+    <//>`;
+}
+
+/** The keys: retired ones (each may be deleted), and showing or replacing the current one; each in a dialog asking for the password. */
+function NostrKeys({ nostr, open }) {
+    return html`<${FormSection} title=${label('keys')} level=${3} footer=${label('keys_help')}>
+        ${nostr.retiredKeys.map(key => html`<div class="f-form-row" key=${key.id}>
+            <div>
+                <span>${label('retired_key')}</span>
+                <p class="f-help"><code class="channel-key" title=${key.pubkey}>${key.npub}</code></p>
+                <p class="f-help">
+                    ${key.createdAt && `${label('used')}: ${full(key.createdAt)} · `}${key.retiredAt && `${label('retired')}: ${full(key.retiredAt)} · `}
+                    ${label('messages')}: ${key.messages}${key.lastMessageAt && ` (${label('last')} ${full(key.lastMessageAt)})`}
+                </p>
+            </div>
+            <${Button} size="small" variant="danger" onClick=${() => open({ kind: 'delete', key })}>${label('delete_key_menu')}<//>
+        </div>`)}
+        <div class="f-form-row">
+            <span class="f-row">
+                <${Button} size="small" onClick=${() => open({ kind: 'reveal' })}>${label('show_private_menu')}<//>
+                <${Button} size="small" variant="danger" onClick=${() => open({ kind: 'replace' })}>${label('replace_menu')}<//>
+            </span>
+        </div>
+    <//>`;
+}
+
+/** A change to the keys, with the user's password: showing the private key, replacing it (REPLACE typed), or deleting a retired one (DELETE typed). */
+function KeyDialog({ dialog, close, done }) {
+    const [fields, setFields] = useState({ password: '', confirm: '', nsec: '', mode: 'generate' });
+    const [error, setError] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const set = (name, value) => setFields(previous => ({ ...previous, [name]: value }));
+    const kind = dialog.kind;
+    const submit = async event => {
+        event.preventDefault();
+        setBusy(true);
+        const args = { password: fields.password };
+        if (kind !== 'reveal') {
+            args.confirm = fields.confirm;
+        }
+        if (kind === 'replace' && fields.mode === 'import') {
+            args.nsec = fields.nsec;
+        }
+        if (kind === 'delete') {
+            args.keyId = dialog.key.id;
+        }
+        const answer = await act('MailboxNostr', { reveal: 'revealKey', replace: 'replaceKey', delete: 'deleteRetiredKey' }[kind], args);
+        setBusy(false);
+        if (answer.error) {
+            setError(answer.error);
+            return;
+        }
+        done(answer);
+    };
+    const title = { reveal: label('show_private_key'), replace: label('replace_key'), delete: label('delete_retired_key') }[kind];
+    return html`<${Dialog} open onClose=${close} aria-labelledby="nostr-key-title">
+        <form onSubmit=${submit}>
+            <header class="f-dialog__header"><h2 id="nostr-key-title">${title}</h2></header>
+            <div class="f-dialog__body f-stack">
+                ${kind === 'reveal' && html`<p>${label('backup_help')}</p>`}
+                ${kind === 'replace' && html`<p>${label('replace_help')}</p>
+                    <${Segmented} legend=${label('new_key')}>
+                        <${Segment} name="nostr_replace_mode" value="generate" checked=${fields.mode === 'generate'} onChange=${() => set('mode', 'generate')}>${label('generate')}<//>
+                        <${Segment} name="nostr_replace_mode" value="import" checked=${fields.mode === 'import'} onChange=${() => set('mode', 'import')}>${label('import')}<//>
+                    <//>
+                    ${fields.mode === 'import' && html`<input type="password" class="f-input" placeholder=${label('nsec_placeholder')} aria-label=${label('import_key')} autocomplete="off"
+                        required value=${fields.nsec} onInput=${event => set('nsec', event.currentTarget.value)} />`}`}
+                ${kind === 'delete' && html`<p class="f-error">${label('unreadable_forever')}</p><p><code class="channel-key">${dialog.key.npub}</code></p>`}
+                ${error && html`<${Alert} tone="danger" role="alert">${error}<//>`}
+                <${Field} label=${label('your_password')} for="nostr_key_password">
+                    <input type="password" class="f-input" id="nostr_key_password" autocomplete="current-password" required autoFocus value=${fields.password}
+                        onInput=${event => set('password', event.currentTarget.value)} />
+                <//>
+                ${kind !== 'reveal' && html`<${Field} label=${label(kind === 'replace' ? 'type_replace' : 'type_delete')} for="nostr_key_confirm">
+                    <input class="f-input" id="nostr_key_confirm" autocomplete="off" required value=${fields.confirm} onInput=${event => set('confirm', event.currentTarget.value)} />
+                <//>`}
+            </div>
+            <footer class="f-dialog__footer">
+                <${Button} type="button" onClick=${close}>${label('cancel')}<//>
+                <${Button} type="submit" variant=${kind === 'reveal' ? 'primary' : 'danger'} aria-busy=${busy ? 'true' : undefined}>${title}<//>
+            </footer>
+        </form>
     <//>`;
 }

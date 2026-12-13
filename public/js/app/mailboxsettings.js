@@ -11,7 +11,7 @@ import { Icon } from './icons.js';
  * mailboxSettingsData()): the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
  * mailbox the list of its pages, General (saved with its button: its name and image go to customers)
  * and Permissions (saved as they change), with MailboxSettings/get and /set. Its Email is in
- * mailboxemail.js, Website Chat and Telegram in mailboxchannels.js; its other pages are still the server's.
+ * mailboxemail.js, Website Chat, Telegram, Matrix and Nostr in mailboxchannels.js; its other pages are still the server's.
  */
 
 /** Settings › Mailboxes: its data and the mailboxes, in its order. */

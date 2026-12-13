@@ -31,6 +31,17 @@ export function ago(date) {
     return hours ? config.times.h[hours] : config.times.m[Math.max(1, Math.floor(seconds / 60))];
 }
 
+/** How long ago or from now, in words, as Carbon's diffForHumans() says it ("5 minutes ago", "in 40 minutes"). */
+export function relative(date) {
+    if (!date) {
+        return '';
+    }
+    const seconds = Math.round((Date.parse(date) - Date.now()) / 1000);
+    const units = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
+    const [unit, size] = units.find(([, size]) => Math.abs(seconds) >= size) || units[units.length - 1];
+    return new Intl.RelativeTimeFormat(appConfig().locale, { numeric: 'auto' }).format(Math.trunc(seconds / size), unit);
+}
+
 /** A date and time in full, in the user's time zone and clock, as User::dateFormat() writes it ("Sep 29, 2026 23:38"). */
 export function full(date) {
     const config = appConfig();

@@ -2126,39 +2126,15 @@ h1.settings-toolbar__title {
         background: CanvasText;
     }
 }
-.nostr-facts {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 6px 16px;
-    margin: 0;
-}
-.nostr-facts dt {
-    font-weight: 600;
-}
-.nostr-facts dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-}
 .nostr-inline {
     display: inline;
-}
-.nostr-table {
-    --f-table-cell-padding: 8px 10px;
 }
 .nostr-log {
     max-height: 300px;
 }
-.nostr-password {
-    width: auto;
-    flex: 1;
-    max-width: 320px;
-}
-.nostr-delete-key > summary {
-    list-style: none;
-}
-.nostr-delete-key[open] > form {
-    margin-top: 8px;
-    min-width: 260px;
+/* A key, fingerprint or relay address on a channel's page (js/app/mailboxchannels.js): wraps anywhere. */
+.channel-key {
+    overflow-wrap: anywhere;
 }
 /* Conversation list (App\Livewire\ConversationList): FruitUI's list header above
    its own scroll area, item rows with a hidden checkbox and a star beside each. */

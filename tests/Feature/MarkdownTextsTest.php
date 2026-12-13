@@ -205,8 +205,8 @@ class MarkdownTextsTest extends FeatureTestCase
             '#<form id="mailbox-form" class="settings-form" onSubmit=\$\{submit\}>.*<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
             file_get_contents(public_path('js/app/mailboxsettings.js'))
         );
-        // So are Website Chat (what visitors see) and Telegram.
-        $this->assertSame(2, preg_match_all(
+        // So are Website Chat (what visitors see), Telegram and Nostr (its public profile).
+        $this->assertSame(3, preg_match_all(
             '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
             file_get_contents(public_path('js/app/mailboxchannels.js'))
         ));

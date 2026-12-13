@@ -132,7 +132,6 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{id}/settings/telegram', ['uses' => 'TelegramController@settings', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.telegram');
     Route::get('/mailbox/{id}/settings/matrix', ['uses' => 'MatrixController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.matrix');
     Route::get('/mailbox/{id}/settings/nostr', ['uses' => 'NostrController@mailboxSettings', 'middleware' => ['auth']])->name('mailboxes.nostr');
-    Route::post('/mailbox/{id}/settings/nostr', ['uses' => 'NostrController@mailboxSettingsSave', 'middleware' => ['auth']])->name('mailboxes.nostr.save');
     Route::get('/mailbox/{id}/settings/ai', 'MailboxesController@ai')->name('mailboxes.ai');
     Route::post('/mailbox/{id}/settings/ai', 'MailboxesController@aiSave')->name('mailboxes.ai.save');
     Route::get('/mailbox/{id}/settings/documentation', ['uses' => 'AiDocumentsController@index', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('mailboxes.documentation');

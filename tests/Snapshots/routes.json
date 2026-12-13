@@ -2183,23 +2183,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/nostr",
-        "name": "mailboxes.nostr.save",
-        "action": "NostrController@mailboxSettingsSave",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{id}/settings/permissions",

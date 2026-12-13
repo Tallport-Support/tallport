@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\MatrixSettings;
 use App\Matrix\Connection;
 use App\Matrix\Crypto\CanonicalJson;
 use App\Matrix\Crypto\DeviceKeys;
@@ -10,7 +9,6 @@ use App\Matrix\CryptoRecord;
 use App\Matrix\MatrixException;
 use App\Matrix\MatrixMailbox;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 class MatrixConnectionTest extends FeatureTestCase
@@ -71,10 +69,13 @@ class MatrixConnectionTest extends FeatureTestCase
     {
         $this->server($server);
         $mailbox = $this->createMailbox();
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $mailbox->id])
-            ->assertDontSee('matrix-password')->set('homeserver', 'matrix.example.org')->call('checkHomeserver')
-            ->assertSet('checked_homeserver', self::HOME)->assertSee('matrix-password')->set('matrix_user', 'support')
-            ->call('connect', 'private-password')->assertSet('error', false)->assertSee('Connected')->assertDontSee('Verify this device');
+        $admin = $this->createAdmin();
+        $arguments = ['mailboxId' => (string) $mailbox->id, 'homeserver' => 'matrix.example.org'];
+        $this->assertSame(['homeserver' => self::HOME, 'error' => null], $this->mailboxApi($admin, 'MailboxMatrix/checkHomeserver', $arguments));
+        $answer = $this->mailboxApi($admin, 'MailboxMatrix/connect', ['homeserver' => self::HOME, 'user' => 'support', 'password' => 'private-password'] + $arguments);
+        $this->assertSame(['connected' => true, 'error' => null], $answer);
+        $account = $this->mailboxApi($admin, 'MailboxMatrix/get', ['ids' => [(string) $mailbox->id]])['list'][0]['account'];
+        $this->assertSame(['ready', true, true], [$account['status'], $account['isReady'], $account['isVerified']]);
         $identity = MatrixMailbox::forMailbox($mailbox->id);
         $this->assertSame(self::USER, $identity->user_id);
         $this->assertSame(self::HOME, $identity->homeserver);
@@ -149,8 +150,8 @@ class MatrixConnectionTest extends FeatureTestCase
         $this->assertSame($master, $server['master_keys']);
         $this->assertNull(CryptoRecord::read($identity->id, 'cross_signing', 'identity'));
         $this->assertCount(1, Http::recorded(fn ($request) => str_ends_with($request->url(), '/keys/device_signing/upload')));
-        Livewire::actingAs($this->createAdmin())->test(MatrixSettings::class, ['mailbox_id' => $identity->mailbox_id])
-            ->assertSee('Connected')->assertSee('This device is unverified. You can still send and receive messages.');
+        $account = $this->mailboxApi($this->createAdmin(), 'MailboxMatrix/get', ['ids' => [(string) $identity->mailbox_id]])['list'][0]['account'];
+        $this->assertSame(['verification', true, false], [$account['status'], $account['isReady'], $account['isVerified']]);
         $this->assertTrue($again->isReady());
         $this->assertFalse($again->isVerified());
         $devices = (new \App\Matrix\CryptoManager($again))->trusted(self::USER);

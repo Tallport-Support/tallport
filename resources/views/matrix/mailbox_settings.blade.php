@@ -1,12 +1,9 @@
 @extends('mailboxes/layout_page')
-@section('page_width', 'narrow')
-@section('title_full', 'Matrix - '.$mailbox->name)
+
+@section('body_attrs')@parent data-mailbox_id="{{ $mailbox->id }}"@endsection
+
+{{-- A mailbox's Matrix account (App\Matrix): signing in, the account, its device verification and
+     keys to review; drawn in the browser (js/app/mailboxchannels.js). --}}
 @section('content')
-    <div class="page-content">
-        <livewire:matrix-settings :mailbox_id="$mailbox->id" />
-        {{-- What the bot says by itself: the mailbox's greeting (when it joins a chat) and auto reply, or its own. --}}
-        @if (App\Matrix\MatrixMailbox::forMailbox($mailbox->id))
-            @include('mailboxes/partials/message_links', ['key' => 'matrix'])
-        @endif
-    </div>
+    <div class="mailbox-settings-host" data-app-mailbox-matrix></div>
 @endsection
