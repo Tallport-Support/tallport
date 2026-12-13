@@ -195,6 +195,8 @@ class WebChatTest extends FeatureTestCase
      */
     public function testRepliesWaitForTheMailboxsUndoSend()
     {
+        // The reply's time is in whole seconds: the travels below start from one.
+        $this->freezeSecond();
         $token = $this->visitorToken();
         $this->api('POST', '/t/m', ['body' => 'Hello'], $token)->assertOk();
         $conversation = Visitor::firstOrFail()->conversation;
