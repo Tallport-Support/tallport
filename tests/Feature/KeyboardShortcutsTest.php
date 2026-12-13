@@ -19,11 +19,8 @@ class KeyboardShortcutsTest extends FeatureTestCase
             ->assertSee('data-fruit-dialog="keyboard-shortcuts"', false)
             ->assertSee('[data-fruit-dialog=keyboard-shortcuts]', false);
 
-        $this->get(route('own.preferences'))->assertSee('name="keyboard_shortcuts"', false);
-        \Session::start();
-        $this->post(route('users.preferences.save', ['id' => $user->id]), [
-            '_token' => csrf_token(), 'keyboard_shortcuts_shown' => 1,
-        ])->assertRedirect();
+        $this->assertTrue($this->preferencesPage($this->get(route('own.preferences')))['preferences']['list'][0]['keyboardShortcuts']);
+        $this->assertNull($this->changePreferences($user, ['keyboardShortcuts' => false]));
         $this->assertFalse($user->fresh()->hasKeyboardShortcuts());
 
         $this->actingAs($user->fresh())->get(route('mailboxes.view', ['id' => $mailbox->id]))

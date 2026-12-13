@@ -194,10 +194,8 @@ class SubscriptionTest extends FeatureTestCase
         $this->assertTrue(Subscription::where(['user_id' => $this->agent->id, 'medium' => Subscription::MEDIUM_EMAIL])->exists());
         $this->assertEquals([Subscription::MEDIUM_EMAIL => [Subscription::EVENT_NEW_CONVERSATION]], \Option::get('subscription_defaults'));
 
-        $this->actingAs($this->agent)->get(route('own.notifications'))
-            ->assertOk()
-            ->assertSee('name="subscriptions['.Subscription::MEDIUM_BROWSER.'][]"', false)
-            ->assertDontSee('subscriptions-mobile', false)
-            ->assertDontSee('name="subscriptions[3][]"', false);
+        $page = $this->preferencesPage($this->actingAs($this->agent)->get(route('own.notifications')));
+        $this->assertSame('notifications', $page['page']);
+        $this->assertSame(['email', 'browser'], array_keys($page['preferences']['list'][0]['notifications']));
     }
 }

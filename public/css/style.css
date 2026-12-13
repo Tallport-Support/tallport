@@ -507,9 +507,6 @@ label.disabled {
 .subs-cb {
     text-align: center;
 }
-.user-subscriptions {
-    margin-bottom: 30px;
-}
 .subscriptions-table {
     --f-table-cell-padding: 8px 10px;
 }
@@ -546,7 +543,8 @@ label.disabled {
  * the page spaces the sections.
  */
 .modules-host,
-.accounts-host {
+.accounts-host,
+.preferences-host {
     display: contents;
 }
 /* A module's logo in its row: a rounded square, as app icons are. */
@@ -720,16 +718,6 @@ label.disabled {
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
-}
-/* Preferences: the accent picker, off while the installation's accent is used. */
-.accent-choice {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-.accent-choice:disabled {
-    opacity: .5;
 }
 /* The sign-in pages' default banner: Tallport's mark and name. */
 .banner__default {

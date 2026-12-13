@@ -39,12 +39,11 @@ class MarkdownRepliesTest extends FeatureTestCase
 
     public function testThePreference()
     {
-        $this->actingAs($this->agent)->get(route('own.preferences'))->assertSee('name="reply_editor"', false);
-        \Session::start();
-        $this->post(route('users.preferences.save', ['id' => $this->agent->id]), ['_token' => csrf_token(), 'reply_editor' => 'markdown'])->assertRedirect();
+        $this->assertSame('rich', $this->preferencesPage($this->actingAs($this->agent)->get(route('own.preferences')))['preferences']['list'][0]['replyEditor']);
+        $this->assertNull($this->changePreferences($this->agent, ['replyEditor' => 'markdown']));
         $this->assertTrue($this->agent->fresh()->markdown_replies);
-        $this->post(route('users.preferences.save', ['id' => $this->agent->id]), ['_token' => csrf_token(), 'reply_editor' => 'html'])->assertSessionHasErrors('reply_editor');
-        $this->post(route('users.preferences.save', ['id' => $this->agent->id]), ['_token' => csrf_token(), 'reply_editor' => 'rich']);
+        $this->assertSame(['replyEditor'], $this->changePreferences($this->agent, ['replyEditor' => 'html'])['properties']);
+        $this->changePreferences($this->agent, ['replyEditor' => 'rich']);
         $this->assertFalse($this->agent->fresh()->markdown_replies);
     }
 

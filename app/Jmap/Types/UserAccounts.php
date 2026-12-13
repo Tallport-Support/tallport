@@ -9,6 +9,7 @@ use App\Jmap\SetError;
 use App\Mailbox;
 use App\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Validator;
 
@@ -161,6 +162,43 @@ class UserAccounts extends Type
         }
 
         return $this->sent($sent, $sent ? __('Password reset email has been sent') : __('Error occurred. Please try again later.'));
+    }
+
+    /**
+     * Changes the signed-in user's own password: the current one goes with the new one, typed
+     * twice. Answers whether it changed, and otherwise why ({argument: message}).
+     */
+    public function changePassword(array $arguments)
+    {
+        $user = $this->user;
+        $given = [
+            'currentPassword'       => $arguments['currentPassword'] ?? null,
+            'password'              => $arguments['password'] ?? null,
+            'password_confirmation' => $arguments['passwordConfirmation'] ?? null,
+        ];
+        $validator = Validator::make($given, [
+            'currentPassword' => 'required|string',
+            'password'        => 'required|string|min:8|confirmed',
+        ], [], ['currentPassword' => __('Current Password'), 'password' => __('New Password')]);
+        $validator->after(function ($validator) use ($user, $given) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+            if (!Hash::check($given['currentPassword'], $user->password)) {
+                $validator->errors()->add('currentPassword', __('This password is incorrect.'));
+            } elseif (Hash::check($given['password'], $user->password)) {
+                $validator->errors()->add('password', __('The new password is the same as the old password.'));
+            }
+        });
+        if ($validator->fails()) {
+            return ['accountId' => Session::ACCOUNT_ID, 'changed' => false, 'messages' => array_map(fn ($errors) => $errors[0], $validator->errors()->toArray())];
+        }
+
+        $user->password = bcrypt($given['password']);
+        $user->save();
+        $user->sendPasswordChanged();
+
+        return ['accountId' => Session::ACCOUNT_ID, 'changed' => true, 'messages' => []];
     }
 
     /**

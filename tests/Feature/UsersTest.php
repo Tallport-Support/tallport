@@ -609,53 +609,62 @@ class UsersTest extends FeatureTestCase
     public function testNotificationSettingsReplaceSubscriptions()
     {
         $agent = $this->createUser();
+        // A module's own medium stays as it is.
+        Subscription::insert(['user_id' => $agent->id, 'medium' => Subscription::MEDIUM_MENU, 'event' => Subscription::EVENT_NEW_CONVERSATION]);
 
-        $this->postForm($agent, '/users/notifications/'.$agent->id, [
-            'subscriptions' => [Subscription::MEDIUM_EMAIL => [Subscription::EVENT_TYPE_NEW]],
-        ])->assertRedirect(route('own.notifications'));
+        $this->assertNull($this->changePreferences($agent, ['notifications' => [
+            'email' => [Subscription::EVENT_NEW_CONVERSATION], 'browser' => [],
+        ]]));
+        $subscriptions = fn () => Subscription::where('user_id', $agent->id)->orderBy('medium')->get()->map(fn ($s) => [$s->medium, $s->event])->all();
+        $this->assertEquals([
+            [Subscription::MEDIUM_EMAIL, Subscription::EVENT_NEW_CONVERSATION], [Subscription::MEDIUM_MENU, Subscription::EVENT_NEW_CONVERSATION],
+        ], $subscriptions());
+        // Saved as it changes: a medium given replaces what it had, the others stay.
+        $this->assertNull($this->changePreferences($agent, ['notifications' => ['browser' => [Subscription::EVENT_NEW_CONVERSATION, Subscription::EVENT_USER_REPLIED_TO_MY]]]));
+        $this->assertSame(['email' => [Subscription::EVENT_NEW_CONVERSATION], 'browser' => [Subscription::EVENT_NEW_CONVERSATION, Subscription::EVENT_USER_REPLIED_TO_MY]], $this->preferences($agent)['notifications']);
+        $this->assertCount(4, $subscriptions());
+        // Only the table's events and mediums.
+        foreach ([['email' => [99]], ['menu' => []], ['email' => ['1']], ['email' => 1]] as $refused) {
+            $this->assertSame(['notifications'], $this->changePreferences($agent, ['notifications' => $refused])['properties'], json_encode($refused));
+        }
+        $this->assertCount(4, $subscriptions());
 
-        $this->assertEquals(
-            [[Subscription::MEDIUM_EMAIL, Subscription::EVENT_TYPE_NEW]],
-            Subscription::where('user_id', $agent->id)->get()->map(function ($s) {
-                return [$s->medium, $s->event];
-            })->all()
-        );
-        // Saved as it changes: the whole form, in the background.
-        $this->assertSame('success', $this->postAjax($agent, '/users/notifications/'.$agent->id, [
-            'subscriptions' => [Subscription::MEDIUM_BROWSER => [Subscription::EVENT_TYPE_NEW]],
-        ])->json('status'));
-        $this->assertSame([Subscription::MEDIUM_BROWSER], Subscription::where('user_id', $agent->id)->pluck('medium')->all());
-        $this->actingAs($agent)->get(route('own.notifications'))->assertOk()
-            ->assertSee('Tallport.autoSave($el)', false)->assertDontSee('Save Notifications')->assertDontSee('>Users</h2>', false);
-
-        // Each checkbox named by its column and row, as a screen reader reads it.
-        $this->actingAs($agent)->get(route('own.notifications'))
-            ->assertSee('<span id="subs-medium-email">Email</span>', false)
-            ->assertSee('<th scope="row" id="subs-event-'.Subscription::EVENT_NEW_CONVERSATION.'">There is a new conversation</th>', false)
-            ->assertSee('aria-labelledby="subs-medium-browser subs-event-'.Subscription::EVENT_NEW_CONVERSATION.'"', false);
+        // The page: the table's rows in their groups, its words; no Users level.
+        $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.notifications'))->assertDontSee('>Users</h2>', false));
+        $this->assertSame([Subscription::EVENT_NEW_CONVERSATION, Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CONVERSATION_ASSIGNED, Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED], $page['preferences']['choices']['events']['general']);
+        $this->assertSame('There is a new conversation', $page['labels']['event_'.Subscription::EVENT_NEW_CONVERSATION]);
+        $this->assertSame('Notify me when another '.config('app.name').' user replies or adds a note…', $page['labels']['notify_user']);
+        $this->assertSame(asset('img/enable-push.png'), $page['urls']['enablePush']);
 
         // Nobody sets another person's.
         $this->actingAs($this->admin)->get('/users/notifications/'.$agent->id)->assertForbidden();
-        $this->postForm($this->admin, '/users/notifications/'.$agent->id, ['subscriptions' => []])->assertForbidden();
     }
 
     public function testChangeOwnPassword()
     {
         $agent = $this->createUser(['password' => \Hash::make('old-password')]);
+        $change = fn ($current, $password, $confirmation = null) => $this->accountApi($agent, 'UserAccount/changePassword', [
+            'currentPassword' => $current, 'password' => $password, 'passwordConfirmation' => $confirmation ?? $password,
+        ]);
 
-        $this->postForm($agent, '/users/password/'.$agent->id, [
-            'password_current' => 'wrong-password', 'password' => 'new-password', 'password_confirmation' => 'new-password',
-        ])->assertSessionHasErrors('password_current');
+        $this->assertSame(['accountId' => 'helpdesk', 'changed' => false, 'messages' => ['currentPassword' => 'This password is incorrect.']], $change('wrong-password', 'new-password'));
+        $this->assertSame(['password'], array_keys($change('old-password', 'new-password', 'other-password')['messages']));
+        $this->assertSame(['password'], array_keys($change('old-password', 'short')['messages']));
+        $this->assertSame(['currentPassword'], array_keys($change(null, 'new-password')['messages']));
         $this->assertTrue(\Hash::check('old-password', $agent->fresh()->password));
+        $this->assertCount(0, $this->sentEmailsTo($agent->email));
 
-        $this->postForm($agent, '/users/password/'.$agent->id, [
-            'password_current' => 'old-password', 'password' => 'new-password', 'password_confirmation' => 'new-password',
-        ])->assertRedirect(route('own.profile'));
+        $this->assertSame(['accountId' => 'helpdesk', 'changed' => true, 'messages' => []], $change('old-password', 'new-password'));
         $this->assertTrue(\Hash::check('new-password', $agent->fresh()->password));
 
         $emails = $this->sentEmailsTo($agent->email);
         $this->assertCount(1, $emails);
         $this->assertSame('Password Changed', $emails[0]->getSubject());
+
+        // The page: Profile beside it.
+        $html = $this->actingAs($agent)->get(route('own.password'))->assertOk()->assertSee('data-app-password', false)->getContent();
+        $this->assertSame('password', $this->preferencesPage($this->actingAs($agent)->get(route('own.password')))['page']);
+        $this->assertStringContainsString('data-app-profile', $html);
     }
 
     /**
@@ -685,13 +694,19 @@ class UsersTest extends FeatureTestCase
         $this->actingAs($this->admin)->get('/app-logs/out_emails')->assertStatus(200);
     }
 
+    /**
+     * The password changed is always one's own: another's current password changes nothing.
+     */
     public function testNobodyChangesAnotherUsersPassword()
     {
-        $agent = $this->createUser();
+        $agent = $this->createUser(['password' => \Hash::make('agents-password')]);
 
-        $this->postForm($this->admin, '/users/password/'.$agent->id, [
-            'password_current' => 'password', 'password' => 'new-password', 'password_confirmation' => 'new-password',
-        ])->assertStatus(403);
+        $answer = $this->accountApi($this->admin, 'UserAccount/changePassword', [
+            'currentPassword' => 'agents-password', 'password' => 'new-password', 'passwordConfirmation' => 'new-password', 'id' => (string) $agent->id,
+        ]);
+        $this->assertFalse($answer['changed']);
+        $this->assertTrue(\Hash::check('agents-password', $agent->fresh()->password));
+        $this->actingAs($this->admin)->get('/users/password/'.$agent->id)->assertForbidden();
     }
 
     public function testAdminSendsPasswordResetLink()

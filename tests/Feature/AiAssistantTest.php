@@ -434,18 +434,16 @@ class AiAssistantTest extends FeatureTestCase
 
     public function testUserSetsLanguagesTheyReadAndAdminSetsDraftLimit()
     {
-        $data = ['first_name' => 'Agent', 'email' => $this->agent->email];
-        $preferences = '/users/preferences/'.$this->agent->id;
-
         // Their own preference; the limit is the admin's, on the profile.
-        $this->actingAs($this->agent)->get(route('own.preferences'))
-            ->assertSee('No Translation Needed')->assertSee('name="languages[]"', false)->assertDontSee('AI Language');
-        $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile'))->assertDontSee('name="languages[]"', false));
+        $page = $this->preferencesPage($this->actingAs($this->agent)->get(route('own.preferences'))->assertDontSee('AI Language'));
+        $this->assertSame('No Translation Needed', $page['labels']['untranslated']);
+        $this->assertContains(['zh-Hans', Settings::optionName('zh-Hans')], $page['preferences']['choices']['untranslatedLanguages']);
+        $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile'))->assertDontSee('app-preferences-data', false));
         $this->assertFalse($own['accounts']['list'][0]['myRights']['mayManage'], 'No limit of their own to set.');
-        $managed = $this->usersPage($this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id)->assertDontSee('name="languages[]"', false));
+        $managed = $this->usersPage($this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id)->assertDontSee('app-preferences-data', false));
         $this->assertTrue(collect($managed['accounts']['list'])->firstWhere('id', (string) $this->agent->id)['myRights']['mayChangeAccount']);
 
-        $this->postForm($this->agent, $preferences, ['languages_shown' => 1, 'languages' => ['nl', 'zh-Hans']])->assertSessionHasNoErrors();
+        $this->assertNull($this->changePreferences($this->agent, ['untranslatedLanguages' => ['nl', 'zh-Hans']]));
         $this->assertSame('forbidden', $this->changeAccount($this->agent, $this->agent, ['aiDraftsPerDay' => 999])['type']);
         $this->agent->refresh();
         $this->assertSame(['nl', 'zh-Hans'], $this->agent->languages);
@@ -460,11 +458,10 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame(['nl', 'zh-Hans'], $this->agent->languages, 'The profile leaves them alone.');
         $this->assertSame(0, Settings::draftsPerDay($this->agent));
 
-        $this->postForm($this->agent, $preferences, ['languages_shown' => 1]);
+        $this->changePreferences($this->agent, ['untranslatedLanguages' => []]);
         $this->assertNull($this->agent->fresh()->languages);
 
-        $this->postForm($this->agent, $preferences, ['languages_shown' => 1, 'languages' => ['xx']])
-            ->assertSessionHasErrors('languages.0');
+        $this->assertSame(['untranslatedLanguages'], $this->changePreferences($this->agent, ['untranslatedLanguages' => ['xx']])['properties']);
     }
 
     // Summaries and translations.

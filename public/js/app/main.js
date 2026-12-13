@@ -20,6 +20,7 @@ import { SystemStatus } from './system.js';
 import { Log } from './logs.js';
 import { ModuleDetails, ModuleList } from './modules.js';
 import { NewUser, Profile, UserDetails, UserList, UserPermissions } from './accounts.js';
+import { ChangePassword, NotificationSettings, Preferences } from './preferences.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -201,6 +202,9 @@ function mountAll() {
     mountPart('[data-app-user-permissions]', UserPermissions, false);
     mountPart('[data-app-user-create]', NewUser, false);
     mountPart('[data-app-profile]', Profile, false);
+    mountPart('[data-app-preferences]', Preferences, false);
+    mountPart('[data-app-notification-settings]', NotificationSettings, false);
+    mountPart('[data-app-password]', ChangePassword, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

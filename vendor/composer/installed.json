@@ -1262,13 +1262,13 @@
             "version_normalized": "dev-main",
             "source": {
                 "type": "git",
-                "url": "git@github.com:FruitUI/fruitui.git",
-                "reference": "5c673f17bf79606f2732952e014238b300aa4cbb"
+                "url": "https://github.com/FruitUI/fruitui.git",
+                "reference": "90d9283aa401af1988253e453994e6571f5c6991"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/FruitUI/fruitui/zipball/5c673f17bf79606f2732952e014238b300aa4cbb",
-                "reference": "5c673f17bf79606f2732952e014238b300aa4cbb",
+                "url": "https://api.github.com/repos/FruitUI/fruitui/zipball/90d9283aa401af1988253e453994e6571f5c6991",
+                "reference": "90d9283aa401af1988253e453994e6571f5c6991",
                 "shasum": ""
             },
             "require": {
@@ -1288,7 +1288,7 @@
             "suggest": {
                 "livewire/livewire": "^4.0 for optional single-file components and server interactions."
             },
-            "time": "2026-12-13T14:53:26+00:00",
+            "time": "2026-12-13T16:18:20+00:00",
             "default-branch": true,
             "type": "library",
             "extra": {

@@ -365,6 +365,56 @@ abstract class FeatureTestCase extends TestCase
         return $data;
     }
 
+    /**
+     * A change to the user's own preferences (Preferences/set): null when it's saved, else why not
+     * (its SetError).
+     */
+    protected function changePreferences($user, array $patch)
+    {
+        $result = $this->systemCall($user, 'Preferences/set', ['update' => ['singleton' => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated']['singleton'] ?? null;
+    }
+
+    /**
+     * A Preferences/* call as the user: its result, or ['error' => its type].
+     */
+    protected function preferencesApi($user, $name, array $arguments = [])
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
+    /**
+     * The user's own preferences as Preferences/get gives them, with 'choices'.
+     */
+    protected function preferences($user)
+    {
+        $result = $this->systemCall($user, 'Preferences/get', []);
+
+        return $result['list'][0] + ['choices' => $result['choices']];
+    }
+
+    /**
+     * A Preferences or Notifications page's data (BrowserApp::preferencesData()): the page, the
+     * words, and its Preferences/get answer ('preferences'), which js/app/preferences.js draws.
+     */
+    protected function preferencesPage($response)
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-preferences-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has the preferences.'
+        );
+        $data = json_decode($match[1], true);
+        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
+            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
+            $data[$id] = $answer;
+        }
+
+        return $data;
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

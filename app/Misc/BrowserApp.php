@@ -386,6 +386,26 @@ class BrowserApp
             'confirm_delete_photo' => 'Delete this photo?', 'replace_photo' => 'Replace Photo', 'photo_help' => 'Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.',
             'change_password' => 'Change your password',
         ],
+        'preferences' => [
+            'general' => 'General', 'language' => 'Language', 'timezone' => 'Timezone', 'time_format' => 'Time Format',
+            'time_12' => '12-hour clock (e.g. 2:13pm)', 'time_24' => '24-hour clock (e.g. 14:13)', 'keyboard_shortcuts' => 'Keyboard Shortcuts',
+            'keyboard_shortcuts_help' => 'On (press ? to see them)', 'replies' => 'Replies', 'reply_status' => 'Status After a Reply',
+            'reply_editor' => 'Reply Editor', 'reply_editor_help' => 'Notes, saved replies and other texts are always written in Markdown.',
+            'rich_text' => 'Rich Text', 'stay' => 'When a Conversation Moves', 'stay_help' => 'Stay in Folder opens the next conversation in the folder you are in.',
+            'stay_in_folder' => 'Stay in Folder', 'stay_in_conversation' => 'Stay in Conversation', 'translation' => 'Translation',
+            'untranslated' => 'No Translation Needed', 'untranslated_help' => 'Messages in these languages are shown as written.',
+            'appearance' => 'Appearance', 'installation_accent' => 'Use the Installation Default', 'accent' => 'Accent Color',
+            'blue' => 'Blue', 'purple' => 'Purple', 'pink' => 'Pink', 'red' => 'Red', 'orange' => 'Orange', 'yellow' => 'Yellow', 'green' => 'Green',
+            'graphite' => 'Graphite', 'saved' => 'Settings updated', 'error' => 'Error occurred',
+            'notifications' => 'Notifications', 'notify_general' => 'Notify me when…', 'notify_customer' => 'Notify me when a customer replies…',
+            'notify_user' => 'Notify me when another :app_name user replies or adds a note…', 'email' => 'Email', 'browser' => 'Browser',
+            'event_1' => 'There is a new conversation', 'event_2' => 'A conversation is assigned to me', 'event_6' => 'A conversation is assigned to someone else',
+            'event_13' => 'A conversation I\'m following is updated', 'event_4' => 'To an unassigned conversation', 'event_3' => 'To one of my conversations',
+            'event_7' => 'To a conversation owned by someone else', 'event_8' => 'To an unassigned conversation', 'event_5' => 'To one of my conversations',
+            'event_9' => 'To a conversation owned by someone else', 'push_https' => 'HTTPS protocol is required for the browser push notifications to work.',
+            'close' => 'Close', 'current_password' => 'Current Password', 'new_password' => 'New Password', 'confirm_password' => 'Confirm Password',
+            'cancel' => 'Cancel', 'save_password' => 'Save Password', 'password_saved' => 'Password saved successfully!',
+        ],
     ];
 
     /**
@@ -401,7 +421,15 @@ class BrowserApp
         ],
         'logs' => ['Outgoing Emails', 'Send Errors', 'Fetch Errors', 'Users', 'System', 'App Logs', 'AI'],
         'modules' => ['Installed Modules', 'Activate', 'Deactivate', 'Update Now'],
-        'profile' => ['Profile', 'First Name', 'Last Name', 'Email', 'Alternate Emails', 'Job Title', 'Phone Number', 'Photo'],
+        'profile' => [
+            'Profile', 'First Name', 'Last Name', 'Email', 'Alternate Emails', 'Job Title', 'Phone Number', 'Photo', 'Change Your Password',
+            'Current Password', 'New Password', 'Confirm Password',
+        ],
+        'preferences' => [
+            'General', 'Language', 'Timezone', 'Time Format', 'Keyboard Shortcuts', 'Replies', 'Status After a Reply', 'Reply Editor',
+            'When a Conversation Moves', 'Translation', 'No Translation Needed', 'Appearance', 'Accent Color',
+        ],
+        'notifications' => ['Email', 'Browser', 'There is a new conversation', 'A conversation is assigned to me', 'To one of my conversations'],
         'users' => [
             'Create a New User', 'Account', 'First Name', 'Last Name', 'Email', 'Role', 'Disabled', 'AI Drafts Per Day', 'Permissions',
             'Mailboxes', 'User Permissions', 'Password', 'Send an Invite Email', 'Danger Zone',
@@ -525,6 +553,30 @@ class BrowserApp
             ],
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * One's own Preferences, Notifications or Change Your Password (js/app/preferences.js): the
+     * settings (Preferences/get) and their choices, but for the password.
+     */
+    public static function preferencesData(User $user, $page)
+    {
+        $response = ['methodResponses' => []];
+        if ($page != 'password') {
+            [$status, $response] = (new Api($user))->handle(json_encode([
+                'using'       => [Session::CORE, Session::TALLPORT],
+                'methodCalls' => [['Preferences/get', ['accountId' => Session::ACCOUNT_ID], 'preferences']],
+            ]));
+        }
+        $labels = self::pageLabels('preferences');
+        $labels['notify_user'] = __('Notify me when another :app_name user replies or adds a note…', ['app_name' => config('app.name')]);
+
+        return [
+            'page'            => $page,
+            'urls'            => ['ownProfile' => route('own.profile'), 'enablePush' => asset('img/enable-push.png')],
+            'labels'          => $labels,
+            'methodResponses' => $response['methodResponses'] ?? [],
         ];
     }
 

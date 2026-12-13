@@ -84,16 +84,13 @@ Route::get('/users/wizard', 'UsersController@create')->name('users.create');
 Route::get('/users/profile/{id}', 'UsersController@profile')->name('users.profile');
 Route::get('/users/permissions/{id}', 'UsersController@permissions')->name('users.permissions');
 Route::get('/users/notifications/{id}', 'UsersController@notifications')->name('users.notifications');
-Route::post('/users/notifications/{id}', 'UsersController@notificationsSave')->name('users.notifications.save');
 Route::get('/users/api-keys/{id}', 'ApiKeysController@index')->middleware('password.confirm')->name('users.api_keys');
 Route::post('/users/api-keys/{id}', 'ApiKeysController@action')->middleware('password.confirm')->name('users.api_keys.action');
 Route::get('/users/security/{id}', 'UserSecurityController@show')->middleware('password.confirm')->name('users.security');
 Route::post('/users/security/{id}/reset', 'UserSecurityController@reset')->middleware('password.confirm')->name('users.security.reset');
 Route::post('/users/security/{id}/forget-devices', 'UserSecurityController@forgetDevices')->name('users.security.forget_devices');
 Route::get('/users/preferences/{id}', 'UsersController@preferences')->name('users.preferences');
-Route::post('/users/preferences/{id}', 'UsersController@preferencesSave')->name('users.preferences.save');
 Route::get('/users/password/{id}', 'UsersController@password')->name('users.password');
-Route::post('/users/password/{id}', 'UsersController@passwordSave')->name('users.password.save');
 // One's own settings, the same for everyone: no user id, so they always mean "me" (the pages
 // above with one's own id lead here; Users › a person is managing them).
 Route::get('/profile', 'UsersController@ownProfile')->name('own.profile');

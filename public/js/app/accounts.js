@@ -9,8 +9,8 @@ import { api, byId, result, upload } from './api.js';
  * Settings › Users and one's own Profile (App\Misc\BrowserApp::usersData(), App\Jmap\Types\UserAccounts):
  * the accounts and mailboxes come with the page and are shared by its levels: the list, the person,
  * their Permissions, New User, and the Profile. A change is saved as it's made (text on leaving the
- * field) with UserAccount/set; one refused shows why below it. The person's other pages (Security,
- * Notifications…) are still the server's.
+ * field) with UserAccount/set; one refused shows why below it. Security is still the server's; one's
+ * own Preferences, Notifications and password are preferences.js.
  */
 
 /** The page's data, its accounts (by ID, in the list's order) and the mailboxes. */

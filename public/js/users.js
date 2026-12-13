@@ -1,12 +1,12 @@
 /**
- * Users: the notifications table, and passkeys (adding one on the security
- * page, signing in with one on the login page). The profile is js/app/accounts.js.
+ * Users: the default notifications table (Settings › Alerts), and passkeys
+ * (adding one on the security page, signing in with one on the login page).
+ * The profile is js/app/accounts.js, one's own notifications js/app/preferences.js.
  */
 document.addEventListener('alpine:init', function () {
 	/**
 	 * The notifications table (users/subscriptions_table): a column's "all"
-	 * checkbox, and on the user's own profile, the browser's permission for
-	 * push notifications.
+	 * checkbox.
 	 */
 	window.Alpine.data('tallportSubscriptions', function () {
 		return {
@@ -14,43 +14,15 @@ document.addEventListener('alpine:init', function () {
 				var self = this;
 				this.$el.addEventListener('click', function (e) {
 					var checkbox = e.target;
-					if (checkbox.tagName != 'INPUT' || checkbox.type != 'checkbox') {
-						return;
-					}
-					if (checkbox.classList.contains('sel-all')) {
+					if (checkbox.tagName == 'INPUT' && checkbox.type == 'checkbox' && checkbox.classList.contains('sel-all')) {
 						self.selectAll(checkbox);
-					}
-					if (document.body.dataset.own_profile && (checkbox.matches('.sel-all[value="browser"]') || checkbox.closest('.subscriptions-browser'))) {
-						self.browserPermission(checkbox);
 					}
 				});
 			},
 			selectAll: function (checkbox) {
-				if (checkbox.checked && checkbox.value == 'browser' && !Push.Permission.has()) {
-					return;
-				}
 				this.$el.querySelectorAll('.subscriptions-' + checkbox.value + ' input').forEach(function (input) {
 					input.checked = checkbox.checked;
 				});
-			},
-			browserPermission: function (checkbox) {
-				if (!checkbox.checked) {
-					return;
-				}
-				if (location.protocol != 'https:') {
-					Tallport.toast(Lang.get('messages.push_protocol_alert'), 'danger');
-					checkbox.checked = false;
-					return;
-				}
-				if (!Push.Permission.has()) {
-					var self = this;
-					Push.Permission.request(function () {}, function () {
-						self.$dispatch('fruit-dialog-open', {name: 'enable-push'});
-						checkbox.checked = false;
-						// Saved as it changes (Tallport.autoSave()): not subscribed after all.
-						checkbox.dispatchEvent(new Event('change', {bubbles: true}));
-					});
-				}
 			}
 		};
 	});

@@ -27,14 +27,12 @@ class UserPreferencesTest extends FeatureTestCase
         ]));
         $conversation = Conversation::where('mailbox_id', $mailbox->id)->first();
 
-        $this->actingAs($agent)->get(route('own.preferences'))->assertOk()
-            ->assertSee('Status After a Reply')->assertSee('When a Conversation Moves')->assertSee('Stay in Folder');
+        $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.preferences')));
+        $this->assertSame(['Status After a Reply', 'When a Conversation Moves', 'Stay in Folder'], [$page['labels']['reply_status'], $page['labels']['stay'], $page['labels']['stay_in_folder']]);
+        $this->assertSame(['pending', false], [$page['preferences']['list'][0]['replyStatus'], $page['preferences']['list'][0]['stayInConversation']]);
         $this->actingAs($agent)->get(route('users.preferences', ['id' => $this->createUser()->id]))->assertForbidden();
 
-        \Session::start();
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), [
-            '_token' => csrf_token(), 'reply_status' => Conversation::STATUS_CLOSED, 'stay_in_conversation' => 1,
-        ])->assertRedirect(route('own.preferences'));
+        $this->assertNull($this->changePreferences($agent, ['replyStatus' => 'closed', 'stayInConversation' => true]));
         $agent->refresh();
         $this->assertSame(Conversation::STATUS_CLOSED, (int) $agent->reply_status);
 
@@ -47,21 +45,21 @@ class UserPreferencesTest extends FeatureTestCase
 
         // An accent of one's own, else the installation's.
         \Option::set('branding.accent', 'green');
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), ['_token' => csrf_token(), 'accent' => 'pink']);
+        $this->assertNull($this->changePreferences($agent, ['accent' => 'pink']));
         $this->assertSame('pink', $agent->fresh()->accent);
         $this->actingAs($agent->fresh())->get(route('own.preferences'))->assertSee('data-fruit-accent="pink"', false);
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), ['_token' => csrf_token(), 'accent' => 'pink', 'accent_default' => 1]);
+        $this->assertSame(['pink', 'green'], [$this->preferences($agent->fresh())['accent'], $this->preferences($agent->fresh())['choices']['installationAccent']]);
+        $this->assertNull($this->changePreferences($agent, ['accent' => null]));
         $this->assertNull($agent->fresh()->accent);
         $this->actingAs($agent->fresh())->get(route('own.preferences'))->assertSee('data-fruit-accent="green"', false);
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), ['_token' => csrf_token(), 'accent' => 'neon'])->assertSessionHasErrors('accent');
+        $this->assertSame(['accent'], $this->changePreferences($agent, ['accent' => 'neon'])['properties']);
 
-        // Unset: Pending, and staying in the folder.
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), [
-            '_token' => csrf_token(), 'reply_status' => '', 'stay_in_conversation' => '',
-        ]);
-        $this->assertNull($agent->fresh()->reply_status);
+        // Back to Pending, and staying in the folder; nothing else is a status after a reply.
+        $this->changePreferences($agent, ['replyStatus' => 'pending', 'stayInConversation' => false]);
         $this->assertSame(Conversation::STATUS_PENDING, $agent->fresh()->replyStatus());
         $this->assertFalse($agent->fresh()->stay_in_conversation);
+        $this->assertSame(['replyStatus'], $this->changePreferences($agent, ['replyStatus' => 'spam'])['properties']);
+        $this->assertSame(['stayInConversation'], $this->changePreferences($agent, ['stayInConversation' => 1])['properties']);
     }
 
     /**
@@ -113,39 +111,45 @@ class UserPreferencesTest extends FeatureTestCase
         $agent = $this->createUser(['locale' => 'en', 'timezone' => 'Europe/Amsterdam', 'time_format' => User::TIME_FORMAT_24]);
 
         // On the preferences, not the profile.
-        $this->actingAs($agent)->get(route('own.preferences'))->assertOk()
-            ->assertSee('name="locale"', false)->assertSee('name="timezone"', false)->assertSee('name="time_format"', false)
-            ->assertSee('name="keyboard_shortcuts"', false)->assertSee('name="languages[]"', false);
-        $this->actingAs($agent)->get(route('own.profile'))->assertOk()
-            ->assertDontSee('name="locale"', false)->assertDontSee('name="timezone"', false)->assertDontSee('name="time_format"', false)
-            ->assertDontSee('name="keyboard_shortcuts"', false)->assertDontSee('name="languages[]"', false);
+        $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.preferences')));
+        $this->assertSame('preferences', $page['page']);
+        $shown = $page['preferences']['list'][0];
+        $this->assertSame(['en', 'Europe/Amsterdam', 24, true, []], [$shown['language'], $shown['timezone'], $shown['timeFormat'], $shown['keyboardShortcuts'], $shown['untranslatedLanguages']]);
+        $choices = $page['preferences']['choices'];
+        $this->assertContains(['nl', 'Nederlands'], $choices['languages']);
+        $this->assertContains(['America/New_York', '(GMT-04:00) Eastern Time (US)'], $choices['timezones']);
+        $this->assertSame(['pending', 'Pending'], $choices['replyStatuses'][1]);
+        $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('app-preferences-data', false);
         // Settings' search finds them on Preferences.
-        $keywords = \App\Misc\Sidebar::settingsKeywords('users/preferences');
+        $keywords = \App\Misc\Sidebar::pageKeywords('preferences');
         foreach (['language', 'timezone', 'keyboard shortcuts', 'no translation needed'] as $keyword) {
             $this->assertStringContainsString($keyword, $keywords);
         }
 
-        \Session::start();
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), [
-            '_token' => csrf_token(), 'locale' => 'nl', 'timezone' => 'America/New_York', 'time_format' => User::TIME_FORMAT_12,
-        ])->assertRedirect(route('own.preferences'))->assertSessionHasNoErrors();
+        $this->assertNull($this->changePreferences($agent, ['language' => 'nl', 'timezone' => 'America/New_York', 'timeFormat' => 12, 'keyboardShortcuts' => false]));
         $agent->refresh();
         $this->assertSame('nl', $agent->locale);
         $this->assertSame('America/New_York', $agent->timezone);
         $this->assertSame(User::TIME_FORMAT_12, (int) $agent->time_format);
+        $this->assertFalse($agent->hasKeyboardShortcuts());
         // The new language right away.
         $this->assertSame('nl', session('user_locale'));
-        $this->assertSame('Instellingen bijgewerkt', session('flash_success_floating'));
         $this->actingAs($agent->fresh())->get(route('own.preferences'))->assertSee('Voorkeuren');
+        $this->assertSame('Taal', $this->preferencesPage($this->actingAs($agent->fresh())->get(route('own.preferences')))['labels']['language']);
 
-        // Saved as it changes, in the background: a new language reloads the page, nothing else does.
-        $this->assertTrue($this->postAjax($agent->fresh(), route('users.preferences.save', ['id' => $agent->id]), ['locale' => 'de'])->json('reload'));
-        $this->assertFalse($this->postAjax($agent->fresh(), route('users.preferences.save', ['id' => $agent->id]), ['locale' => 'de', 'time_format' => User::TIME_FORMAT_12])->json('reload'));
-        $this->postAjax($agent->fresh(), route('users.preferences.save', ['id' => $agent->id]), ['locale' => 'nl']);
-
-        $this->actingAs($agent)->post(route('users.preferences.save', ['id' => $agent->id]), [
-            '_token' => csrf_token(), 'locale' => 'xx', 'time_format' => 7,
-        ])->assertSessionHasErrors(['locale', 'time_format']);
+        // Only what there is: a known language, a real timezone, 12 or 24.
+        $refused = $this->changePreferences($agent, ['language' => 'xx', 'timeFormat' => 7, 'timezone' => 'Mars/Olympus']);
+        $this->assertSame(['language', 'timezone', 'timeFormat'], $refused['properties']);
+        $this->assertSame(['invalidProperties', ['locale']], [$this->changePreferences($agent, ['locale' => 'de'])['type'], $this->changePreferences($agent, ['locale' => 'de'])['properties']]);
         $this->assertSame('nl', $agent->fresh()->locale);
+        $this->assertSame(['forbidden'], array_column($this->preferencesApi($agent, 'Preferences/set', ['create' => ['x' => []], 'destroy' => ['singleton']])['notCreated'], 'type'));
+        $this->assertSame('notFound', $this->preferencesApi($agent, 'Preferences/set', ['update' => ['other' => ['timeFormat' => 24]]])['notUpdated']['other']['type']);
+
+        // Languages shown as written: known ones, or none.
+        $this->assertNull($this->changePreferences($agent, ['untranslatedLanguages' => ['nl', 'zh-Hans', 'nl']]));
+        $this->assertSame(['nl', 'zh-Hans'], $agent->fresh()->languages);
+        $this->assertSame(['untranslatedLanguages'], $this->changePreferences($agent, ['untranslatedLanguages' => ['xx']])['properties']);
+        $this->changePreferences($agent, ['untranslatedLanguages' => []]);
+        $this->assertNull($agent->fresh()->languages);
     }
 }

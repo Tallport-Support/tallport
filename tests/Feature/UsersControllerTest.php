@@ -254,11 +254,16 @@ class UsersControllerTest extends FeatureTestCase
 
     // Own pages.
 
+    /**
+     * Preferences are always one's own: there is no other person's to name.
+     */
     public function testOnlyOwnPreferencesCanBeSaved()
     {
         $agent = $this->createUser();
 
-        $this->postForm($this->admin, '/users/preferences/'.$agent->id, ['stay_in_conversation' => 1])->assertStatus(403);
+        $this->actingAs($this->admin)->get('/users/preferences/'.$agent->id)->assertStatus(403);
+        $answer = $this->preferencesApi($this->admin, 'Preferences/set', ['update' => [(string) $agent->id => ['stayInConversation' => true]]]);
+        $this->assertSame('notFound', $answer['notUpdated'][(string) $agent->id]['type']);
         $this->assertFalse($agent->fresh()->stay_in_conversation);
     }
 
@@ -266,9 +271,8 @@ class UsersControllerTest extends FeatureTestCase
     {
         $agent = $this->createUser(['password' => \Hash::make('old-password')]);
 
-        $this->postForm($agent, '/users/password/'.$agent->id, [
-            'password_current' => 'old-password', 'password' => 'old-password', 'password_confirmation' => 'old-password',
-        ])->assertRedirect(route('own.password'))->assertSessionHasErrors('password');
+        $answer = $this->accountApi($agent, 'UserAccount/changePassword', ['currentPassword' => 'old-password', 'password' => 'old-password', 'passwordConfirmation' => 'old-password']);
+        $this->assertSame(['password' => 'The new password is the same as the old password.'], $answer['messages']);
 
         $this->assertCount(0, $this->sentEmailsTo($agent->email));
     }

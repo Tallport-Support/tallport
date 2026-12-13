@@ -1085,6 +1085,52 @@ export function Switch({ description = null, id, children, ...rest }) {
     : control;
 }
 
+const ACCENT_MESSAGES = {
+  label: 'Accent Color',
+  blue: 'Blue',
+  purple: 'Purple',
+  pink: 'Pink',
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  graphite: 'Graphite',
+};
+
+/**
+ * The accent colors as native radios (f-accent-picker), as the Blade accent-picker draws them:
+ * arrow keys move between them; each circle shows its accent. `onChange(accent)` gets the one
+ * chosen; `disabled` turns them all off. `messages`: label and each accent's name.
+ */
+export function AccentPicker({
+  name = 'accent',
+  value = 'blue',
+  onChange,
+  disabled = false,
+  messages = {},
+  class: extra,
+  ...rest
+}) {
+  check('AccentPicker', 'value', value, ACCENTS);
+  const words = { ...ACCENT_MESSAGES, ...messages };
+  return html`<div role="radiogroup" class=${classes('f-accent-picker', extra)} aria-label=${words.label} ...${rest}>
+    ${ACCENTS.map(
+      accent =>
+        html`<label key=${accent} class="f-accent-picker__option" data-fruit-accent=${accent} title=${words[accent]}>
+          <input
+            type="radio"
+            name=${name}
+            value=${accent}
+            checked=${value === accent}
+            disabled=${disabled}
+            onChange=${() => onChange && onChange(accent)}
+          />
+          <span class="f-sr-only">${words[accent]}</span>
+        </label>`,
+    )}
+  </div>`;
+}
+
 const TOKEN_MESSAGES = {
   placeholder: 'Add an item',
   removeLabel: 'Remove {value}',

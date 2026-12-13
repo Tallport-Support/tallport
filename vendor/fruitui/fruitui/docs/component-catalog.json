@@ -1525,6 +1525,7 @@
     "kind": "primitive",
     "classes": ["f-accent-picker"],
     "blade": ["accent-picker"],
+    "preact": ["AccentPicker"],
     "uses": ["settings.html"],
     "contracts": {
       "accent-picker": {

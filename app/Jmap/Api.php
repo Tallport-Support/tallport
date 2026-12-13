@@ -68,6 +68,9 @@ class Api
         'UserAccount/set'      => [Types\UserAccounts::class, 'set', Session::TALLPORT],
         'UserAccount/sendInvite'    => [Types\UserAccounts::class, 'sendInvite', Session::TALLPORT],
         'UserAccount/resetPassword' => [Types\UserAccounts::class, 'resetPassword', Session::TALLPORT],
+        'UserAccount/changePassword' => [Types\UserAccounts::class, 'changePassword', Session::TALLPORT],
+        'Preferences/get'      => [Types\Preferences::class, 'get', Session::TALLPORT],
+        'Preferences/set'      => [Types\Preferences::class, 'set', Session::TALLPORT],
     ];
 
     protected $user;

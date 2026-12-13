@@ -232,6 +232,7 @@ return array(
     'App\\Jmap\\Types\\Modules' => $baseDir . '/app/Jmap/Types/Modules.php',
     'App\\Jmap\\Types\\NostrKeys' => $baseDir . '/app/Jmap/Types/NostrKeys.php',
     'App\\Jmap\\Types\\Notifications' => $baseDir . '/app/Jmap/Types/Notifications.php',
+    'App\\Jmap\\Types\\Preferences' => $baseDir . '/app/Jmap/Types/Preferences.php',
     'App\\Jmap\\Types\\Presence' => $baseDir . '/app/Jmap/Types/Presence.php',
     'App\\Jmap\\Types\\Reports' => $baseDir . '/app/Jmap/Types/Reports.php',
     'App\\Jmap\\Types\\SearchSnippets' => $baseDir . '/app/Jmap/Types/SearchSnippets.php',

@@ -3536,41 +3536,11 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "users/notifications/{id}",
-        "name": "users.notifications.save",
-        "action": "UsersController@notificationsSave",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "users/password/{id}",
         "name": "users.password",
         "action": "UsersController@password",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "users/password/{id}",
-        "name": "users.password.save",
-        "action": "UsersController@passwordSave",
         "middleware": [
             "web",
             "auth"
@@ -3601,21 +3571,6 @@
         "uri": "users/preferences/{id}",
         "name": "users.preferences",
         "action": "UsersController@preferences",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "users/preferences/{id}",
-        "name": "users.preferences.save",
-        "action": "UsersController@preferencesSave",
         "middleware": [
             "web",
             "auth"
