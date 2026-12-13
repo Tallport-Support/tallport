@@ -7,9 +7,9 @@ use App\Ai\ChatTranslation;
 use App\Ai\Drafts;
 use App\Ai\Settings as AiSettings;
 use App\Conversation;
+use App\KbArticle;
 use App\Http\Controllers\AttachmentsController;
 use App\Http\Controllers\ConversationsController;
-use App\Http\Controllers\KnowledgeBaseController;
 use App\Mailbox;
 use App\Misc\ChatConversations;
 use App\SavedReply;
@@ -125,7 +125,7 @@ class Composers extends Type
             'savedReplies'      => $this->savedReplies($mailbox),
             'canSaveReplies'    => SavedReply::canManage($user, $mailbox),
             'template'          => (bool) SavedReply::template($mailbox->id),
-            'articles'          => KnowledgeBaseController::forEditor($mailbox->id),
+            'articles'          => KbArticle::forEditor($mailbox->id),
             'attachmentPhrases' => AttachmentsController::reminderPhrases(),
             'customerName'      => $customer ? $customer->getFullName(true) : '',
             'history'           => $history,
@@ -171,7 +171,7 @@ class Composers extends Type
             'savedReplies'      => $this->savedReplies($mailbox),
             'canSaveReplies'    => SavedReply::canManage($user, $mailbox),
             'template'          => false,
-            'articles'          => KnowledgeBaseController::forEditor($mailbox->id),
+            'articles'          => KbArticle::forEditor($mailbox->id),
             'attachmentPhrases' => AttachmentsController::reminderPhrases(),
             'customerName'      => '',
             'history'           => [],

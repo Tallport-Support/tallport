@@ -142,17 +142,13 @@ class MarkdownTextsTest extends FeatureTestCase
 
     public function testKnowledgeBase()
     {
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('kb.save'), [
-            '_token' => csrf_token(), 'title' => 'Refunds', 'mailbox_id' => '', 'body_markdown' => "Refunds take **5 days**.\n\n<script>x</script>",
-        ]);
+        $this->assertNull($this->saveKbArticle($this->admin, ['title' => 'Refunds', 'mailboxId' => null, 'bodyMarkdown' => "Refunds take **5 days**.\r\n\r\n<script>x</script>"]));
         $article = KbArticle::where('title', 'Refunds')->first();
         $this->assertSame("<p>Refunds take <strong>5 days</strong>.</p>", $article->body);
         // The AI reads the Markdown as written.
         $this->assertSame("# Refunds\n\nRefunds take **5 days**.\n\n<script>x</script>", $article->documentContent());
-        $this->postAjax($this->admin, route('kb.ajax'), ['action' => 'get', 'article_id' => $article->id])
-            ->assertJson(['markdown' => "Refunds take **5 days**.\n\n<script>x</script>"]);
-        $this->actingAs($this->admin)->get(route('kb.edit', ['id' => $article->id]))->assertSee('name="body_markdown"', false);
+        $found = $this->kbArticles($this->admin, 'get', ['ids' => [(string) $article->id], 'properties' => ['bodyMarkdown', 'isMarkdown']])['list'][0];
+        $this->assertSame(["Refunds take **5 days**.\n\n<script>x</script>", true], [$found['bodyMarkdown'], $found['isMarkdown']]);
     }
 
     public function testWorkflowTexts()

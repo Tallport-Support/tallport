@@ -32,61 +32,85 @@ class KnowledgeBaseTest extends FeatureTestCase
         $this->sales = $this->createMailbox([], ['name' => 'Sales']);
     }
 
-    protected function save(User $user, array $data)
+    /**
+     * What a knowledge base page draws from (js/app/kb.js): the API's answers it brings.
+     */
+    protected function kbPage($response)
     {
-        \Session::start();
+        return $this->mailboxesPage($response, 'app-kb-data');
+    }
 
-        return $this->actingAs($user)->post(route('kb.save'), array_merge(['_token' => csrf_token()], $data));
+    protected function titles(array $page)
+    {
+        return array_column($page['articles']['list'], 'title');
     }
 
     public function testArticles()
     {
-        $this->actingAs($this->admin)->get(route('kb'))->assertOk()->assertSee('New Article');
-        $this->get(route('kb.create'))->assertOk()->assertSee('kb_body', false);
+        $page = $this->kbPage($this->actingAs($this->admin)->get(route('kb')));
+        $this->assertSame([[], true, true], [$page['articles']['list'], $page['articles']['choices']['canManage'], $page['articles']['choices']['allMailboxes']]);
+        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false);
+        $page = $this->kbPage($this->get(route('kb.create', ['category' => 'Billing'])));
+        $this->assertSame(['new', 'Billing', ['Sales', 'Support']], [$page['page'], $page['category'], array_column($page['article']['choices']['mailboxes'], 'name')]);
 
-        $this->save($this->admin, ['title' => 'Refunds', 'category' => 'Billing', 'mailbox_id' => '', 'body' => '<p>Refunds take 5 days.</p><script>x</script>'])
-            ->assertRedirect();
+        $this->assertNull($this->saveKbArticle($this->admin, ['title' => 'Refunds', 'category' => 'Billing', 'mailboxId' => null, 'body' => '<p>Refunds take 5 days.</p><script>x</script>']));
         $refunds = KbArticle::where('title', 'Refunds')->first();
         $this->assertNull($refunds->mailbox_id);
         $this->assertStringNotContainsString('<script>', $refunds->body);
-        $this->save($this->admin, ['title' => 'Sales prices', 'mailbox_id' => $this->sales->id, 'body' => '<p>Ask Sam.</p>']);
+        $this->assertSame([$this->admin->id, $this->admin->id], [$refunds->created_by_user_id, $refunds->updated_by_user_id]);
+        $this->assertNull($this->saveKbArticle($this->admin, ['title' => 'Sales prices', 'mailboxId' => (string) $this->sales->id, 'body' => '<p>Ask Sam.</p>']));
         $prices = KbArticle::where('title', 'Sales prices')->first();
+        $this->assertSame('invalidProperties', $this->saveKbArticle($this->admin, ['category' => 'Billing'])['type'], 'A new one needs its title.');
 
-        $this->get(route('kb.article', ['id' => $refunds->id]))->assertOk()->assertSee('Refunds take 5 days.');
-        $this->get(route('kb', ['q' => '5 days']))->assertSee('Refunds')->assertDontSee('Sales prices');
-        $this->get(route('kb', ['category' => 'Billing']))->assertSee('Refunds')->assertDontSee('Sales prices');
-        $this->get(route('kb.edit', ['id' => $refunds->id]))->assertOk()->assertSee('value="Refunds"', false);
+        $article = $this->kbPage($this->get(route('kb.article', ['id' => $refunds->id])))['article']['list'][0];
+        $this->assertSame(['Refunds', 'Billing', null, '<p>Refunds take 5 days.</p>', true], [$article['title'], $article['category'], $article['mailboxName'], $article['body'], $article['canEdit']]);
+        $this->assertSame(['Sales prices', 'Refunds'], $this->titles($this->kbPage($this->get(route('kb')))), 'By category, those without one first.');
+        $this->assertSame(['Refunds'], $this->titles($this->kbPage($this->get(route('kb', ['q' => '5 days'])))));
+        $this->assertSame(['Refunds'], $this->titles($this->kbPage($this->get(route('kb', ['category' => 'Billing'])))));
+        $this->assertSame(['Sales prices'], $this->titles($this->kbPage($this->get(route('kb', ['category' => '-'])))));
+        $this->assertSame('Refunds', $this->kbPage($this->get(route('kb.edit', ['id' => $refunds->id])))['article']['list'][0]['title']);
+        $this->assertSame(['error' => 'unsupportedFilter'], $this->kbArticles($this->admin, 'query', ['filter' => ['mailboxId' => '1']]));
 
         // Agents read the articles of their mailboxes; writing needs the permission.
-        $this->actingAs($this->agent)->get(route('kb'))->assertOk()->assertSee('Refunds')->assertDontSee('Sales prices')->assertDontSee('New Article');
+        $page = $this->kbPage($this->actingAs($this->agent)->get(route('kb')));
+        $this->assertSame([['Refunds'], false], [$this->titles($page), $page['articles']['choices']['canManage']]);
+        $this->get(route('kb'))->assertDontSee('href="'.route('kb.create').'"', false);
         $this->get(route('kb.article', ['id' => $prices->id]))->assertNotFound();
         $this->get(route('kb.create'))->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->saveKbArticle($this->agent, ['title' => 'Mine', 'mailboxId' => (string) $this->support->id]));
+        $this->assertSame(['error' => 'forbidden'], $this->kbArticles($this->agent, 'set', ['destroy' => [(string) $refunds->id]]));
         $this->agent->permissions = [User::PERM_EDIT_KB => true];
         $this->agent->save();
         $agent = $this->agent->fresh();
-        $this->save($agent, ['title' => 'Everywhere', 'mailbox_id' => ''])->assertSessionHasErrors('mailbox_id');
-        $this->save($agent, ['title' => 'Support only', 'mailbox_id' => $this->support->id, 'body' => '<p>Hi</p>'])->assertRedirect();
+        $this->assertSame(['mailboxId'], $this->saveKbArticle($agent, ['title' => 'Everywhere', 'mailboxId' => null])['properties']);
+        $this->assertSame(['mailboxId'], $this->saveKbArticle($agent, ['title' => 'Sales', 'mailboxId' => (string) $this->sales->id])['properties']);
+        $this->assertNull($this->saveKbArticle($agent, ['title' => 'Support only', 'mailboxId' => (string) $this->support->id, 'body' => '<p>Hi</p>']));
+        // An article of all mailboxes changed, not moved.
+        $this->assertNull($this->saveKbArticle($agent, ['body' => '<p>Refunds take 3 days.</p>'], $refunds->id));
+        $this->assertSame([null, $agent->id, '<p>Refunds take 3 days.</p>'], [$refunds->fresh()->mailbox_id, $refunds->fresh()->updated_by_user_id, $refunds->fresh()->body]);
+        $this->assertSame('notFound', $this->saveKbArticle($agent, ['title' => 'Mine'], $prices->id)['type']);
+        $this->assertSame(['title'], $this->saveKbArticle($agent, ['title' => ' <b></b> '], $refunds->id)['properties']);
 
-        \Session::start();
-        $this->actingAs($this->admin)->post(route('kb.delete', ['id' => $prices->id]), ['_token' => csrf_token()])->assertRedirect(route('kb'));
+        $this->assertSame([(string) $prices->id], $this->kbArticles($this->admin, 'set', ['destroy' => [(string) $prices->id]])['destroyed']);
         $this->assertNull(KbArticle::find($prices->id));
     }
 
     public function testInsertInReplies()
     {
-        $this->save($this->admin, ['title' => 'Refunds', 'category' => 'Billing', 'mailbox_id' => '', 'body' => '<p>Refunds take 5 days.</p>']);
-        $this->save($this->admin, ['title' => 'Sales prices', 'mailbox_id' => $this->sales->id, 'body' => '<p>Ask Sam.</p>']);
+        $this->saveKbArticle($this->admin, ['title' => 'Refunds', 'category' => 'Billing', 'mailboxId' => null, 'body' => '<p>Refunds take 5 days.</p>']);
+        $this->saveKbArticle($this->admin, ['title' => 'Sales prices', 'mailboxId' => (string) $this->sales->id, 'body' => '<p>Ask Sam.</p>']);
         $this->receiveEmail($this->support, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $this->support->email]));
         $conversation = Conversation::where('mailbox_id', $this->support->id)->first();
 
         // The reply composer's Knowledge Base menu (Composer/get).
         $this->assertSame([['Refunds', 'Billing']], array_map(fn ($article) => [$article['title'], $article['category']], $this->composerFor($conversation)['articles']));
 
+        // An article picked there: its text (KbArticle/get), of the agent's mailboxes only.
         $refunds = KbArticle::where('title', 'Refunds')->first();
-        $this->postAjax($this->agent, route('kb.ajax'), ['action' => 'get', 'article_id' => $refunds->id])
-            ->assertJsonPath('status', 'success')->assertJsonPath('body', '<p>Refunds take 5 days.</p>');
         $prices = KbArticle::where('title', 'Sales prices')->first();
-        $this->postAjax($this->agent, route('kb.ajax'), ['action' => 'get', 'article_id' => $prices->id])->assertJsonPath('status', 'error');
+        $answer = $this->kbArticles($this->agent, 'get', ['ids' => [(string) $refunds->id, (string) $prices->id], 'properties' => ['body', 'bodyMarkdown']]);
+        $this->assertSame([['id' => (string) $refunds->id, 'body' => '<p>Refunds take 5 days.</p>', 'bodyMarkdown' => null]], $answer['list']);
+        $this->assertSame([(string) $prices->id], $answer['notFound']);
     }
 
     public function testAiAssistantDocuments()

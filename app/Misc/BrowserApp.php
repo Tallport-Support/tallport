@@ -116,7 +116,6 @@ class BrowserApp
                 // The composer's (js/app/composer.js).
                 'upload'             => route('conversations.upload'),
                 'saved_replies'      => route('saved_replies.ajax'),
-                'kb'                 => route('kb.ajax'),
                 'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),
                 'reply_translation'  => route('ai.translations.reply', ['id' => ':id']),
                 // The customer inspector's and the list's toolbar (js/app/inspector.js, listbar.js).
@@ -669,6 +668,16 @@ class BrowserApp
             'error_occurred' => 'Error occurred', 'insert_variable' => 'Insert Variable', 'switch_markdown' => 'Switch to Markdown',
             'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
         ],
+        // The knowledge base (js/app/kb.js).
+        'kb' => [
+            'knowledge_base' => 'Knowledge Base', 'kb_search' => 'Search', 'no_articles' => 'No articles found.',
+            'kb_empty' => 'Articles for your team: how things work, answers to common questions. Insert them in replies from the editor; the AI drafts replies with them.',
+            'no_category' => 'No category', 'all_mailboxes' => 'All Mailboxes', 'updated_by' => 'Updated :date by :person',
+            'new_article' => 'New Article', 'article_title' => 'Title', 'category' => 'Category', 'category_pick' => 'Pick one or type a new one.',
+            'kb_mailbox' => 'Mailbox', 'article' => 'Article', 'danger_zone' => 'Danger Zone', 'delete_article' => 'Delete this article?',
+            'article_saved' => 'Article saved', 'article_deleted' => 'Article deleted', 'error_occurred' => 'Error occurred',
+            'switch_markdown' => 'Switch to Markdown', 'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
+        ],
         // Settings › General, Mail Settings, Alerts, Retention, Appearance (js/app/appsettings.js) and AI (aisettings.js), with Notifications' words (new users' defaults).
         'settings' => [
             'general' => 'General', 'company_name' => 'Company Name', 'default_language' => 'Default Language', 'timezone' => 'Timezone',
@@ -1084,6 +1093,48 @@ class BrowserApp
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
+
+    /**
+     * The knowledge base (js/app/kb.js): its page (index, article, edit or new); the articles the
+     * address asks for (index: q, and category, - for those without one; KbArticle/query) or the one
+     * open (KbArticle/get), with what the editor offers.
+     */
+    public static function kbData(User $user, $page, $id = null, array $query = [])
+    {
+        $q = is_string($query['q'] ?? null) ? trim($query['q']) : '';
+        $category = is_string($query['category'] ?? null) ? $query['category'] : '';
+        if ($page == 'index') {
+            $filter = array_merge($q !== '' ? ['text' => $q] : [], $category !== '' ? ['category' => $category == '-' ? null : $category] : []);
+            $properties = ['title', 'category', 'mailboxName', 'updatedAt'];
+            $ids = ['resultOf' => 'query', 'name' => 'KbArticle/query', 'path' => '/ids'];
+            $calls = [
+                ['KbArticle/query', ['accountId' => Session::ACCOUNT_ID, 'filter' => $filter], 'query'],
+                ['KbArticle/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => $properties, '#ids' => $ids], 'articles'],
+            ];
+        } else {
+            $calls = [['KbArticle/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'article']];
+        }
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => $calls,
+        ]));
+
+        return [
+            'page'            => $page,
+            'id'              => $id ? (string) $id : null,
+            'q'               => $q,
+            'category'        => $category,
+            'urls'            => [
+                'index'   => route('kb'),
+                'article' => route('kb.article', ['id' => ':id']),
+                'edit'    => route('kb.edit', ['id' => ':id']),
+                'upload'  => route('uploads.upload'),
+            ],
+            'labels'          => self::pageLabels('kb'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
     /**
      * Settings › Mailboxes (js/app/mailboxsettings.js): the mailboxes the user manages (Mailbox/get),
      * New Mailbox open when the older address asked for it (?new).

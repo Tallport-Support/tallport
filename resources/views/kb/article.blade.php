@@ -8,17 +8,8 @@
     @include('kb/sidebar_menu', ['category' => (string) $article->category, 'kb_action' => $article->canBeEditedBy(Auth::user()) ? ['url' => route('kb.edit', ['id' => $article->id]), 'label' => __('Edit')] : null])
 @endsection
 
+{{-- An article: drawn in the browser (js/app/kb.js), brought with the page. --}}
 @section('content')
-    <div class="page-content kb">
-        @include('partials/flash_messages')
-
-        <article class="kb-article">
-            <h2 class="f-title-1 kb-article__title">{{ $article->title }}</h2>
-            <p class="f-muted">
-                {{ $article->mailbox ? $article->mailbox->name : __('All Mailboxes') }} ·
-                {{ __('Updated :date by :person', ['date' => App\User::dateFormat($article->updated_at, 'M j, Y'), 'person' => $article->updatedBy ? $article->updatedBy->getFullName() : '—']) }}
-            </p>
-            <div class="f-prose kb-article-body">{!! \Helper::stripDangerousTags((string) $article->body) !!}</div>
-        </article>
-    </div>
+    <div class="page-content kb" data-app-kb></div>
+    <script type="application/json" class="app-kb-data">{!! json_encode($kb, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

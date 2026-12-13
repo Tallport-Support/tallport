@@ -1349,9 +1349,6 @@ a.disabled:focus {
 .settings-form.kb-edit {
     max-width: 900px;
 }
-.kb-edit__delete {
-    margin-inline-start: auto;
-}
 
 /**
  * App shell: one FruitUI workspace, composed as in FruitUI's Support example

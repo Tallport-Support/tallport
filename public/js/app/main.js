@@ -31,6 +31,7 @@ import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
 import { WorkflowForm, WorkflowList } from './workflows.js';
 import { AppSettings } from './appsettings.js';
 import { WebhookLevel } from './apisettings.js';
+import { KnowledgeBase } from './kb.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -237,6 +238,7 @@ function mountAll() {
     mountPart('[data-app-workflow]', WorkflowForm, false);
     mountPart('[data-app-settings]', AppSettings, false);
     mountPart('[data-app-webhook]', WebhookLevel, false);
+    mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

@@ -1365,13 +1365,13 @@ export function Pickers({ context, conversation, inline, body, markdown }) {
             items=${context.articles.map(item => ({ ...item, name: item.title, depth: 0, search: ((item.category || '') + ' ' + item.title).toLowerCase() }))}
             categories=${true}
             render=${item => item.title}
-            pick=${item => post(urls().kb, { action: 'get', article_id: item.id }).then(response => {
-                if (window.Tallport.isSuccess(response)) {
-                    insertEditor(response.body || '', response.markdown);
-                } else {
-                    window.Tallport.result(response);
+            pick=${item => api([['KbArticle/get', { ids: [String(item.id)], properties: ['body', 'bodyMarkdown'] }, 'a']]).then(answers => {
+                const article = result(answers, 'a').list[0];
+                if (!article) {
+                    throw new Error('notFound');
                 }
-            })}
+                insertEditor(article.body || '', article.bodyMarkdown);
+            }).catch(() => window.Tallport.toast(label('error'), 'danger'))}
         />` : null}`;
 }
 

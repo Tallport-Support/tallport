@@ -96,6 +96,15 @@ class KbArticle extends Model
         });
     }
 
+    /**
+     * Articles for a mailbox's reply editor: [{id, title, category}].
+     */
+    public static function forEditor($mailbox_id)
+    {
+        return self::forMailbox($mailbox_id)->orderBy('category')->orderBy('title')
+            ->get(['id', 'title', 'category'])->toArray();
+    }
+
     public static function canManage(?User $user)
     {
         return $user && ($user->isAdmin() || $user->hasPermission(User::PERM_EDIT_KB));

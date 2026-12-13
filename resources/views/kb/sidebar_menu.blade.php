@@ -5,8 +5,9 @@
             <a wire:navigate href="{{ $kb_action['url'] }}" class="f-button">{{ $kb_action['label'] }}</a>
         @endif
     </x-slot:actions>
-    <a wire:navigate href="{{ route('kb') }}" @if (Route::is('kb') && ($category ?? '') === '') aria-current="page" @endif>{{ __('All Articles') }}</a>
+    {{-- Current by category too (aria-current), not only by path as Livewire marks it (data-current). --}}
+    <a wire:navigate wire:current.ignore href="{{ route('kb') }}" @if (Route::is('kb') && ($category ?? '') === '') aria-current="page" @endif>{{ __('All Articles') }}</a>
     @foreach ($categories as $sidebar_category)
-        <a wire:navigate href="{{ route('kb', ['category' => $sidebar_category]) }}" @if (($category ?? '') === $sidebar_category) aria-current="page" @endif>{{ $sidebar_category }}</a>
+        <a wire:navigate wire:current.ignore href="{{ route('kb', ['category' => $sidebar_category]) }}" @if (($category ?? '') === $sidebar_category) aria-current="page" @endif>{{ $sidebar_category }}</a>
     @endforeach
 </x-page-nav>

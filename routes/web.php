@@ -171,9 +171,6 @@ Route::get('/kb', 'KnowledgeBaseController@index')->name('kb');
 Route::get('/kb/new', 'KnowledgeBaseController@edit')->name('kb.create');
 Route::get('/kb/{id}', 'KnowledgeBaseController@show')->name('kb.article');
 Route::get('/kb/{id}/edit', 'KnowledgeBaseController@edit')->name('kb.edit');
-Route::post('/kb/save', 'KnowledgeBaseController@save')->name('kb.save');
-Route::post('/kb/{id}/delete', 'KnowledgeBaseController@delete')->name('kb.delete');
-Route::post('/kb/ajax', ['uses' => 'KnowledgeBaseController@ajax', 'laroute' => true])->name('kb.ajax');
 
 // Workflows of all mailboxes (a mailbox's: in its settings).
 Route::get('/workflows', 'WorkflowsController@globalIndex')->name('workflows');

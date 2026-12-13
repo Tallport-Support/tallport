@@ -538,6 +538,28 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * One of KbArticle's methods as the user: its answer, or ['error' => its type].
+     */
+    protected function kbArticles($user, $method, array $arguments = [])
+    {
+        return $this->systemCall($user, 'KbArticle/'.$method, $arguments);
+    }
+
+    /**
+     * An article saved (KbArticle/set) as the user, a new one or a change to one ($id): null when
+     * it's saved, else why not (its SetError, or ['error' => the method's error]).
+     */
+    protected function saveKbArticle($user, array $properties, $id = null)
+    {
+        $result = $this->kbArticles($user, 'set', $id ? ['update' => [(string) $id => $properties]] : ['create' => ['article' => $properties]]);
+        if (isset($result['error'])) {
+            return $result;
+        }
+
+        return $id ? ($result['notUpdated'][(string) $id] ?? null) : ($result['notCreated']['article'] ?? null);
+    }
+
+    /**
      * A change to a mailbox's Greeting or Auto Reply (AutomaticMessages/set) as the user: null when
      * it's saved, else why not (its SetError).
      */

@@ -28,9 +28,6 @@
         "display",
         "display_customer"
     ],
-    "KnowledgeBaseController@ajax": [
-        "get"
-    ],
     "MailboxesController@ajax": [
         "mute"
     ],

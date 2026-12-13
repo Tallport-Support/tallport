@@ -53,12 +53,12 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
         $article->updated_by_user_id = $this->admin->id;
         $article->save();
 
-        $this->postForm($this->agent, route('kb.save'), ['title' => 'Mine', 'mailbox_id' => $this->mailbox->id])->assertForbidden();
-        $this->postForm($this->agent, route('kb.delete', ['id' => $article->id]), [])->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->saveKbArticle($this->agent, ['title' => 'Mine', 'mailboxId' => (string) $this->mailbox->id]));
+        $this->assertSame(['error' => 'forbidden'], $this->kbArticles($this->agent, 'set', ['destroy' => [(string) $article->id]]));
         $this->assertNotNull(KbArticle::find($article->id));
         $this->assertSame(0, KbArticle::where('title', 'Mine')->count());
 
-        $this->postAjax($this->agent, route('kb.ajax'), ['action' => 'nonsense'])->assertJson(['status' => 'error', 'msg' => 'Unknown action']);
+        $this->assertSame(['error' => 'unknownMethod'], $this->kbArticles($this->agent, 'nonsense'));
     }
 
     public function testCustomerContextServerUnreachable()
