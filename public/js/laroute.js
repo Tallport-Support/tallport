@@ -20,10 +20,6 @@
         "name": "users"
     },
     {
-        "uri": "users\/ajax",
-        "name": "users.ajax"
-    },
-    {
         "uri": "conversation\/{id}\/{thread_id?}",
         "name": "conversations.view"
     },

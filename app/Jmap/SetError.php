@@ -12,11 +12,17 @@ class SetError extends \Exception
 
     public $properties;
 
-    public function __construct($type, $description = '', array $properties = [])
+    /**
+     * Why each property was refused, in the user's language (Tallport's), for a form to show beside it.
+     */
+    public $messages;
+
+    public function __construct($type, $description = '', array $properties = [], array $messages = [])
     {
         parent::__construct($description);
         $this->type = $type;
         $this->properties = $properties;
+        $this->messages = $messages;
     }
 
     public function toArray()
@@ -25,6 +31,7 @@ class SetError extends \Exception
             'type'        => $this->type,
             'description' => $this->getMessage(),
             'properties'  => $this->properties,
+            'messages'    => $this->messages,
         ]);
     }
 }

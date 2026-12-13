@@ -67,38 +67,32 @@ class UsersControllerTest extends FeatureTestCase
     // Profile.
 
     /**
-     * One's own Profile, or someone managed in Settings › Users.
+     * An image uploaded (jmap.upload) and given as the photo.
      */
-    protected function profileOf(User $as, User $user)
+    protected function uploadPhoto(User $user, $contents, $type)
     {
-        return \Livewire\Livewire::actingAs($as)->test(\App\Livewire\UserProfile::class, ['user' => $user, 'mode' => $as->id == $user->id ? 'own' : 'manage']);
-    }
-
-    /**
-     * The level's page is the component's root, either way: Livewire binds its fields there (a
-     * root inside @if would leave them empty in the browser).
-     */
-    public function testTheProfilesRootIsItsPage()
-    {
-        $agent = $this->createUser();
-        foreach ([[$agent, $agent], [$this->admin, $agent]] as [$as, $user]) {
-            $html = $this->profileOf($as, $user)->html();
-            $this->assertMatchesRegularExpression('#^<div wire:[^>]*class="f-page#', $html);
-        }
+        return $this->actingAs($user)->call('POST', route('jmap.upload', ['accountId' => \App\Jmap\Session::ACCOUNT_ID]), [], [], [], ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'], $contents)
+            ->assertCreated()->json('blobId');
     }
 
     public function testPhotoIsResizedAndSaved()
     {
         $agent = $this->createUser();
+        $image = UploadedFile::fake()->image('me.jpg', 400, 300);
+        $blob = $this->uploadPhoto($agent, file_get_contents($image->getRealPath()), 'image/jpeg');
 
-        $this->profileOf($agent, $agent)->set('photo', UploadedFile::fake()->image('me.jpg', 400, 300))->assertHasNoErrors();
+        $this->assertNull($this->changeAccount($agent, $agent, ['photoBlobId' => $blob]));
 
         $photo = $agent->fresh()->photo_url;
         $this->assertStringEndsWith('.jpg', $photo);
         \Storage::disk('local')->assertExists(User::PHOTO_DIRECTORY.'/'.$photo);
+        $size = config('app.user_photo_size');
+        $this->assertSame([$size, $size], array_slice(getimagesizefromstring(\Storage::disk('local')->get(User::PHOTO_DIRECTORY.'/'.$photo)), 0, 2));
+        $this->assertNull(\App\Jmap\Blobs::get($agent, $blob), 'The upload is used up.');
+        $this->assertSame($agent->fresh()->getPhotoUrl(false), $this->accountApi($agent, 'UserAccount/get')['list'][0]['photoUrl']);
 
         // And removed again.
-        $this->profileOf($agent, $agent->fresh())->call('deletePhoto');
+        $this->assertNull($this->changeAccount($agent, $agent, ['photoBlobId' => null]));
         $this->assertSame('', $agent->fresh()->photo_url);
         \Storage::disk('local')->assertMissing(User::PHOTO_DIRECTORY.'/'.$photo);
     }
@@ -107,7 +101,11 @@ class UsersControllerTest extends FeatureTestCase
     {
         $agent = $this->createUser();
 
-        $this->profileOf($agent, $agent)->set('photo', UploadedFile::fake()->createWithContent('me.gif', 'GIF89a'))->assertHasErrors('photo');
+        $broken = $this->changeAccount($agent, $agent, ['photoBlobId' => $this->uploadPhoto($agent, 'GIF89a', 'image/gif')]);
+        $this->assertSame(['invalidProperties', ['photoBlobId']], [$broken['type'], $broken['properties']]);
+        $text = $this->changeAccount($agent, $agent, ['photoBlobId' => $this->uploadPhoto($agent, 'Not an image', 'image/png')]);
+        $this->assertSame('The Photo must be a file of type: jpeg, png, jpg, gif.', $text['messages']['photoBlobId']);
+        $this->assertSame(['photoBlobId'], $this->changeAccount($agent, $agent, ['photoBlobId' => 'unknown'])['properties']);
 
         $this->assertNull($agent->fresh()->photo_url);
     }
@@ -119,16 +117,16 @@ class UsersControllerTest extends FeatureTestCase
     public function testAnInvalidFieldIsNotSaved()
     {
         $agent = $this->createUser(['first_name' => 'Robin']);
-        $profile = $this->profileOf($agent, $agent)->set('photo', UploadedFile::fake()->image('me.jpg', 400, 300));
-        $photo = $agent->fresh()->photo_url;
 
-        $profile->set('first_name', '')->assertHasErrors('first_name')
-            ->set('job_title', 'Support lead')->assertHasNoErrors('job_title');
+        $refused = $this->changeAccount($agent, $agent, ['firstName' => '', 'jobTitle' => 'Support lead']);
+        $this->assertSame(['firstName'], $refused['properties']);
+        $this->assertSame('The first name field is required.', $refused['messages']['firstName']);
+        $this->assertNull($agent->fresh()->job_title, 'A change is saved whole or not at all.');
+        $this->assertNull($this->changeAccount($agent, $agent, ['jobTitle' => 'Support lead']));
 
         $agent->refresh();
         $this->assertSame('Robin', $agent->first_name);
         $this->assertSame('Support lead', $agent->job_title);
-        $this->assertSame($photo, $agent->photo_url);
     }
 
     public function testEmailOfAMailboxIsRefused()
@@ -136,27 +134,24 @@ class UsersControllerTest extends FeatureTestCase
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([], ['email' => 'support@example.org']);
 
-        $this->profileOf($this->admin, $agent)->set('email', $mailbox->email)->assertHasErrors('email');
+        $this->assertSame(['email'], $this->changeAccount($this->admin, $agent, ['email' => $mailbox->email])['properties']);
 
         $this->assertNotSame('support@example.org', $agent->fresh()->email);
     }
 
     /**
      * Language, timezone and time format are the user's own preferences (users/preferences);
-     * password and type aren't the profile's either: it has no such fields.
+     * password and type aren't the profile's either: it has no such properties.
      */
     public function testOnlyTheProfilesFieldsCanBeSet()
     {
         $other = $this->createUser(['locale' => 'nl']);
 
-        foreach (['locale' => 'de', 'timezone' => 'UTC', 'time_format' => User::TIME_FORMAT_12, 'password' => 'new-password', 'type' => 99] as $field => $value) {
-            try {
-                $this->profileOf($this->admin, $other)->set($field, $value);
-                $this->fail($field.' was set.');
-            } catch (\Livewire\Exceptions\PublicPropertyNotFoundException $e) {
-                $this->assertStringContainsString($field, $e->getMessage());
-            }
+        foreach (['locale' => 'de', 'timezone' => 'UTC', 'timeFormat' => User::TIME_FORMAT_12, 'password' => 'new-password', 'type' => 99] as $property => $value) {
+            $refused = $this->changeAccount($this->admin, $other, [$property => $value]);
+            $this->assertSame(['invalidProperties', [$property]], [$refused['type'], $refused['properties']], $property);
         }
+        $this->assertSame('invalidProperties', $this->changeAccount($this->admin, $other, [])['type']);
         $this->assertSame('nl', $other->fresh()->locale);
     }
 
@@ -164,14 +159,14 @@ class UsersControllerTest extends FeatureTestCase
     {
         $agent = $this->createUser();
 
-        $this->profileOf($this->admin, $agent)->set('only_assigned', true)->assertHasNoErrors();
+        $this->assertNull($this->changeAccount($this->admin, $agent, ['onlyAssigned' => true]));
         $this->assertTrue($agent->fresh()->canSeeOnlyAssignedConversations());
 
         // The user can't lift it.
-        $this->profileOf($agent->fresh(), $agent->fresh())->set('only_assigned', false)->assertSet('only_assigned', true);
+        $this->assertSame('forbidden', $this->changeAccount($agent->fresh(), $agent->fresh(), ['onlyAssigned' => false])['type']);
         $this->assertTrue($agent->fresh()->canSeeOnlyAssignedConversations());
 
-        $this->profileOf($this->admin, $agent->fresh())->set('only_assigned', false);
+        $this->changeAccount($this->admin, $agent->fresh(), ['onlyAssigned' => false]);
         $this->assertFalse($agent->fresh()->canSeeOnlyAssignedConversations());
     }
 
@@ -180,26 +175,26 @@ class UsersControllerTest extends FeatureTestCase
     public function testDeletedUsersPagesAreGone()
     {
         $agent = $this->createUser();
-        $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $agent->id]);
+        $this->assertNull($this->destroyAccount($this->admin, $agent));
         $this->assertTrue($agent->fresh()->isDeleted());
 
         $this->actingAs($this->admin)->get('/users/profile/'.$agent->id)->assertStatus(404);
         $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertStatus(404);
         $this->actingAs($this->admin)->get('/users/notifications/'.$agent->id)->assertStatus(403);
+        $this->assertNotContains((string) $agent->id, array_column($this->accountApi($this->admin, 'UserAccount/get')['list'], 'id'));
     }
 
     public function testPermissionsPage()
     {
         $agent = $this->createUser(['first_name' => 'Robin']);
-        $this->createMailbox([$agent], ['name' => 'Billing']);
+        $billing = $this->createMailbox([$agent], ['name' => 'Billing']);
         $this->createMailbox([], ['name' => 'Sales']);
 
-        $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)
-            ->assertStatus(200)
-            ->assertSee('Billing')
-            ->assertSee('Sales');
+        $page = $this->usersPage($this->actingAs($this->admin)->get('/users/permissions/'.$agent->id));
+        $this->assertSame(['Billing', 'Sales'], array_column($page['mailboxes']['list'], 'name'));
+        $this->assertSame([(string) $billing->id], collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id)['mailboxIds']);
 
-        \Livewire\Livewire::actingAs($agent)->test(\App\Livewire\UserPermissions::class, ['user' => $agent])->assertStatus(403);
+        $this->assertSame('forbidden', $this->changeAccount($agent, $agent, ['mailboxIds' => []])['type']);
         $this->assertSame(['Billing'], $agent->mailboxes()->pluck('name')->all());
     }
 
@@ -209,30 +204,32 @@ class UsersControllerTest extends FeatureTestCase
     {
         $this->failMailSending();
 
-        $this->postForm($this->admin, '/users/wizard', [
-            'first_name'  => 'Invited',
-            'email'       => 'invited@example.org',
-            'role'        => User::ROLE_USER,
-            'send_invite' => 1,
-        ])->assertSessionHas('flash_error_floating', 'Connection to the mail server failed — Check mail settings in "Manage » Settings » Mail Settings"');
+        [$id, $answer] = $this->createAccount($this->admin, [
+            'firstName'  => 'Invited',
+            'email'      => 'invited@example.org',
+            'role'       => 'user',
+            'sendInvite' => true,
+        ]);
+        $this->assertSame('Connection to the mail server failed — Check mail settings in "Manage » Settings » Mail Settings"', $answer['created']['new']['inviteError']);
 
         // The user exists; the invite can be sent again later.
         $invited = User::where('email', 'invited@example.org')->first();
-        $this->assertNotNull($invited);
-        $response = $this->postAjax($this->admin, '/users/ajax', ['action' => 'send_invite', 'user_id' => $invited->id])->json();
-        $this->assertSame('error', $response['status']);
-        $this->assertSame('Connection to the mail server failed — Check mail settings in "Manage » Settings » Mail Settings"', $response['msg']);
+        $this->assertSame((string) $invited->id, $id);
+        $answer = $this->accountApi($this->admin, 'UserAccount/sendInvite', ['id' => $id]);
+        $this->assertFalse($answer['sent']);
+        $this->assertSame('Connection to the mail server failed — Check mail settings in "Manage » Settings » Mail Settings"', $answer['message']);
     }
 
     public function testInviteAndResetErrors()
     {
         $agent = $this->createUser();
 
-        foreach (['send_invite', 'reset_password'] as $action) {
-            $this->assertSame('Incorrect user', $this->postAjax($this->admin, '/users/ajax', ['action' => $action])->json()['msg'], $action);
-            $this->assertSame('User not found', $this->postAjax($this->admin, '/users/ajax', ['action' => $action, 'user_id' => 999999])->json()['msg'], $action);
+        foreach (['UserAccount/sendInvite', 'UserAccount/resetPassword'] as $method) {
+            $this->assertSame(['error' => 'invalidArguments'], $this->accountApi($this->admin, $method), $method);
+            $this->assertSame(['error' => 'invalidArguments'], $this->accountApi($this->admin, $method, ['id' => '999999']), $method);
+            $this->assertSame(['error' => 'invalidArguments'], $this->accountApi($this->admin, $method, ['id' => $agent->id]), $method.': an id is a string.');
         }
-        $this->assertSame('Not enough permissions', $this->postAjax($agent, '/users/ajax', ['action' => 'reset_password', 'user_id' => $agent->id])->json()['msg']);
+        $this->assertSame(['error' => 'forbidden'], $this->accountApi($agent, 'UserAccount/resetPassword', ['id' => (string) $agent->id]));
         $this->assertCount(0, $this->sentEmailsTo($agent->email));
     }
 
@@ -241,34 +238,18 @@ class UsersControllerTest extends FeatureTestCase
         $agent = $this->createUser();
         $this->failMailSending();
 
-        $response = $this->postAjax($this->admin, '/users/ajax', ['action' => 'reset_password', 'user_id' => $agent->id]);
+        $answer = $this->accountApi($this->admin, 'UserAccount/resetPassword', ['id' => (string) $agent->id]);
 
-        $response->assertStatus(200);
-        $this->assertSame('error', $response->json()['status']);
-        $this->assertNotEmpty($response->json()['msg']);
+        $this->assertFalse($answer['sent']);
+        $this->assertStringContainsString('Connection to the mail server failed', $answer['message']);
     }
 
-    // Other ajax actions.
+    // Deleting.
 
     public function testDeleteOfUnknownUser()
     {
-        $response = $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => 999999])->json();
-        $this->assertSame(['status' => 'error', 'msg' => 'User not found'], $response);
-    }
-
-    public function testUnknownActionGoesToModules()
-    {
-        $this->assertSame(['status' => 'error', 'msg' => 'Unknown action'], $this->postAjax($this->admin, '/users/ajax', ['action' => 'module_action'])->json());
-
-        \Eventy::addFilter('users.ajax.response_default', function ($response, $request) {
-            if ($request->action == 'module_action') {
-                $response = ['status' => 'success', 'msg' => '', 'answer' => 42];
-            }
-
-            return $response;
-        }, 20, 2);
-
-        $this->assertSame(['status' => 'success', 'msg' => '', 'answer' => 42], $this->postAjax($this->admin, '/users/ajax', ['action' => 'module_action'])->json());
+        $this->assertSame(['type' => 'notFound'], $this->accountApi($this->admin, 'UserAccount/set', ['destroy' => ['999999']])['notDestroyed']['999999']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->accountApi($this->admin, 'UserAccount/set', ['destroy' => ['1'], 'onDestroyAssign' => ['1' => 'anyone']]));
     }
 
     // Own pages.

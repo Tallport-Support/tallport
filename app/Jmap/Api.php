@@ -64,6 +64,10 @@ class Api
         'Module/checkUpdates'  => [Types\Modules::class, 'checkUpdates', Session::TALLPORT],
         'Module/set'           => [Types\Modules::class, 'set', Session::TALLPORT],
         'Module/upgrade'       => [Types\Modules::class, 'upgrade', Session::TALLPORT],
+        'UserAccount/get'      => [Types\UserAccounts::class, 'get', Session::TALLPORT],
+        'UserAccount/set'      => [Types\UserAccounts::class, 'set', Session::TALLPORT],
+        'UserAccount/sendInvite'    => [Types\UserAccounts::class, 'sendInvite', Session::TALLPORT],
+        'UserAccount/resetPassword' => [Types\UserAccounts::class, 'resetPassword', Session::TALLPORT],
     ];
 
     protected $user;

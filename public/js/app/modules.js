@@ -224,7 +224,7 @@ export function ModuleDetails() {
         setReports([report]);
     };
     const remove = async () => {
-        if (!await confirm({ message: label('confirm_delete'), confirm: label('delete'), tone: 'danger' })) {
+        if (!await confirm({ title: label('confirm_delete'), confirm: label('delete'), tone: 'danger' })) {
             return;
         }
         const answer = await call('Module/set', { destroy: [module.id] });

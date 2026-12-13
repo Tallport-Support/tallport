@@ -160,7 +160,7 @@ class RemainingAjaxActionsTest extends FeatureTestCase
     // Users.
 
     /**
-     * A photo is deleted on the profile (App\Livewire\UserProfile), by someone who may edit it.
+     * A photo is deleted on the profile (UserAccount/set photoBlobId null), by its person only.
      */
     public function testDeletePhoto()
     {
@@ -169,10 +169,10 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $this->agent->photo_url = 'photo.jpg';
         $this->agent->save();
 
-        \Livewire\Livewire::actingAs($this->createUser())->test(\App\Livewire\UserProfile::class, ['user' => $this->agent])->assertStatus(403);
+        $this->assertSame('forbidden', $this->changeAccount($this->admin, $this->agent, ['photoBlobId' => null])['type']);
         Storage::assertExists('users/photo.jpg');
 
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\UserProfile::class, ['user' => $this->agent])->call('deletePhoto');
+        $this->assertNull($this->changeAccount($this->agent, $this->agent, ['photoBlobId' => null]));
         $this->assertSame('', (string) $this->agent->fresh()->photo_url);
         Storage::assertMissing('users/photo.jpg');
     }
@@ -183,15 +183,16 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $invited->invite_state = User::INVITE_STATE_SENT;
         $invited->save();
 
-        $this->assertSame('Not enough permissions', $this->postAjax($this->agent, '/users/ajax', ['action' => 'send_invite', 'user_id' => $invited->id])->json()['msg']);
+        $this->assertSame(['error' => 'forbidden'], $this->accountApi($this->agent, 'UserAccount/sendInvite', ['id' => (string) $invited->id]));
 
-        $this->assertSame('success', $this->postAjax($this->admin, '/users/ajax', ['action' => 'send_invite', 'user_id' => $invited->id])->json()['status']);
+        $this->assertTrue($this->accountApi($this->admin, 'UserAccount/sendInvite', ['id' => (string) $invited->id])['sent']);
         $this->assertCount(1, $this->sentEmailsTo('invited@example.org'));
     }
 
     public function testInviteNotResentToActiveUser()
     {
-        $this->assertSame('User already accepted invitation', $this->postAjax($this->admin, '/users/ajax', ['action' => 'send_invite', 'user_id' => $this->agent->id])->json()['msg']);
+        $answer = $this->accountApi($this->admin, 'UserAccount/sendInvite', ['id' => (string) $this->agent->id]);
+        $this->assertSame([false, 'User already accepted invitation'], [$answer['sent'], $answer['message']]);
     }
 
     // Mail server checks (refused locally, no real server involved).

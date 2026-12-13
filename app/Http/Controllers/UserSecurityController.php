@@ -39,7 +39,6 @@ class UserSecurityController extends Controller
 
     protected function page(User $user, Request $request)
     {
-        $id = $user->id;
         $auth_user = $request->user();
         if ($auth_user->id != $user->id && !$auth_user->isAdmin()) {
             abort(403);
@@ -48,7 +47,6 @@ class UserSecurityController extends Controller
 
         return view('users/security', [
             'user'           => $user,
-            'users'          => $own ? [] : (new UsersController())->getUsersForSidebar($id),
             'own'            => $own,
             'can_reset'      => $own || $auth_user->outranks($user),
             'required'       => (bool) config('app.two_factor_required'),

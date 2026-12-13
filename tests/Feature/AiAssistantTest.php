@@ -440,13 +440,13 @@ class AiAssistantTest extends FeatureTestCase
         // Their own preference; the limit is the admin's, on the profile.
         $this->actingAs($this->agent)->get(route('own.preferences'))
             ->assertSee('No Translation Needed')->assertSee('name="languages[]"', false)->assertDontSee('AI Language');
-        $this->actingAs($this->agent)->get(route('own.profile'))
-            ->assertDontSee('name="languages[]"', false)->assertDontSee('AI Drafts Per Day');
-        $this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id)
-            ->assertSee('AI Drafts Per Day')->assertDontSee('name="languages[]"', false);
+        $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile'))->assertDontSee('name="languages[]"', false));
+        $this->assertFalse($own['accounts']['list'][0]['myRights']['mayManage'], 'No limit of their own to set.');
+        $managed = $this->usersPage($this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id)->assertDontSee('name="languages[]"', false));
+        $this->assertTrue(collect($managed['accounts']['list'])->firstWhere('id', (string) $this->agent->id)['myRights']['mayChangeAccount']);
 
         $this->postForm($this->agent, $preferences, ['languages_shown' => 1, 'languages' => ['nl', 'zh-Hans']])->assertSessionHasNoErrors();
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\UserProfile::class, ['user' => $this->agent])->set('ai_drafts_per_day', '999');
+        $this->assertSame('forbidden', $this->changeAccount($this->agent, $this->agent, ['aiDraftsPerDay' => 999])['type']);
         $this->agent->refresh();
         $this->assertSame(['nl', 'zh-Hans'], $this->agent->languages);
         $this->assertNull($this->agent->ai_drafts_per_day);
@@ -454,7 +454,8 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertTrue(Settings::reads($this->agent, 'en'));
         $this->assertFalse(Settings::reads($this->agent, 'de'));
 
-        \Livewire\Livewire::actingAs($this->admin)->test(\App\Livewire\UserProfile::class, ['user' => $this->agent])->set('ai_drafts_per_day', '0');
+        $this->assertSame(['aiDraftsPerDay'], $this->changeAccount($this->admin, $this->agent, ['aiDraftsPerDay' => 10001])['properties']);
+        $this->assertNull($this->changeAccount($this->admin, $this->agent, ['aiDraftsPerDay' => 0]));
         $this->agent->refresh();
         $this->assertSame(['nl', 'zh-Hans'], $this->agent->languages, 'The profile leaves them alone.');
         $this->assertSame(0, Settings::draftsPerDay($this->agent));

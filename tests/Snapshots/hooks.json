@@ -2234,19 +2234,11 @@
         ]
     },
     {
-        "type": "action",
-        "name": "user.create.before_email",
-        "arguments": 0,
-        "files": [
-            "resources/views/users/create.blade.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "user.create_save",
         "arguments": 2,
         "files": [
-            "app/Http/Controllers/UsersController.php"
+            "app/Jmap/Types/UserAccounts.php"
         ]
     },
     {
@@ -2255,38 +2247,6 @@
         "arguments": 2,
         "files": [
             "app/Events/UserDeleted.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "user.edit.before_email",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/user-profile.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "user.edit.before_first_name",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/user-profile.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "user.edit.before_photo",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/user-profile.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "user.edit.phone_append",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/user-profile.blade.php"
         ]
     },
     {
@@ -2315,14 +2275,6 @@
         ]
     },
     {
-        "type": "action",
-        "name": "user.profile.menu.after_profile",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/user-profile.blade.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "user.save_photo",
         "arguments": 4,
@@ -2335,7 +2287,7 @@
         "name": "user.save_profile",
         "arguments": 2,
         "files": [
-            "app/Livewire/UserProfile.php"
+            "app/Jmap/Types/UserAccounts.php"
         ]
     },
     {
@@ -2376,22 +2328,6 @@
         "arguments": 2,
         "files": [
             "app/User.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "users.ajax.response_default",
-        "arguments": 2,
-        "files": [
-            "app/Http/Controllers/UsersController.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "users.email",
-        "arguments": 1,
-        "files": [
-            "resources/views/users/columns/users.blade.php"
         ]
     },
     {

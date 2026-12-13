@@ -1,64 +1,8 @@
 /**
- * Users: the profile's actions (invite, password reset, photo, deleting the
- * user), the notifications table, and passkeys (adding one on the security
- * page, signing in with one on the login page).
+ * Users: the notifications table, and passkeys (adding one on the security
+ * page, signing in with one on the login page). The profile is js/app/accounts.js.
  */
 document.addEventListener('alpine:init', function () {
-	/**
-	 * A user's profile, and the user setup wizard (photo only). The user is
-	 * the page's data-user_id.
-	 */
-	window.Alpine.data('tallportUserProfile', function () {
-		return {
-			post: function (action, data) {
-				var form = data || new FormData();
-				form.append('action', action);
-				// The person's level (users/columns/user), else the page.
-				var user_id = (this.$el.closest('[data-user_id]') || document.body).dataset.user_id;
-				if (user_id) {
-					form.append('user_id', user_id);
-				}
-				return Tallport.post(laroute.route('users.ajax'), form);
-			},
-			// Send or re-send the invite.
-			sendInvite: function (button, is_resend) {
-				Tallport.busy(button, true);
-				this.post('send_invite').then(function (response) {
-					if (Tallport.isSuccess(response)) {
-						Tallport.toast(Lang.get(is_resend ? 'messages.invite_resent' : 'messages.invite_sent'));
-					} else {
-						Tallport.result(response);
-					}
-					Tallport.busy(button, false);
-				});
-			},
-			resetPassword: function (button) {
-				var self = this;
-				Tallport.confirm({message: Lang.get('messages.confirm_reset_password'), confirm: button.textContent.trim()}).then(function (ok) {
-					if (!ok) {
-						return;
-					}
-					Tallport.busy(button, true);
-					self.post('reset_password').then(function (response) {
-						Tallport.result(response);
-						Tallport.busy(button, false);
-					});
-				});
-			},
-			// The delete dialog's form: who gets the user's conversations, per mailbox.
-			deleteUser: function (form) {
-				this.$dispatch('fruit-dialog-close', {name: 'delete-user'});
-				this.post('delete_user', new FormData(form)).then(function (response) {
-					if (Tallport.isSuccess(response)) {
-						window.location.href = laroute.route('users');
-					} else {
-						Tallport.result(response);
-					}
-				});
-			}
-		};
-	});
-
 	/**
 	 * The notifications table (users/subscriptions_table): a column's "all"
 	 * checkbox, and on the user's own profile, the browser's permission for

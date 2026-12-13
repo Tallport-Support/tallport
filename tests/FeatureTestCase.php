@@ -302,6 +302,69 @@ abstract class FeatureTestCase extends TestCase
         return ['alias' => $data['alias'], 'answer' => $answer];
     }
 
+    /**
+     * A UserAccount/* call as the user: its result, or ['error' => its type].
+     */
+    protected function accountApi($user, $name, array $arguments = [])
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
+    /**
+     * A change to an account (UserAccount/set) as the user: null when it's saved, else why not
+     * (its SetError).
+     */
+    protected function changeAccount($user, \App\User $account, array $patch)
+    {
+        $result = $this->accountApi($user, 'UserAccount/set', ['update' => [(string) $account->id => $patch]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notUpdated'][(string) $account->id] ?? null;
+    }
+
+    /**
+     * A new account (UserAccount/set create) as the user: [its id, or null, and the answer].
+     */
+    protected function createAccount($user, array $properties)
+    {
+        $result = $this->accountApi($user, 'UserAccount/set', ['create' => ['new' => $properties]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return [$result['created']['new']['id'] ?? null, $result];
+    }
+
+    /**
+     * A deleted account (UserAccount/set destroy) as the user: null when it's deleted, else why not.
+     */
+    protected function destroyAccount($user, \App\User $account, array $assign = [])
+    {
+        $result = $this->accountApi($user, 'UserAccount/set', ['destroy' => [(string) $account->id]] + ($assign ? ['onDestroyAssign' => $assign] : []));
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['notDestroyed'][(string) $account->id] ?? null;
+    }
+
+    /**
+     * A Settings › Users or Profile page's data (users/columns/*): the person open, the section,
+     * the words, and the UserAccount/get ('accounts') and Mailbox/get ('mailboxes') answers it
+     * brings, which js/app/accounts.js draws.
+     */
+    protected function usersPage($response)
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-users-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has the accounts.'
+        );
+        $data = json_decode($match[1], true);
+        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
+            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
+            $data[$id] = $answer;
+        }
+
+        return $data;
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

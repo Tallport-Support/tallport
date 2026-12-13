@@ -19,6 +19,7 @@ import { Report } from './reports.js';
 import { SystemStatus } from './system.js';
 import { Log } from './logs.js';
 import { ModuleDetails, ModuleList } from './modules.js';
+import { NewUser, Profile, UserDetails, UserList, UserPermissions } from './accounts.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -195,6 +196,11 @@ function mountAll() {
     mountPart('[data-app-log]', Log, false);
     mountPart('[data-app-modules]', ModuleList, false);
     mountPart('[data-app-module]', ModuleDetails, false);
+    mountPart('[data-app-users]', UserList, false);
+    mountPart('[data-app-user]', UserDetails, false);
+    mountPart('[data-app-user-permissions]', UserPermissions, false);
+    mountPart('[data-app-user-create]', NewUser, false);
+    mountPart('[data-app-profile]', Profile, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

@@ -7,10 +7,7 @@ use App\Folder;
 use App\SendLog;
 use App\Subscription;
 use App\Thread;
-use App\Livewire\UserPermissions;
-use App\Livewire\UserProfile;
 use App\User;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -47,27 +44,32 @@ class UsersTest extends FeatureTestCase
     {
         $agent = $this->createUser(['first_name' => 'Listed']);
 
-        $this->actingAs($this->admin)->get('/users')->assertStatus(200)->assertSee('Listed');
+        $page = $this->usersPage($this->actingAs($this->admin)->get('/users'));
+        $this->assertContains('Listed', array_column($page['accounts']['list'], 'firstName'));
         $this->actingAs($agent)->get('/users')->assertStatus(403);
 
+        // A user manager sees the users, not the admins; others only themselves.
         $manager = $this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]);
-        $this->actingAs($manager)->get('/users')->assertStatus(200);
+        $names = array_column($this->usersPage($this->actingAs($manager)->get('/users'))['accounts']['list'], 'id');
+        $this->assertContains((string) $agent->id, $names);
+        $this->assertNotContains((string) $this->admin->id, $names);
+        $this->assertSame([(string) $agent->id], array_column($this->accountApi($agent, 'UserAccount/get')['list'], 'id'));
     }
 
     public function testAdminCreatesUserWithMailboxAccess()
     {
-        $response = $this->postForm($this->admin, '/users/wizard', [
-            'first_name' => 'New',
-            'last_name'  => 'Agent',
+        [$id] = $this->createAccount($this->admin, [
+            'firstName'  => 'New',
+            'lastName'   => 'Agent',
             'email'      => 'New.Agent@Example.org',
-            'role'       => User::ROLE_USER,
+            'role'       => 'user',
             'password'   => 'initial-password',
-            'mailboxes'  => [$this->mailbox->id],
+            'mailboxIds' => [(string) $this->mailbox->id],
         ]);
 
         $user = User::where('email', 'new.agent@example.org')->first();
         $this->assertNotNull($user, 'The user was not created (or the email not lowercased).');
-        $response->assertRedirect(route('users.profile', ['id' => $user->id]));
+        $this->assertSame((string) $user->id, $id);
         $this->assertEquals(User::ROLE_USER, $user->role);
         $this->assertEquals(User::STATUS_ACTIVE, $user->status);
         $this->assertTrue(\Hash::check('initial-password', $user->password));
@@ -79,31 +81,27 @@ class UsersTest extends FeatureTestCase
     public function testCreateUserValidation()
     {
         $existing = $this->createUser();
+        $refused = fn (array $properties) => $this->createAccount($this->admin, $properties + ['password' => 'long-enough'])[1]['notCreated']['new'];
 
-        $this->postForm($this->admin, '/users/wizard', [
-            'first_name' => 'Dup', 'email' => $existing->email, 'role' => User::ROLE_USER, 'password' => 'x',
-        ])->assertSessionHasErrors('email');
-
-        $this->postForm($this->admin, '/users/wizard', [
-            'first_name' => 'Clash', 'email' => $this->mailbox->email, 'role' => User::ROLE_USER, 'password' => 'x',
-        ])->assertSessionHasErrors('email');
-
-        $this->postForm($this->admin, '/users/wizard', [
-            'email' => 'nameless@example.org', 'role' => User::ROLE_USER, 'password' => 'x',
-        ])->assertSessionHasErrors('first_name');
+        $this->assertSame(['email'], $refused(['firstName' => 'Dup', 'email' => $existing->email])['properties']);
+        $clash = $refused(['firstName' => 'Clash', 'email' => $this->mailbox->email]);
+        $this->assertSame('There is a mailbox with such email. Users and mailboxes can not have the same email addresses.', $clash['messages']['email']);
+        $this->assertSame(['firstName'], $refused(['email' => 'nameless@example.org'])['properties']);
+        $this->assertSame('invalidProperties', $refused(['firstName' => 'Odd', 'email' => 'odd@example.org', 'timezone' => 'UTC'])['type']);
 
         $this->assertNull(User::where('email', 'nameless@example.org')->first());
+        $this->assertSame('forbidden', $this->createAccount($this->createUser(), ['firstName' => 'No', 'email' => 'no@example.org'])[1]['notCreated']['new']['type']);
     }
 
     public function testUserManagerCanOnlyCreatePlainUsers()
     {
         $manager = $this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]);
 
-        $this->postForm($manager, '/users/wizard', [
-            'first_name' => 'Would-be',
-            'email'      => 'would-be-admin@example.org',
-            'role'       => User::ROLE_ADMIN,
-            'password'   => 'initial-password',
+        $this->createAccount($manager, [
+            'firstName' => 'Would-be',
+            'email'     => 'would-be-admin@example.org',
+            'role'      => 'admin',
+            'password'  => 'initial-password',
         ]);
 
         $this->assertEquals(User::ROLE_USER, User::where('email', 'would-be-admin@example.org')->value('role'));
@@ -111,14 +109,15 @@ class UsersTest extends FeatureTestCase
 
     public function testInviteNewUser()
     {
-        $this->postForm($this->admin, '/users/wizard', [
-            'first_name'  => 'Invited',
-            'email'       => 'invited@example.org',
-            'role'        => User::ROLE_USER,
-            'send_invite' => 1,
+        [, $answer] = $this->createAccount($this->admin, [
+            'firstName'  => 'Invited',
+            'email'      => 'invited@example.org',
+            'role'       => 'user',
+            'sendInvite' => true,
         ]);
 
         $user = User::where('email', 'invited@example.org')->first();
+        $this->assertNull($answer['created']['new']['inviteError']);
         $this->assertEquals(User::INVITE_STATE_SENT, $user->invite_state);
         $this->assertSame(60, strlen($user->invite_hash));
 
@@ -129,6 +128,7 @@ class UsersTest extends FeatureTestCase
         $log = SendLog::where('user_id', $user->id)->first();
         $this->assertEquals(SendLog::MAIL_TYPE_INVITE, $log->mail_type);
         $this->assertEquals(SendLog::STATUS_ACCEPTED, $log->status);
+        $this->assertSame('sent', $this->accountApi($this->admin, 'UserAccount/get', ['ids' => [(string) $user->id]])['list'][0]['invite']);
     }
 
     public function testInvitedUserSetsUpAccount()
@@ -201,10 +201,11 @@ class UsersTest extends FeatureTestCase
 
     public function testNewUserPasswordNeedsEightCharacters()
     {
-        $this->postForm($this->admin, '/users/wizard', [
-            'first_name' => 'Short', 'email' => 'short-password@example.org', 'role' => User::ROLE_USER, 'password' => 'seven77',
-        ])->assertSessionHasErrors('password');
+        [, $answer] = $this->createAccount($this->admin, [
+            'firstName' => 'Short', 'email' => 'short-password@example.org', 'role' => 'user', 'password' => 'seven77',
+        ]);
 
+        $this->assertSame(['password'], $answer['notCreated']['new']['properties']);
         $this->assertNull(User::where('email', 'short-password@example.org')->first(), 'Minimum password length is 8 everywhere (U5).');
     }
 
@@ -218,9 +219,9 @@ class UsersTest extends FeatureTestCase
         $this->mailbox->users()->attach($manager->id);
         $other_mailbox = $this->createMailbox([], ['name' => 'Not the manager\'s']);
 
-        $this->postForm($manager, '/users/wizard', [
-            'first_name' => 'Managed', 'email' => 'managed@example.org', 'password' => 'initial-password',
-            'mailboxes'  => [$this->mailbox->id, $other_mailbox->id],
+        $this->createAccount($manager, [
+            'firstName' => 'Managed', 'email' => 'managed@example.org', 'password' => 'initial-password',
+            'mailboxIds' => [(string) $this->mailbox->id, (string) $other_mailbox->id],
         ]);
 
         $user = User::where('email', 'managed@example.org')->first();
@@ -234,18 +235,20 @@ class UsersTest extends FeatureTestCase
         $disabled->invite_state = User::INVITE_STATE_SENT;
         $disabled->save();
 
-        $this->assertSame('error', $this->postAjax($this->admin, '/users/ajax', ['action' => 'send_invite', 'user_id' => $disabled->id])->json()['status']);
-        $this->assertSame('error', $this->postAjax($this->admin, '/users/ajax', ['action' => 'reset_password', 'user_id' => $disabled->id])->json()['status']);
+        $this->assertSame(['error' => 'forbidden'], $this->accountApi($this->admin, 'UserAccount/sendInvite', ['id' => (string) $disabled->id]));
+        $this->assertSame(['error' => 'forbidden'], $this->accountApi($this->admin, 'UserAccount/resetPassword', ['id' => (string) $disabled->id]));
         $this->assertCount(0, $this->sentEmailsTo($disabled->email), 'Disabled users get no invites or reset links (U8).');
     }
 
     public function testDeletedUsersPermissionsCannotBeSaved()
     {
         $agent = $this->createUser();
-        $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $agent->id]);
+        $this->assertNull($this->destroyAccount($this->admin, $agent));
 
-        Livewire::actingAs($this->admin)->test(UserPermissions::class, ['user' => $agent])->assertStatus(404);
-        Livewire::actingAs($this->admin)->test(UserProfile::class, ['user' => $agent])->assertStatus(404);
+        $this->assertSame('notFound', $this->changeAccount($this->admin, $agent, ['mailboxIds' => [(string) $this->mailbox->id]])['type']);
+        $this->assertSame('notFound', $this->changeAccount($this->admin, $agent, ['firstName' => 'Back'])['type']);
+        $this->assertSame([(string) $agent->id], $this->accountApi($this->admin, 'UserAccount/get', ['ids' => [(string) $agent->id]])['notFound']);
+        $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertNotFound();
         $this->assertSame(0, $agent->fresh()->mailboxes()->count(), 'Like the permissions page, which is 404 for deleted users (U9).');
     }
 
@@ -255,13 +258,15 @@ class UsersTest extends FeatureTestCase
     {
         $agent = $this->createUser(['email' => 'agent@example.org']);
 
+        $this->assertNull($this->changeAccount($agent, $agent, ['firstName' => 'Renamed', 'jobTitle' => 'Support lead']));
         // One's own Profile has no email or role to change.
-        Livewire::actingAs($agent)->test(UserProfile::class, ['user' => $agent, 'mode' => 'own'])
-            ->set('first_name', 'Renamed')->set('job_title', 'Support lead')
-            ->set('email', 'changed@example.org')->set('role', (string) User::ROLE_ADMIN)
-            ->assertSet('email', 'agent@example.org');
-        // Nor anyone else's, without managing users.
-        Livewire::actingAs($agent)->test(UserProfile::class, ['user' => $agent, 'mode' => 'own'])->assertSeeHtml('id="email"');
+        foreach (['email' => 'changed@example.org', 'role' => 'admin', 'onlyAssigned' => false, 'mailboxIds' => []] as $property => $value) {
+            $refused = $this->changeAccount($agent, $agent, [$property => $value]);
+            $this->assertSame(['forbidden', [$property]], [$refused['type'], $refused['properties']], $property);
+        }
+        $own = $this->usersPage($this->actingAs($agent)->get(route('own.profile')))['accounts']['list'][0];
+        $this->assertSame([true, false, false], [$own['myRights']['mayChange'], $own['myRights']['mayManage'], $own['myRights']['mayChangeAccount']]);
+        $this->assertNull($own['mailboxIds']);
 
         $agent->refresh();
         $this->assertSame('Renamed', $agent->first_name);
@@ -280,31 +285,32 @@ class UsersTest extends FeatureTestCase
 
         $this->actingAs($this->admin)->get(route('own.preferences'))->assertOk()
             ->assertSee('>Preferences</h2>', false)->assertSee(route('own.security'), false)->assertDontSee('New User');
-        $this->actingAs($this->admin)->get(route('own.profile'))->assertOk()
-            ->assertSee('>Profile</h2>', false)->assertDontSee('>Users</h2>', false)->assertSee(route('own.password'), false)
-            ->assertDontSee('id="role"', false);
-        foreach (['users.profile' => 'own.profile', 'users.preferences' => 'own.preferences', 'users.notifications' => 'own.notifications', 'users.password' => 'own.password'] as $old => $own) {
-            $this->actingAs($agent)->get(route($old, ['id' => $agent->id]))->assertRedirect(route($own));
+        $own = $this->usersPage($this->actingAs($this->admin)->get(route('own.profile'))->assertSee('>Profile</h2>', false)->assertDontSee('>Users</h2>', false));
+        $this->assertSame([true, (string) $this->admin->id, [(string) $this->admin->id]], [$own['own'], $own['userId'], array_column($own['accounts']['list'], 'id')]);
+        $this->assertSame(route('own.password'), $own['urls']['ownPassword']);
+        foreach (['users.profile' => 'own.profile', 'users.preferences' => 'own.preferences', 'users.notifications' => 'own.notifications', 'users.password' => 'own.password'] as $old => $own_route) {
+            $this->actingAs($agent)->get(route($old, ['id' => $agent->id]))->assertRedirect(route($own_route));
         }
 
         // Someone else: Users, then the person, managed; no notifications of theirs to set.
-        $this->actingAs($this->admin)->get(route('users.profile', ['id' => $agent->id]))->assertOk()
-            ->assertSeeInOrder(['>Users</h2>', '>'.e($agent->getFullName()).'</h2>', 'Account', 'id="role"'], false)
-            ->assertSee(route('users.permissions', ['id' => $agent->id]), false)->assertSee(route('users.security', ['id' => $agent->id]), false)
-            ->assertDontSee(route('users.notifications', ['id' => $agent->id]), false)->assertDontSee('id="job_title"', false);
+        $page = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $agent->id]))
+            ->assertSeeInOrder(['>Users</h2>', '>'.e($agent->getFullName()).'</h2>'], false));
+        $this->assertSame([false, (string) $agent->id, null], [$page['own'], $page['userId'], $page['section']]);
+        $this->assertSame(route('users.permissions', ['id' => ':id']), $page['urls']['permissions']);
+        $person = collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id);
+        $this->assertSame([false, 'user', true], [$person['isYou'], $person['role'], $person['myRights']['mayChangeAccount']]);
         $this->actingAs($this->admin)->get(route('users.notifications', ['id' => $agent->id]))->assertForbidden();
 
         // Oneself in Users: like anyone, marked, with what would lock one out turned off.
-        $this->actingAs($this->admin)->get(route('users'))->assertOk()->assertSee('(You)');
+        $me = collect($this->usersPage($this->actingAs($this->admin)->get(route('users')))['accounts']['list'])->firstWhere('id', (string) $this->admin->id);
+        $this->assertTrue($me['isYou']);
         $current = fn ($href, $value) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="'.$value.'"#';
         $this->assertMatchesRegularExpression($current(route('users'), 'true'), $this->actingAs($this->admin)->get(route('users.profile', ['id' => $this->admin->id]))->getContent());
         // Profile › Change Your Password: Profile leads there.
         $this->assertMatchesRegularExpression($current(route('own.profile'), 'true'), $this->actingAs($this->admin)->get(route('own.password'))->getContent());
         $this->assertMatchesRegularExpression($current(route('own.profile'), 'page'), $this->actingAs($this->admin)->get(route('own.profile'))->getContent());
-        $this->actingAs($this->admin)->get(route('users.profile', ['id' => $this->admin->id]))->assertOk()
-            ->assertSee('>Users</h2>', false)->assertSee("You can't change your own role.")->assertSee("You can't turn off your own sign-in.")
-            ->assertSee("You can't remove yourself.")->assertSee(route('own.profile'), false)
-            ->assertDontSee(route('users.security', ['id' => $this->admin->id]), false)->assertDontSee('Reset Password');
+        $labels = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $this->admin->id])))['labels'];
+        $this->assertSame(["You can't change your own role.", "You can't turn off your own sign-in.", "You can't remove yourself."], [$labels['own_role'], $labels['own_sign_in'], $labels['not_yourself']]);
     }
 
     public function testUserCannotEditSomeoneElse()
@@ -313,7 +319,8 @@ class UsersTest extends FeatureTestCase
         $other = $this->createUser();
 
         $this->actingAs($agent)->get('/users/profile/'.$other->id)->assertStatus(403);
-        Livewire::actingAs($agent)->test(UserProfile::class, ['user' => $other])->assertStatus(403);
+        $this->assertSame('notFound', $this->changeAccount($agent, $other, ['firstName' => 'Hacked'])['type']);
+        $this->assertSame([(string) $other->id], $this->accountApi($agent, 'UserAccount/get', ['ids' => [(string) $other->id]])['notFound']);
         $this->assertNotSame('Hacked', $other->fresh()->first_name);
     }
 
@@ -322,11 +329,15 @@ class UsersTest extends FeatureTestCase
         $agent = $this->createUser();
 
         // Disabled first: once an admin, they're the admin's equal.
-        $profile = Livewire::actingAs($this->admin)->test(UserProfile::class, ['user' => $agent])->set('disabled', true);
+        $this->assertNull($this->changeAccount($this->admin, $agent, ['disabled' => true]));
         $this->assertEquals(User::STATUS_DISABLED, $agent->fresh()->status);
 
-        $profile->set('role', (string) User::ROLE_ADMIN);
+        $this->assertNull($this->changeAccount($this->admin, $agent, ['role' => 'admin']));
         $this->assertEquals(User::ROLE_ADMIN, $agent->fresh()->role);
+
+        // Only true and false, admin and user.
+        $this->assertSame(['disabled'], $this->changeAccount($this->admin, $agent, ['disabled' => 'yes'])['properties']);
+        $this->assertSame(['role'], $this->changeAccount($this->admin, $agent, ['role' => 'owner'])['properties']);
 
         // A disabled user is logged out on their next request.
         $this->actingAs($agent->fresh())->get('/')->assertRedirect(route('login'));
@@ -339,9 +350,10 @@ class UsersTest extends FeatureTestCase
     {
         $this->createAdmin(['status' => User::STATUS_DISABLED]);
 
-        Livewire::actingAs($this->admin)->test(UserProfile::class, ['user' => $this->admin])
-            ->set('role', (string) User::ROLE_USER)->assertHasErrors(['role' => "You can't change your own role."])->assertSet('role', (string) User::ROLE_ADMIN)
-            ->set('disabled', true)->assertHasErrors('disabled')->assertSet('disabled', false);
+        $role = $this->changeAccount($this->admin, $this->admin, ['role' => 'user']);
+        $this->assertSame(['forbidden', ['role' => "You can't change your own role."]], [$role['type'], $role['messages']]);
+        $this->assertSame("You can't turn off your own sign-in.", $this->changeAccount($this->admin, $this->admin, ['disabled' => true])['messages']['disabled']);
+        $this->assertSame('forbidden', $this->destroyAccount($this->admin, $this->admin)['type']);
         $this->assertFalse($this->admin->can('delete', $this->admin));
 
         $admin = $this->admin->fresh();
@@ -356,7 +368,7 @@ class UsersTest extends FeatureTestCase
         $operator->operator = true;
         $operator->save();
 
-        Livewire::actingAs($operator)->test(UserProfile::class, ['user' => $other])->set('disabled', true)->assertHasNoErrors();
+        $this->assertNull($this->changeAccount($operator, $other, ['disabled' => true]));
 
         $this->assertEquals(User::STATUS_DISABLED, $other->fresh()->status);
     }
@@ -369,18 +381,20 @@ class UsersTest extends FeatureTestCase
     {
         $other = $this->createAdmin(['first_name' => 'Robin', 'email' => 'robin@example.org']);
 
-        $this->actingAs($this->admin)->get(route('users.profile', ['id' => $other->id]))->assertOk()
-            ->assertSee("You can't change another administrator's account.");
-        Livewire::actingAs($this->admin)->test(UserProfile::class, ['user' => $other])
-            ->set('email', 'taken@example.org')->assertSet('email', 'robin@example.org')
-            ->set('first_name', 'Mallory')->assertSet('first_name', 'Robin')
-            ->set('role', (string) User::ROLE_USER)
-            ->set('disabled', true)
-            ->call('deletePhoto')->assertForbidden();
-
-        foreach (['reset_password', 'send_invite', 'delete_user'] as $action) {
-            $this->assertSame('Not enough permissions', $this->postAjax($this->admin, '/users/ajax', ['action' => $action, 'user_id' => $other->id])->json()['msg'], $action);
+        $page = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $other->id])));
+        $this->assertSame("You can't change another administrator's account.", $page['labels']['other_admin']);
+        $robin = collect($page['accounts']['list'])->firstWhere('id', (string) $other->id);
+        $this->assertSame(['mayChange' => false, 'mayManage' => true, 'mayChangeAccount' => false], $robin['myRights']);
+        foreach (['email' => 'taken@example.org', 'firstName' => 'Mallory', 'role' => 'user', 'disabled' => true, 'photoBlobId' => null] as $property => $value) {
+            $this->assertSame('forbidden', $this->changeAccount($this->admin, $other, [$property => $value])['type'], $property);
         }
+        // Their mailboxes and permissions are the admin's to set, as for anyone.
+        $this->assertNull($this->changeAccount($this->admin, $other, ['mailboxIds' => [(string) $this->mailbox->id]]));
+
+        foreach (['UserAccount/resetPassword', 'UserAccount/sendInvite'] as $method) {
+            $this->assertSame(['error' => 'forbidden'], $this->accountApi($this->admin, $method, ['id' => (string) $other->id]), $method);
+        }
+        $this->assertSame('forbidden', $this->destroyAccount($this->admin, $other)['type']);
         $this->withSession(['auth.password_confirmed_at' => time()]);
         $this->postForm($this->admin, route('users.security.reset', ['id' => $other->id]), [])->assertStatus(403);
 
@@ -409,10 +423,10 @@ class UsersTest extends FeatureTestCase
 
         $this->withSession(['auth.password_confirmed_at' => time()]);
         $this->postForm($operator, route('users.security.reset', ['id' => $this->admin->id]), [])->assertRedirect(route('users.security', ['id' => $this->admin->id]));
-        $this->assertSame('success', $this->postAjax($operator, '/users/ajax', ['action' => 'reset_password', 'user_id' => $this->admin->id])->json()['status']);
-        Livewire::actingAs($operator)->test(UserProfile::class, ['user' => $this->admin])->set('role', (string) User::ROLE_USER)->assertHasNoErrors();
+        $this->assertTrue($this->accountApi($operator, 'UserAccount/resetPassword', ['id' => (string) $this->admin->id])['sent']);
+        $this->assertNull($this->changeAccount($operator, $this->admin, ['role' => 'user']));
         $this->assertFalse($this->admin->fresh()->isAdmin());
-        $this->assertSame('success', $this->postAjax($operator, '/users/ajax', ['action' => 'delete_user', 'user_id' => $this->admin->id])->json()['status']);
+        $this->assertNull($this->destroyAccount($operator, $this->admin));
 
         $this->artisan('tallport:operator', ['email' => 'second-host@example.org'])->assertExitCode(0);
         $this->assertFalse($operator->outranks(User::where('email', 'second-host@example.org')->first()));
@@ -465,10 +479,15 @@ class UsersTest extends FeatureTestCase
             return $user;
         }, 20, 2);
 
-        Livewire::actingAs($this->admin)->test(UserProfile::class, ['user' => $agent])->set('first_name', 'Robin');
+        $this->changeAccount($this->admin, $agent, ['firstName' => 'Robin']);
 
         $this->assertSame(['Robin', ''], $seen);
         $this->assertSame('From a module', $agent->fresh()->job_title);
+
+        // Not for mailboxes and permissions, which aren't the profile.
+        $seen = null;
+        $this->changeAccount($this->admin, $agent, ['mailboxIds' => []]);
+        $this->assertNull($seen);
     }
 
     // Access and settings.
@@ -481,9 +500,9 @@ class UsersTest extends FeatureTestCase
         $agent = $this->createUser();
         $sales = $this->createMailbox([], ['name' => 'Sales']);
 
-        $component = Livewire::actingAs($this->admin)->test(UserPermissions::class, ['user' => $agent])
-            ->set('mailboxes', [(string) $this->mailbox->id])
-            ->set('permissions.'.User::PERM_DELETE_CONVERSATIONS, '1');
+        $this->assertNull($this->changeAccount($this->admin, $agent, [
+            'mailboxIds' => [(string) $this->mailbox->id], 'permissions' => [(string) User::PERM_DELETE_CONVERSATIONS => true],
+        ]));
 
         $agent->refresh();
         $this->assertEquals([$this->mailbox->id], $agent->mailboxes()->pluck('mailboxes.id')->all());
@@ -493,17 +512,20 @@ class UsersTest extends FeatureTestCase
 
         // A mailbox added keeps the other's settings for the user; All and None.
         $agent->mailboxes()->updateExistingPivot($this->mailbox->id, ['hide' => true]);
-        $component->set('mailboxes', [(string) $this->mailbox->id, (string) $sales->id]);
+        $this->changeAccount($this->admin, $agent, ['mailboxIds' => [(string) $this->mailbox->id, (string) $sales->id]]);
         $this->assertTrue((bool) $agent->mailboxesWithSettings()->where('mailboxes.id', $this->mailbox->id)->first()->settings->hide);
-        $component->call('selectAllMailboxes', false);
+        $this->changeAccount($this->admin, $agent, ['mailboxIds' => []]);
         $this->assertSame(0, $agent->mailboxes()->count());
-        $component->call('selectAllMailboxes', true)->assertSet('mailboxes', \App\Mailbox::orderBy('id')->pluck('id')->map(fn ($id) => (string) $id)->all());
+        $all = \App\Mailbox::orderBy('id')->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $this->changeAccount($this->admin, $agent, ['mailboxIds' => $all]);
+        $this->assertSame($all, $this->accountApi($this->admin, 'UserAccount/get', ['ids' => [(string) $agent->id]])['list'][0]['mailboxIds']);
 
         // Only known permissions and values.
-        $component->set('permissions.'.User::PERM_EDIT_USERS, 'yes')->assertSet('permissions.'.User::PERM_EDIT_USERS, '');
+        $this->assertSame(['permissions'], $this->changeAccount($this->admin, $agent, ['permissions' => [(string) User::PERM_EDIT_USERS => 'yes']])['properties']);
+        $this->assertSame(['permissions'], $this->changeAccount($this->admin, $agent, ['permissions' => ['999' => true]])['properties']);
         $this->assertFalse($agent->fresh()->hasPermission(User::PERM_EDIT_USERS));
 
-        Livewire::actingAs($agent)->test(UserPermissions::class, ['user' => $agent])->assertStatus(403);
+        $this->assertSame('forbidden', $this->changeAccount($agent, $agent, ['permissions' => [(string) User::PERM_EDIT_USERS => true]])['type']);
         $this->actingAs($agent)->get('/users/permissions/'.$agent->id)->assertStatus(403);
     }
 
@@ -515,13 +537,14 @@ class UsersTest extends FeatureTestCase
         $agent = $this->createUser(['first_name' => 'Robin', 'last_name' => 'Ray']);
         $current = fn ($href, $value) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="'.$value.'"#';
 
-        $html = $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertOk()
+        $response = $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertOk()
             ->assertSee('f-drilldown', false)->assertSeeInOrder(['>Users</h2>', '>Robin Ray</h2>', '>Permissions</h2>'], false)
-            ->assertDontSee('Save Permissions')->getContent();
-        $this->assertMatchesRegularExpression($current(route('users'), 'true'), $html);
-        $this->assertMatchesRegularExpression($current(route('users.profile', ['id' => $agent->id]), 'true'), $html);
-        $this->assertMatchesRegularExpression($current(route('users.permissions', ['id' => $agent->id]), 'page'), $html);
-        $this->assertStringContainsString('0 mailboxes', $html);
+            ->assertSee('data-app-user-permissions', false)->assertDontSee('Save Permissions');
+        $this->assertMatchesRegularExpression($current(route('users'), 'true'), $response->getContent());
+        $page = $this->usersPage($response);
+        $this->assertSame([(string) $agent->id, 'permissions'], [$page['userId'], $page['section']]);
+        $this->assertSame([], collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id)['mailboxIds']);
+        $this->assertSame([(string) $this->mailbox->id], array_column($page['mailboxes']['list'], 'id'));
     }
 
     /**
@@ -534,14 +557,15 @@ class UsersTest extends FeatureTestCase
         $defaults = fn (...$permissions) => config(['app.user_permissions' => base64_encode(json_encode($permissions))]);
         $defaults(User::PERM_EDIT_KB, User::PERM_DELETE_CONVERSATIONS);
 
-        $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertOk()
-            ->assertSee('Default (Allowed)')->assertSee('Default (Not Allowed)');
+        $list = $this->usersPage($this->actingAs($this->admin)->get('/users/permissions/'.$agent->id))['accounts']['permissionList'];
+        $this->assertTrue(collect($list)->firstWhere('id', (string) User::PERM_EDIT_KB)['defaultAllowed']);
+        $this->assertFalse(collect($list)->firstWhere('id', (string) User::PERM_EDIT_SAVED_REPLIES)['defaultAllowed']);
+        $this->assertNull($this->accountApi($agent, 'UserAccount/get')['permissionList'], 'Only admins see them.');
 
         // Allowed though it's the default too; Not Allowed against it; Default.
-        $component = Livewire::actingAs($this->admin)->test(UserPermissions::class, ['user' => $agent])
-            ->set('permissions.'.User::PERM_EDIT_KB, '1')
-            ->set('permissions.'.User::PERM_DELETE_CONVERSATIONS, '0')
-            ->set('permissions.'.User::PERM_EDIT_SAVED_REPLIES, '');
+        $this->changeAccount($this->admin, $agent, ['permissions' => [
+            (string) User::PERM_EDIT_KB => true, (string) User::PERM_DELETE_CONVERSATIONS => false, (string) User::PERM_EDIT_SAVED_REPLIES => null,
+        ]]);
         $permissions = $agent->fresh()->permissions;
         ksort($permissions);
         $this->assertSame([User::PERM_DELETE_CONVERSATIONS => 0, User::PERM_EDIT_KB => 1], $permissions);
@@ -553,12 +577,11 @@ class UsersTest extends FeatureTestCase
         $this->assertTrue($agent->hasPermission(User::PERM_EDIT_SAVED_REPLIES));
 
         // Shown as chosen.
-        Livewire::actingAs($this->admin)->test(UserPermissions::class, ['user' => $agent->fresh()])
-            ->assertSet('permissions.'.User::PERM_EDIT_KB, '1')->assertSet('permissions.'.User::PERM_DELETE_CONVERSATIONS, '0')
-            ->assertSet('permissions.'.User::PERM_EDIT_SAVED_REPLIES, '');
+        $shown = $this->accountApi($this->admin, 'UserAccount/get', ['ids' => [(string) $agent->id]])['list'][0]['permissions'];
+        $this->assertSame([true, false, null], [$shown[User::PERM_EDIT_KB], $shown[User::PERM_DELETE_CONVERSATIONS], $shown[User::PERM_EDIT_SAVED_REPLIES]]);
 
         // Back to Default.
-        $component->set('permissions.'.User::PERM_EDIT_KB, '');
+        $this->changeAccount($this->admin, $agent, ['permissions' => [(string) User::PERM_EDIT_KB => null]]);
         $this->assertFalse($agent->fresh()->hasPermission(User::PERM_EDIT_KB));
     }
 
@@ -574,8 +597,7 @@ class UsersTest extends FeatureTestCase
         $unassigned = \App\Conversation::where('mailbox_id', $this->mailbox->id)->first();
         $this->actingAs($agent)->get('/conversation/'.$unassigned->id.'?folder_id='.$unassigned->folder_id)->assertStatus(403);
 
-        Livewire::actingAs($this->admin)->test(UserPermissions::class, ['user' => $agent])
-            ->set('permissions.'.User::PERM_DELETE_CONVERSATIONS, '1');
+        $this->changeAccount($this->admin, $agent, ['permissions' => [(string) User::PERM_DELETE_CONVERSATIONS => true]]);
 
         $agent = $agent->fresh();
         $this->assertTrue($agent->hasPermission(User::PERM_DELETE_CONVERSATIONS));
@@ -676,9 +698,9 @@ class UsersTest extends FeatureTestCase
     {
         $agent = $this->createUser();
 
-        $response = $this->postAjax($this->admin, '/users/ajax', ['action' => 'reset_password', 'user_id' => $agent->id]);
+        $answer = $this->accountApi($this->admin, 'UserAccount/resetPassword', ['id' => (string) $agent->id]);
 
-        $this->assertSame('success', $response->json()['status']);
+        $this->assertSame(['accountId' => 'helpdesk', 'sent' => true, 'message' => 'Password reset email has been sent'], $answer);
         $this->assertTrue(\DB::table('password_resets')->where('email', $agent->email)->exists());
         $emails = $this->sentEmailsTo($agent->email);
         $this->assertCount(1, $emails);
@@ -697,9 +719,8 @@ class UsersTest extends FeatureTestCase
         \App\Misc\ConversationActions::changeUser($conversation, $agent->id, $agent, request());
         $email = $agent->email;
 
-        $response = $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $agent->id]);
+        $this->assertNull($this->destroyAccount($this->admin, $agent));
 
-        $this->assertSame('success', $response->json()['status'], json_encode($response->json()));
         $agent->refresh();
         $this->assertEquals(User::STATUS_DELETED, $agent->status);
         $this->assertStringStartsWith($email.'_deleted', $agent->email, 'The address is freed for reuse.');
@@ -729,24 +750,28 @@ class UsersTest extends FeatureTestCase
             $conversations[] = $conversation;
         }
 
-        $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $leaving->id, 'assign_user' => [$this->mailbox->id => $outsider->id]]);
+        $this->destroyAccount($this->admin, $leaving, [(string) $this->mailbox->id => (string) $outsider->id]);
         $this->assertNull($conversations[0]->fresh()->user_id, 'Someone without access to the mailbox must not get its conversations.');
         $this->assertNull($conversations[1]->fresh()->user_id);
 
         $staying = $this->createUser();
         $this->mailbox->users()->attach($staying->id);
         \App\Misc\ConversationActions::changeUser($conversations[0]->fresh(), $staying->id, $staying, request());
-        $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $staying->id, 'assign_user' => [$this->mailbox->id => $colleague->id]]);
+        $this->destroyAccount($this->admin, $staying, [(string) $this->mailbox->id => (string) $colleague->id]);
         $this->assertEquals($colleague->id, $conversations[0]->fresh()->user_id);
     }
 
     public function testCannotDeleteYourselfAndOnlyAdminsDelete()
     {
         $agent = $this->createUser();
+        $manager = $this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]);
 
-        $this->assertSame('Not enough permissions', $this->postAjax($this->admin, '/users/ajax', ['action' => 'delete_user', 'user_id' => $this->admin->id])->json()['msg']);
-        $this->assertSame('Not enough permissions', $this->postAjax($agent, '/users/ajax', ['action' => 'delete_user', 'user_id' => $this->admin->id])->json()['msg']);
+        $this->assertSame('forbidden', $this->destroyAccount($this->admin, $this->admin)['type']);
+        $this->assertSame('notFound', $this->destroyAccount($agent, $this->admin)['type'], 'Users don\'t see the admins.');
+        $this->assertSame('forbidden', $this->destroyAccount($manager, $agent)['type'], 'Managing users is no deleting them.');
+        $this->assertSame(['error' => 'invalidArguments'], $this->accountApi($this->admin, 'UserAccount/set', ['destroy' => [$agent->id]]));
 
         $this->assertEquals(User::STATUS_ACTIVE, $this->admin->fresh()->status);
+        $this->assertEquals(User::STATUS_ACTIVE, $agent->fresh()->status);
     }
 }

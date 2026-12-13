@@ -314,7 +314,7 @@ function useUpdates(ajax, refresh) {
         ask();
     });
     const update = async () => {
-        const ok = await confirm({ message: label('confirm_update'), confirm: label('update'), tone: 'danger' });
+        const ok = await confirm({ title: label('update_now'), message: label('confirm_update'), confirm: label('update'), tone: 'danger' });
         if (!ok) {
             return;
         }

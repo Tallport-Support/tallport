@@ -81,7 +81,6 @@ Route::post('/ai-assistant/conversations/{id}/reply-translation', 'AiTranslation
 // Users
 Route::get('/users', ['uses' => 'UsersController@users', 'laroute' => true])->name('users');
 Route::get('/users/wizard', 'UsersController@create')->name('users.create');
-Route::post('/users/wizard', 'UsersController@createSave');
 Route::get('/users/profile/{id}', 'UsersController@profile')->name('users.profile');
 Route::get('/users/permissions/{id}', 'UsersController@permissions')->name('users.permissions');
 Route::get('/users/notifications/{id}', 'UsersController@notifications')->name('users.notifications');
@@ -95,7 +94,6 @@ Route::get('/users/preferences/{id}', 'UsersController@preferences')->name('user
 Route::post('/users/preferences/{id}', 'UsersController@preferencesSave')->name('users.preferences.save');
 Route::get('/users/password/{id}', 'UsersController@password')->name('users.password');
 Route::post('/users/password/{id}', 'UsersController@passwordSave')->name('users.password.save');
-Route::post('/users/ajax', ['uses' => 'UsersController@ajax', 'laroute' => true])->name('users.ajax');
 // One's own settings, the same for everyone: no user id, so they always mean "me" (the pages
 // above with one's own id lead here; Users › a person is managing them).
 Route::get('/profile', 'UsersController@ownProfile')->name('own.profile');

@@ -77,7 +77,7 @@ export function Toolbar() {
     };
     const remove = async () => {
         const rows = rowIds();
-        const ok = await confirm({ message: label('delete_conversation_confirm'), confirm: label('delete'), tone: 'danger' });
+        const ok = await confirm({ title: label('delete_conversation_confirm'), confirm: label('delete'), tone: 'danger' });
         if (!ok) {
             return;
         }

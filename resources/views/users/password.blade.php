@@ -7,9 +7,7 @@
 {{-- Profile › Change Your Password (one's own), saved with its button: the current password goes with
      the new one. --}}
 @section('drilldown')
-    <x-fruit::drilldown-column :title="__('Profile')" id="user">
-        <livewire:user-profile :user="$user" mode="own" section="password" />
-    </x-fruit::drilldown-column>
+    @include('users/columns/own_profile', ['user_section' => 'password'])
     <x-fruit::drilldown-column :title="__('Change Your Password')" id="user-password">
         <x-slot:back><x-fruit::back-link :href="route('own.profile')" wire:navigate>{{ __('Profile') }}</x-fruit::back-link></x-slot:back>
         <x-fruit::page width="narrow">

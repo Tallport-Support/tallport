@@ -10,6 +10,8 @@
     @include('users/columns/user', ['user_section' => 'permissions'])
     <x-fruit::drilldown-column :title="__('Permissions')" id="user-permissions">
         <x-slot:back><x-fruit::back-link :href="route('users.profile', ['id' => $user->id])" wire:navigate>{{ $user->getFullName() }}</x-fruit::back-link></x-slot:back>
-        <livewire:user-permissions :user="$user" />
+        <x-fruit::page width="narrow">
+            <div class="accounts-host" data-app-user-permissions></div>
+        </x-fruit::page>
     </x-fruit::drilldown-column>
 @endsection

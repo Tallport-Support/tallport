@@ -358,6 +358,34 @@ class BrowserApp
             'broken_links' => 'Invalid or missing modules symlinks', 'links_help' => 'Tallport couldn\'t create them itself. Run this as the web server\'s user:',
             'copied' => 'Copied', 'copy_failed' => 'Could not copy', 'output' => 'Details',
         ],
+        'users' => [
+            'search_users' => 'Search Users', 'you' => '(You)', 'no_matching_users' => 'No matching users', 'account' => 'Account',
+            'status' => 'Status', 'invite_sent_state' => 'Invited', 'invite_none_state' => 'Not Invited', 'first_name' => 'First Name',
+            'last_name' => 'Last Name', 'email' => 'Email', 'role' => 'Role', 'role_user' => 'User', 'role_admin' => 'Administrator',
+            'own_role' => 'You can\'t change your own role.', 'roles_admin_help' => '<strong>Administrators</strong> can create new users and have access to all mailboxes and settings',
+            'roles_user_help' => '<strong>Users</strong> have access to the mailbox(es) specified in their permissions',
+            'disabled' => 'Disabled', 'own_sign_in' => 'You can\'t turn off your own sign-in.', 'disabled_help' => 'Prevent user from logging in',
+            'only_assigned' => 'User can see only assigned conversations', 'ai_drafts' => 'AI Drafts Per Day',
+            'ai_drafts_help' => 'Leave blank to use the limit in the AI settings. 0 turns drafting off.',
+            'other_admin' => 'You can\'t change another administrator\'s account.', 'permissions' => 'Permissions', 'all_mailboxes' => 'All Mailboxes',
+            'mailbox_count' => '1 mailbox|:count mailboxes', 'your_profile' => 'Your Profile', 'your_profile_help' => 'Password, two-factor, notifications',
+            'security' => 'Security', 'oneself_help' => 'What you set for yourself is under Profile and Notifications, as it is for everyone.',
+            'reset_password' => 'Reset Password', 'confirm_reset_password' => 'Reset this User\'s password?', 'resend_invite' => 'Re-send Invite Email',
+            'send_invite' => 'Send Invite Email', 'invite_sent' => 'Invite email has been sent', 'invite_resent' => 'Invite email has been resent',
+            'danger_zone' => 'Danger Zone', 'delete_user' => 'Delete User', 'not_yourself' => 'You can\'t remove yourself.',
+            'delete_assign' => 'Deleting :name will deactivate workflows they are tied to and assign their conversations to:', 'anyone' => 'Anyone',
+            'delete_type' => 'If you are sure, type :delete and click the red button.', 'type_delete' => 'Type :delete', 'cancel' => 'Cancel',
+            'user_deleted' => 'User deleted', 'mailboxes' => 'Mailboxes', 'admins_open_all' => 'Administrators open every mailbox, whichever are chosen.',
+            'has_access' => ':first_name has access to the selected mailboxes:', 'all' => 'All', 'none' => 'None', 'user_permissions' => 'User Permissions',
+            'default_allowed' => 'Default (Allowed)', 'default_not_allowed' => 'Default (Not Allowed)', 'allowed' => 'Allowed', 'not_allowed' => 'Not Allowed',
+            'profile' => 'Profile', 'which_mailboxes' => 'Which mailboxes will user use?', 'password' => 'Password', 'send_invite_email' => 'Send an Invite Email',
+            'invite_later' => 'An invite can be sent later if you aren\'t ready', 'create_user' => 'Create User', 'user_created' => 'User created successfully',
+            'alternate_emails' => 'Alternate Emails',
+            'alternate_emails_help' => 'Comma separated list of email addresses from which user can reply to email notifications in addition to user\'s main Email',
+            'optional' => '(optional)', 'job_title' => 'Job Title', 'phone' => 'Phone Number', 'photo' => 'Photo', 'delete_photo' => 'Delete Photo',
+            'confirm_delete_photo' => 'Delete this photo?', 'replace_photo' => 'Replace Photo', 'photo_help' => 'Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.',
+            'change_password' => 'Change your password',
+        ],
     ];
 
     /**
@@ -373,6 +401,11 @@ class BrowserApp
         ],
         'logs' => ['Outgoing Emails', 'Send Errors', 'Fetch Errors', 'Users', 'System', 'App Logs', 'AI'],
         'modules' => ['Installed Modules', 'Activate', 'Deactivate', 'Update Now'],
+        'profile' => ['Profile', 'First Name', 'Last Name', 'Email', 'Alternate Emails', 'Job Title', 'Phone Number', 'Photo'],
+        'users' => [
+            'Create a New User', 'Account', 'First Name', 'Last Name', 'Email', 'Role', 'Disabled', 'AI Drafts Per Day', 'Permissions',
+            'Mailboxes', 'User Permissions', 'Password', 'Send an Invite Email', 'Danger Zone',
+        ],
     ];
 
     /**
@@ -457,6 +490,40 @@ class BrowserApp
             'url'             => route('modules'),
             'moduleUrl'       => route('modules.module', ['alias' => ':alias']),
             'labels'          => self::pageLabels('modules'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * Settings › Users and a person's levels, or one's own Profile ($own) (js/app/accounts.js): the
+     * accounts (UserAccount/get) and mailboxes (Mailbox/get); the person open ($id) and their page
+     * whose row is current ($section).
+     */
+    public static function usersData(User $user, $id = null, $section = null, $own = false)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['UserAccount/get', ['accountId' => Session::ACCOUNT_ID] + ($own ? ['ids' => [(string) $user->id]] : []), 'accounts'],
+                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
+            ],
+        ]));
+        $labels = self::pageLabels('users');
+        $labels['photo_help'] = __('Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.', ['dimensions' => config('app.user_photo_size').'x'.config('app.user_photo_size')]);
+
+        return [
+            'userId'          => $id === null ? null : (string) $id,
+            'section'         => $section,
+            'own'             => $own,
+            'urls'            => [
+                'users'       => route('users'),
+                'profile'     => route('users.profile', ['id' => ':id']),
+                'permissions' => route('users.permissions', ['id' => ':id']),
+                'security'    => route('users.security', ['id' => ':id']),
+                'ownProfile'  => route('own.profile'),
+                'ownPassword' => route('own.password'),
+            ],
+            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

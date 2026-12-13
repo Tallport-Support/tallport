@@ -542,9 +542,11 @@ label.disabled {
 
 
 /**
- * Modules (js/app/modules.js): their hosts stay out of the layout, so the page spaces the sections.
+ * Modules (js/app/modules.js) and Users (js/app/accounts.js): their hosts stay out of the layout, so
+ * the page spaces the sections.
  */
-.modules-host {
+.modules-host,
+.accounts-host {
     display: contents;
 }
 /* A module's logo in its row: a rounded square, as app icons are. */

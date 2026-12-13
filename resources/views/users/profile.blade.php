@@ -8,9 +8,7 @@
      too): Users, then the person, managed. --}}
 @section('drilldown')
     @if ($own)
-        <x-fruit::drilldown-column :title="__('Profile')" id="user">
-            <livewire:user-profile :user="$user" mode="own" />
-        </x-fruit::drilldown-column>
+        @include('users/columns/own_profile', ['user_section' => null])
     @else
         @include('users/columns/users')
         @include('users/columns/user', ['user_section' => null])
