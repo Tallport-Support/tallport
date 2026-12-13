@@ -4,7 +4,7 @@ namespace App\Auth\Login;
 
 /**
  * A login step: the password was just entered, so pages that ask for it
- * again (password.confirm: the security page) don't, for a while.
+ * again (App\Auth\PasswordConfirmation: Security, API Keys) don't, for a while.
  */
 class MarkPasswordConfirmed
 {

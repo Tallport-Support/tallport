@@ -4,8 +4,9 @@ namespace App\Auth;
 
 /**
  * "Confirmed the password recently" (auth.password_timeout, as Laravel's
- * password.confirm): pages with extra-security settings show them only then,
- * and ask for the password in place otherwise (<x-password-gate>).
+ * password.confirm): security settings and API keys (App\Jmap\Types\Security,
+ * ApiKeys) are given only then; otherwise the app asks for the password in place
+ * (UserAccount/confirmPassword).
  */
 class PasswordConfirmation
 {

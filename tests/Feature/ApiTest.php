@@ -312,20 +312,41 @@ class ApiTest extends FeatureTestCase
 
     public function testApiKeysPage()
     {
-        $this->actingAs($this->agent)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $page = $this->securityPage($this->actingAs($this->agent)->get(route('own.api_keys')));
+        $this->assertSame([], $page['keys']['list']);
+        $this->assertSame([[(string) $this->mailbox->id, 'Support']], array_map(fn ($mailbox) => [$mailbox['id'], $mailbox['name']], $page['mailboxes']['list']));
 
-        $this->get(route('own.api_keys'))->assertOk()->assertSee('New API Key');
-        $this->post(route('users.api_keys.action', ['id' => $this->agent->id]), [
-            'action' => 'create', 'name' => 'Zapier', 'ability' => ApiKey::ABILITY_WRITE, 'mailboxes' => [$this->mailbox->id],
-        ])->assertRedirect();
+        $created = $this->securityApi($this->agent, 'ApiKey/set', ['create' => ['key' => [
+            'name' => 'Zapier', 'access' => 'write', 'mailboxIds' => [(string) $this->mailbox->id],
+        ]]])['created']['key'];
         $key = ApiKey::where('user_id', $this->agent->id)->first();
-        $this->assertSame('Zapier', $key->name);
-        $this->assertSame([$this->mailbox->id], $key->mailboxes);
-        $this->get(route('own.api_keys'))->assertSee('…'.$key->token_preview);
+        $this->assertSame(['Zapier', [$this->mailbox->id], true], [$key->name, $key->mailboxes, $key->canWrite()]);
+        $this->assertSame($key->id, ApiKey::findByToken($created['token'])->id);
+        $this->assertSame([(string) $key->id, substr($created['token'], -6), 'write', [(string) $this->mailbox->id]], [$created['id'], $created['tokenPreview'], $created['access'], $created['mailboxIds']]);
+        // Given once: the list has its end only.
+        $listed = $this->securityApi($this->agent, 'ApiKey/get')['list'];
+        $this->assertSame([(string) $key->id], array_column($listed, 'id'));
+        $this->assertArrayNotHasKey('token', $listed[0]);
 
-        $this->post(route('users.api_keys.action', ['id' => $this->agent->id]), ['action' => 'revoke', 'key_id' => $key->id]);
+        // Without a name, or for mailboxes not the user's: refused, with why.
+        $refused = $this->securityApi($this->agent, 'ApiKey/set', ['create' => ['key' => ['name' => '', 'access' => 'read', 'mailboxIds' => ['999999']]]])['notCreated']['key'];
+        $this->assertSame(['invalidProperties', ['name', 'mailboxIds']], [$refused['type'], $refused['properties']]);
+        $this->assertSame(__('validation.required', ['attribute' => __('Name')]), $refused['messages']['name']);
+        $this->assertSame('forbidden', $this->securityApi($this->agent, 'ApiKey/set', ['update' => [(string) $key->id => ['name' => 'Other']]])['notUpdated'][(string) $key->id]['type']);
+        // All mailboxes: null.
+        $all = $this->securityApi($this->agent, 'ApiKey/set', ['create' => ['key' => ['name' => 'Reports', 'access' => 'read', 'mailboxIds' => null]]])['created']['key'];
+        $this->assertSame(['read', null], [$all['access'], $all['mailboxIds']]);
+
+        // Revoked: one's own only.
+        [$theirs] = ApiKey::generate($this->createUser(), 'Theirs', ApiKey::ABILITY_READ);
+        $result = $this->securityApi($this->agent, 'ApiKey/set', ['destroy' => [(string) $key->id, (string) $theirs->id]]);
+        $this->assertSame([(string) $key->id], $result['destroyed']);
+        $this->assertSame('notFound', $result['notDestroyed'][(string) $theirs->id]['type']);
         $this->assertNull(ApiKey::find($key->id));
+        $this->assertNotNull(ApiKey::find($theirs->id));
 
+        $this->get(route('users.api_keys', ['id' => $this->agent->id]))->assertRedirect(route('own.api_keys'));
         $this->get(route('users.api_keys', ['id' => $this->createUser()->id]))->assertStatus(403);
     }
 }

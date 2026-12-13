@@ -115,11 +115,4 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
 
         $this->assertFalse(Telegram::isEnabled($this->mailbox->fresh()));
     }
-
-    // Security page.
-
-    public function testForgettingAnotherUsersDevices()
-    {
-        $this->postForm($this->agent, route('users.security.forget_devices', ['id' => $this->admin->id]), [])->assertForbidden();
-    }
 }

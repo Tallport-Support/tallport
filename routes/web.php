@@ -26,17 +26,6 @@ Route::group(['middleware' => 'guest'], function () {
 	Route::get('/passkeys/login/options', [\Laravel\Passkeys\Http\Controllers\PasskeyLoginController::class, 'index'])->middleware('throttle:passkeys')->name('passkey.login-options');
 	Route::post('/passkeys/login', [\Laravel\Passkeys\Http\Controllers\PasskeyLoginController::class, 'store'])->middleware('throttle:passkeys')->name('passkey.login');
 });
-Route::group(['middleware' => 'auth'], function () {
-	Route::group(['middleware' => 'password.confirm'], function () {
-		Route::post('/user/two-factor-authentication', [\Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController::class, 'store'])->name('two-factor.enable');
-		Route::post('/user/confirmed-two-factor-authentication', [\Laravel\Fortify\Http\Controllers\ConfirmedTwoFactorAuthenticationController::class, 'store'])->name('two-factor.confirm');
-		Route::delete('/user/two-factor-authentication', [\Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController::class, 'destroy'])->name('two-factor.disable');
-		Route::post('/user/two-factor-recovery-codes', [\Laravel\Fortify\Http\Controllers\RecoveryCodeController::class, 'store'])->name('two-factor.recovery-codes.store');
-		Route::get('/user/passkeys/options', [\Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class, 'index'])->middleware('throttle:passkeys')->name('passkey.registration-options');
-		Route::post('/user/passkeys', [\Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class, 'store'])->middleware('throttle:passkeys')->name('passkey.store');
-		Route::delete('/user/passkeys/{passkey}', [\Laravel\Passkeys\Http\Controllers\PasskeyRegistrationController::class, 'destroy'])->name('passkey.destroy');
-	});
-});
 
 // Authentication redirects to /home
 // if APP_DASHBOARD_PATH is empty APP_URL will be used
@@ -84,21 +73,18 @@ Route::get('/users/wizard', 'UsersController@create')->name('users.create');
 Route::get('/users/profile/{id}', 'UsersController@profile')->name('users.profile');
 Route::get('/users/permissions/{id}', 'UsersController@permissions')->name('users.permissions');
 Route::get('/users/notifications/{id}', 'UsersController@notifications')->name('users.notifications');
-Route::get('/users/api-keys/{id}', 'ApiKeysController@index')->middleware('password.confirm')->name('users.api_keys');
-Route::post('/users/api-keys/{id}', 'ApiKeysController@action')->middleware('password.confirm')->name('users.api_keys.action');
-Route::get('/users/security/{id}', 'UserSecurityController@show')->middleware('password.confirm')->name('users.security');
-Route::post('/users/security/{id}/reset', 'UserSecurityController@reset')->middleware('password.confirm')->name('users.security.reset');
-Route::post('/users/security/{id}/forget-devices', 'UserSecurityController@forgetDevices')->name('users.security.forget_devices');
+Route::get('/users/api-keys/{id}', 'ApiKeysController@index')->name('users.api_keys');
+Route::get('/users/security/{id}', 'UserSecurityController@show')->name('users.security');
 Route::get('/users/preferences/{id}', 'UsersController@preferences')->name('users.preferences');
 Route::get('/users/password/{id}', 'UsersController@password')->name('users.password');
 // One's own settings, the same for everyone: no user id, so they always mean "me" (the pages
 // above with one's own id lead here; Users › a person is managing them).
 Route::get('/profile', 'UsersController@ownProfile')->name('own.profile');
 Route::get('/profile/password', 'UsersController@ownPassword')->name('own.password');
-Route::get('/security', 'UserSecurityController@own')->middleware('password.confirm')->name('own.security');
+Route::get('/security', 'UserSecurityController@own')->name('own.security');
 Route::get('/preferences', 'UsersController@ownPreferences')->name('own.preferences');
 Route::get('/notifications', 'UsersController@ownNotifications')->name('own.notifications');
-Route::get('/api-keys', 'ApiKeysController@own')->middleware('password.confirm')->name('own.api_keys');
+Route::get('/api-keys', 'ApiKeysController@own')->name('own.api_keys');
 
 // The app's API: JMAP with Tallport's types (App\Jmap).
 Route::get('/.well-known/jmap', 'JmapController@discover')->name('jmap.discover');

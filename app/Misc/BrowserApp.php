@@ -406,6 +406,30 @@ class BrowserApp
             'close' => 'Close', 'current_password' => 'Current Password', 'new_password' => 'New Password', 'confirm_password' => 'Confirm Password',
             'cancel' => 'Cancel', 'save_password' => 'Save Password', 'password_saved' => 'Password saved successfully!',
         ],
+        'security' => [
+            'confirm_title' => 'Confirm Your Password', 'gate_security' => 'Security settings need your password again.',
+            'gate_api_keys' => 'API keys need your password again.', 'password' => 'Password', 'confirm' => 'Confirm',
+            'must_turn_on' => 'Two-factor authentication is required. Turn it on to continue.', 'two_factor' => 'Two-Factor Authentication',
+            'two_factor_help' => 'After the password, a code from an authenticator app on a phone is asked for.', 'on' => 'On', 'off' => 'Off',
+            'passkeys' => 'Passkeys', 'reset' => 'Reset Two-Factor Authentication and Passkeys',
+            'reset_help' => 'For a user who lost their phone: they log in with their password only, and then set it up again.',
+            'other_admin' => 'You can\'t change another administrator\'s account.', 'reset_done' => 'Two-factor authentication and passkeys have been reset.',
+            'recovery_codes' => 'Recovery codes', 'recovery_help' => 'Keep these somewhere safe. Each one logs you in once if you lose your phone.',
+            'show_codes' => 'Show recovery codes', 'new_codes' => 'New Recovery Codes', 'turn_off' => 'Turn Off',
+            'remembered' => 'Remembered devices: :count', 'forget' => 'Forget Them', 'forgotten' => 'Remembered devices have been forgotten.',
+            'scan' => 'Scan this QR code with your authenticator app, or enter the key below.', 'key' => 'Key',
+            'enter_code' => 'Enter the code the app shows to finish', 'cancel' => 'Cancel', 'turn_on' => 'Turn On Two-Factor Authentication',
+            'passkeys_help' => 'Sign in with a fingerprint, face or device PIN instead of the password and code.', 'name' => 'Name', 'added' => 'Added',
+            'last_used' => 'Last used', 'never' => 'Never', 'remove' => 'Remove', 'passkey_name' => 'Name, e.g. Laptop', 'add_passkey' => 'Add a Passkey',
+            'passkey_failed' => 'The passkey could not be used. Please try again.', 'passkeys_unsupported' => 'This browser does not support passkeys.',
+            'error' => 'Error occurred. Please try again later.', 'api_keys' => 'API Keys',
+            'api_help' => 'A key lets a program use the REST API as you: it sees and does what you can, in the mailboxes you choose. Send it in the X-Tallport-API-Key header.',
+            'new_key_shown' => 'Your new API key. Copy it now: it is not shown again.', 'api_key' => 'API Key', 'access' => 'Access',
+            'read' => 'Read only', 'write' => 'Read and write', 'mailboxes' => 'Mailboxes', 'all' => 'All', 'revoke_confirm' => 'Revoke this API key?',
+            'revoke' => 'Revoke', 'revoked' => 'API key revoked', 'new_key' => 'New API Key', 'what_for' => 'What it is for',
+            'all_mailboxes' => 'None: all your mailboxes.', 'create_key' => 'Create API Key', 'copy' => 'Copy', 'copied' => 'Copied',
+            'copy_failed' => 'Could not copy',
+        ],
     ];
 
     /**
@@ -430,6 +454,8 @@ class BrowserApp
             'When a Conversation Moves', 'Translation', 'No Translation Needed', 'Appearance', 'Accent Color',
         ],
         'notifications' => ['Email', 'Browser', 'There is a new conversation', 'A conversation is assigned to me', 'To one of my conversations'],
+        'security' => ['Two-Factor Authentication', 'Passkeys', 'Recovery codes', 'Add a Passkey', 'Turn On Two-Factor Authentication'],
+        'api_keys' => ['API Keys', 'New API Key', 'Name', 'Access', 'Mailboxes', 'Create API Key'],
         'users' => [
             'Create a New User', 'Account', 'First Name', 'Last Name', 'Email', 'Role', 'Disabled', 'AI Drafts Per Day', 'Permissions',
             'Mailboxes', 'User Permissions', 'Password', 'Send an Invite Email', 'Danger Zone',
@@ -577,6 +603,49 @@ class BrowserApp
             'urls'            => ['ownProfile' => route('own.profile'), 'enablePush' => asset('img/enable-push.png')],
             'labels'          => $labels,
             'methodResponses' => $response['methodResponses'] ?? [],
+        ];
+    }
+
+    /**
+     * A user's Security, one's own or for an admin someone else's (js/app/security.js): their
+     * Security/get, refused with passwordRequired until the password is confirmed again.
+     */
+    public static function securityData(User $user, User $person)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [['Security/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $person->id]], 'security']],
+        ]));
+
+        return [
+            'page'            => 'security',
+            'userId'          => (string) $person->id,
+            'own'             => $user->id == $person->id,
+            'email'           => $user->email,
+            'labels'          => self::pageLabels('security'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * One's own API keys (js/app/security.js): ApiKey/get, refused with passwordRequired until the
+     * password is confirmed again, and the mailboxes a key can be for (Mailbox/get).
+     */
+    public static function apiKeysData(User $user)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['ApiKey/get', ['accountId' => Session::ACCOUNT_ID], 'keys'],
+                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name']], 'mailboxes'],
+            ],
+        ]));
+
+        return [
+            'page'            => 'apiKeys',
+            'email'           => $user->email,
+            'labels'          => self::pageLabels('security'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
 

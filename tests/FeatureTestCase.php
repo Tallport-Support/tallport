@@ -415,6 +415,34 @@ abstract class FeatureTestCase extends TestCase
         return $data;
     }
 
+    /**
+     * A Security/*, ApiKey/* or UserAccount/confirmPassword call as the user: its result, or
+     * ['error' => its type] (passwordRequired until the password is confirmed again).
+     */
+    protected function securityApi($user, $name, array $arguments = [])
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
+    /**
+     * A Security or API Keys page's data (BrowserApp::securityData(), apiKeysData()): the words,
+     * and each answer by its id, or ['error' => its type].
+     */
+    protected function securityPage($response)
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-security-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has its data.'
+        );
+        $data = json_decode($match[1], true);
+        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
+            $data[$id] = $name === 'error' ? ['error' => $answer['type']] : $answer;
+        }
+
+        return $data;
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

@@ -127,13 +127,19 @@ class TwoFactorTest extends FeatureTestCase
         $this->logIn()->assertRedirect('/home');
 
         $this->actingAs($user)->get('/mailbox/1')->assertRedirect(route('own.security'));
-        $this->actingAs($user)->get(route('own.security'))->assertStatus(200)
-            ->assertSee(__('Two-factor authentication is required. Turn it on to continue.'));
+        $this->actingAs($user)->get(route('own.security'))->assertStatus(200);
         $this->actingAs($user)->post('/conversation/ajax', ['_token' => csrf_token(), 'action' => 'x'], ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertStatus(403)->assertJson(['msg' => __('Turn on two-factor authentication first.')]);
+        // The page's API gives their own security only.
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $this->assertTrue($this->securityApi($user, 'Security/get')['list'][0]['mustTurnOn']);
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($user, 'Mailbox/get'));
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($user, 'ApiKey/get'));
 
         $with_two_factor = $this->userWithTwoFactor(['email' => 'other@example.org']);
         $this->actingAs($with_two_factor)->get(route('own.profile'))->assertStatus(200);
+        $this->assertFalse($this->securityApi($with_two_factor, 'Security/get')['list'][0]['mustTurnOn']);
+        $this->assertArrayNotHasKey('error', $this->securityApi($with_two_factor, 'Mailbox/get'));
     }
 
     // Setting it up.
@@ -141,54 +147,73 @@ class TwoFactorTest extends FeatureTestCase
     public function testTurningItOn()
     {
         $user = $this->createUser();
-        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->withSession(['auth.password_confirmed_at' => time()]);
 
-        $this->postForm('/user/two-factor-authentication', [])->assertRedirect();
+        $this->securityApi($user, 'Security/turnOnTwoFactor');
         $user->refresh();
         $this->assertNotNull($user->two_factor_secret);
         $this->assertFalse($user->hasEnabledTwoFactorAuthentication(), 'Not before a code confirms it.');
-        $this->get(route('own.security'))->assertSee('<svg', false);
-
+        $security = $this->securityApi($user, 'Security/get')['list'][0];
         $secret = decrypt($user->two_factor_secret);
-        $this->postForm('/user/confirmed-two-factor-authentication', ['code' => $this->code($secret)])->assertRedirect();
+        $this->assertSame('setup', $security['twoFactor']);
+        $this->assertStringContainsString('<svg', $security['setup']['qrCode']);
+        $this->assertSame($secret, str_replace(' ', '', $security['setup']['key']));
+
+        $wrong = $this->securityApi($user, 'Security/confirmTwoFactor', ['code' => '000000']);
+        $this->assertSame([false, __('The provided two factor authentication code was invalid.')], [$wrong['confirmed'], $wrong['messages']['code']]);
+        $confirmed = $this->securityApi($user, 'Security/confirmTwoFactor', ['code' => $this->code($secret)]);
+        $this->assertTrue($confirmed['confirmed']);
         $this->assertTrue($user->fresh()->hasEnabledTwoFactorAuthentication());
+        $this->assertNull($this->securityApi($user, 'Security/get')['list'][0]['setup']);
 
+        // The recovery codes come at once, and when asked for.
         $codes = $user->fresh()->recoveryCodes();
-        $this->get(route('own.security', ['codes' => 1]))->assertSee($codes[0]);
-
-        $this->postForm('/user/two-factor-recovery-codes', [])->assertRedirect();
-        $this->assertNotSame($codes, $user->fresh()->recoveryCodes());
+        $this->assertSame($codes, $confirmed['recoveryCodes']);
+        $this->assertSame($codes, $this->securityApi($user, 'Security/recoveryCodes')['recoveryCodes']);
+        $renewed = $this->securityApi($user, 'Security/recoveryCodes', ['renew' => true])['recoveryCodes'];
+        $this->assertNotSame($codes, $renewed);
+        $this->assertSame($renewed, $user->fresh()->recoveryCodes());
 
         TrustedDevices::remember($user, request());
-        $this->postForm(route('users.security.forget_devices', ['id' => $user->id]), [])->assertRedirect();
+        $this->assertSame(1, $this->securityApi($user, 'Security/get')['list'][0]['trustedDevices']);
+        $this->securityApi($user, 'Security/forgetDevices');
         $this->assertSame(0, TrustedDevices::count($user));
 
-        $this->postForm('/user/two-factor-authentication', [], 'delete')->assertRedirect();
+        // Required, it stays on.
+        config(['app.two_factor_required' => true]);
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($user, 'Security/turnOffTwoFactor'));
+        $this->assertTrue($user->fresh()->hasEnabledTwoFactorAuthentication());
+        config(['app.two_factor_required' => false]);
+        $this->securityApi($user, 'Security/turnOffTwoFactor');
         $this->assertNull($user->fresh()->two_factor_secret);
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($user, 'Security/recoveryCodes'));
     }
 
     public function testPasswordIsConfirmedFirst()
     {
         $user = $this->createUser(['password' => \Hash::make('secret-password')]);
-        $this->actingAs($user);
 
-        // The page opens and asks for the password in place; its settings stay hidden.
-        $this->get(route('own.security'))->assertOk()
-            ->assertSee('password-gate', false)->assertDontSee(__('Two-Factor Authentication'));
-        // A change made without confirming goes back to the page (scripts get an error).
-        $this->from(route('own.security'))->postForm(route('two-factor.enable'), [])
-            ->assertRedirect(route('own.security'));
+        // The page opens and asks for the password in place: the API gives nothing before.
+        $page = $this->securityPage($this->actingAs($user)->get(route('own.security')));
+        $this->assertSame(['error' => 'passwordRequired'], $page['security']);
+        $this->assertSame(__('Confirm Your Password'), $page['labels']['confirm_title']);
+        $page = $this->securityPage($this->get(route('own.api_keys')));
+        $this->assertSame(['error' => 'passwordRequired'], $page['keys']);
+        foreach (['Security/turnOnTwoFactor', 'Security/passkeyOptions', 'Security/forgetDevices', 'ApiKey/get'] as $method) {
+            $this->assertSame(['error' => 'passwordRequired'], $this->securityApi($user, $method), $method);
+        }
+        $this->assertSame(['error' => 'passwordRequired'], $this->securityApi($user, 'ApiKey/set', ['create' => ['key' => ['name' => 'Zapier', 'access' => 'read']]]));
         $this->assertFalse((bool) $user->fresh()->two_factor_secret);
-        $this->postJson(route('users.api_keys.action', ['id' => $user->id]), ['action' => 'create'])->assertStatus(423);
+        $this->assertSame(0, \App\Api\ApiKey::where('user_id', $user->id)->count());
 
-        $gate = \Livewire\Livewire::actingAs($user)->test(\App\Livewire\PasswordGate::class)
-            ->set('password', 'wrong')->call('confirm')->assertHasErrors('password');
+        $wrong = $this->securityApi($user, 'UserAccount/confirmPassword', ['password' => 'wrong']);
+        $this->assertSame([false, __('The provided password was incorrect.')], [$wrong['confirmed'], $wrong['messages']['password']]);
         $this->assertFalse(\App\Auth\PasswordConfirmation::isRecent());
-        $gate->set('password', 'secret-password')->call('confirm')->assertHasNoErrors()->assertRedirect();
+        $this->assertTrue($this->securityApi($user, 'UserAccount/confirmPassword', ['password' => 'secret-password'])['confirmed']);
         $this->assertTrue(\App\Auth\PasswordConfirmation::isRecent());
 
-        $this->withSession(['auth.password_confirmed_at' => time()])->get(route('own.security'))
-            ->assertSee(__('Two-Factor Authentication'))->assertDontSee('password-gate', false);
+        $page = $this->securityPage($this->get(route('own.security')));
+        $this->assertSame(['off', null, 0, []], array_values(array_intersect_key($page['security']['list'][0], array_flip(['twoFactor', 'setup', 'trustedDevices', 'passkeys']))));
     }
 
     public function testAdminResetsAUser()
@@ -196,35 +221,51 @@ class TwoFactorTest extends FeatureTestCase
         $admin = $this->createAdmin();
         $user = $this->userWithTwoFactor();
         TrustedDevices::remember($user, request());
+        $this->withSession(['auth.password_confirmed_at' => time()]);
 
-        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
-        $this->postForm(route('users.security.reset', ['id' => $user->id]), [])->assertStatus(403);
-        $this->get(route('users.security', ['id' => $admin->id]))->assertStatus(403);
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($user, 'Security/reset', ['userId' => (string) $user->id]));
+        $this->actingAs($user)->get(route('users.security', ['id' => $admin->id]))->assertStatus(403);
+        $this->assertSame([(string) $admin->id], $this->securityApi($user, 'Security/get', ['ids' => [(string) $admin->id]])['notFound']);
+        $this->assertFalse($this->securityApi($user, 'Security/get')['list'][0]['mayReset']);
 
-        $this->actingAs($admin);
-        $this->get(route('users.security', ['id' => $user->id]))->assertStatus(200)->assertSee(__('Reset Two-Factor Authentication and Passkeys'));
-        $this->postForm(route('users.security.reset', ['id' => $user->id]), [])->assertRedirect();
+        $page = $this->securityPage($this->actingAs($admin)->get(route('users.security', ['id' => $user->id])));
+        $this->assertFalse($page['own']);
+        $this->assertSame(__('Reset Two-Factor Authentication and Passkeys'), $page['labels']['reset']);
+        $security = $page['security']['list'][0];
+        $this->assertSame(['on', true, false], [$security['twoFactor'], $security['mayReset'], $security['mustTurnOn']]);
+        $this->assertArrayNotHasKey('error', $this->securityApi($admin, 'Security/reset', ['userId' => (string) $user->id]));
 
         $this->assertFalse($user->fresh()->hasEnabledTwoFactorAuthentication());
         $this->assertSame(0, TrustedDevices::count($user));
+        $this->assertSame(['error' => 'invalidArguments'], $this->securityApi($admin, 'Security/reset', ['userId' => 'x']));
     }
 
     // Passkeys.
 
-    public function testPasskeyEndpoints()
+    public function testPasskeys()
     {
         $this->getJson(route('passkey.login-options'))->assertStatus(200)->assertJsonStructure(['options' => ['challenge']]);
         $this->postJson(route('passkey.login'), ['credential' => []], ['X-CSRF-TOKEN' => csrf_token()])->assertStatus(422);
 
         $user = $this->createUser();
-        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
-        $this->getJson(route('passkey.registration-options'))->assertStatus(200)->assertJsonStructure(['options' => ['challenge', 'user']]);
-        $this->postJson(route('passkey.store'), ['name' => 'Laptop', 'credential' => []], ['X-CSRF-TOKEN' => csrf_token()])->assertStatus(422);
+        $this->withSession(['auth.password_confirmed_at' => time()]);
+        $options = $this->securityApi($user, 'Security/passkeyOptions')['options'];
+        $this->assertArrayHasKey('challenge', $options);
+        $this->assertArrayHasKey('user', $options);
+        $this->assertNotNull(session('passkey.registration_options'));
+        // A credential that isn't one isn't added; a name is needed.
+        $this->assertSame(['added' => false, 'id' => null], array_intersect_key($this->securityApi($user, 'Security/addPasskey', ['name' => 'Laptop', 'credential' => ['id' => 'x']]), array_flip(['added', 'id'])));
+        $this->assertSame(['error' => 'invalidArguments'], $this->securityApi($user, 'Security/addPasskey', ['name' => ' ', 'credential' => []]));
+        $this->assertSame(0, $user->passkeys()->count());
 
         $passkey = $user->passkeys()->create(['name' => 'Phone', 'credential_id' => 'abc', 'credential' => []]);
-        $this->get(route('own.security'))->assertSee('Phone');
-        $this->postForm(route('passkey.destroy', ['passkey' => $passkey->id]), [], 'delete')->assertRedirect();
+        $theirs = $this->createUser()->passkeys()->create(['name' => 'Theirs', 'credential_id' => 'def', 'credential' => []]);
+        $listed = $this->securityApi($user, 'Security/get')['list'][0]['passkeys'];
+        $this->assertSame([[(string) $passkey->id, 'Phone', null]], array_map(fn ($key) => [$key['id'], $key['name'], $key['lastUsedAt']], $listed));
+        $this->assertSame(['error' => 'notFound'], $this->securityApi($user, 'Security/removePasskey', ['passkeyId' => (string) $theirs->id]));
+        $this->securityApi($user, 'Security/removePasskey', ['passkeyId' => (string) $passkey->id]);
         $this->assertSame(0, $user->passkeys()->count());
+        $this->assertNotNull($theirs->fresh());
     }
 
     public function testOnlyActiveUsersSignInWithAPasskey()
@@ -291,20 +332,20 @@ class TwoFactorTest extends FeatureTestCase
     }
 
     /**
-     * Guessing the password in place is limited: after five wrong tries, even
-     * the right one waits.
+     * Guessing the password asked for again is limited: after five wrong tries, even the right
+     * one waits.
      */
     public function testThePasswordGateLimitsAttempts()
     {
         $user = $this->createUser(['password' => \Hash::make('secret-password')]);
         \Illuminate\Support\Facades\RateLimiter::clear('password-gate:'.$user->id);
-        $gate = \Livewire\Livewire::actingAs($user)->test(\App\Livewire\PasswordGate::class);
         for ($i = 0; $i < 5; $i++) {
-            $gate->set('password', 'wrong')->call('confirm')->assertHasErrors('password');
+            $this->assertFalse($this->securityApi($user, 'UserAccount/confirmPassword', ['password' => 'wrong'])['confirmed']);
         }
 
-        $gate->set('password', 'secret-password')->call('confirm')->assertNoRedirect();
-        $this->assertStringStartsWith('Too many attempts.', $gate->errors()->first('password'));
+        $answer = $this->securityApi($user, 'UserAccount/confirmPassword', ['password' => 'secret-password']);
+        $this->assertFalse($answer['confirmed']);
+        $this->assertStringStartsWith('Too many attempts.', $answer['messages']['password']);
         $this->assertFalse(\App\Auth\PasswordConfirmation::isRecent());
         \Illuminate\Support\Facades\RateLimiter::clear('password-gate:'.$user->id);
     }

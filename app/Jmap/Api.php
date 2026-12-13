@@ -2,6 +2,7 @@
 
 namespace App\Jmap;
 
+use App\Http\Middleware\RequireTwoFactor;
 use App\User;
 
 /**
@@ -69,8 +70,30 @@ class Api
         'UserAccount/sendInvite'    => [Types\UserAccounts::class, 'sendInvite', Session::TALLPORT],
         'UserAccount/resetPassword' => [Types\UserAccounts::class, 'resetPassword', Session::TALLPORT],
         'UserAccount/changePassword' => [Types\UserAccounts::class, 'changePassword', Session::TALLPORT],
+        'UserAccount/confirmPassword' => [Types\UserAccounts::class, 'confirmPassword', Session::TALLPORT],
+        'Security/get'               => [Types\Security::class, 'get', Session::TALLPORT],
+        'Security/turnOnTwoFactor'   => [Types\Security::class, 'turnOnTwoFactor', Session::TALLPORT],
+        'Security/confirmTwoFactor'  => [Types\Security::class, 'confirmTwoFactor', Session::TALLPORT],
+        'Security/turnOffTwoFactor'  => [Types\Security::class, 'turnOffTwoFactor', Session::TALLPORT],
+        'Security/recoveryCodes'     => [Types\Security::class, 'recoveryCodes', Session::TALLPORT],
+        'Security/forgetDevices'     => [Types\Security::class, 'forgetDevices', Session::TALLPORT],
+        'Security/reset'             => [Types\Security::class, 'reset', Session::TALLPORT],
+        'Security/passkeyOptions'    => [Types\Security::class, 'passkeyOptions', Session::TALLPORT],
+        'Security/addPasskey'        => [Types\Security::class, 'addPasskey', Session::TALLPORT],
+        'Security/removePasskey'     => [Types\Security::class, 'removePasskey', Session::TALLPORT],
+        'ApiKey/get'                 => [Types\ApiKeys::class, 'get', Session::TALLPORT],
+        'ApiKey/set'                 => [Types\ApiKeys::class, 'set', Session::TALLPORT],
         'Preferences/get'      => [Types\Preferences::class, 'get', Session::TALLPORT],
         'Preferences/set'      => [Types\Preferences::class, 'set', Session::TALLPORT],
+    ];
+
+    /**
+     * What a user who has to turn on two-factor authentication first (RequireTwoFactor) can call:
+     * their own security.
+     */
+    const BEFORE_TWO_FACTOR = [
+        'UserAccount/confirmPassword', 'Security/get', 'Security/turnOnTwoFactor', 'Security/confirmTwoFactor',
+        'Security/turnOffTwoFactor', 'Security/passkeyOptions', 'Security/addPasskey', 'Security/removePasskey',
     ];
 
     protected $user;
@@ -185,6 +208,9 @@ class Api
         }
         if (!$method[0]) {
             return (object) $arguments;
+        }
+        if (!in_array($name, self::BEFORE_TWO_FACTOR) && RequireTwoFactor::mustTurnOn($this->user)) {
+            throw new MethodError('forbidden', 'Turn on two-factor authentication first.');
         }
         if (!array_key_exists('accountId', $arguments) || !is_string($arguments['accountId'])) {
             throw new MethodError('invalidArguments', 'accountId is required.');

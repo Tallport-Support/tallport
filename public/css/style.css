@@ -544,7 +544,8 @@ label.disabled {
  */
 .modules-host,
 .accounts-host,
-.preferences-host {
+.preferences-host,
+.security-host {
     display: contents;
 }
 /* A module's logo in its row: a rounded square, as app icons are. */
@@ -664,7 +665,7 @@ label.disabled {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-/* The password gate (<x-password-gate>): a form centred like an empty state. */
+/* The password, asked for again in place (js/app/security.js): a form centred like an empty state. */
 .password-gate__form {
     width: min(100%, 20rem);
     text-align: start;
@@ -2040,6 +2041,13 @@ h1.settings-toolbar__title {
 }
 .settings-form__note {
     margin-top: -10px;
+}
+/* A new API key (js/app/security.js): the key, with its copy button beside it. */
+.api-key-new {
+    flex-wrap: nowrap;
+}
+.api-key-new .f-input {
+    flex: 1;
 }
 .passkey-name {
     width: auto;

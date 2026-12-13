@@ -396,7 +396,7 @@ class UsersTest extends FeatureTestCase
         }
         $this->assertSame('forbidden', $this->destroyAccount($this->admin, $other)['type']);
         $this->withSession(['auth.password_confirmed_at' => time()]);
-        $this->postForm($this->admin, route('users.security.reset', ['id' => $other->id]), [])->assertStatus(403);
+        $this->assertSame(['error' => 'forbidden'], $this->securityApi($this->admin, 'Security/reset', ['userId' => (string) $other->id]));
 
         $other = $other->fresh();
         $this->assertSame(['robin@example.org', 'Robin', User::ROLE_ADMIN, User::STATUS_ACTIVE], [$other->email, $other->first_name, (int) $other->role, (int) $other->status]);
@@ -422,7 +422,7 @@ class UsersTest extends FeatureTestCase
         $this->assertFalse($this->admin->can('update', $operator));
 
         $this->withSession(['auth.password_confirmed_at' => time()]);
-        $this->postForm($operator, route('users.security.reset', ['id' => $this->admin->id]), [])->assertRedirect(route('users.security', ['id' => $this->admin->id]));
+        $this->assertArrayNotHasKey('error', $this->securityApi($operator, 'Security/reset', ['userId' => (string) $this->admin->id]));
         $this->assertTrue($this->accountApi($operator, 'UserAccount/resetPassword', ['id' => (string) $this->admin->id])['sent']);
         $this->assertNull($this->changeAccount($operator, $this->admin, ['role' => 'user']));
         $this->assertFalse($this->admin->fresh()->isAdmin());

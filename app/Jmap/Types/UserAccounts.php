@@ -2,6 +2,7 @@
 
 namespace App\Jmap\Types;
 
+use App\Auth\PasswordConfirmation;
 use App\Jmap\Blobs;
 use App\Jmap\MethodError;
 use App\Jmap\Session;
@@ -11,6 +12,7 @@ use App\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -168,6 +170,29 @@ class UserAccounts extends Type
      * Changes the signed-in user's own password: the current one goes with the new one, typed
      * twice. Answers whether it changed, and otherwise why ({argument: message}).
      */
+    /**
+     * The user's password, asked for again before security settings and API keys
+     * (App\Auth\PasswordConfirmation): {confirmed, messages}; five tries a minute.
+     */
+    public function confirmPassword(array $arguments)
+    {
+        $key = 'password-gate:'.$this->user->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            return ['accountId' => Session::ACCOUNT_ID, 'confirmed' => false, 'messages' => [
+                'password' => __('Too many attempts. Please try again in :seconds seconds.', ['seconds' => RateLimiter::availableIn($key)]),
+            ]];
+        }
+        if (!is_string($arguments['password'] ?? null) || !Hash::check($arguments['password'], $this->user->password)) {
+            RateLimiter::hit($key, 60);
+
+            return ['accountId' => Session::ACCOUNT_ID, 'confirmed' => false, 'messages' => ['password' => __('The provided password was incorrect.')]];
+        }
+        RateLimiter::clear($key);
+        PasswordConfirmation::mark();
+
+        return ['accountId' => Session::ACCOUNT_ID, 'confirmed' => true, 'messages' => []];
+    }
+
     public function changePassword(array $arguments)
     {
         $user = $this->user;

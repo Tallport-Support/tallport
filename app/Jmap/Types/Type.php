@@ -93,6 +93,16 @@ abstract class Type
     }
 
     /**
+     * Security settings and API keys need the password confirmed recently (UserAccount/confirmPassword).
+     */
+    protected function passwordConfirmed()
+    {
+        if (!\App\Auth\PasswordConfirmation::isRecent()) {
+            throw new MethodError('passwordRequired', 'Confirm the password first (UserAccount/confirmPassword).');
+        }
+    }
+
+    /**
      * The mailboxes the user may see.
      */
     protected function mailboxIds()
