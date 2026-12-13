@@ -52,8 +52,10 @@ class BrowserAppTest extends FeatureTestCase
                 continue;
             }
             $lines = (json_decode((string) file_get_contents(resource_path('lang/'.$locale.'.json')), true) ?: []) + $fruit($locale);
-            foreach (BrowserApp::LABELS as $key => $text) {
-                $this->assertArrayHasKey($text, $lines, $locale.': '.$key);
+            foreach (array_merge([BrowserApp::LABELS], BrowserApp::PAGE_LABELS) as $labels) {
+                foreach ($labels as $key => $text) {
+                    $this->assertArrayHasKey($text, $lines, $locale.': '.$key);
+                }
             }
         }
         app()->setLocale('nl');

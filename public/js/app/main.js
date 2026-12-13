@@ -15,6 +15,7 @@ import { Search } from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
 import { Notifications } from './notifications.js';
 import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
+import { Report } from './reports.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -186,6 +187,7 @@ function mountAll() {
     mountPart('[data-app-team-toolbar]', TeamToolbar, false);
     mountPart('[data-app-team-room]', TeamRoom, false);
     mountPart('[data-app-team-details]', TeamDetails, false);
+    mountPart('[data-app-report]', Report, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

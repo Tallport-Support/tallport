@@ -306,6 +306,7 @@
     "kind": "composition",
     "classes": ["f-segmented"],
     "blade": ["segmented", "segment"],
+    "preact": ["Segmented", "Segment"],
     "uses": [],
     "contracts": {
       "segmented": {
@@ -442,6 +443,7 @@
     "kind": "primitive",
     "classes": ["f-card"],
     "blade": ["card"],
+    "preact": ["Card"],
     "uses": [],
     "contracts": {
       "card": {
@@ -731,6 +733,7 @@
     "kind": "primitive",
     "classes": ["f-table"],
     "blade": ["table"],
+    "preact": ["Table"],
     "uses": ["admin.html"],
     "contracts": {
       "table": {
@@ -840,6 +843,7 @@
     "kind": "primitive",
     "classes": ["f-tooltip"],
     "blade": ["tooltip"],
+    "preact": ["Tooltip"],
     "uses": [],
     "contracts": {
       "tooltip": {
@@ -1103,6 +1107,7 @@
     "kind": "composition",
     "classes": ["f-skeleton"],
     "blade": ["skeleton"],
+    "preact": ["Skeleton"],
     "uses": [],
     "contracts": {
       "skeleton": {

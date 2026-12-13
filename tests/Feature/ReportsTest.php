@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Api\ApiKey;
 use App\Conversation;
-use App\Livewire\ReportResults;
 use App\Reports\ConversationsReport;
 use App\Reports\ProductivityReport;
 use App\Reports\Replies;
@@ -13,7 +12,7 @@ use App\Thread;
 use App\User;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
-use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -22,6 +21,8 @@ use Tests\FeatureTestCase;
  */
 class ReportsTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $admin;
     protected $agent;
     protected $support;
@@ -124,20 +125,32 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame(3, array_sum($data['chart']['datasets'][0]['data']));
         $this->assertSame(1, array_sum($data['chart']['datasets'][1]['data']));
 
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
-            ->assertSee('Conversations Report')->assertSee('<svg class="rpt-chart"', false)
-            ->assertSee('Most Active Customers')->assertSee('casey@customer.example.org')
-            ->assertSee(route('reports.productivity'), false);
+        // The browser's figures: camelCase, IDs as strings.
+        $report = $this->result('Report/run', ['name' => 'conversations', 'filter' => ['period' => 'last_7']], $this->admin);
+        $this->assertSame(['value' => 3, 'change' => 200], $report['metrics']['new']);
+        $this->assertSame(['total', 'new', 'messages', 'customers', 'convDay', 'busyDay'], array_keys($report['metrics']));
+        $this->assertSame(['customerId', 'name', 'email', 'messages'], array_keys($report['tables']['customers'][0]));
+        $this->assertSame('casey@customer.example.org', $report['tables']['customers'][0]['email']);
+        $this->assertSame([(string) $this->sales->id, (string) $this->support->id], array_column($report['tables']['mailboxes'], 'mailboxId'));
+        $this->assertSame([3, 1], [array_sum($report['chart']['current']), array_sum($report['chart']['previous'])]);
+        $this->assertSame(['new_conv', 'messages'], array_column($report['chart']['types'], 0));
+        $this->assertSame(['Sales', 'Support'], array_column($report['choices']['mailboxes'], 1));
+        $this->assertSame([], $report['choices']['users'], 'No user filter here.');
+
+        $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
+            ->assertSee('Conversations Report')->assertSee('data-app-report', false)
+            ->assertSee(route('reports.productivity', ['period' => 'last_7']), false);
+        $this->assertSame('last_7', $this->pageReport($page)['filter']['period']);
 
         // Users need the permission, and see their mailboxes.
         $this->actingAs($this->agent)->get(route('reports.conversations'))->assertForbidden();
+        $this->assertSame('forbidden', $this->failure('Report/run', ['name' => 'conversations'], $this->agent));
         $this->actingAs($this->agent)->get('/?dashboard=1')->assertDontSee(route('reports.conversations'), false);
         $this->agent->permissions = [User::PERM_ACCESS_REPORTS => true];
         $this->agent->save();
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->agent->fresh())->get(route('reports.conversations', ['period' => 'last_7', 'mailbox' => $this->sales->id]))->assertOk()
-            ->assertDontSee('Sales');
+        $report = $this->pageReport($this->actingAs($this->agent->fresh())->get(route('reports.conversations', ['period' => 'last_7', 'mailbox' => $this->sales->id]))->assertOk());
+        $this->assertNull($report['filter']['mailboxId'], 'Not a mailbox they can view.');
+        $this->assertSame([], $report['choices']['mailboxes'], 'One mailbox: nothing to choose.');
         $data = (new ConversationsReport($this->agent->fresh(), ['period' => 'last_7', 'mailbox' => $this->sales->id]))->data();
         $this->assertSame(2, $data['metrics']['new']['value'], 'Not a mailbox they can view: their own.');
         $this->assertSame([], $data['table_mailboxes']);
@@ -162,19 +175,23 @@ class ReportsTest extends FeatureTestCase
     {
         $this->conversation($this->sales, Carbon::now('UTC')->subDays(1)->setTime(10, 0));
 
-        // The page shows the filters, and a placeholder for the figures.
-        $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
-            ->assertSee('id="rpt_filters"', false)->assertSee('lazy-placeholder', false)
-            ->assertDontSee('Most Active Customers');
+        // The page has the filter as applied and what each can be, not the figures.
+        $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'custom', 'from' => '2026-02-10', 'to' => '2026-02-01', 'chart' => 'messages']))->assertOk();
+        $report = $this->pageReport($page);
+        $this->assertSame(['period' => 'custom', 'from' => '2026-02-01', 'to' => '2026-02-10', 'mailboxId' => null, 'type' => null, 'userId' => null], $report['filter'], 'Dates in order.');
+        $this->assertArrayNotHasKey('metrics', $report);
+        $this->assertSame('last_30', $report['choices']['periods'][3][0]);
+        $this->assertContains([(string) Conversation::TYPE_EMAIL, 'Email'], $report['choices']['types']);
+        $this->assertStringContainsString('"chart":{"type":"messages"}', $page->getContent());
 
-        // The figures, with links that keep the page's filters.
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->admin)->test(ReportResults::class, ['name' => 'conversations', 'query' => ['period' => 'last_7']])
-            ->assertSee('Most Active Customers')
-            ->assertSeeHtml(e(route('reports.conversations', ['period' => 'last_7', 'mailbox' => $this->sales->id])));
+        // The figures follow, for the chart asked for.
+        $report = $this->result('Report/run', ['name' => 'conversations', 'filter' => ['period' => 'last_7'], 'chart' => ['type' => 'messages', 'groupBy' => 'd']], $this->admin);
+        $this->assertSame(['type' => 'messages', 'groupBy' => 'd', 'groupBys' => ['d']], array_intersect_key($report['chart'], array_flip(['type', 'groupBy', 'groupBys'])));
+        $this->assertSame(7, count($report['chart']['labels']));
 
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->agent)->test(ReportResults::class, ['name' => 'conversations'])->assertForbidden();
+        $this->assertSame('invalidArguments', $this->failure('Report/run', ['name' => 'satisfaction'], $this->admin));
+        $this->assertSame('invalidArguments', $this->failure('Report/run', ['name' => 'conversations', 'filter' => ['mailbox' => 1]], $this->admin));
+        $this->assertSame('invalidArguments', $this->failure('Report/run', ['name' => 'conversations', 'filter' => ['period' => ['last_7']]], $this->admin));
     }
 
     public function testProductivityReport()
@@ -212,10 +229,18 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame(1, $data['metrics']['closed']['value']);
         $this->assertSame(0, $data['metrics']['rfr']['value']);
 
-        Livewire::withoutLazyLoading();
-        $page = $this->actingAs($this->admin)->get(route('reports.productivity', ['period' => 'last_7', 'chart' => 'closed', 'group_by' => 'd']))->assertOk()
-            ->assertSee('First Response Time')->assertSee('Robin Reply');
-        $this->assertMatchesRegularExpression('#<option value="closed"\s+selected#', $page->getContent());
+        $report = $this->result('Report/run', ['name' => 'productivity', 'filter' => ['period' => 'last_7'], 'chart' => ['type' => 'closed']], $this->admin);
+        $this->assertSame('closed', $report['chart']['type']);
+        $this->assertSame(['firstResponseTime', 'responseTime', 'resolutionTime', 'repliesToResolve', 'users'], array_keys($report['tables']));
+        $this->assertSame((600 + 3 * 3600) / 2, $report['tables']['firstResponseTime']['median']);
+        $this->assertSame(1.5, $report['tables']['repliesToResolve']['average']);
+        $this->assertSame([(string) $this->agent->id, (string) $colleague->id], array_column($report['tables']['users'], 'userId'));
+        $this->assertSame([600, 10800], array_column($report['tables']['users'], 'firstResponseTime'));
+        $this->assertContains([(string) $colleague->id, 'Casey Colleague'], $report['choices']['users']);
+        $report = $this->result('Report/run', ['name' => 'productivity', 'filter' => ['period' => 'last_7', 'userId' => (string) $colleague->id]], $this->admin);
+        $this->assertSame((string) $colleague->id, $report['filter']['userId']);
+        $this->assertSame(1, $report['metrics']['replies']['value']);
+        $this->actingAs($this->admin)->get(route('reports.productivity', ['period' => 'last_7']))->assertOk()->assertSee('Productivity Report');
     }
 
     public function testPeriodsAndChart()
@@ -242,11 +267,8 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame([0, 1, 0, 1], $chart['datasets'][0]['data'], 'Jan 8 00:30 in Amsterdam: the second week.');
         $this->assertSame([1, 0, 0, 0], $chart['datasets'][1]['data']);
 
-        $this->assertSame([4, 8, 16, 24, 100], array_map([\App\Reports\Chart::class, 'niceMax'], [3, 5, 14, 23, 99]), 'Four whole steps.');
         $this->assertSame(null, Report::change(5, 0));
         $this->assertSame(-50, Report::change(5, 10));
-        $this->assertSame('1 d 2 h', Report::duration(93600));
-        $this->assertSame('2 h 5 min', Report::duration(7500));
     }
 
     public function testApi()
@@ -336,5 +358,20 @@ class ReportsTest extends FeatureTestCase
         $rows = \DB::table(Replies::TABLE)->where('conversation_id', $conversation->id)->get();
         $this->assertSame([$reply->id], $rows->pluck('thread_id')->map('intval')->all());
         $this->assertSame(3600, (int) $rows[0]->response_time);
+    }
+    /**
+     * What a report's page draws at once (App\Misc\BrowserApp::reportData()): Report/run's answer
+     * without figures.
+     */
+    protected function pageReport($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-report-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has a report.'
+        );
+        [$name, $result] = json_decode($match[1], true)['methodResponses'][0];
+        $this->assertSame('Report/run', $name, json_encode($result));
+
+        return $result;
     }
 }

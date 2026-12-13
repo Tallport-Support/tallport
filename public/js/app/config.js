@@ -12,6 +12,11 @@ export function appConfig() {
     return config;
 }
 
+/** A page's own words (App\Misc\BrowserApp::pageLabels()), added to the app's. */
+export function addLabels(labels) {
+    Object.assign(appConfig().labels, labels || {});
+}
+
 /** A word the app shows, with :name values put in. */
 export function label(key, values = {}) {
     let text = appConfig().labels[key] ?? key;

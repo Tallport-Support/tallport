@@ -55,6 +55,7 @@ class Api
         'Message/translate'    => [Types\Messages::class, 'translate', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
+        'Report/run'           => [Types\Reports::class, 'run', Session::TALLPORT],
     ];
 
     protected $user;

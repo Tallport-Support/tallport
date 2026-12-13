@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Misc\BrowserApp;
 use App\Reports\ConversationsReport;
 use App\Reports\ProductivityReport;
 use App\User;
@@ -43,13 +44,11 @@ class ReportsController extends Controller
         if (!self::canAccess(auth()->user())) {
             abort(403);
         }
-        $class = self::REPORTS[$name];
-        $report = new $class(auth()->user(), (array) $request->query());
 
-        // The figures load after the page (App\Livewire\ReportResults).
-        return view('reports/'.$name, [
-            'name'   => $name,
-            'report' => $report,
+        // Drawn in the browser (js/app/reports.js), which counts the figures after the page.
+        return view('reports/report', [
+            'title' => $name == 'conversations' ? __('Conversations Report') : __('Productivity Report'),
+            'data'  => BrowserApp::reportData(auth()->user(), $name, (array) $request->query()),
         ]);
     }
 }

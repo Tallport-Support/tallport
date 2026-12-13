@@ -1230,6 +1230,11 @@ a.disabled:focus {
 .rpt-customers {
     max-width: 640px;
 }
+/* Figures counted anew (js/app/reports.js): the old ones fade until the new arrive. */
+.rpt-results[aria-busy='true'] > :not(.f-skeleton) {
+    opacity: 0.6;
+    transition: opacity 0.2s 0.2s;
+}
 .workflows-list {
     list-style: none;
     padding: 0;

@@ -283,6 +283,72 @@ class BrowserApp
     }
 
     /**
+     * Words only some pages show (key => English), sent with those pages' data (pageLabels()),
+     * for the browser to add to the labels.
+     */
+    const PAGE_LABELS = [
+        'report' => [
+            'period' => 'Period', 'from' => 'From', 'to' => 'To', 'report_mailbox' => 'Mailbox', 'all_mailboxes' => 'All Mailboxes',
+            'type' => 'Type', 'all_types' => 'All Types', 'user' => 'User', 'all_users' => 'All Users',
+            'metric_total' => 'Conversations', 'metric_total_help' => 'Conversations with messages from customers or replies in this period.',
+            'metric_new' => 'New Conversations', 'metric_new_help' => 'Conversations started in this period, by customers or users.',
+            'metric_messages' => 'Messages Received', 'metric_messages_help' => 'Messages from customers.',
+            'metric_customers' => 'Customers', 'metric_customers_help' => 'Customers who wrote.',
+            'metric_convDay' => 'New per Day', 'metric_convDay_help' => 'New conversations per day on average.',
+            'metric_busyDay' => 'Busiest Day', 'metric_busyDay_help' => 'Day of the week with the most new conversations on average.',
+            'metric_customersHelped' => 'Customers Helped', 'metric_customersHelped_help' => 'Customers who received replies.',
+            'metric_replies' => 'Replies Sent', 'metric_replies_help' => 'Replies to customers, including new conversations started by users.',
+            'metric_repliesDay' => 'Replies per Day', 'metric_repliesDay_help' => 'Replies per day on average.',
+            'metric_closed' => 'Closed', 'metric_closed_help' => 'Conversations closed in this period.',
+            'metric_rfr' => 'Resolved on First Reply', 'metric_rfr_help' => 'Conversations closed in this period after a single reply.',
+            'compared' => 'Compared with the previous period', 'chart' => 'Chart', 'this_period' => 'This Period',
+            'previous_period' => 'Previous Period', 'group_by' => 'Group By', 'group_d' => 'Day', 'group_w' => 'Week', 'group_m' => 'Month',
+            'mailboxes' => 'Mailboxes', 'new_conversations' => 'New Conversations', 'messages_received' => 'Messages Received',
+            'replies_sent' => 'Replies Sent', 'customers_helped' => 'Customers Helped', 'first_response_time' => 'First Response Time',
+            'response_time' => 'Response Time', 'resolution_time' => 'Resolution Time', 'replies_to_resolve' => 'Replies to Resolve',
+            'medians_help' => 'Times are medians: half of the conversations took less.', 'most_active_customers' => 'Most Active Customers',
+            'nothing_in_period' => 'Nothing in this period.', 'median' => 'Median', 'average' => 'Average', 'users' => 'Users',
+            'response_times_help' => 'Response times count every hour, from the customer\'s first message waiting for a reply. Median: half took less.',
+            'duration_d' => ':value d', 'duration_h' => ':value h', 'duration_min' => ':value min',
+        ],
+    ];
+
+    /**
+     * A page's own words (PAGE_LABELS), in the user's language.
+     */
+    public static function pageLabels($page)
+    {
+        return array_map(fn ($text) => __($text), self::PAGE_LABELS[$page]);
+    }
+
+    /**
+     * A report's page (js/app/reports.js): its filter as applied and what each filter can be, to
+     * draw at once; the figures follow (Report/run). The address keeps the old form's names.
+     */
+    public static function reportData(User $user, $name, array $query)
+    {
+        $given = fn (array $values) => array_filter($values, fn ($value) => is_string($value) && $value !== '');
+        $filter = $given([
+            'period' => $query['period'] ?? null, 'from' => $query['from'] ?? null, 'to' => $query['to'] ?? null,
+            'mailboxId' => $query['mailbox'] ?? null, 'type' => $query['type'] ?? null, 'userId' => $query['user'] ?? null,
+        ]);
+        $chart = $given(['type' => $query['chart'] ?? null, 'groupBy' => $query['group_by'] ?? null]);
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Report/run', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'chart' => $chart, 'figures' => false], 'report'],
+            ],
+        ]));
+
+        return [
+            'name'            => $name,
+            'chart'           => $chart,
+            'labels'          => self::pageLabels('report'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
      * A folder's list as the API gives it, for the first page to draw at once: the folders,
      * mailboxes and people, the folder's first conversations (in its order) and who has them open.
      */

@@ -354,27 +354,6 @@ abstract class Report
     }
 
     /**
-     * "2 d 3 h", "3 h 5 min", "12 min".
-     */
-    public static function duration($seconds)
-    {
-        if ($seconds === null) {
-            return '–';
-        }
-        $days = intdiv($seconds, 86400);
-        $hours = intdiv($seconds % 86400, 3600);
-        $minutes = intdiv($seconds % 3600, 60);
-        if ($days) {
-            return trim(__(':value d', ['value' => $days]).($hours ? ' '.__(':value h', ['value' => $hours]) : ''));
-        }
-        if ($hours) {
-            return trim(__(':value h', ['value' => $hours]).($minutes ? ' '.__(':value min', ['value' => $minutes]) : ''));
-        }
-
-        return __(':value min', ['value' => $minutes]);
-    }
-
-    /**
      * How many of the times (seconds) fall in each row, with the median.
      */
     public static function timeTable(array $values, array $prev_values)

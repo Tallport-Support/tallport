@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
 import { fruitListSelection } from '../js/list-selection.js';
-import { fruitContextMenu, fruitFloatingDisclosure, fruitMenu } from '../js/navigation.js';
+import { fruitContextMenu, fruitFloatingDisclosure, fruitMenu, fruitTooltip } from '../js/navigation.js';
 import { fruitCombobox, fruitTokenField } from '../js/selection.js';
 import { fruitDatePicker } from '../js/pickers.js';
 import { fruitHistory } from '../js/history.js';
@@ -461,6 +461,60 @@ export function More({ showLabel = 'Show More', hideLabel = 'Show Less', class: 
       <span class="f-more__show">${showLabel}</span><span class="f-more__hide">${hideLabel}</span
       ><svg class="f-icon f-more__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
+  </div>`;
+}
+
+/** A card (f-card): a section of related content. */
+export function Card({ class: extra, children, ...rest }) {
+  return html`<section class=${classes('f-card', extra)} ...${rest}>${children}</section>`;
+}
+
+/**
+ * A tooltip (fruitTooltip): its trigger (children: one element that names `textId` with
+ * aria-describedby) and its `text`, shown after a moment on hover and at once on focus.
+ */
+export function Tooltip({ text, textId, class: extra, children, ...rest }) {
+  if (text == null || String(text).trim() === '' || typeof textId !== 'string' || textId === '' || /\s/.test(textId)) {
+    throw new Error('FruitUI Tooltip requires text and a textId that its trigger references with aria-describedby.');
+  }
+  const ref = useRef();
+  useBehaviour(ref, fruitTooltip);
+  return html`<span ref=${ref} class=${classes('f-tooltip', extra)} ...${rest}
+    >${children}<span class="f-tooltip__text" role="tooltip" id=${textId}>${text}</span></span
+  >`;
+}
+
+/**
+ * Mutually exclusive choices (f-segmented): Segment children in a fieldset named by `legend`;
+ * `legendHidden` keeps that name for assistive technology only, as in a toolbar.
+ */
+export function Segmented({ legend, legendHidden = false, class: extra, children, ...rest }) {
+  if (legend == null || String(legend).trim() === '') throw new Error('FruitUI Segmented requires a legend.');
+  check('Segmented', 'legendHidden', legendHidden, [true, false]);
+  return html`<fieldset class=${classes('f-fieldset', extra)} ...${rest}>
+    <legend class=${legendHidden ? 'f-sr-only' : undefined}>${legend}</legend>
+    <div class="f-segmented">${children}</div>
+  </fieldset>`;
+}
+
+/** One choice of a Segmented: a radio (name, value, checked, onChange…) labelled by its children. */
+export function Segment({ children, ...rest }) {
+  return html`<label><input type="radio" ...${rest} /><span>${children}</span></label>`;
+}
+
+/** A table (f-table): its thead and tbody as children. */
+export function Table({ class: extra, children, ...rest }) {
+  return html`<table class=${classes('f-table', extra)} ...${rest}>
+    ${children}
+  </table>`;
+}
+
+/** Lines standing in for content that is loading (f-skeleton), hidden from assistive technology. */
+export function Skeleton({ lines = 3, class: extra, ...rest }) {
+  if (!Number.isInteger(lines) || lines < 1 || lines > 20)
+    throw new Error('FruitUI Skeleton lines must be a whole number from 1 to 20.');
+  return html`<div class=${classes('f-skeleton', extra)} aria-hidden="true" ...${rest}>
+    ${Array.from({ length: lines }, (_, line) => html`<div key=${line} class="f-skeleton__line"></div>`)}
   </div>`;
 }
 
