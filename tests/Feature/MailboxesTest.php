@@ -648,7 +648,7 @@ class MailboxesTest extends FeatureTestCase
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([$agent]);
 
-        $this->postAjax($agent, '/mailbox/ajax', ['action' => 'mute', 'mailbox_id' => $mailbox->id, 'mute' => 1]);
+        $this->mailboxApi($agent, 'Mailbox/set', ['update' => [(string) $mailbox->id => ['isMuted' => true]]]);
 
         $this->assertEquals(1, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $agent->id])->value('mute'));
     }

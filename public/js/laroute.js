@@ -40,10 +40,6 @@
         "name": "mailboxes"
     },
     {
-        "uri": "mailbox\/ajax",
-        "name": "mailboxes.ajax"
-    },
-    {
         "uri": "customers\/ajax-search",
         "name": "customers.ajax_search"
     },

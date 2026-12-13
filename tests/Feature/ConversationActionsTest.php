@@ -247,10 +247,10 @@ class ConversationActionsTest extends FeatureTestCase
         $deleted_folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_DELETED)->first();
         $unassigned_folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
 
-        $refused = $this->ajax($admin, ['action' => 'empty_folder', 'folder_id' => $unassigned_folder->id]);
-        $this->assertSame('Folder not found', $refused['msg'], 'Only Deleted and Spam can be emptied.');
+        $refused = $this->jmap([['Folder/empty', ['id' => (string) $unassigned_folder->id], 'e']], $admin)['e'];
+        $this->assertSame(['error', 'notFound', 'Folder not found'], [$refused[0], $refused[1]['type'], $refused[1]['description']], 'Only Deleted and Spam can be emptied.');
 
-        $this->assertSuccess($this->ajax($admin, ['action' => 'empty_folder', 'folder_id' => $deleted_folder->id]));
+        $this->assertSame((string) $deleted_folder->id, $this->result('Folder/empty', ['id' => (string) $deleted_folder->id], $admin)['id']);
         $this->assertNull($deleted->fresh());
         $this->assertNotNull($kept->fresh());
     }

@@ -121,9 +121,6 @@ class BrowserApp
                 'customer'               => route('customers.update', ['id' => ':id']),
                 'customer_conversations' => route('customers.conversations', ['id' => ':id']),
                 'customer_nostr'         => route('customers.nostr', ['id' => ':id']),
-                'customers_ajax'         => route('customers.ajax'),
-                'conversations_ajax'     => route('conversations.ajax'),
-                'mailboxes_ajax'         => route('mailboxes.ajax'),
                 'mailbox_settings'       => route('mailboxes.update', ['id' => ':id']),
                 // The search and customer pages (js/app/search.js, customer.js).
                 'search'                 => route('conversations.search'),

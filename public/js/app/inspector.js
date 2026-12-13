@@ -4,6 +4,7 @@ import { useEffect } from 'preact/hooks';
 import { Avatar, Badge, Button, Menu, MenuItem, MenuLink, Select } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
+import { api, result } from './api.js';
 import * as store from './store.js';
 import { current, view } from './list.js';
 import { messagesOf } from './messages.js';
@@ -21,7 +22,6 @@ const PUBLISHED = 2;
 const PHONE = 2;
 const urls = () => appConfig().urls;
 const url = (name, values = {}) => Object.entries(values).reduce((address, [key, value]) => address.replace(':' + key, encodeURIComponent(value)), urls()[name]);
-const post = (address, data) => window.Tallport.post(address, data);
 
 /** A time now in a time zone given as an offset (+02:00), in the user's format. */
 function localTime(offset) {
@@ -118,13 +118,13 @@ export function Snippet({ customer, mainEmail, details }) {
                     onClick=${async event => {
                         const button = event.currentTarget;
                         window.Tallport.busy(button, true);
-                        const response = await post(urls().customers_ajax, { action: 'clear_delivery_problem', email_id: email.id });
-                        window.Tallport.busy(button, false);
-                        if (window.Tallport.isSuccess(response)) {
+                        try {
+                            result(await api([['Customer/clearDeliveryProblem', { emailId: String(email.id) }, 'c']]), 'c');
                             refreshCustomer(customer.id);
-                        } else {
-                            window.Tallport.result(response);
+                        } catch (error) {
+                            window.Tallport.toast(error.description || label('error'), 'danger');
                         }
+                        window.Tallport.busy(button, false);
                     }}>${label('clear')}<//></span></li>`);
         }
     }
@@ -157,9 +157,14 @@ export function Snippet({ customer, mainEmail, details }) {
         items.push(html`<li key="language" class="customer-language"><${Icon} name="languages" /><span>
             <${Select} class="customer-language__select f-input--quiet" aria-label=${label('language')} value=${customer.language || ''}
                 onChange=${async event => {
-                    const response = await post(urls().customers_ajax, { action: 'set_language', customer_id: customer.id, language: event.currentTarget.value });
-                    if (!window.Tallport.isSuccess(response)) {
-                        window.Tallport.result(response);
+                    const language = event.currentTarget.value || null;
+                    try {
+                        const answer = result(await api([['Customer/set', { update: { [String(customer.id)]: { language } } }, 's']]), 's');
+                        if (answer.notUpdated) {
+                            throw new Error();
+                        }
+                    } catch (error) {
+                        window.Tallport.toast(label('error'), 'danger');
                         return;
                     }
                     await refreshCustomer(customer.id);

@@ -428,7 +428,7 @@ class JmapTest extends FeatureTestCase
         $this->assertNotEmpty($mailboxes[0]['accent']);
         // The list's heading: muted for the user, and its settings' link.
         $this->assertSame([false, false], [$mailboxes[0]['isMuted'], $mailboxes[0]['maySeeSettings']]);
-        $this->postAjax($this->agent, route('mailboxes.ajax'), ['action' => 'mute', 'mailbox_id' => $this->mailbox->id, 'mute' => 1])->assertJson(['status' => 'success']);
+        $this->assertArrayHasKey((string) $this->mailbox->id, $this->result('Mailbox/set', ['update' => [(string) $this->mailbox->id => ['isMuted' => true]]])['updated']);
         // The user's mailbox settings are cached for a request (App\MailboxUser).
         \Cache::driver('array')->flush();
         $this->assertTrue($this->result('Mailbox/get', ['ids' => [(string) $this->mailbox->id], 'properties' => ['isMuted']])['list'][0]['isMuted']);

@@ -4,6 +4,8 @@ import { Icon } from './icons.js';
 import { appConfig, choice, label } from './config.js';
 import * as store from './store.js';
 import { view } from './list.js';
+import { api, result } from './api.js';
+import { navigate } from './mailboxsettings.js';
 
 /*
  * The list pane's toolbar: the folder, its mailbox and how many conversations it holds; Empty Trash
@@ -43,31 +45,47 @@ export function ListToolbar() {
         <//>`}`;
 }
 
-/** Empty Trash or Delete All, once confirmed. */
+/**
+ * Empty Trash or Delete All, once confirmed (Folder/empty): the folder's list again, without them
+ * (not the page as it is: one of them may be open).
+ */
 async function emptyFolder(button, folder) {
     const ok = await confirm({ title: label('delete_confirm'), confirm: label('delete'), tone: 'danger' });
     if (!ok) {
         return;
     }
     window.Tallport.busy(button, true);
-    const response = await window.Tallport.post(urls().conversations_ajax, { action: 'empty_folder', folder_id: folder.id, mailbox_id: folder.mailboxId });
-    if (window.Tallport.isSuccess(response)) {
-        window.location.reload();
-    } else {
+    try {
+        result(await api([['Folder/empty', { id: String(folder.id) }, 'e']]), 'e');
+    } catch (error) {
         window.Tallport.busy(button, false);
-        window.Tallport.result(response);
-    }
-}
-
-/** The user's notifications for the mailbox muted or not: its bells and sidebar row follow (tallport-mute). */
-async function mute(button, mailbox) {
-    window.Tallport.busy(button, true);
-    const response = await window.Tallport.post(urls().mailboxes_ajax, { action: 'mute', mailbox_id: mailbox.id, mute: mailbox.isMuted ? 0 : 1 });
-    window.Tallport.busy(button, false);
-    if (!window.Tallport.isSuccess(response)) {
-        window.Tallport.result(response);
+        window.Tallport.toast(error.description || label('error'), 'danger');
         return;
     }
+    navigate(folder.url, label('deleted_toast'));
+}
+
+/**
+ * The user's notifications for a mailbox muted or not (Mailbox/set): its bells and sidebar row
+ * follow (tallport-mute). Also the sidebar's (js/mailboxes.js, through window.TallportApp).
+ */
+export async function setMuted(mailboxId, muted) {
+    try {
+        const answer = result(await api([['Mailbox/set', { update: { [String(mailboxId)]: { isMuted: muted } } }, 'm']]), 'm');
+        if (answer.notUpdated) {
+            throw new Error();
+        }
+    } catch (error) {
+        window.Tallport.toast(label('error'), 'danger');
+        return false;
+    }
     // (The app's mailboxes follow it too: store.js.)
-    window.dispatchEvent(new CustomEvent('tallport-mute', { detail: { mailbox_id: Number(mailbox.id), muted: !mailbox.isMuted } }));
+    window.dispatchEvent(new CustomEvent('tallport-mute', { detail: { mailbox_id: Number(mailboxId), muted } }));
+    return true;
+}
+
+async function mute(button, mailbox) {
+    window.Tallport.busy(button, true);
+    await setMuted(mailbox.id, !mailbox.isMuted);
+    window.Tallport.busy(button, false);
 }

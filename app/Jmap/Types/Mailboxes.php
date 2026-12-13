@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Validator;
  * them (hasActiveForUser), as the sidebar shows them; whom its conversations can be assigned to
  * (assignableUserIds, by name); whether the user muted its notifications (isMuted) and may open its
  * settings (maySeeSettings). Admins create mailboxes (Mailbox/set create: a name; their email and
- * other channels are set up in their settings) and delete them (destroy, with their password).
+ * other channels are set up in their settings) and delete them (destroy, with their password); the
+ * user mutes them (update: isMuted).
  */
 class Mailboxes extends Type
 {
@@ -73,8 +74,16 @@ class Mailboxes extends Type
                 $response['notCreated'][$creation_id] = $e->toArray();
             }
         }
-        foreach (array_keys($arguments['update'] ?? []) as $id) {
-            $response['notUpdated'][(string) $id] = (new SetError('forbidden', 'Settings are changed with MailboxSettings/set.'))->toArray();
+        if (isset($arguments['update']) && (!is_array($arguments['update']) || ($arguments['update'] && array_is_list($arguments['update'])))) {
+            throw new MethodError('invalidArguments', 'update is an object.');
+        }
+        foreach ($arguments['update'] ?? [] as $id => $patch) {
+            try {
+                $this->update((string) $id, $patch);
+                $response['updated'][(string) $id] = null;
+            } catch (SetError $e) {
+                $response['notUpdated'][(string) $id] = $e->toArray();
+            }
         }
         // Deleting needs the password (unless the user has none of their own yet).
         $password = $this->user->isDummyPassword() || (is_string($arguments['password'] ?? null) && Hash::check($arguments['password'], $this->user->password));
@@ -94,6 +103,29 @@ class Mailboxes extends Type
         }
 
         return $response;
+    }
+
+    /**
+     * The user's own: whether they muted the mailbox's notifications (isMuted). Its settings are
+     * changed with MailboxSettings/set.
+     */
+    protected function update($id, $patch)
+    {
+        $mailbox = ctype_digit($id) && in_array((int) $id, $this->mailboxIds(), true) ? Mailbox::find($id) : null;
+        if (!$mailbox) {
+            throw new SetError('notFound');
+        }
+        if (!is_array($patch) || array_keys($patch) !== ['isMuted'] || !is_bool($patch['isMuted'])) {
+            throw new SetError('forbidden', 'Only isMuted (true or false) is set here; settings are changed with MailboxSettings/set.');
+        }
+        $settings = $this->user->mailboxesWithSettings()->where('mailbox_id', $mailbox->id)->first();
+        if (!$settings) {
+            // An administrator may not be connected to the mailbox yet.
+            $this->user->mailboxes()->attach($mailbox->id);
+            $settings = $this->user->mailboxesWithSettings()->where('mailbox_id', $mailbox->id)->first();
+        }
+        $settings->settings->mute = $patch['isMuted'];
+        $settings->settings->save();
     }
 
     /**

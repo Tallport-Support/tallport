@@ -269,24 +269,25 @@ class EmailTranslationTest extends FeatureTestCase
         $this->assertTrue($pane['details']['isTranslated']);
         $this->assertSame(['nl', ['de']], [$pane['customer']['language'], $pane['customer']['languages']]);
 
-        $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'ja'])->assertJson(['status' => 'success']);
+        $language = fn ($value, $user = null) => $this->result('Customer/set', ['update' => [(string) $this->conversation->customer_id => ['language' => $value]]], $user ?: $this->agent);
+        $this->assertArrayHasKey((string) $this->conversation->customer_id, $language('ja')['updated']);
         $this->assertSame('ja', $this->conversation->customer->fresh()->language);
         $this->assertSame(['de'], $this->conversation->customer->fresh()->languages, 'Those they read besides are kept.');
-        $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'klingon'])->assertJson(['status' => 'error']);
+        $this->assertSame('invalidProperties', $language('klingon')['notUpdated'][(string) $this->conversation->customer_id]['type']);
         $this->assertSame('ja', $this->conversation->customer->fresh()->language);
         // An agent without access to the customer can't.
         config(['app.limit_user_customer_visibility' => true]);
-        $this->postAjax($this->createUser(), '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'fr'])->assertJson(['status' => 'error']);
+        $this->assertSame('notFound', $language('fr', $this->createUser())['notUpdated'][(string) $this->conversation->customer_id]['type']);
         $this->assertSame('ja', $this->conversation->customer->fresh()->language);
         config(['app.limit_user_customer_visibility' => false]);
 
         // An open composer's next preview is in it (it drops one in the language before, and reads Composer/get again).
         $this->assertSame('Japanese', $this->composerFor($this->conversation)['translation']['name']);
-        $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'en'])->assertJson(['status' => 'success']);
+        $language('en');
         $this->assertFalse($this->translated());
 
         // Detect Automatically: none until their next message says.
-        $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => ''])->assertJson(['status' => 'success']);
+        $language(null);
         $this->assertNull($this->conversation->customer->fresh()->language);
         $translated = fn () => $this->paneData($this->actingAs($this->agent)->get($this->conversation->url()))['details']['isTranslated'];
         $this->assertTrue($translated());

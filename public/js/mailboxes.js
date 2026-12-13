@@ -1,30 +1,8 @@
 /**
- * Mailbox settings: translating its greeting and auto reply, muting a mailbox from the sidebar, emptying its Deleted or Spam folder,
+ * Mailbox settings: translating its greeting and auto reply, muting a mailbox from the sidebar,
  * and the focus in the list of its settings pages.
  */
 document.addEventListener('alpine:init', function () {
-	// Empty Trash / Delete All in the Deleted and Spam folders.
-	window.Alpine.data('tallportEmptyFolder', function (folder_id, mailbox_id, message, confirm) {
-		return {
-			empty: function (button) {
-				Tallport.confirm({message: message, confirm: confirm, tone: 'danger'}).then(function (ok) {
-					if (!ok) {
-						return;
-					}
-					Tallport.busy(button, true);
-					Tallport.post(laroute.route('conversations.ajax'), {action: 'empty_folder', folder_id: folder_id, mailbox_id: mailbox_id}).then(function (response) {
-						if (Tallport.isSuccess(response)) {
-							window.location.reload();
-						} else {
-							Tallport.busy(button, false);
-							Tallport.result(response);
-						}
-					});
-				});
-			}
-		};
-	});
-
 	// Mute or unmute the user's notifications for a mailbox (mailboxes/partials/mailbox_menu: the list's
 	// toolbar, its row's context menu): a menu checkbox. Done, it says so (tallport-mute), and every
 	// one of its checkboxes, bells and rows follows.
@@ -52,16 +30,8 @@ document.addEventListener('alpine:init', function () {
 				}
 				self.busy = true;
 				Tallport.busy(self.$el, true);
-				Tallport.post(laroute.route('mailboxes.ajax'), {
-					action: 'mute',
-					mailbox_id: mailbox_id,
-					mute: self.muted ? 0 : 1
-				}).then(function (response) {
-					if (Tallport.isSuccess(response)) {
-						window.dispatchEvent(new CustomEvent('tallport-mute', {detail: {mailbox_id: mailbox_id, muted: !self.muted}}));
-					} else {
-						Tallport.result(response);
-					}
+				// The app does it (js/app/listbar.js), and says so (tallport-mute).
+				window.TallportApp.mute(mailbox_id, !self.muted).then(function () {
 					self.busy = false;
 					Tallport.busy(self.$el, false);
 				});

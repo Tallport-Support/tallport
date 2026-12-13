@@ -191,9 +191,7 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
 
     public function testEmptyFolderNeedsTheDeletePermission()
     {
-        $this->assertError('Not enough permissions', $this->ajax($this->agent, [
-            'action' => 'empty_folder', 'mailbox_id' => $this->mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_DELETED)->id,
-        ]));
+        $this->assertSame('forbidden', $this->failure('Folder/empty', ['id' => (string) $this->folder(Folder::TYPE_DELETED)->id]));
     }
 
     public function testOnlyTheSpamAndDeletedFoldersOfAccessibleMailboxesCanBeEmptied()
@@ -203,9 +201,10 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $other_mailbox = $this->createMailbox();
 
-        $this->assertError('Folder not found', $this->ajax($deleter, ['action' => 'empty_folder', 'mailbox_id' => $this->mailbox->id, 'folder_id' => 999999]));
-        $this->assertError('Folder not found', $this->ajax($deleter, ['action' => 'empty_folder', 'mailbox_id' => $this->mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_UNASSIGNED)->id]));
-        $this->assertError('Not enough permissions', $this->ajax($deleter, ['action' => 'empty_folder', 'mailbox_id' => $other_mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_SPAM, $other_mailbox)->id]));
+        $this->assertSame('notFound', $this->failure('Folder/empty', ['id' => '999999'], $deleter));
+        $this->assertSame('notFound', $this->failure('Folder/empty', ['id' => (string) $this->folder(Folder::TYPE_UNASSIGNED)->id], $deleter));
+        $this->assertSame('forbidden', $this->failure('Folder/empty', ['id' => (string) $this->folder(Folder::TYPE_SPAM, $other_mailbox)->id], $deleter));
+        $this->assertSame('invalidArguments', $this->failure('Folder/empty', ['id' => 5], $deleter));
         $this->assertNotNull(Conversation::find($conversation->id));
     }
 
@@ -224,7 +223,7 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $spam = $this->folder(Folder::TYPE_SPAM);
         $this->assertSame(2, Conversation::where('folder_id', $spam->id)->count());
 
-        $this->assertSuccess($this->ajax($limited, ['action' => 'empty_folder', 'mailbox_id' => $this->mailbox->id, 'folder_id' => $spam->id]));
+        $this->result('Folder/empty', ['id' => (string) $spam->id], $limited);
 
         $this->assertNull(Conversation::find($theirs->id));
         $this->assertNotNull(Conversation::find($others->id));

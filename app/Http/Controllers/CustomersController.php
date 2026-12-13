@@ -284,36 +284,6 @@ class CustomersController extends Controller
                 }
                 break;
 
-            // An address emails couldn't reach: cleared by an agent who sees the customer.
-            case 'clear_delivery_problem':
-                $email = Email::find((int) $request->email_id);
-                if (!$email || !$email->customer || !$user->can('view', $email->customer)) {
-                    $response['msg'] = __('Not enough permissions');
-                    break;
-                }
-                $email->delivery_problem = null;
-                $email->save();
-                $response['status'] = 'success';
-                break;
-
-            // Their language, set in the conversation's sidebar (replies are translated into it,
-            // App\Ai\ChatTranslation); none: detected from their next message.
-            case 'set_language':
-                $customer = Customer::find((int) $request->customer_id);
-                if (!$customer || !$user->can('view', $customer)) {
-                    $response['msg'] = __('Not enough permissions');
-                    break;
-                }
-                $language = (string) $request->language;
-                if ($language !== '' && !\App\Ai\Settings::isLanguage($language)) {
-                    $response['msg'] = __('Error occurred');
-                    break;
-                }
-                $customer->language = $language ?: null;
-                $customer->save();
-                $response['status'] = 'success';
-                break;
-
             default:
                 $response['msg'] = 'Unknown action';
                 break;

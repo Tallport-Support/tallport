@@ -622,7 +622,7 @@
         "name": "conversations.empty_folder",
         "arguments": 3,
         "files": [
-            "app/Http/Controllers/ConversationsController.php"
+            "app/Jmap/Types/Folders.php"
         ]
     },
     {

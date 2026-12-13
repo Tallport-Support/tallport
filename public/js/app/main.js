@@ -5,7 +5,7 @@ import { List, view, current, refreshSoon, seedList, start, rowIds } from './lis
 import { Pane } from './pane.js';
 import { Toolbar } from './toolbar.js';
 import { Inspector } from './inspector.js';
-import { ListToolbar } from './listbar.js';
+import { ListToolbar, setMuted } from './listbar.js';
 import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
@@ -181,6 +181,8 @@ function mountPart(selector, component, start = true) {
 window.TallportApp = {
     /** Conversations fetched anew (changed elsewhere). */
     refresh: ids => store.refresh(ids.map(String)),
+    /** A mailbox's notifications muted or not (the sidebar's menu): whether it's done. */
+    mute: setMuted,
 };
 
 function mountAll() {

@@ -289,61 +289,6 @@ class MailboxesController extends Controller
         ]);
     }
 
-    /**
-     * Users ajax controller.
-     */
-    public function ajax(Request $request)
-    {
-        $response = [
-            'status' => 'error',
-            'msg'    => '', // this is error message
-        ];
-
-        $user = auth()->user();
-
-        switch ($request->action) {
-
-            // Mute notifications
-            case 'mute':
-                if (!$user) {
-                    \Helper::denyAccess();
-                }
-
-                $mailbox = Mailbox::find($request->mailbox_id);
-
-                if (!$mailbox) {
-                    $response['msg'] = __('Mailbox not found');
-                } elseif (!$user->can('view', $mailbox)) {
-                    $response['msg'] = __('Not enough permissions');
-                }
-
-                if (!$response['msg']) {
-
-                    $mailbox_user = $user->mailboxesWithSettings()->where('mailbox_id', $mailbox->id)->first();
-                    if (!$mailbox_user && $user->isAdmin()) {
-                        // Admin may not be connected to the mailbox yet
-                        $user->mailboxes()->attach($mailbox->id);
-                        $mailbox_user = $user->mailboxesWithSettings()->where('mailbox_id', $mailbox->id)->first();
-                    }
-                    $mailbox_user->settings->mute = (bool)$request->mute;
-                    $mailbox_user->settings->save();
-
-                    $response['status'] = 'success';
-                }
-                break;
-
-            default:
-                $response['msg'] = 'Unknown action';
-                break;
-        }
-
-        if ($response['status'] == 'error' && empty($response['msg'])) {
-            $response['msg'] = 'Unknown error occurred';
-        }
-
-        return \Response::json($response);
-    }
-
     public function oauth(Request $request)
     {
         $mailbox_id = $request->id ?? '';

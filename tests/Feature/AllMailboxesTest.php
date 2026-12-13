@@ -170,15 +170,11 @@ class AllMailboxesTest extends FeatureTestCase
         $first->deleteToFolder($admin);
         $second->deleteToFolder($admin);
 
-        $this->postAjax($admin, '/conversation/ajax', [
-            'action' => 'empty_folder', 'mailbox_id' => AllMailboxes::MAILBOX_ID, 'folder_id' => -Folder::TYPE_DELETED,
-        ])->assertJsonPath('status', 'success');
+        $this->result('Folder/empty', ['id' => (string) -Folder::TYPE_DELETED], $admin);
 
         $this->assertNull(Conversation::find($first->id));
         $this->assertNull(Conversation::find($second->id));
-        $this->postAjax($admin, '/conversation/ajax', [
-            'action' => 'empty_folder', 'mailbox_id' => AllMailboxes::MAILBOX_ID, 'folder_id' => -Folder::TYPE_CLOSED,
-        ])->assertJsonPath('status', 'error');
+        $this->assertSame('notFound', $this->failure('Folder/empty', ['id' => (string) -Folder::TYPE_CLOSED], $admin));
     }
 
     public function testUsersWhoSeeOnlyTheirConversations()
@@ -310,7 +306,7 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertSame((string) $other->id, $new_in());
 
         // Muted: the row's bell-slash, and its name for screen readers.
-        $this->postAjax($admin, route('mailboxes.ajax'), ['action' => 'mute', 'mailbox_id' => $this->support->id, 'mute' => 1])->assertJson(['status' => 'success']);
+        $this->assertArrayHasKey((string) $this->support->id, $this->result('Mailbox/set', ['update' => [(string) $this->support->id => ['isMuted' => true]]], $admin)['updated']);
         // (Per-user mailbox settings are cached for the request: one app serves this test's requests.)
         \Cache::store('array')->flush();
         $this->get(route('mailboxes.view', ['id' => $this->support->id]))

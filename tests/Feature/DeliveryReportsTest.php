@@ -268,10 +268,10 @@ class DeliveryReportsTest extends FeatureTestCase
         // An agent without access to the customer can't clear it.
         config(['app.limit_user_customer_visibility' => true]);
         $outsider = $this->createUser();
-        $this->postAjax($outsider, '/customers/ajax', ['action' => 'clear_delivery_problem', 'email_id' => $email->id])->assertJson(['status' => 'error']);
+        $this->assertSame('notFound', $this->failure('Customer/clearDeliveryProblem', ['emailId' => (string) $email->id], $outsider));
         $this->assertNotNull($email->fresh()->delivery_problem);
 
-        $this->postAjax($this->agent, '/customers/ajax', ['action' => 'clear_delivery_problem', 'email_id' => $email->id])->assertJson(['status' => 'success']);
+        $this->result('Customer/clearDeliveryProblem', ['emailId' => (string) $email->id]);
         $this->assertNull($email->fresh()->delivery_problem);
         $this->assertNull($this->result('Customer/get', ['ids' => [(string) $email->customer_id], 'properties' => ['emails']])['list'][0]['emails'][0]['deliveryProblem']);
         $this->assertNull($warning_for('sam.taylor@customer.example.org'));

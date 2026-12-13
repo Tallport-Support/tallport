@@ -3,7 +3,6 @@
         "conversation_change_customer",
         "conversation_merge",
         "conversation_move",
-        "empty_folder",
         "merge_search"
     ],
     "ConversationsController@ajaxHtml": [
@@ -14,9 +13,7 @@
         "show_original"
     ],
     "CustomersController@ajax": [
-        "clear_delivery_problem",
-        "create",
-        "set_language"
+        "create"
     ],
     "CustomersController@ajaxSearch": [
         "email",
@@ -27,9 +24,6 @@
         "block_customer",
         "display",
         "display_customer"
-    ],
-    "MailboxesController@ajax": [
-        "mute"
     ],
     "SystemController@ajax": [
         "check_updates",

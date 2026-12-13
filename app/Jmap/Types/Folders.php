@@ -22,6 +22,7 @@ use App\Misc\AllMailboxes;
  * Its list's order is the user's choice for its kind of folder (sortBy: date, activity, sent,
  * number or subject; isSortAscending), which Folder/set changes for every folder of that kind;
  * statuses: those its list can be filtered by (Conversation/query's status); url: its page.
+ * Folder/empty deletes a Deleted or Spam folder's conversations for good.
  */
 class Folders extends Type
 {
@@ -57,6 +58,51 @@ class Folders extends Type
         \App\Misc\Sidebar::select($folder);
 
         return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $folder->id];
+    }
+
+    /**
+     * Empty Trash and Delete All: deletes for good the conversations of a Deleted or Spam folder
+     * (id; All Mailboxes': that folder of each of the user's mailboxes), for those who may delete
+     * conversations; those who see only theirs delete only theirs. Modules may empty it themselves
+     * (conversations.empty_folder: processed).
+     */
+    public function emptyFolder(array $arguments)
+    {
+        $id = $arguments['id'] ?? null;
+        if (!is_string($id) || !preg_match('/^-?\d+$/', $id)) {
+            throw new MethodError('invalidArguments', 'id is a folder\'s ID.');
+        }
+        $user = $this->user;
+        if (!$user->isAdmin() && !$user->hasPermission(\App\User::PERM_DELETE_CONVERSATIONS)) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+        if ((int) $id < 0) {
+            if (!AllMailboxes::emptyFolder($user, $id)) {
+                throw new MethodError('notFound', __('Folder not found'));
+            }
+
+            return ['accountId' => Session::ACCOUNT_ID, 'id' => $id];
+        }
+        $folder = Folder::find($id);
+        if (!$folder || !$folder->mailbox || !in_array($folder->type, [Folder::TYPE_SPAM, Folder::TYPE_DELETED])) {
+            throw new MethodError('notFound', __('Folder not found'));
+        }
+        if (!$folder->mailbox->userHasAccess($user->id)) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+        $response = \Eventy::filter('conversations.empty_folder', ['status' => 'error', 'msg' => ''], (string) $folder->mailbox_id, (string) $folder->id);
+        if (empty($response['processed'])) {
+            $conversations = Conversation::where('folder_id', $folder->id)->get();
+            // Users who see only their conversations delete only those.
+            if (!$user->isAdmin() && $user->canSeeOnlyAssignedConversations()) {
+                $conversations = $conversations->filter(fn ($conversation) => $conversation->isAssignedToUser($user));
+            }
+            Conversation::deleteConversationsForever($conversations->pluck('id')->toArray());
+            Conversation::clearStarredByUserCache($user->id, $folder->mailbox_id);
+            $folder->mailbox->updateFoldersCounters();
+        }
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => $id];
     }
 
     /**

@@ -40,11 +40,6 @@ class MailboxesControllerTest extends FeatureTestCase
         }
     }
 
-    protected function mailboxAjax($user, array $data)
-    {
-        return $this->postAjax($user, '/mailbox/ajax', $data)->json();
-    }
-
     /**
      * One of MailboxEmail's methods (a test, the server's folders) as the user.
      */
@@ -525,24 +520,28 @@ PHP;
         $this->assertSame(['error' => 'forbidden'], $this->emailCall($agent, 'imapFolders', ['mailboxId' => (string) $mailbox->id]));
     }
 
-    // Ajax: muting, deleting, unknown actions.
+    // Muting and deleting.
 
     public function testMuteAndDeleteEdges()
     {
         $outsider = $this->createUser();
         $mailbox = $this->createMailbox();
 
-        $this->assertSame('Mailbox not found', $this->mailboxAjax($outsider, ['action' => 'mute', 'mailbox_id' => 0])['msg']);
-        $this->assertSame('Not enough permissions', $this->mailboxAjax($outsider, ['action' => 'mute', 'mailbox_id' => $mailbox->id, 'mute' => 1])['msg']);
+        $mute = fn ($user, $id, $patch = ['isMuted' => true]) => $this->mailboxApi($user, 'Mailbox/set', ['update' => [(string) $id => $patch]]);
+        $this->assertSame('notFound', $mute($outsider, 999999)['notUpdated']['999999']['type']);
+        $this->assertSame('notFound', $mute($outsider, $mailbox->id)['notUpdated'][(string) $mailbox->id]['type']);
+        // Only muting: its settings are changed with MailboxSettings/set.
+        $this->assertSame('forbidden', $mute($this->admin, $mailbox->id, ['name' => 'Renamed'])['notUpdated'][(string) $mailbox->id]['type']);
+        $this->assertSame('forbidden', $mute($this->admin, $mailbox->id, ['isMuted' => 1])['notUpdated'][(string) $mailbox->id]['type']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->mailboxApi($this->admin, 'Mailbox/set', ['update' => [['isMuted' => true]]]));
 
         // An admin not yet connected to the mailbox is connected, muted.
-        $this->assertSame('success', $this->mailboxAjax($this->admin, ['action' => 'mute', 'mailbox_id' => $mailbox->id, 'mute' => 1])['status']);
+        $this->assertSame([(string) $mailbox->id => null], $mute($this->admin, $mailbox->id)['updated']);
         $this->assertEquals(1, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $this->admin->id])->value('mute'));
+        $mute($this->admin, $mailbox->id, ['isMuted' => false]);
+        $this->assertEquals(0, \DB::table('mailbox_user')->where(['mailbox_id' => $mailbox->id, 'user_id' => $this->admin->id])->value('mute'));
 
         $this->assertSame('notFound', $this->mailboxApi($this->admin, 'Mailbox/set', ['destroy' => ['0'], 'password' => 'admin-password'])['notDestroyed']['0']['type']);
-        $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'delete_mailbox', 'mailbox_id' => $mailbox->id])['msg']);
-        $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'send_test', 'mailbox_id' => $mailbox->id, 'to' => 'me@example.org'])['msg']);
-        $this->assertSame('Unknown action', $this->mailboxAjax($this->admin, ['action' => 'no_such_action'])['msg']);
     }
 
     // oAuth.

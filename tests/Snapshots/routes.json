@@ -1407,21 +1407,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/ajax",
-        "name": "mailboxes.ajax",
-        "action": "MailboxesController@ajax",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/all/{folder_id?}",

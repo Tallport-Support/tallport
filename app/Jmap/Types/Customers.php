@@ -19,7 +19,8 @@ use App\Misc\DeliveryReports;
  * administrators) their legal hold.
  *
  * Found as the search finds them (query, filter: text, and mailboxId: those with conversations in
- * it); their profile edited (set, update) and another customer merged into them (merge). Their
+ * it); their profile edited (set, update), another customer merged into them (merge) and an email's
+ * delivery problem cleared (clearDeliveryProblem). Their
  * photo is sent to CustomersController::photo().
  */
 class Customers extends Type
@@ -207,6 +208,23 @@ class Customers extends Type
     }
 
     /**
+     * Clears an email's delivery problem (emailId: one of the emails of a customer the user sees),
+     * flagged when emails to it failed (App\Misc\DeliveryReports).
+     */
+    public function clearDeliveryProblem(array $arguments)
+    {
+        $id = $arguments['emailId'] ?? null;
+        $email = is_string($id) && ctype_digit($id) ? Email::find($id) : null;
+        if (!$email || !$email->customer || !$this->user->can('view', $email->customer)) {
+            throw new MethodError('notFound', __('Not enough permissions'));
+        }
+        $email->delivery_problem = null;
+        $email->save();
+
+        return ['accountId' => Session::ACCOUNT_ID, 'emailId' => $id];
+    }
+
+    /**
      * Another customer (otherId) merged into one (id): their emails, phones, conversations and the
      * rest are this one's now (Customer::mergeWith()), and they're gone.
      */
@@ -327,7 +345,7 @@ class Customers extends Type
         // A name or an email at least.
         $first_name = $data['first_name'] ?? (string) $customer->first_name;
         $emails = $data['emails'] ?? $customer->emails()->pluck('email')->all();
-        if ($first_name === '' && !$emails) {
+        if ($first_name === '' && !$emails && (array_key_exists('firstName', $patch) || array_key_exists('emails', $patch))) {
             throw new SetError('invalidProperties', __('validation.required_without', ['attribute' => __('First Name'), 'values' => __('Email')]), ['firstName', 'emails']);
         }
 
