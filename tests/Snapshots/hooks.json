@@ -2283,7 +2283,7 @@
         "name": "team_chat.message_created",
         "arguments": 1,
         "files": [
-            "app/Livewire/TeamChat.php"
+            "app/Jmap/Types/TeamMessages.php"
         ]
     },
     {

@@ -327,7 +327,7 @@ class OpenController extends Controller
             $csp_header_value .= ' allow-same-origin';
         }
 
-        // A team chat's file: stored encrypted (App\Livewire\TeamChat).
+        // A team chat's file: stored encrypted (App\Jmap\Types\TeamMessages).
         if ($attachment->team_message_id) {
             $headers = ['Content-Type' => $attachment->mime_type];
             if ($view_attachment) {

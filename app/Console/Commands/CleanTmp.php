@@ -47,6 +47,8 @@ class CleanTmp extends Command
     public function handle()
     {
         $this->cleanDirectory(\Helper::getTempDir());
+        // Files uploaded for the API that no call used.
+        \App\Jmap\Blobs::prune();
 
         $this->comment("Done");
     }

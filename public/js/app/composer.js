@@ -114,7 +114,7 @@ function whenEditor(generation) {
 const post = (url, data) => window.Tallport.post(url, data);
 
 /** A size as people read it: 12 KB, 3.4 MB. */
-function size(bytes) {
+export function size(bytes) {
     const units = ['B', 'KB', 'MB', 'GB'];
     let value = Number(bytes) || 0;
     let unit = 0;

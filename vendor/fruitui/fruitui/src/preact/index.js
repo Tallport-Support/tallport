@@ -7,6 +7,7 @@ import { fruitCombobox, fruitTokenField } from '../js/selection.js';
 import { fruitDatePicker } from '../js/pickers.js';
 import { fruitHistory } from '../js/history.js';
 import { fruitMore } from '../js/more.js';
+import { fruitAutocomplete } from '../js/autocomplete.js';
 
 /*
  * FruitUI's components for Preact: the markup, classes and behaviours of the Blade components, for
@@ -103,6 +104,25 @@ export function Badge({ tone = 'neutral', variant = 'filled', dot = false, class
     class=${classes('f-badge', toneClass, variant === 'outline' && 'f-badge--outline', extra)}
     ...${rest}
     >${dot && html`<span class="f-badge__dot" aria-hidden="true"></span>`}${children}</span
+  >`;
+}
+
+/**
+ * A compact value; `remove` (the remove button's accessible label) adds the button, its other
+ * attributes (onClick) in slots.remove.
+ */
+export function Chip({ remove = null, slots = {}, class: extra, children, ...rest }) {
+  const { class: removeClass, ...removeRest } = slots.remove ?? {};
+  return html`<span class=${classes('f-chip', extra)} ...${rest}
+    ><span>${children}</span>${
+      remove != null &&
+      html`<button type="button" class=${classes('f-chip__remove', removeClass)} aria-label=${remove} ...${removeRest}>
+        <svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      </button>`
+    }</span
   >`;
 }
 
@@ -459,16 +479,26 @@ export function Thread({ density = 'comfortable', class: extra, children, ...res
 /**
  * A message history that opens at its newest message and follows new ones (fruitHistory); Jump to
  * Latest shows after the reader scrolls back. Put it in a column pane before a docked composer.
+ * `handle` (a ref) gets the behaviour, for its `preservePosition`, `jumpToLatest` and
+ * `requestLatest`; `onfruit-history-latest` hears Jump to Latest and may cancel it.
  */
 export function History({
   label = 'Message History',
   latestLabel = 'Jump to Latest',
+  handle = null,
   class: extra,
   children,
   ...rest
 }) {
   const ref = useRef();
   const [state, history] = useBehaviourState(ref, fruitHistory, { awayFromLatest: false });
+  useEffect(() => {
+    if (!handle) return undefined;
+    handle.current = history.current;
+    return () => {
+      handle.current = null;
+    };
+  }, [handle]);
   return html`<div
     ref=${ref}
     role="region"
@@ -856,6 +886,37 @@ const TOKEN_MESSAGES = {
   noSuggestions: 'No suggestions',
 };
 const dataName = key => `data-fruit-${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
+
+const AUTOCOMPLETE_MESSAGES = {
+  label: 'Suggestions',
+  countMessage: '{count} suggestions',
+  noSuggestions: 'No suggestions',
+};
+
+/**
+ * Completions for the word being typed in its control, the child (an input or textarea)
+ * (fruitAutocomplete): `trigger` (such as @) starts one; `options` (option elements) are what it
+ * suggests, their value inserted. The control says so with an input event. `messages`: its words.
+ */
+export function Autocomplete({ trigger = null, options = null, messages = {}, class: extra, children, ...rest }) {
+  if (trigger != null && !/^[^\s\w]{1,2}$/u.test(trigger))
+    throw new Error('FruitUI Autocomplete trigger must be one or two punctuation characters, such as @ or :.');
+  const ref = useRef();
+  useBehaviour(ref, fruitAutocomplete);
+  const words = { ...AUTOCOMPLETE_MESSAGES, ...messages };
+  const data = {};
+  for (const key of Object.keys(AUTOCOMPLETE_MESSAGES)) data[dataName(key)] = words[key];
+  return html`<div
+    ref=${ref}
+    class=${classes('f-autocomplete', extra)}
+    data-fruit-trigger=${trigger ?? undefined}
+    ...${data}
+    ...${rest}
+  >
+    ${children} ${options != null && html`<datalist>${options}</datalist>`}
+    <div data-fruit-ui></div>
+  </div>`;
+}
 
 /**
  * Values as tokens (fruitTokenField): the textarea holds them one per line, as its form value. Its

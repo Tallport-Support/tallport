@@ -1509,7 +1509,8 @@ a.disabled:focus {
         grid-row: 3;
     }
     .app-workspace__pane--full,
-    .app-workspace--empty .app-workspace__content {
+    .app-workspace--empty .app-workspace__content,
+    .app-workspace[data-view='inspector'] .app-workspace__inspector {
         grid-row: 2 / span 2;
     }
     .app-workspace[data-list].split-view--open .app-workspace__list-toolbar,
@@ -2889,6 +2890,7 @@ h1.settings-toolbar__title {
 .conv-thread-host,
 .conv-app-pane,
 .conv-toolbar-host,
+.team-room-host,
 .conv-inspector-host,
 .conv-list-toolbar-host {
     display: contents;
@@ -2935,7 +2937,7 @@ h1.settings-toolbar__title {
     }
 }
 
-/* A mailbox's team chat (livewire/team-chat), as FruitUI's Support example's room:
+/* A mailbox's team chat (js/app/teamchat.js), as FruitUI's Support example's room:
    the messages and the composer in one readable column. */
 .team-room__history {
     --f-pane-scroll-padding: 8px max(14px, calc((100% - 760px) / 2)) 16px;
@@ -2985,7 +2987,7 @@ h1.settings-toolbar__title {
 .team-room__details-icon {
     color: var(--f-secondary);
 }
-/* A team chat's details (livewire/team-chat-details), in the inspector's place, as in
+/* A team chat's details (js/app/teamchat.js), in the inspector's place, as in
    FruitUI's Support example (support-room-details). */
 .team-details .inspector-section:first-child {
     border-top: 0;

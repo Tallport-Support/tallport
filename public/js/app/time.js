@@ -44,6 +44,12 @@ export function full(date) {
     return parts.month + ' ' + parts.day + ', ' + parts.year + ' ' + hour + ':' + parts.minute + (config.hour12 ? parts.dayPeriod.toLowerCase() : '');
 }
 
+/** The time of day, in the user's time zone and clock, as full() writes it ("23:38", "11:38pm"). */
+export function clock(date) {
+    const text = full(date);
+    return text.slice(text.lastIndexOf(' ') + 1);
+}
+
 /** Who started a conversation or wrote last, and when (Conversation::getDateTitle()). */
 export function dateTitle(conversation) {
     const person = who => label(who === 'user' ? 'user' : 'customer');

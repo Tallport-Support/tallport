@@ -8,7 +8,7 @@ use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * A user was mentioned in a mailbox's team chat (App\Livewire\TeamChat): in
+ * A user was mentioned in a mailbox's team chat (App\Jmap\Types\TeamMessages): in
  * the notifications menu, and from the browser for users who get browser
  * notifications. Opening the room marks it read.
  */
@@ -27,7 +27,7 @@ class TeamMentionNotification extends Notification
     }
 
     /**
-     * The mailbox first: App\Livewire\TeamChat finds a room's mentions by it.
+     * The mailbox first: TeamMessage::readBy() finds a room's mentions by it.
      */
     public function toArray($user)
     {

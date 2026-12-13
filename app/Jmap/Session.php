@@ -9,8 +9,8 @@ use App\User;
  * capability (its types: App\Jmap\Api::METHODS) and one account, the help desk. What a user may
  * see in it is theirs (mailboxes, "only assigned"), as in the app.
  *
- * The URLs for blobs (uploadUrl, downloadUrl) and push (eventSourceUrl) come with the steps that
- * add them.
+ * Files are uploaded to uploadUrl (Blobs). The URLs for downloads (downloadUrl) and push
+ * (eventSourceUrl) come with the steps that add them.
  */
 class Session
 {
@@ -32,9 +32,8 @@ class Session
     {
         return [
             self::CORE => [
-                // Nothing is uploaded yet.
-                'maxSizeUpload'         => 0,
-                'maxConcurrentUpload'   => 0,
+                'maxSizeUpload'         => Blobs::maxSize(),
+                'maxConcurrentUpload'   => 4,
                 'maxSizeRequest'        => self::MAX_SIZE_REQUEST,
                 'maxConcurrentRequests' => 4,
                 'maxCallsInRequest'     => self::MAX_CALLS_IN_REQUEST,
@@ -67,6 +66,7 @@ class Session
             'primaryAccounts' => [self::TALLPORT => self::ACCOUNT_ID],
             'username'        => (string) $user->email,
             'apiUrl'          => route('jmap.api'),
+            'uploadUrl'       => self::uploadUrl(),
         ];
         $session['state'] = self::stateOf($session);
 
@@ -79,6 +79,14 @@ class Session
     public static function state(User $user)
     {
         return self::resource($user)['state'];
+    }
+
+    /**
+     * Where files are uploaded (RFC 8620 6.1): a template with {accountId}.
+     */
+    public static function uploadUrl()
+    {
+        return str_replace('ACCOUNT', '{accountId}', route('jmap.upload', ['accountId' => 'ACCOUNT']));
     }
 
     protected static function stateOf(array $session)

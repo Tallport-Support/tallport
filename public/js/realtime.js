@@ -423,9 +423,9 @@ function maybeShowConnectionRestored()
 					if (!data || data.mailbox_id != folders_mailbox_id) {
 						return;
 					}
-					// The open room may be showing older messages, so its unread count still follows.
+					// The open room shows it (js/app/teamchat.js); it may be showing older messages, so the unread count still follows.
 					if (attr('team_chat') == folders_mailbox_id) {
-						Livewire.dispatch('team-message-created');
+						window.dispatchEvent(new CustomEvent('tallport:team-message', {detail: data}));
 					}
 					setTeamChatUnread(data.unread);
 				});

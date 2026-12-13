@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jmap\Api;
+use App\Jmap\Blobs;
 use App\Jmap\Session;
 use Illuminate\Http\Request;
 
@@ -47,5 +48,21 @@ class JmapController extends Controller
         }
 
         return response()->json($api->run($data)[1])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * A file for a later method call (RFC 8620 6.1): the request's body, its type in Content-Type.
+     */
+    public function upload(Request $request, $accountId)
+    {
+        if ($accountId !== Session::ACCOUNT_ID) {
+            return response()->json(['type' => 'urn:ietf:params:jmap:error:notFound', 'status' => 404, 'detail' => 'No such account.'], 404, ['Content-Type' => 'application/problem+json']);
+        }
+        $contents = $request->getContent();
+        if (strlen($contents) > Blobs::maxSize()) {
+            return response()->json(['type' => 'urn:ietf:params:jmap:error:limit', 'limit' => 'maxSizeUpload', 'status' => 413, 'detail' => 'The file is larger than maxSizeUpload.'], 413, ['Content-Type' => 'application/problem+json']);
+        }
+
+        return response()->json(Blobs::store($request->user(), $contents, $request->header('Content-Type') ?: 'application/octet-stream'), 201)->header('Cache-Control', 'no-store');
     }
 }

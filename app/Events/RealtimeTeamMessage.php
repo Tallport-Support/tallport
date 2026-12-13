@@ -1,7 +1,7 @@
 <?php
 /**
- * A new message in a mailbox's team chat (App\Livewire\TeamChat): the open
- * room shows it, elsewhere the sidebar's unread badge follows.
+ * A message written or pinned in a mailbox's team chat (App\Jmap\Types\TeamMessages):
+ * the open room shows it (js/app/teamchat.js), elsewhere the sidebar's unread badge follows.
  */
 namespace App\Events;
 

@@ -6,9 +6,9 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * A message in a mailbox's team chat: one room per mailbox, for the users who
- * can see the mailbox (App\Livewire\TeamChat). Each user's last read message
- * is in team_chat_reads. The text is stored encrypted (the app key); it isn't
- * searched on the server.
+ * can see the mailbox (App\Jmap\Types\TeamMessages, TeamRooms). Each user's
+ * last read message is in team_chat_reads. The text is stored encrypted (the
+ * app key); it isn't searched on the server.
  */
 class TeamMessage extends Model
 {
@@ -104,6 +104,27 @@ class TeamMessage extends Model
         \DB::table(self::READS_TABLE)->insertOrIgnore(['mailbox_id' => $mailbox_id, 'user_id' => $user_id, 'last_read_id' => $last_id]);
         \DB::table(self::READS_TABLE)->where('mailbox_id', $mailbox_id)->where('user_id', $user_id)
             ->where('last_read_id', '<', $last_id)->update(['last_read_id' => $last_id]);
+    }
+
+    /**
+     * The room read by the user, through a message (else all of it), with their mentions there.
+     */
+    public static function readBy(User $user, $mailbox_id, $through_id = null)
+    {
+        self::markRead($mailbox_id, $user->id, $through_id);
+        $mentions = $user->unreadNotifications()->where('type', \App\Notifications\TeamMentionNotification::class)
+            ->where('data', 'like', '%"mailbox_id":'.(int) $mailbox_id.',%');
+        if ($through_id !== null) {
+            $ids = $mentions->get(['id', 'data'])->filter(function ($notification) use ($through_id) {
+                return !empty($notification->data['team_message_id']) && $notification->data['team_message_id'] <= $through_id;
+            })->pluck('id');
+            $marked = $ids->isNotEmpty() ? $user->unreadNotifications()->whereIn('id', $ids)->update(['read_at' => now()]) : 0;
+        } else {
+            $marked = $mentions->update(['read_at' => now()]);
+        }
+        if ($marked) {
+            $user->clearWebsiteNotificationsCache();
+        }
     }
 
     /**

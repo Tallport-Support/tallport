@@ -1238,6 +1238,22 @@
     },
     {
         "methods": [
+            "POST"
+        ],
+        "uri": "jmap/upload/{accountId}",
+        "name": "jmap.upload",
+        "action": "JmapController@upload",
+        "middleware": [
+            "web",
+            "throttle:100,1",
+            "auth"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
             "GET"
         ],
         "uri": "kb",

@@ -35,7 +35,7 @@
         @include('partials/app_sidebar_settings')
     @else
     @if ($sidebar_mailboxes)
-        {{-- Team Chat (App\Livewire\TeamChat): the room opened last; unread messages in all of them (public/js/realtime.js). --}}
+        {{-- Team Chat (js/app/teamchat.js): the room opened last; unread messages in all of them (public/js/realtime.js). --}}
         @php $sidebar_team_unread = App\TeamMessage::unreadTotal($sidebar_user); @endphp
         <a href="{{ route('team_chat') }}" wire:navigate class="f-sidebar__item app-team-chat-link" data-label-unread="{{ __('Team Chat, :count unread') }}" @if ($sidebar_team_unread) aria-label="{{ __('Team Chat, :count unread', ['count' => $sidebar_team_unread]) }}" @endif @if (Route::currentRouteName() == 'mailboxes.team_chat') aria-current="page" @endif><x-icon.messages-square class="f-icon" aria-hidden="true" /><span class="f-sidebar__identity">{{ __('Team Chat') }}</span><span class="f-badge f-badge--accent app-team-chat-badge" @if (!$sidebar_team_unread) hidden @endif>{{ $sidebar_team_unread }}</span></a>
     @endif

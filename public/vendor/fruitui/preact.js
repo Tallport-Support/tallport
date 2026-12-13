@@ -600,7 +600,7 @@ function N(e) {
 	} catch {}
 	return +!/^en(-US|-CA)?$/i.test(e);
 }
-function P(e, t, n, { onOpen: r, onFocus: i }) {
+function ee(e, t, n, { onOpen: r, onFocus: i }) {
 	let a = f(n, t, { start: !0 }), o = new AbortController(), s = (e, t, n) => e.addEventListener(t, n, { signal: o.signal }), c = () => !n.hidden, l = () => {
 		t.setAttribute("aria-haspopup", "dialog"), t.setAttribute("aria-controls", n.id);
 	}, u = (e) => {
@@ -631,7 +631,7 @@ function P(e, t, n, { onOpen: r, onFocus: i }) {
 		}
 	};
 }
-function F() {
+function P() {
 	let e, t, n, r, i, a, o = /* @__PURE__ */ new Date(), c = /* @__PURE__ */ new Date(), u = () => O(t.value), f = () => [O(t.min), O(t.max)], p = (e) => {
 		let [t, n] = f();
 		return !!(t && e < t || n && e > n);
@@ -696,7 +696,7 @@ function F() {
 					c = m(A(c, t === "next" ? 1 : -1)), o = new Date(c.getFullYear(), c.getMonth(), 1), h();
 				}), i;
 			};
-			l.append(r, d("previous", "previous-label", "Previous Month"), d("next", "next-label", "Next Month")), i = document.createElement("table"), i.className = "f-calendar__grid", i.setAttribute("role", "grid"), i.setAttribute("aria-labelledby", r.id), i.append(document.createElement("thead"), document.createElement("tbody")), n.append(l, i), (e.querySelector("[data-fruit-ui]") ?? e).append(n), a = P(e, t, n, {
+			l.append(r, d("previous", "previous-label", "Previous Month"), d("next", "next-label", "Next Month")), i = document.createElement("table"), i.className = "f-calendar__grid", i.setAttribute("role", "grid"), i.setAttribute("aria-labelledby", r.id), i.append(document.createElement("thead"), document.createElement("tbody")), n.append(l, i), (e.querySelector("[data-fruit-ui]") ?? e).append(n), a = ee(e, t, n, {
 				onOpen: () => g(m(u() ?? /* @__PURE__ */ new Date()), !1),
 				onFocus: () => i.querySelector(".f-calendar__day[tabindex=\"0\"]")?.focus()
 			}), e.setAttribute("data-ready", ""), a.listen(t, "click", (e) => {
@@ -723,7 +723,7 @@ function F() {
 }
 //#endregion
 //#region src/js/history.js
-function ee({ threshold: e = 160 } = {}) {
+function F({ threshold: e = 160 } = {}) {
 	let t, n, r, i, a, o, s, c = !0, l = 0, u = !1, d = () => t.scrollHeight - t.scrollTop - t.clientHeight;
 	return {
 		awayFromLatest: !1,
@@ -776,7 +776,7 @@ function ee({ threshold: e = 160 } = {}) {
 }
 //#endregion
 //#region src/js/more.js
-function te(e) {
+function I(e) {
 	let t = e.getBoundingClientRect().top - e.scrollTop, n = e.ownerDocument.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = e.ownerDocument.createRange(), i = [];
 	for (; n.nextNode();) {
 		let a = n.currentNode.parentElement.closest("h1, h2, h3, h4, h5, h6");
@@ -796,7 +796,7 @@ function te(e) {
 	}
 	return a;
 }
-function ne() {
+function te() {
 	let e, t, n;
 	return {
 		overflowing: !1,
@@ -806,7 +806,7 @@ function ne() {
 			let r = this.$el, i = r.querySelector(":scope > .f-more__content");
 			if (!i) return;
 			let a = () => {
-				let e = getComputedStyle(i), t = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2, n = parseFloat(getComputedStyle(r).getPropertyValue("--f-more-shown")) || 4, a = te(i);
+				let e = getComputedStyle(i), t = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2, n = parseFloat(getComputedStyle(r).getPropertyValue("--f-more-shown")) || 4, a = I(i);
 				this.height = Math.ceil(a[n - 1]?.bottom ?? n * t), this.overflowing = a.length > n + 2 || i.scrollHeight - this.height > 4 * t;
 			}, o = () => {
 				cancelAnimationFrame(n), n = requestAnimationFrame(a);
@@ -828,15 +828,51 @@ function ne() {
 	};
 }
 //#endregion
+//#region src/js/autocomplete.js
+function ne() {
+	let e, t, n, r = () => e.dataset.fruitTrigger || "", i = () => {
+		let e = t.selectionStart ?? t.value.length, n = t.value.slice(0, e), i = n.search(/[^\s,]*$/), a = n.slice(i), o = r();
+		return o ? a.startsWith(o) ? {
+			start: i,
+			end: e,
+			query: a.slice(o.length)
+		} : null : a ? {
+			start: i,
+			end: e,
+			query: a
+		} : null;
+	};
+	return {
+		init() {
+			if (e = this.$el, t = e.querySelector("input:not([type=\"hidden\"]), textarea"), !t) return;
+			let a = null;
+			n = C(e, t, {
+				query() {
+					return a = i(), a && a.query;
+				},
+				pick(e) {
+					let { start: i, end: o } = a, s = t.value, c = `${e.value}${r() ? " " : ""}`;
+					l(t, s.slice(0, i) + c + s.slice(o));
+					let u = i + c.length;
+					t.setSelectionRange?.(u, u), t.focus(), n.hide();
+				}
+			});
+		},
+		destroy() {
+			n?.destroy();
+		}
+	};
+}
+//#endregion
 //#region src/js/toast.js
-var I = [
+var L = [
 	"neutral",
 	"success",
 	"danger"
-], L = (e) => typeof e?.label == "string" && e.label.trim() !== "" && typeof e.run == "function";
-function R(e, { tone: t = "neutral", action: n = null } = {}) {
-	if (!I.includes(t)) throw Error(`FruitUI toast tone must be one of: ${I.join(", ")}.`);
-	if (n !== null && !L(n)) throw Error("FruitUI toast action must be { label, run } with a label and a function.");
+], re = (e) => typeof e?.label == "string" && e.label.trim() !== "" && typeof e.run == "function";
+function ie(e, { tone: t = "neutral", action: n = null } = {}) {
+	if (!L.includes(t)) throw Error(`FruitUI toast tone must be one of: ${L.join(", ")}.`);
+	if (n !== null && !re(n)) throw Error("FruitUI toast action must be { label, run } with a label and a function.");
 	window.dispatchEvent(new CustomEvent("fruit-toast", { detail: n ? {
 		message: e,
 		tone: t,
@@ -848,10 +884,10 @@ function R(e, { tone: t = "neutral", action: n = null } = {}) {
 }
 //#endregion
 //#region src/js/confirm.js
-var z = ["default", "danger"];
-function re({ title: e, message: t = "", confirm: n, cancel: r, tone: i = "default" } = {}) {
+var R = ["default", "danger"];
+function ae({ title: e, message: t = "", confirm: n, cancel: r, tone: i = "default" } = {}) {
 	if (typeof e != "string" || !e.trim()) throw Error("FruitUI confirm needs a title.");
-	if (!z.includes(i)) throw Error(`FruitUI confirm tone must be one of: ${z.join(", ")}.`);
+	if (!R.includes(i)) throw Error(`FruitUI confirm tone must be one of: ${R.join(", ")}.`);
 	return new Promise((a) => {
 		let o = {
 			title: e,
@@ -867,27 +903,27 @@ function re({ title: e, message: t = "", confirm: n, cancel: r, tone: i = "defau
 }
 //#endregion
 //#region src/js/remote-dialog.js
-var B = ["medium", "large"], V = ["closerequest", "any"], H = (e, t) => document.querySelector("template[data-fruit-remote-dialog]")?.getAttribute(`data-fruit-${e}`) ?? t;
-function ie(e, t, n) {
+var z = ["medium", "large"], B = ["closerequest", "any"], V = (e, t) => document.querySelector("template[data-fruit-remote-dialog]")?.getAttribute(`data-fruit-${e}`) ?? t;
+function oe(e, t, n) {
 	let r = s("fruit-dialog"), i = document.createElement("dialog");
 	i.className = `f-dialog f-dialog--scroll${t === "large" ? " f-dialog--large" : ""}`, n === "any" && i.setAttribute("closedby", "any"), document.body.closest(".fruit-ui") || i.classList.add("fruit-ui"), i.setAttribute("aria-labelledby", `${r}-title`), i.innerHTML = `<header class="f-dialog__header f-dialog__header--truncate"><h2 id="${r}-title"></h2><button class="f-button f-button--ghost f-button--icon" type="button" data-fruit-dialog-close><svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></header><div class="f-dialog__body"></div>`;
 	let a = i.querySelector("h2");
 	return a.textContent = e, a.addEventListener("pointerenter", () => {
 		a.scrollWidth > a.clientWidth ? a.title = e : a.removeAttribute("title");
-	}), i.querySelector("[data-fruit-dialog-close]").setAttribute("aria-label", H("close-label", "Close")), i;
+	}), i.querySelector("[data-fruit-dialog-close]").setAttribute("aria-label", V("close-label", "Close")), i;
 }
-function ae() {
+function se() {
 	let e = document.createElement("p");
-	e.className = "f-sr-only", e.setAttribute("role", "status"), e.textContent = H("loading-label", "Loading…");
+	e.className = "f-sr-only", e.setAttribute("role", "status"), e.textContent = V("loading-label", "Loading…");
 	let t = document.createElement("div");
 	return t.className = "f-skeleton", t.setAttribute("aria-hidden", "true"), t.innerHTML = "<div class=\"f-skeleton__line\"></div>".repeat(4), [e, t];
 }
-function U({ title: e, html: t, url: n, size: r = "medium", closedBy: i = "closerequest", trigger: a = null } = {}) {
+function H({ title: e, html: t, url: n, size: r = "medium", closedBy: i = "closerequest", trigger: a = null } = {}) {
 	if (typeof e != "string" || !e.trim()) throw Error("FruitUI dialog needs a title.");
 	if (t === void 0 == (n === void 0)) throw Error("FruitUI dialog needs either html or url.");
-	if (!B.includes(r)) throw Error(`FruitUI dialog size must be one of: ${B.join(", ")}.`);
-	if (!V.includes(i)) throw Error(`FruitUI dialog closedBy must be one of: ${V.join(", ")}.`);
-	let o = ie(e, r, i), s = o.querySelector(".f-dialog__body"), c = document.activeElement, l = new AbortController(), u, d, f, p = new Promise((e, t) => (u = e, d = t)), m = new Promise((e) => f = e);
+	if (!z.includes(r)) throw Error(`FruitUI dialog size must be one of: ${z.join(", ")}.`);
+	if (!B.includes(i)) throw Error(`FruitUI dialog closedBy must be one of: ${B.join(", ")}.`);
+	let o = oe(e, r, i), s = o.querySelector(".f-dialog__body"), c = document.activeElement, l = new AbortController(), u, d, f, p = new Promise((e, t) => (u = e, d = t)), m = new Promise((e) => f = e);
 	p.catch(() => {});
 	let h = (e) => {
 		typeof e == "string" ? s.innerHTML = e : s.replaceChildren(e);
@@ -902,7 +938,7 @@ function U({ title: e, html: t, url: n, size: r = "medium", closedBy: i = "close
 			}
 		}));
 	}, g = async () => {
-		s.setAttribute("aria-busy", "true"), s.replaceChildren(...ae());
+		s.setAttribute("aria-busy", "true"), s.replaceChildren(...se());
 		let e = null, t = "network";
 		try {
 			let r = await fetch(n, {
@@ -928,9 +964,9 @@ function U({ title: e, html: t, url: n, size: r = "medium", closedBy: i = "close
 			if (l.signal.aborted) return;
 			s.removeAttribute("aria-busy");
 			let i = document.createElement("p");
-			i.className = "f-error", i.setAttribute("role", "alert"), i.textContent = H("error-message", "Could not load this content.");
+			i.className = "f-error", i.setAttribute("role", "alert"), i.textContent = V("error-message", "Could not load this content.");
 			let a = document.createElement("button");
-			a.type = "button", a.className = "f-button", a.textContent = H("retry-label", "Try Again"), a.addEventListener("click", g);
+			a.type = "button", a.className = "f-button", a.textContent = V("retry-label", "Try Again"), a.addEventListener("click", g);
 			let c = document.createElement("div");
 			c.append(a), s.replaceChildren(i, c), o.dispatchEvent(new CustomEvent("fruit-dialog-error", {
 				bubbles: !0,
@@ -956,7 +992,7 @@ function U({ title: e, html: t, url: n, size: r = "medium", closedBy: i = "close
 }
 //#endregion
 //#region src/preact/index.js
-var W = [
+var U = [
 	"blue",
 	"purple",
 	"pink",
@@ -965,18 +1001,18 @@ var W = [
 	"yellow",
 	"green",
 	"graphite"
-], G = (...e) => e.filter(Boolean).join(" ") || void 0;
-function K(e, t, n, r) {
+], W = (...e) => e.filter(Boolean).join(" ") || void 0;
+function G(e, t, n, r) {
 	if (!r.includes(n)) throw Error(`FruitUI ${e} ${t} must be one of: ${r.join(", ")}.`);
 }
-function q(e) {
+function K(e) {
 	return e == null ? null : r`<kbd class="f-menu-item__shortcut" aria-hidden="true">${e}</kbd>`;
 }
-function J(n, r, a) {
+function q(n, r, a) {
 	let o = t(a);
 	o.current = a, e(() => i(n.current, r, { onChange: (e, t) => o.current?.(e, t) }).destroy, [r]);
 }
-function Y(r, a, o) {
+function J(r, a, o) {
 	let [s, c] = n(o), l = t(null);
 	return e(() => {
 		let e = i(r.current, a, { onChange: (e, t) => c((n) => e in n && n[e] !== t ? {
@@ -988,36 +1024,36 @@ function Y(r, a, o) {
 		};
 	}, [a]), [s, l];
 }
-function oe({ variant: e = "default", size: t = "regular", type: n = "button", class: i, children: a, ...o }) {
-	return K("Button", "variant", e, [
+function ce({ variant: e = "default", size: t = "regular", type: n = "button", class: i, children: a, ...o }) {
+	return G("Button", "variant", e, [
 		"default",
 		"primary",
 		"danger",
 		"ghost"
-	]), K("Button", "size", t, [
+	]), G("Button", "size", t, [
 		"small",
 		"regular",
 		"large"
-	]), K("Button", "type", n, [
+	]), G("Button", "type", n, [
 		"button",
 		"submit",
 		"reset"
 	]), r`<button
     type=${n}
-    class=${G("f-button", e !== "default" && `f-button--${e}`, t !== "regular" && `f-button--${t}`, i)}
+    class=${W("f-button", e !== "default" && `f-button--${e}`, t !== "regular" && `f-button--${t}`, i)}
     ...${o}
   >
     ${a}
   </button>`;
 }
-function se({ tone: e = "neutral", variant: t = "filled", dot: n = !1, class: i, children: a, ...o }) {
-	K("Badge", "tone", e, [
+function le({ tone: e = "neutral", variant: t = "filled", dot: n = !1, class: i, children: a, ...o }) {
+	G("Badge", "tone", e, [
 		"neutral",
 		"accent",
 		"success",
 		"warning",
 		"danger"
-	]), K("Badge", "variant", t, [
+	]), G("Badge", "variant", t, [
 		"filled",
 		"outline",
 		"dot"
@@ -1029,63 +1065,74 @@ function se({ tone: e = "neutral", variant: t = "filled", dot: n = !1, class: i,
       role="img"
       aria-label=${e}
       title=${e}
-      class=${G("f-badge", s, "f-badge--dot", i)}
+      class=${W("f-badge", s, "f-badge--dot", i)}
       ...${o}
     ></span>`;
 	}
 	return r`<span
-    class=${G("f-badge", s, t === "outline" && "f-badge--outline", i)}
+    class=${W("f-badge", s, t === "outline" && "f-badge--outline", i)}
     ...${o}
     >${n && r`<span class="f-badge__dot" aria-hidden="true"></span>`}${a}</span
   >`;
 }
-function ce({ children: e, ...t }) {
+function ue({ remove: e = null, slots: t = {}, class: n, children: i, ...a }) {
+	let { class: o, ...s } = t.remove ?? {};
+	return r`<span class=${W("f-chip", n)} ...${a}
+    ><span>${i}</span>${e != null && r`<button type="button" class=${W("f-chip__remove", o)} aria-label=${e} ...${s}>
+        <svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      </button>`}</span
+  >`;
+}
+function de({ children: e, ...t }) {
 	return r`<label class="f-check"
     ><input type="checkbox" role="checkbox" ...${t} /><span>${e}</span></label
   >`;
 }
-function le({ selection: n = "none", class: o, children: s, ...c }) {
-	K("ItemList", "selection", n, ["none", "multiple"]);
+function fe({ selection: n = "none", class: o, children: s, ...c }) {
+	G("ItemList", "selection", n, ["none", "multiple"]);
 	let l = t(), u = n === "multiple";
 	return e(() => u ? i(l.current, a).destroy : void 0, [u]), r`<ul
     role="list"
     ref=${l}
-    class=${G("f-item-list", o)}
+    class=${W("f-item-list", o)}
     data-fruit-selection=${u ? "multiple" : void 0}
     ...${c}
   >
     ${s}
   </ul>`;
 }
-function ue({ variant: e = "quiet", current: t = !1, mark: n = null, markLabel: i = null, unread: a = !1, unreadLabel: o = "Unread", title: s, leading: c, trailing: l, subtitle: u, preview: d, meta: f, slots: p = {}, class: m, children: h, ...g }) {
-	if (K("ItemLink", "variant", e, ["quiet", "filled"]), typeof g.href != "string") throw Error("FruitUI ItemLink needs an href.");
-	if (n !== null && (K("ItemLink", "mark", n, W), typeof i != "string" || !i.trim())) throw Error("FruitUI mark needs a markLabel naming it, such as the mailbox, so color is never the only cue.");
+function pe({ variant: e = "quiet", current: t = !1, mark: n = null, markLabel: i = null, unread: a = !1, unreadLabel: o = "Unread", title: s, leading: c, trailing: l, subtitle: u, preview: d, meta: f, slots: p = {}, class: m, children: h, ...g }) {
+	if (G("ItemLink", "variant", e, ["quiet", "filled"]), typeof g.href != "string") throw Error("FruitUI ItemLink needs an href.");
+	if (n !== null && (G("ItemLink", "mark", n, U), typeof i != "string" || !i.trim())) throw Error("FruitUI mark needs a markLabel naming it, such as the mailbox, so color is never the only cue.");
 	if (typeof a != "boolean") throw Error("FruitUI unread must be a boolean.");
-	let _ = (e, t, n) => n == null || n === !1 ? null : r`<span ...${p[e]} class=${G(t, p[e]?.class)}>${n}</span>`;
+	let _ = (e, t, n) => n == null || n === !1 ? null : r`<span ...${p[e]} class=${W(t, p[e]?.class)}>${n}</span>`;
 	return r`<a
     aria-current=${t ? "page" : void 0}
     data-fruit-mark=${n ?? void 0}
     data-unread=${a ? "" : void 0}
-    class=${G("f-item-row", e === "filled" && "f-item-row--filled", m)}
+    class=${W("f-item-row", e === "filled" && "f-item-row--filled", m)}
     ...${g}
     >${_("leading", "f-item-row__leading", c)}<span class="f-item-row__top"
       ><span class="f-item-row__title">${s ?? h}</span>${_("trailing", "f-item-row__time", l)}${a && r`<span class="f-item-row__unread" aria-hidden="true"></span><span class="f-sr-only">${o}</span>`}</span
     >${_("subtitle", "f-item-row__subtitle", u)}${_("preview", "f-item-row__preview", d)}${_("meta", "f-item-row__meta", f)}${n !== null && r`<span class="f-sr-only">${i}</span>`}</a
   >`;
 }
-function de({ leading: e, selection: t, class: n, children: i, ...a }) {
-	return r`<div class=${G("f-list-header", n)} ...${a}>
+function me({ leading: e, selection: t, class: n, children: i, ...a }) {
+	return r`<div class=${W("f-list-header", n)} ...${a}>
     ${e != null && r`<div class="f-list-header__leading">${e}</div>`}
     <div class="f-list-header__tools">${i}</div>
     ${t}
   </div>`;
 }
-function fe({ count: e = 0, template: t = ":count selected", label: n = "Selection", class: i, children: a, ...o }) {
+function he({ count: e = 0, template: t = ":count selected", label: n = "Selection", class: i, children: a, ...o }) {
 	let s = t.split("|"), c = document.documentElement.lang || navigator.language || "en", l = s.length > 1 && new Intl.PluralRules(c).select(e) !== "one" ? s[1] : s[0];
 	return r`<div
     role="region"
     aria-label=${n}
-    class=${G("f-selection-bar", i)}
+    class=${W("f-selection-bar", i)}
     data-count=${e}
     hidden=${e === 0}
     ...${o}
@@ -1094,72 +1141,72 @@ function fe({ count: e = 0, template: t = ":count selected", label: n = "Selecti
     ${a}
   </div>`;
 }
-function pe({ title: e = "Actions", placement: n = "below", trigger: i, triggerProps: a = {}, class: o, children: s, ...c }) {
-	K("Menu", "placement", n, ["below", "above"]);
+function ge({ title: e = "Actions", placement: n = "below", trigger: i, triggerProps: a = {}, class: o, children: s, ...c }) {
+	G("Menu", "placement", n, ["below", "above"]);
 	let l = t();
-	J(l, y);
+	q(l, y);
 	let { class: u, ...d } = a;
 	return r`<details
     ref=${l}
-    class=${G("f-menu", n === "above" && "f-menu--above", o)}
+    class=${W("f-menu", n === "above" && "f-menu--above", o)}
     ...${c}
   >
-    <summary role="button" aria-haspopup="menu" class=${G("f-button", u)} ...${d}>
+    <summary role="button" aria-haspopup="menu" class=${W("f-button", u)} ...${d}>
       ${i ?? r`${e}<span class="f-menu__chevron" aria-hidden="true"></span>`}
     </summary>
     <div class="f-menu__items" role="menu" aria-label=${e}>${s}</div>
   </details>`;
 }
-function me({ variant: e = "default", shortcut: t = null, class: n, children: i, ...a }) {
-	return K("MenuItem", "variant", e, ["default", "danger"]), r`<button
+function _e({ variant: e = "default", shortcut: t = null, class: n, children: i, ...a }) {
+	return G("MenuItem", "variant", e, ["default", "danger"]), r`<button
     type="button"
     role="menuitem"
     tabindex="-1"
-    class=${G("f-menu-item", e === "danger" && "f-menu-item--danger", n)}
+    class=${W("f-menu-item", e === "danger" && "f-menu-item--danger", n)}
     ...${a}
   >
-    ${i}${q(t)}
+    ${i}${K(t)}
   </button>`;
 }
-function he({ shortcut: e = null, class: t, children: n, ...i }) {
+function ve({ shortcut: e = null, class: t, children: n, ...i }) {
 	if (typeof i.href != "string") throw Error("FruitUI MenuLink needs an href.");
-	return r`<a role="menuitem" tabindex="-1" class=${G("f-menu-item", t)} ...${i}
-    >${n}${q(e)}</a
+	return r`<a role="menuitem" tabindex="-1" class=${W("f-menu-item", t)} ...${i}
+    >${n}${K(e)}</a
   >`;
 }
-function X(e, { checked: t = !1, shortcut: n = null, class: i, children: a, ...o }) {
+function Y(e, { checked: t = !1, shortcut: n = null, class: i, children: a, ...o }) {
 	if (typeof t != "boolean") throw Error("FruitUI menu choices are checked or not: a boolean.");
 	return r`<button
     type="button"
     role=${e}
     aria-checked=${t ? "true" : "false"}
     tabindex="-1"
-    class=${G("f-menu-item", i)}
+    class=${W("f-menu-item", i)}
     ...${o}
   >
-    ${a}${q(n)}
+    ${a}${K(n)}
   </button>`;
 }
-var ge = (e) => X("menuitemradio", e), _e = (e) => X("menuitemcheckbox", e);
-function ve({ label: e, class: t, children: n, ...i }) {
+var ye = (e) => Y("menuitemradio", e), be = (e) => Y("menuitemcheckbox", e);
+function xe({ label: e, class: t, children: n, ...i }) {
 	if (typeof e != "string" || !e.trim()) throw Error("FruitUI MenuGroup needs a label.");
-	return r`<div role="group" aria-label=${e} class=${G("f-menu__group", t)} ...${i}>
+	return r`<div role="group" aria-label=${e} class=${W("f-menu__group", t)} ...${i}>
     <div class="f-menu__group-label" aria-hidden="true">${e}</div>
     ${n}
   </div>`;
 }
-function ye({ class: e, ...t }) {
-	return r`<div role="separator" class=${G("f-menu__separator", e)} ...${t}></div>`;
+function Se({ class: e, ...t }) {
+	return r`<div role="separator" class=${W("f-menu__separator", e)} ...${t}></div>`;
 }
-function be({ title: e = "Actions", targets: n = null, onTarget: i, class: a, children: o, ...s }) {
+function Ce({ title: e = "Actions", targets: n = null, onTarget: i, class: a, children: o, ...s }) {
 	let c = t();
-	return J(c, b, (e, t) => {
+	return q(c, b, (e, t) => {
 		e === "target" && i?.(t);
 	}), r`<div
     ref=${c}
     role="menu"
     aria-label=${e}
-    class=${G("f-menu__items", "f-context-menu", a)}
+    class=${W("f-menu__items", "f-context-menu", a)}
     data-fruit-targets=${n ?? void 0}
     hidden
     ...${s}
@@ -1167,82 +1214,82 @@ function be({ title: e = "Actions", targets: n = null, onTarget: i, class: a, ch
     ${o}
   </div>`;
 }
-function xe({ icon: e, title: t, actions: n, class: i, children: a, ...o }) {
-	return r`<div class=${G("f-empty-state", i)} ...${o}>
+function we({ icon: e, title: t, actions: n, class: i, children: a, ...o }) {
+	return r`<div class=${W("f-empty-state", i)} ...${o}>
     ${e != null && r`<span class="f-empty-state__icon">${e}</span>`}
     ${t != null && r`<div class="f-empty-state__title">${t}</div>`}
     <div class="f-empty-state__description">${a}</div>
     ${n != null && r`<div class="f-empty-state__actions">${n}</div>`}
   </div>`;
 }
-function Se({ src: e = null, label: t = null, class: n, children: i, ...a }) {
+function Te({ src: e = null, label: t = null, class: n, children: i, ...a }) {
 	let o = typeof t == "string" && t.trim() !== "";
 	return e == null ? r`<span
-    class=${G("f-avatar", n)}
+    class=${W("f-avatar", n)}
     role=${o ? "img" : void 0}
     aria-label=${o ? t : void 0}
     aria-hidden=${o ? void 0 : "true"}
     ...${a}
     >${i}</span
-  >` : r`<span class=${G("f-avatar", n)} aria-hidden=${o ? void 0 : "true"} ...${a}
+  >` : r`<span class=${W("f-avatar", n)} aria-hidden=${o ? void 0 : "true"} ...${a}
       ><img src=${e} alt=${o ? t : ""}
     /></span>`;
 }
-function Ce({ heading: e, class: t, children: n, ...i }) {
+function Ee({ heading: e, class: t, children: n, ...i }) {
 	return r`<h3 class="f-notifications__heading">${e}</h3>
-    <ol class=${G("f-notifications", t)} aria-label=${e} ...${i}>
+    <ol class=${W("f-notifications", t)} aria-label=${e} ...${i}>
       ${n}
     </ol>`;
 }
-function we({ avatar: e, meta: t, badge: n, slots: i = {}, children: a, ...o }) {
+function X({ avatar: e, meta: t, badge: n, slots: i = {}, children: a, ...o }) {
 	if (typeof o.href != "string") throw Error("FruitUI Notification needs an href.");
 	return r`<li class="f-notifications__item">
-    ${e}<a ...${o}>${a}${t != null && t !== !1 && r`<small>${t}</small>`}</a>${n != null && n !== !1 && r`<span ...${i.badge} class=${G("f-badge", i.badge?.class)}>${n}</span>`}
+    ${e}<a ...${o}>${a}${t != null && t !== !1 && r`<small>${t}</small>`}</a>${n != null && n !== !1 && r`<span ...${i.badge} class=${W("f-badge", i.badge?.class)}>${n}</span>`}
   </li>`;
 }
-function Te({ tone: e = "info", icon: t, actions: n, class: i, children: a, ...o }) {
-	return K("Alert", "tone", e, [
+function De({ tone: e = "info", icon: t, actions: n, class: i, children: a, ...o }) {
+	return G("Alert", "tone", e, [
 		"info",
 		"success",
 		"warning",
 		"danger"
-	]), r`<div class=${G("f-alert", `f-alert--${e}`, i)} ...${o}>
+	]), r`<div class=${W("f-alert", `f-alert--${e}`, i)} ...${o}>
     ${t != null && r`<span class="f-alert__icon" aria-hidden="true">${t}</span>`}
     <div class="f-alert__body">${a}</div>
     ${n != null && r`<div class="f-alert__actions">${n}</div>`}
   </div>`;
 }
-function Ee({ tone: e = "neutral", align: t = "center", class: n, children: i, ...a }) {
-	K("Divider", "tone", e, ["neutral", "accent"]), K("Divider", "align", t, ["center", "start"]);
+function Oe({ tone: e = "neutral", align: t = "center", class: n, children: i, ...a }) {
+	G("Divider", "tone", e, ["neutral", "accent"]), G("Divider", "align", t, ["center", "start"]);
 	let o = typeof i == "string" ? i.trim() : "", s = i != null && i !== !1 && o !== "" ? i : null;
 	if (s == null && i != null && typeof i != "string") throw Error("FruitUI Divider text is a string, so it names the separator.");
 	return r`<div
     role="separator"
     aria-label=${a["aria-label"] ?? (o || void 0)}
-    class=${G("f-divider", e === "accent" && "f-divider--accent", t === "start" && "f-divider--start", n)}
+    class=${W("f-divider", e === "accent" && "f-divider--accent", t === "start" && "f-divider--start", n)}
     ...${a}
   >
     ${s != null && r`<span aria-hidden="true">${s}</span>`}
   </div>`;
 }
-function De({ class: e, ...t }) {
-	return r`<span class=${G("f-spinner", e)} aria-hidden="true" ...${t}></span>`;
+function ke({ class: e, ...t }) {
+	return r`<span class=${W("f-spinner", e)} aria-hidden="true" ...${t}></span>`;
 }
-function Oe({ title: e, variant: t = "box", class: n, children: i, ...a }) {
-	return K("Disclosure", "variant", t, ["box", "quiet"]), r`<details class=${G("f-disclosure", t === "quiet" && "f-disclosure--quiet", n)} ...${a}>
+function Ae({ title: e, variant: t = "box", class: n, children: i, ...a }) {
+	return G("Disclosure", "variant", t, ["box", "quiet"]), r`<details class=${W("f-disclosure", t === "quiet" && "f-disclosure--quiet", n)} ...${a}>
     <summary>${e}</summary>
     <div>${i}</div>
   </details>`;
 }
 function Z({ showLabel: e = "Show More", hideLabel: n = "Show Less", class: i, children: a, ...o }) {
-	let s = t(), [c, l] = Y(s, ne, {
+	let s = t(), [c, l] = J(s, te, {
 		overflowing: !1,
 		showingAll: !1,
 		height: 0
 	});
 	return r`<div
     ref=${s}
-    class=${G("f-more", i)}
+    class=${W("f-more", i)}
     data-overflowing=${c.overflowing ? "" : void 0}
     style=${{ "--f-more-height": `${c.height}px` }}
     ...${o}
@@ -1259,40 +1306,44 @@ function Z({ showLabel: e = "Show More", hideLabel: n = "Show Less", class: i, c
     </button>
   </div>`;
 }
-function ke({ density: e = "comfortable", class: t, children: n, ...i }) {
-	return K("Thread", "density", e, ["comfortable", "compact"]), r`<ol
+function je({ density: e = "comfortable", class: t, children: n, ...i }) {
+	return G("Thread", "density", e, ["comfortable", "compact"]), r`<ol
     role="list"
-    class=${G("f-thread", e === "compact" && "f-thread--compact", t)}
+    class=${W("f-thread", e === "compact" && "f-thread--compact", t)}
     ...${i}
   >
     ${n}
   </ol>`;
 }
-function Ae({ label: e = "Message History", latestLabel: n = "Jump to Latest", class: i, children: a, ...o }) {
-	let s = t(), [c, l] = Y(s, ee, { awayFromLatest: !1 });
-	return r`<div
-    ref=${s}
+function Me({ label: n = "Message History", latestLabel: i = "Jump to Latest", handle: a = null, class: o, children: s, ...c }) {
+	let l = t(), [u, d] = J(l, F, { awayFromLatest: !1 });
+	return e(() => {
+		if (a) return a.current = d.current, () => {
+			a.current = null;
+		};
+	}, [a]), r`<div
+    ref=${l}
     role="region"
     tabindex="0"
-    aria-label=${e}
-    class=${G("f-pane__scroll", "f-history", i)}
-    ...${o}
+    aria-label=${n}
+    class=${W("f-pane__scroll", "f-history", o)}
+    ...${c}
   >
-    ${a}
+    ${s}
     <button
       type="button"
       class="f-button f-history__latest"
-      style=${c.awayFromLatest ? void 0 : { display: "none" }}
-      onClick=${() => l.current?.requestLatest()}
+      style=${u.awayFromLatest ? void 0 : { display: "none" }}
+      onClick=${() => d.current?.requestLatest()}
     >
       <svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 5v14" />
         <path d="m19 12-7 7-7-7" /></svg
-      >${n}
+      >${i}
     </button>
   </div>`;
 }
-var je = {
+var Ne = {
 	danger: r`<circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line
       x1="12"
       x2="12.01"
@@ -1304,44 +1355,44 @@ var je = {
     /><path d="M12 17h.01" />`,
 	neutral: r`<circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" />`
 };
-function Me({ layout: e = "inline", variant: t = "default", direction: n = "incoming", mine: i = !1, continued: a = !1, datetime: o = null, avatar: s, author: c, meta: l, headers: u, time: d, status: f, original: p, attachments: m, footer: h, actions: g, actionsLabel: _ = "Message actions", slots: v = {}, class: y, children: b, ...x }) {
-	if (K("Message", "layout", e, ["inline", "stacked"]), K("Message", "variant", t, [
+function Pe({ layout: e = "inline", variant: t = "default", direction: n = "incoming", mine: i = !1, continued: a = !1, datetime: o = null, avatar: s, author: c, meta: l, headers: u, time: d, status: f, original: p, attachments: m, footer: h, actions: g, actionsLabel: _ = "Message actions", slots: v = {}, class: y, children: b, ...x }) {
+	if (G("Message", "layout", e, ["inline", "stacked"]), G("Message", "variant", t, [
 		"default",
 		"note",
 		"generated"
-	]), K("Message", "direction", n, ["incoming", "outgoing"]), typeof i != "boolean") throw Error("FruitUI message mine must be a boolean.");
+	]), G("Message", "direction", n, ["incoming", "outgoing"]), typeof i != "boolean") throw Error("FruitUI message mine must be a boolean.");
 	if (typeof a != "boolean") throw Error("FruitUI message continued must be a boolean.");
 	if (a && t !== "default") throw Error("FruitUI message continued joins a message to the one before it from the same person; notes and generated text keep their own header.");
 	if (i && n !== "outgoing") throw Error("FruitUI message mine marks a sent message; use it with direction=\"outgoing\".");
 	let S = (e) => e != null && e !== !1, { tone: C = "neutral", class: w, ...T } = v.status ?? {};
-	S(f) && K("Message status", "tone", C, [
+	S(f) && G("Message status", "tone", C, [
 		"neutral",
 		"warning",
 		"danger"
 	]);
 	let { label: E, lang: D, class: O, ...k } = v.original ?? {};
 	if (S(p) && (typeof E != "string" || !E.trim())) throw Error("FruitUI message original needs a label naming it, such as label=\"Translated from Danish\" or label=\"Sent in Danish\".");
-	let A = (e, t, n, i = "span") => S(n) ? r`<${i} ...${v[e]} class=${G(t, v[e]?.class)}>${n}</${i}>` : null;
+	let A = (e, t, n, i = "span") => S(n) ? r`<${i} ...${v[e]} class=${W(t, v[e]?.class)}>${n}</${i}>` : null;
 	return r`<article
-    class=${G("f-message", e === "stacked" && "f-message--stacked", t === "note" && "f-message--note", n === "outgoing" && "f-message--outgoing", t === "generated" && "f-message--generated", i && "f-message--mine", a && "f-message--continued", y)}
+    class=${W("f-message", e === "stacked" && "f-message--stacked", t === "note" && "f-message--note", n === "outgoing" && "f-message--outgoing", t === "generated" && "f-message--generated", i && "f-message--mine", a && "f-message--continued", y)}
     ...${x}
   >
     ${A("avatar", "f-message__avatar", s)}
     <header class="f-message__header">
       <span class="f-message__identity"
-        >${S(c) && r`<strong class="f-message__author">${c}</strong>`}${S(l) && r` <small class="f-message__meta">${l}</small>`}${S(u) && r` <span ...${v.headers} class=${G("f-message__headers", v.headers?.class)}
+        >${S(c) && r`<strong class="f-message__author">${c}</strong>`}${S(l) && r` <small class="f-message__meta">${l}</small>`}${S(u) && r` <span ...${v.headers} class=${W("f-message__headers", v.headers?.class)}
             >${u}</span
           >`}</span
       >
       ${S(d) && r`<time class="f-message__time" datetime=${o ?? void 0}>${d}</time>`}
     </header>
-    ${S(f) && r`<div class=${G("f-message__status", w)} data-tone=${C} ...${T}>
-        <svg class="f-icon f-message__status-icon" viewBox="0 0 24 24" aria-hidden="true">${je[C]}</svg
+    ${S(f) && r`<div class=${W("f-message__status", w)} data-tone=${C} ...${T}>
+        <svg class="f-icon f-message__status-icon" viewBox="0 0 24 24" aria-hidden="true">${Ne[C]}</svg
         ><span class="f-message__status-text">${f}</span>
       </div>`}
     <div class="f-message__body">${b}</div>
     ${S(p) && r`<details
-        class=${G("f-disclosure", "f-disclosure--quiet", "f-message__original", O)}
+        class=${W("f-disclosure", "f-disclosure--quiet", "f-message__original", O)}
         ...${k}
       >
         <summary>
@@ -1362,14 +1413,14 @@ function Me({ layout: e = "inline", variant: t = "default", direction: n = "inco
         ...${v.actions}
         role="group"
         aria-label=${_}
-        class=${G("f-message__actions", v.actions?.class)}
+        class=${W("f-message__actions", v.actions?.class)}
       >
         ${g}
       </div>`}
   </article>`;
 }
-function Ne({ datetime: e = null, icon: t, time: n, actions: i, actionsLabel: a = "Event actions", class: o, children: s, ...c }) {
-	return r`<div class=${G("f-message-event", o)} ...${c}>
+function Fe({ datetime: e = null, icon: t, time: n, actions: i, actionsLabel: a = "Event actions", class: o, children: s, ...c }) {
+	return r`<div class=${W("f-message-event", o)} ...${c}>
     ${t != null && r`<span class="f-message-event__icon" aria-hidden="true">${t}</span>`}<span
       class="f-message-event__text"
       >${s}</span
@@ -1377,10 +1428,10 @@ function Ne({ datetime: e = null, icon: t, time: n, actions: i, actionsLabel: a 
     ${i != null && r`<div class="f-message-event__actions" role="group" aria-label=${a}>${i}</div>`}
   </div>`;
 }
-function Pe({ thumbnail: e, leading: t, trailing: n, detail: i, actions: a, actionsLabel: o = "Attachment actions", download: s, slots: c = {}, class: l, children: u, ...d }) {
+function Ie({ thumbnail: e, leading: t, trailing: n, detail: i, actions: a, actionsLabel: o = "Attachment actions", download: s, slots: c = {}, class: l, children: u, ...d }) {
 	if (e != null && (t != null || n != null)) throw Error("FruitUI attachment thumbnail replaces the leading and trailing slots; put commands in the actions slot.");
-	let f = (e, t, n) => n == null ? null : r`<span ...${c[e]} class=${G(t, c[e]?.class)}>${n}</span>`, p = r`<a
-    class=${G("f-attachment", e != null && "f-attachment--thumbnail", l)}
+	let f = (e, t, n) => n == null ? null : r`<span ...${c[e]} class=${W(t, c[e]?.class)}>${n}</span>`, p = r`<a
+    class=${W("f-attachment", e != null && "f-attachment--thumbnail", l)}
     download=${s === !0 ? "" : s}
     ...${d}
   >
@@ -1394,24 +1445,24 @@ function Pe({ thumbnail: e, leading: t, trailing: n, detail: i, actions: a, acti
     >${p}<span class="f-attachment__actions" role="group" aria-label=${o}>${a}</span></span
   >`;
 }
-function Fe({ class: e, children: t, ...n }) {
+function Le({ class: e, children: t, ...n }) {
 	let i = t != null && t !== !1 && t !== "";
-	return r`<p role="status" class=${G("f-typing", e)} ...${n}>
+	return r`<p role="status" class=${W("f-typing", e)} ...${n}>
     ${i && r`<span class="f-typing__dots" aria-hidden="true"><span></span><span></span><span></span></span>${t}`}
   </p>`;
 }
-function Ie({ placement: e = "bottom", class: t, children: n, ...i }) {
-	return K("Composer", "placement", e, ["bottom", "top"]), r`<form class=${G("f-composer", e === "top" && "f-composer--top", t)} ...${i}>
+function Re({ placement: e = "bottom", class: t, children: n, ...i }) {
+	return G("Composer", "placement", e, ["bottom", "top"]), r`<form class=${W("f-composer", e === "top" && "f-composer--top", t)} ...${i}>
     ${n}
   </form>`;
 }
-function Le({ label: e, for: t, layout: n = "stacked", description: i = null, error: a = null, class: o, children: s, ...c }) {
-	return K("Field", "layout", n, [
+function ze({ label: e, for: t, layout: n = "stacked", description: i = null, error: a = null, class: o, children: s, ...c }) {
+	return G("Field", "layout", n, [
 		"stacked",
 		"row",
 		"inline"
 	]), r`<div
-    class=${G("f-field", n === "row" && "f-field--row", n === "inline" && "f-field--inline", o)}
+    class=${W("f-field", n === "row" && "f-field--row", n === "inline" && "f-field--inline", o)}
     ...${c}
   >
     <label class="f-label" for=${t}>${e}</label>
@@ -1420,69 +1471,69 @@ function Le({ label: e, for: t, layout: n = "stacked", description: i = null, er
     ${a != null && a !== "" && r`<p class="f-error" id=${t ? `${t}-error` : void 0}>${a}</p>`}
   </div>`;
 }
-function Re({ controlSize: e = "regular", class: t, children: n, ...i }) {
-	return K("Select", "controlSize", e, ["regular", "small"]), r`<select class=${G("f-input", e === "small" && "f-input--small", t)} ...${i}>
+function Be({ controlSize: e = "regular", class: t, children: n, ...i }) {
+	return G("Select", "controlSize", e, ["regular", "small"]), r`<select class=${W("f-input", e === "small" && "f-input--small", t)} ...${i}>
     ${n}
   </select>`;
 }
-function ze({ search: e = "local", noMatches: n = "No matches", wrapper: i = {}, class: a, children: o, ...s }) {
-	K("Combobox", "search", e, ["local", "server"]);
+function Ve({ search: e = "local", noMatches: n = "No matches", wrapper: i = {}, class: a, children: o, ...s }) {
+	G("Combobox", "search", e, ["local", "server"]);
 	let c = t();
-	J(c, w);
+	q(c, w);
 	let { class: l, ...u } = i;
 	return r`<div
     ref=${c}
-    class=${G("f-combobox", l)}
+    class=${W("f-combobox", l)}
     data-fruit-no-matches=${n}
     data-fruit-search=${e === "server" ? "server" : void 0}
     ...${u}
   >
-    <select data-fruit-control class=${G("f-input", a)} ...${s}>
+    <select data-fruit-control class=${W("f-input", a)} ...${s}>
       ${o}
     </select>
     <div data-fruit-ui></div>
   </div>`;
 }
-var Be = {
+var He = {
 	choose: "Choose Date",
 	previous: "Previous Month",
 	next: "Next Month"
 };
-function Ve({ type: e = "date", labels: n = {}, wrapper: i = {}, class: a, ...o }) {
-	K("DateField", "type", e, ["date", "datetime-local"]);
+function Ue({ type: e = "date", labels: n = {}, wrapper: i = {}, class: a, ...o }) {
+	G("DateField", "type", e, ["date", "datetime-local"]);
 	let s = t();
-	J(s, F);
+	q(s, P);
 	let c = {
-		...Be,
+		...He,
 		...n
 	}, { class: l, ...u } = i;
 	return r`<div
     ref=${s}
-    class=${G("f-date-picker", l)}
+    class=${W("f-date-picker", l)}
     data-fruit-label=${c.choose}
     data-fruit-previous-label=${c.previous}
     data-fruit-next-label=${c.next}
     ...${u}
   >
-    <input type=${e} aria-haspopup="dialog" class=${G("f-input", a)} ...${o} />
+    <input type=${e} aria-haspopup="dialog" class=${W("f-input", a)} ...${o} />
     <div data-fruit-ui></div>
   </div>`;
 }
-var He = (e) => String(e).toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
-function Q({ title: e = null, level: t = 2, footer: n = null, id: i, class: a, children: o, ...s }) {
-	K("FormSection", "level", t, [
+var We = (e) => String(e).toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+function Ge({ title: e = null, level: t = 2, footer: n = null, id: i, class: a, children: o, ...s }) {
+	G("FormSection", "level", t, [
 		2,
 		3,
 		4
 	]);
-	let c = e != null && e !== "" ? `${i ?? `f-section-${He(e)}`}-title` : void 0, l = `h${t}`;
-	return r`<section id=${i} class=${G("f-form-section", a)} aria-labelledby=${c} ...${s}>
+	let c = e != null && e !== "" ? `${i ?? `f-section-${We(e)}`}-title` : void 0, l = `h${t}`;
+	return r`<section id=${i} class=${W("f-form-section", a)} aria-labelledby=${c} ...${s}>
     ${c && r`<${l} class="f-form-section__title" id=${c}>${e}<//>`}
     <div class="f-form-section__rows">${o}</div>
     ${n != null && n !== "" && r`<p class="f-form-section__footer">${n}</p>`}
   </section>`;
 }
-function Ue({ description: e = null, id: t, children: n, ...i }) {
+function Ke({ description: e = null, id: t, children: n, ...i }) {
 	let a = e != null && e !== "" ? `${t ?? "f-choice"}-choice-description` : void 0, o = r`<label class="f-switch">
     <input type="checkbox" role="switch" id=${t} aria-describedby=${a} ...${i} />
     <span>${n}</span>
@@ -1492,7 +1543,7 @@ function Ue({ description: e = null, id: t, children: n, ...i }) {
         <p class="f-help f-choice__description" id=${a}>${e}</p>
       </div>` : o;
 }
-var We = {
+var qe = {
 	placeholder: "Add an item",
 	removeLabel: "Remove {value}",
 	removedMessage: "Removed {value}",
@@ -1502,13 +1553,37 @@ var We = {
 	suggestionsLabel: "Suggestions",
 	suggestionsCountMessage: "{count} suggestions",
 	noSuggestions: "No suggestions"
-}, $ = (e) => `data-fruit-${e.replace(/[A-Z]/g, (e) => `-${e.toLowerCase()}`)}`;
-function Ge({ value: n = "", options: a = null, search: o = "local", submit: s = "text", messages: c = {}, wrapper: l = {}, class: u, ...d }) {
-	K("TokenField", "search", o, ["local", "server"]), K("TokenField", "submit", s, ["text", "list"]);
+}, Q = (e) => `data-fruit-${e.replace(/[A-Z]/g, (e) => `-${e.toLowerCase()}`)}`, $ = {
+	label: "Suggestions",
+	countMessage: "{count} suggestions",
+	noSuggestions: "No suggestions"
+};
+function Je({ trigger: e = null, options: n = null, messages: i = {}, class: a, children: o, ...s }) {
+	if (e != null && !/^[^\s\w]{1,2}$/u.test(e)) throw Error("FruitUI Autocomplete trigger must be one or two punctuation characters, such as @ or :.");
+	let c = t();
+	q(c, ne);
+	let l = {
+		...$,
+		...i
+	}, u = {};
+	for (let e of Object.keys($)) u[Q(e)] = l[e];
+	return r`<div
+    ref=${c}
+    class=${W("f-autocomplete", a)}
+    data-fruit-trigger=${e ?? void 0}
+    ...${u}
+    ...${s}
+  >
+    ${o} ${n != null && r`<datalist>${n}</datalist>`}
+    <div data-fruit-ui></div>
+  </div>`;
+}
+function Ye({ value: n = "", options: a = null, search: o = "local", submit: s = "text", messages: c = {}, wrapper: l = {}, class: u, ...d }) {
+	G("TokenField", "search", o, ["local", "server"]), G("TokenField", "submit", s, ["text", "list"]);
 	let f = t(), p = t();
 	e(() => (p.current.value = n, i(f.current, T).destroy), []);
 	let m = {
-		...We,
+		...qe,
 		...c
 	}, h = {};
 	for (let e of [
@@ -1518,65 +1593,65 @@ function Ge({ value: n = "", options: a = null, search: o = "local", submit: s =
 		"countMessage",
 		"invalidMessage",
 		"lengthMessage"
-	]) h[$(e)] = m[e];
+	]) h[Q(e)] = m[e];
 	if (a != null) for (let e of [
 		"suggestionsLabel",
 		"suggestionsCountMessage",
 		"noSuggestions"
-	]) h[$(e)] = m[e];
+	]) h[Q(e)] = m[e];
 	let { class: g, ..._ } = l;
 	return r`<div
     ref=${f}
-    class=${G("f-token-field", g)}
+    class=${W("f-token-field", g)}
     data-fruit-submit=${s === "list" ? "list" : void 0}
     data-fruit-search=${a == null ? void 0 : o}
     ...${h}
     ...${_}
   >
-    <textarea data-fruit-control ref=${p} class=${G("f-input", u)} ...${d}></textarea>
+    <textarea data-fruit-control ref=${p} class=${W("f-input", u)} ...${d}></textarea>
     ${a != null && r`<datalist>${a}</datalist>`}
     <div data-fruit-ui></div>
   </div>`;
 }
-function Ke({ trigger: e, triggerProps: n = {}, placement: i = "below", class: a, children: o, ...s }) {
-	K("FloatingDisclosure", "placement", i, ["below", "above"]);
+function Xe({ trigger: e, triggerProps: n = {}, placement: i = "below", class: a, children: o, ...s }) {
+	G("FloatingDisclosure", "placement", i, ["below", "above"]);
 	let c = t();
-	return J(c, x), r`<details
+	return q(c, x), r`<details
     ref=${c}
-    class=${G("f-floating-disclosure", i === "above" && "f-floating-disclosure--above", a)}
+    class=${W("f-floating-disclosure", i === "above" && "f-floating-disclosure--above", a)}
     ...${s}
   >
     <summary ...${n}>${e}</summary>
     <div class="f-floating-disclosure__content">${o}</div>
   </details>`;
 }
-function qe({ label: e = null, wrapper: t = {}, class: n, ...i }) {
+function Ze({ label: e = null, wrapper: t = {}, class: n, ...i }) {
 	let { class: a, ...o } = t;
-	return r`<div class=${G("f-search", a)} ...${o}>
+	return r`<div class=${W("f-search", a)} ...${o}>
     <svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
     </svg>
-    <input type="search" aria-label=${e ?? void 0} class=${G("f-input", n)} ...${i} />
+    <input type="search" aria-label=${e ?? void 0} class=${W("f-input", n)} ...${i} />
   </div>`;
 }
-var Je = [
+var Qe = [
 	"neutral",
 	"working",
 	"warning",
 	"danger"
 ];
-function Ye({ title: e, meta: t = null, dismiss: n = null, status: i = null, statusTone: a = "neutral", translation: o = null, translationLang: s = void 0, translationLabel: c = "Translation", actions: l = null, actionsLabel: u = "Actions", details: d = null, slots: f = {}, showLabel: p = "Show More", hideLabel: m = "Show Less", class: h, children: g, ..._ }) {
-	K("Suggestion", "statusTone", a, Je);
+function $e({ title: e, meta: t = null, dismiss: n = null, status: i = null, statusTone: a = "neutral", translation: o = null, translationLang: s = void 0, translationLabel: c = "Translation", actions: l = null, actionsLabel: u = "Actions", details: d = null, slots: f = {}, showLabel: p = "Show More", hideLabel: m = "Show Less", class: h, children: g, ..._ }) {
+	G("Suggestion", "statusTone", a, Qe);
 	let v = (e) => e != null && e !== !1 && e !== "", y = (e, t, n = {}) => {
 		let { class: r, ...i } = f[e] ?? {};
 		return {
-			class: G(t, r),
+			class: W(t, r),
 			...n,
 			...i
 		};
 	};
-	return r`<section aria-label=${e} class=${G("f-suggestion", h)} ...${_}>
+	return r`<section aria-label=${e} class=${W("f-suggestion", h)} ...${_}>
     <header class="f-suggestion__header">
       <svg class="f-icon f-suggestion__icon" viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -1647,4 +1722,4 @@ function Ye({ title: e, meta: t = null, dismiss: n = null, status: i = null, sta
   </section>`;
 }
 //#endregion
-export { Te as Alert, Pe as Attachment, Se as Avatar, se as Badge, oe as Button, ce as Checkbox, ze as Combobox, Ie as Composer, be as ContextMenu, Ve as DateField, Oe as Disclosure, Ee as Divider, xe as EmptyState, Le as Field, Ke as FloatingDisclosure, Q as FormSection, Ae as History, ue as ItemLink, le as ItemList, de as ListHeader, pe as Menu, _e as MenuCheckbox, ve as MenuGroup, me as MenuItem, he as MenuLink, ge as MenuRadio, ye as MenuSeparator, Me as Message, Ne as MessageEvent, Z as More, we as Notification, Ce as NotificationGroup, qe as Search, Re as Select, fe as SelectionBar, De as Spinner, Ye as Suggestion, Ue as Switch, ke as Thread, Ge as TokenField, Fe as Typing, i as attach, re as confirm, U as dialog, R as toast, J as useBehaviour };
+export { De as Alert, Ie as Attachment, Je as Autocomplete, Te as Avatar, le as Badge, ce as Button, de as Checkbox, ue as Chip, Ve as Combobox, Re as Composer, Ce as ContextMenu, Ue as DateField, Ae as Disclosure, Oe as Divider, we as EmptyState, ze as Field, Xe as FloatingDisclosure, Ge as FormSection, Me as History, pe as ItemLink, fe as ItemList, me as ListHeader, ge as Menu, be as MenuCheckbox, xe as MenuGroup, _e as MenuItem, ve as MenuLink, ye as MenuRadio, Se as MenuSeparator, Pe as Message, Fe as MessageEvent, Z as More, X as Notification, Ee as NotificationGroup, Ze as Search, Be as Select, he as SelectionBar, ke as Spinner, $e as Suggestion, Ke as Switch, je as Thread, Ye as TokenField, Le as Typing, i as attach, ae as confirm, H as dialog, ie as toast, q as useBehaviour };

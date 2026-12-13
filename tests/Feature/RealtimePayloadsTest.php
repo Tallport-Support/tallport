@@ -249,8 +249,7 @@ class RealtimePayloadsTest extends FeatureTestCase
     {
         $colleague = $this->createUser(['first_name' => 'Cole', 'last_name' => 'League']);
         $this->mailbox->users()->attach($colleague->id);
-        \Livewire\Livewire::actingAs($colleague)->test(\App\Livewire\TeamChat::class, ['mailbox' => $this->mailbox])
-            ->set('body', '@Alex can you take this?')->call('send');
+        $this->result('TeamMessage/set', ['create' => ['m' => ['mailboxId' => (string) $this->mailbox->id, 'body' => '@Alex can you take this?']]], $colleague);
         $event = 'App\Events\RealtimeBroadcastNotificationCreated';
 
         $payloads = $this->payloadsOf($this->poll($this->agent, ['private-App.User.'.$this->agent->id => [$event]]), $event);

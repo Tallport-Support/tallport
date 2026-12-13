@@ -32,6 +32,26 @@ export async function api(calls) {
     return byId(body.methodResponses);
 }
 
+/** A file uploaded for a later call (the session's uploadUrl, App\Jmap\Blobs): { blobId, type, size }. A refused upload throws. */
+export async function upload(file) {
+    const settings = appConfig().api;
+    const response = await fetch(settings.upload.replace('{accountId}', encodeURIComponent(settings.account)), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': window.Tallport && Tallport.csrf ? Tallport.csrf() : '',
+        },
+        body: file,
+    });
+    if (!response.ok) {
+        throw new Error('Upload ' + response.status);
+    }
+    return response.json();
+}
+
 let updated = false;
 
 /**

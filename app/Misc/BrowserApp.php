@@ -82,7 +82,7 @@ class BrowserApp
             'timezone'  => $user->timezone ?: config('app.timezone'),
             'hour12'    => $user->time_format == User::TIME_FORMAT_12,
             // The session's state now: when an answer's differs (an update), the app loads anew.
-            'api'       => ['url' => route('jmap.api'), 'account' => Session::ACCOUNT_ID, 'using' => [Session::CORE, Session::TALLPORT], 'session' => Session::state($user)],
+            'api'       => ['url' => route('jmap.api'), 'upload' => Session::uploadUrl(), 'account' => Session::ACCOUNT_ID, 'using' => [Session::CORE, Session::TALLPORT], 'session' => Session::state($user)],
             'app_name'  => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
             // A conversation's address to share: its ID in place of 0.
             'share_url' => route('conversations.view', ['id' => 0]),
@@ -260,11 +260,26 @@ class BrowserApp
         'notifications' => 'Notifications', 'unread_notifications' => 'Unread Notifications', 'mark_all_read' => 'Mark All as Read',
         'load_more' => 'Load More', 'notifications_soon' => 'Notifications will start showing up here soon',
         'notification_settings' => 'Update your notification settings',
+        // A team chat (js/app/teamchat.js).
+        'team_title' => ':mailbox Team', 'team_chat' => 'Team Chat', 'switch_team_chat' => 'Switch Team Chat',
+        'room_unread' => ':mailbox, :count unread', 'search_loaded' => 'Search loaded messages', 'show_chat_details' => 'Show Chat Details',
+        'team_history' => ':mailbox Team Chat', 'load_older' => 'Load older messages', 'load_newer' => 'Load newer messages',
+        'new_messages' => 'New Messages', 'new' => 'New', 'message_from' => 'Message from :name', 'message_from_pinned' => 'Message from :name, pinned',
+        'pin_message' => 'Pin Message', 'room_empty_title' => 'A Room for the Team', 'room_empty' => 'Everyone who works in :mailbox can read and write here.',
+        'no_loaded_matches' => 'No matches in loaded messages', 'files_to_send' => 'Attachments to Send', 'remove_name' => 'Remove :name',
+        'message_team' => 'Message the :mailbox Team', 'attach_files' => 'Attach Files',
+        'team_help' => 'Enter to send, Shift+Enter for a new line, @ to mention a teammate.', 'people' => 'People', 'you_label' => 'You',
+        'pinned' => 'Pinned', 'pin_help' => 'Pin a message from its actions to keep it here.', 'recent_files' => 'Recent Files',
+        'files_help' => 'Files shared here appear in this list.',
     ];
 
     protected static function labels()
     {
-        return array_map(fn ($text) => __($text), self::LABELS);
+        return array_map(fn ($text) => __($text), self::LABELS) + [
+            // Laravel's own (lang/<locale>/validation.php): a file too large, too many files.
+            'file_too_large' => __('validation.max.file'),
+            'too_many_files' => __('validation.max.array'),
+        ];
     }
 
     /**
@@ -463,6 +478,38 @@ class BrowserApp
         }
 
         return $conditions;
+    }
+
+    /**
+     * A team chat room to draw at once (js/app/teamchat.js): the rooms with their unread messages
+     * (the switcher), this one with its members and newest files, its newest messages (a window)
+     * and its pinned ones.
+     */
+    public static function teamChatData(User $user, Mailbox $mailbox)
+    {
+        $account = ['accountId' => Session::ACCOUNT_ID];
+        $id = (string) $mailbox->id;
+        $window = \App\Jmap\Types\TeamMessages::WINDOW;
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['TeamRoom/get', $account + ['ids' => null, 'properties' => ['name', 'unread']], 'rooms'],
+                ['TeamRoom/get', $account + ['ids' => [$id]], 'room'],
+                ['TeamMessage/query', $account + ['filter' => ['mailboxId' => $id], 'position' => -$window, 'limit' => $window, 'calculateTotal' => true], 'query'],
+                ['TeamMessage/get', $account + ['#ids' => ['resultOf' => 'query', 'name' => 'TeamMessage/query', 'path' => '/ids']], 'messages'],
+                ['TeamMessage/query', $account + ['filter' => ['mailboxId' => $id, 'isPinned' => true]], 'pinnedQuery'],
+                ['TeamMessage/get', $account + ['#ids' => ['resultOf' => 'pinnedQuery', 'name' => 'TeamMessage/query', 'path' => '/ids']], 'pinned'],
+            ],
+        ]));
+
+        return [
+            'mailboxId'       => $id,
+            // How many messages the room shows, and how far Load Older and Load Newer move.
+            'window'          => $window,
+            'page'            => 100,
+            'maxFileSize'     => \App\Jmap\Blobs::maxSize(),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
     }
 
     /**

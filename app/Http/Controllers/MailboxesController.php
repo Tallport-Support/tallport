@@ -753,7 +753,7 @@ class MailboxesController extends Controller
      * View mailbox.
      */
     /**
-     * The mailbox's team chat: a room for the users who work in it (App\Livewire\TeamChat).
+     * The mailbox's team chat: a room for the users who work in it (js/app/teamchat.js).
      */
     /**
      * Team Chat: the room the user opened last (App\TeamMessage::roomFor()).
@@ -780,14 +780,8 @@ class MailboxesController extends Controller
             User::where('id', $user->id)->update(['team_chat_mailbox_id' => $mailbox->id]);
             $user->team_chat_mailbox_id = $mailbox->id;
         }
-        $rooms = \App\TeamMessage::rooms($user);
 
-        return view('mailboxes/team_chat', [
-            'mailbox' => $mailbox,
-            'members' => \App\TeamMessage::members($mailbox),
-            'rooms'   => $rooms,
-            'unread'  => \App\TeamMessage::unreadCounts($user, $rooms->pluck('id')->all()),
-        ]);
+        return view('mailboxes/team_chat', ['mailbox' => $mailbox]);
     }
 
     /**

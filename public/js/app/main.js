@@ -14,12 +14,14 @@ import { NewConversation, NewCustomer } from './new.js';
 import { Search } from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
 import { Notifications } from './notifications.js';
+import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * new conversation (new.js), the search page (search.js) and a customer's pages (customer.js).
+ * new conversation (new.js), the search page (search.js), a customer's pages (customer.js) and a
+ * team chat (teamchat.js).
  */
 
 let mounted = null;
@@ -181,6 +183,9 @@ function mountAll() {
     mountPart('[data-app-customer]', CustomerPage, false);
     mountPart('[data-app-customer-footer]', CustomerFooter, false);
     mountPart('[data-app-notifications]', Notifications, false);
+    mountPart('[data-app-team-toolbar]', TeamToolbar, false);
+    mountPart('[data-app-team-room]', TeamRoom, false);
+    mountPart('[data-app-team-details]', TeamDetails, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.
