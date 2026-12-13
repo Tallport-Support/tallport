@@ -7,11 +7,10 @@ use App\Http\Controllers\ConversationsController;
 use Livewire\Component;
 
 /**
- * The open conversation's column: its heading, history and composer, in the
- * email or the chat view (the user's choice for its channel). Another
- * conversation opens in it in place (ConversationOpens); opening one is what
- * the page does when loaded: it's viewed, its notifications are read and the
- * folder opens at it next time.
+ * What opening the conversation beside the list does (the browser draws it:
+ * public/js/app/pane.js). Another conversation opens in it in place
+ * (ConversationOpens); opening one is what the page does when loaded: it's
+ * viewed, its notifications are read and the folder opens at it next time.
  */
 class ConversationPane extends Component
 {
@@ -133,12 +132,9 @@ class ConversationPane extends Component
         if (!$this->conversation_id) {
             return view('livewire.conversation-pane-none');
         }
-        $conversation = $this->shownConversation();
-        $user = auth()->user();
+        // One the user may see (the browser draws it: public/js/app/pane.js).
+        $this->shownConversation();
 
-        return view('livewire.conversation-pane', ConversationsController::pageData($conversation, $this->openedFolder(), $user) + [
-            // Email as email, channels (Telegram, Nostr) as chats.
-            'chat_view' => !request()->input('print') && $conversation->hasChannel(),
-        ]);
+        return view('livewire.conversation-pane');
     }
 }

@@ -13,7 +13,7 @@ use App\Thread;
  * Conversations translated both ways, chats and emails (switched on separately per mailbox,
  * in the mailbox's AI settings): the agent reads the customer's messages in their own language
  * (App\Ai\Translations) and writes replies in it, which go to the customer in the customer's
- * language after a preview (livewire/conversation-composer). "Send as Written" sends a reply as
+ * language after a preview (public/js/app/composer.js). "Send as Written" sends a reply as
  * it is. Only a reply's text is translated: an email's signature and quoted history are added
  * when it's sent, as they are, and its subject stays the conversation's.
  *

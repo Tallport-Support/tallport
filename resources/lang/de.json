@@ -602,6 +602,7 @@
     "This may take several minutes": "Dies kann einige Minuten dauern",
     "This number is not visible to customers. It is only used to track conversations within :app_name": "Diese Nummer ist nicht sichtbar für Kunden. Sie wird nur benutzt um Gespräche innerhalb :app_name zu nachzuverfolgen.",
     "This password is incorrect.": "Das Passwort ist falsch.",
+    "This reply will go to the customer. :%switch_start%Switch to a note:%switch_end% if you are replying to :user_name.": "Diese Antwort geht an den Kunden. :%switch_start%Zu einer Notiz wechseln:%switch_end%, wenn Sie :user_name antworten.",
     "This text will be added to the beginning of each email reply sent to a customer.": "Dieser Text wird an den Beginn jeder Nachricht die an Kunden gesendet wird gestellt.",
     "Thread not found": "Unterhaltung nicht gefunden",
     "Time Format": "Zeitformat",

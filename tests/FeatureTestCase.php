@@ -134,7 +134,7 @@ abstract class FeatureTestCase extends TestCase
 
     /**
      * Send a reply, note, forward or new conversation as the composers do
-     * (App\Misc\ConversationReplies, which ConversationComposer and
+     * (App\Misc\ConversationReplies, which the API's Message/send and
      * NewConversation call with their fields).
      *
      * @return array The result: status, msg, thread_id, redirect_url, …
@@ -174,27 +174,6 @@ abstract class FeatureTestCase extends TestCase
         \App\Subscription::processEvents();
 
         return $result;
-    }
-
-    /**
-     * What a Livewire call streamed to the browser (wire:stream): type, content, mode and name of each.
-     */
-    protected function streamed(callable $call)
-    {
-        $output = '';
-        ob_start(function ($buffer) use (&$output) {
-            $output .= $buffer;
-
-            return '';
-        });
-        try {
-            $call();
-        } finally {
-            ob_end_clean();
-        }
-        preg_match_all('/\{"stream":true.*?"endStream":true\}/', $output, $matches);
-
-        return array_map(fn ($json) => array_intersect_key(json_decode($json, true)['body'], array_flip(['type', 'content', 'mode', 'name'])), $matches[0]);
     }
 
     /**

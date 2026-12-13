@@ -22,7 +22,7 @@ use Validator;
 
 /**
  * Sending replies and creating, saving or discarding conversation drafts:
- * the composers' (App\Livewire\ConversationComposer, NewConversation) fields
+ * the composers' (App\Jmap\Types\Messages, App\Livewire\NewConversation) fields
  * and actor.
  */
 class ConversationReplies

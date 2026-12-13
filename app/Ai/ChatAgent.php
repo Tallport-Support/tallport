@@ -420,7 +420,7 @@ class ChatAgent
     /**
      * Its draft for the team (draft()), for $user while nobody has replied since and they have no
      * draft of their own in the conversation: the reply panel shows it as Draft with AI's
-     * (conversations/partials/ai_draft_panel).
+     * (App\Jmap\Types\Composers, public/js/app/composer.js).
      */
     public static function handoverDraft(Conversation $conversation, $user)
     {

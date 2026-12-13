@@ -65,7 +65,7 @@ function editorFocus(id, at_end)
 
 /**
  * Reply, Note or Forward (the toolbar, R, N): the composer in view and its editor focused,
- * so typing can start at once. Waits for it to open (App\Livewire\ConversationComposer)
+ * so typing can start at once. Waits for it to open (public/js/app/composer.js)
  * and for FruitUI's editor to start; an open one is focused right away.
  */
 function composerFocus()
@@ -107,11 +107,11 @@ function setReplyBody(text, markdown)
 	editorSetContent('body', text, markdown);
 }
 
-// The composer's (App\Livewire\ConversationComposer): reply, note, forward or nothing.
+// The open conversation's composer (public/js/app/composer.js): reply, note, forward or nothing.
 function getReplyFormMode()
 {
-	var composer = window.Livewire ? Livewire.getByName('conversation-composer')[0] : null;
-	return composer ? composer.mode : '';
+	var composer = document.querySelector('.conv-action-wrapper[data-mode]');
+	return composer ? composer.getAttribute('data-mode') : '';
 }
 
 // Text

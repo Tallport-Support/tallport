@@ -314,14 +314,6 @@
     },
     {
         "type": "action",
-        "name": "conversation.after_subject_block",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-pane.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.append_action_buttons",
         "arguments": 2,
         "files": [
@@ -2148,14 +2140,6 @@
         "files": [
             "resources/views/emails/customer/reply_fancy.blade.php",
             "resources/views/emails/customer/reply_fancy_text.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "reply_form.after",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/conversation-composer.blade.php"
         ]
     },
     {

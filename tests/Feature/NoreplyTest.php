@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\Misc\Noreply;
 use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -12,6 +13,8 @@ use Tests\FeatureTestCase;
  */
 class NoreplyTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     public function testAddresses()
     {
         foreach (['no-reply@example.com', 'NoReply@example.com', 'no_reply@example.com', 'support-noreply@example.com', 'do-not-reply@shop.example', 'auto-reply@example.com'] as $email) {
@@ -53,9 +56,8 @@ class NoreplyTest extends FeatureTestCase
         $this->receiveEmail($mailbox, $this->makeEmail(['from' => 'Shop <no-reply@shop.example>', 'to' => $mailbox->email, 'subject' => 'Your order']));
         $conversation = Conversation::where('mailbox_id', $mailbox->id)->first();
 
-        // The reply composer warns about the address.
-        Livewire::actingAs($agent)->test(\App\Livewire\ConversationComposer::class, ['conversation' => $conversation])->call('open', 'reply')
-            ->assertSee('<strong>no-reply@shop.example</strong> looks like an address that does not read replies.', false);
+        // The reply composer warns about the address (public/js/app/composer.js, from Address/get).
+        $this->assertSame([true, false], array_column($this->result('Address/get', ['ids' => ['no-reply@shop.example', 'casey@customer.example.org']], $agent)['list'], 'isNoreply'));
         $new = new Conversation();
         $new->mailbox = $mailbox;
         Livewire::actingAs($agent)->test(\App\Livewire\NewConversation::class, ['conversation' => $new, 'mailbox' => $mailbox])

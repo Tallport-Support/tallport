@@ -4,11 +4,11 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Email;
-use App\Livewire\ConversationComposer;
 use App\Livewire\NewConversation;
 use App\SendLog;
 use App\Thread;
 use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -19,6 +19,8 @@ use Tests\FeatureTestCase;
  */
 class DeliveryReportsTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $agent;
     protected $mailbox;
 
@@ -258,11 +260,12 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->captured_mail->flush();
         $warning = 'An email to sam.taylor@customer.example.org failed on '.date('M j, Y').': The address does not exist.';
 
-        Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $conversation])->call('open', 'reply')
-            ->assertSee($warning)
-            ->set('body', '<p>It is on its way.</p>')->call('send')->assertRedirect();
+        // The composer's recipients checked (public/js/app/composer.js, from Address/get).
+        $warning_for = fn ($address) => $this->result('Address/get', ['ids' => [$address]])['list'][0]['deliveryWarning'];
+        $this->assertSame($warning, $warning_for('sam.taylor@customer.example.org'));
+        $this->assertNull($warning_for('casey@customer.example.org'));
+        $this->sendFromComposer($conversation, ['bodyHtml' => '<p>It is on its way.</p>']);
         $this->assertCount(1, $this->sentEmailsTo('sam.taylor@customer.example.org'));
-        Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $report])->call('open', 'note')->assertDontSee($warning);
         $new = new Conversation();
         $new->mailbox = $this->mailbox;
         Livewire::actingAs($this->agent)->test(NewConversation::class, ['conversation' => $new, 'mailbox' => $this->mailbox])
@@ -277,7 +280,7 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'clear_delivery_problem', 'email_id' => $email->id])->assertJson(['status' => 'success']);
         $this->assertNull($email->fresh()->delivery_problem);
         $this->viewConversation($conversation)->assertDontSee('customer-delivery-problem', false);
-        Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $conversation])->call('open', 'reply')->assertDontSee($warning);
+        $this->assertNull($warning_for('sam.taylor@customer.example.org'));
     }
 
     /**

@@ -4,13 +4,13 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Folder;
-use App\Livewire\ConversationComposer;
 use App\Livewire\ConversationInspector;
 use App\Livewire\ConversationList;
 use App\Misc\ConversationActions;
 use App\Thread;
 use App\User;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -21,6 +21,8 @@ use Tests\FeatureTestCase;
  */
 class ConversationActionsTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -449,8 +451,8 @@ class ConversationActionsTest extends FeatureTestCase
         $this->assertTrue(\DB::table('conversation_folder')->where(['conversation_id' => $conversation->id, 'folder_id' => $drafts_folder->id])->exists());
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'), 'Drafts are not sent.');
 
-        Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $conversation])
-            ->call('editDraft', $draft->id)->assertSet('thread_id', $draft->id)->assertSet('body', '<p>Draft answer</p>');
+        // Continued in the composer as written.
+        $this->assertSame('<p>Draft answer</p>', $this->result('Message/get', ['ids' => [(string) $draft->id], 'properties' => ['draft']])['list'][0]['draft']['body']);
 
         // Sending publishes the draft instead of adding a second reply.
         $this->assertSuccess($this->sendReply($this->agent, [

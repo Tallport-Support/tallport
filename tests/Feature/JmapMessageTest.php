@@ -184,7 +184,7 @@ class JmapMessageTest extends FeatureTestCase
         $answer = $this->result('Message/set', ['destroy' => [$id, $question, '999999'], 'create' => ['k' => ['bodyHtml' => '<p>Hi</p>']]]);
         $this->assertSame([$id], $answer['destroyed']);
         $this->assertSame(['forbidden', 'notFound'], [$answer['notDestroyed'][$question]['type'], $answer['notDestroyed']['999999']['type']]);
-        $this->assertSame('forbidden', $answer['notCreated']['k']['type']);
+        $this->assertSame('notFound', $answer['notCreated']['k']['type'], 'A draft is written in a conversation.');
         $this->assertNull(Thread::find($id));
         $this->assertNotNull(Thread::find($question));
 

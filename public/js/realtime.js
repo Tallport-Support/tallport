@@ -68,9 +68,9 @@ function maybeShowConnectionRestored()
 	};
 
 	// Who else has a conversation open (App\Events\RealtimeConvView, ...Finish), replying first:
-	// in its list row (conversations/partials/presence), and for the open one the line above its
-	// composer (typing_line); the app's list and heading from tallport:presence. Each keeps its
-	// viewers in data-viewers, from the page and then from these events.
+	// in its list row (conversations/partials/presence); the app's list, heading and the line above
+	// the composer from tallport:presence. Each row keeps its viewers in data-viewers, from the page
+	// and then from these events.
 	var decode = function (text) {
 		var area = document.createElement('textarea');
 		area.innerHTML = text || '';
@@ -140,25 +140,6 @@ function maybeShowConnectionRestored()
 			var meta = element.parentElement;
 			meta.hidden = !viewers.length && !Array.prototype.some.call(meta.children, function (child) { return child !== element && !child.hidden; });
 		});
-		if (data.conversation_id != attr('conversation_id')) {
-			return;
-		}
-		// Above the composer: who is writing a reply (the heading's faces are the app's, public/js/app/pane.js).
-		var typing = document.getElementById('conv-typing');
-		if (!typing) {
-			return;
-		}
-		var viewers = withViewer(viewersOf(typing), data, finished);
-		typing.setAttribute('data-viewers', JSON.stringify(viewers));
-		var writer = viewers.filter(function (viewer) { return viewer.replying; })[0];
-		typing.textContent = '';
-		if (writer) {
-			var dots = document.createElement('span');
-			dots.className = 'f-typing__dots';
-			dots.setAttribute('aria-hidden', 'true');
-			dots.innerHTML = '<span></span><span></span><span></span>';
-			typing.append(dots, Lang.get('messages.user_writing_reply', {user: writer.name}));
-		}
 	};
 
 	// The toolbar's assignee and status menus after someone else changed them.
@@ -248,7 +229,7 @@ function maybeShowConnectionRestored()
 			return Date.now() - typed_at < REPLYING_MS || (text !== '' && text !== message.getAttribute('data-template-text'));
 		};
 		document.addEventListener('input', function (event) {
-			// Not while the AI agent's draft goes in (tallportAiDraft in public/js/conversations.js).
+			// Not while the AI agent's draft goes in (public/js/app/composer.js).
 			if (!event.target.closest || !event.target.closest('.conv-composer .conv-reply-body') || event.target.closest('[data-template-pending]') || !poly) {
 				return;
 			}

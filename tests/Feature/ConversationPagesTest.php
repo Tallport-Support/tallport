@@ -91,19 +91,14 @@ class ConversationPagesTest extends FeatureTestCase
         };
         $open(true);
         $this->assertEquals(collect([['userId' => (string) $mia->id, 'isReplying' => false], ['userId' => (string) $noah->id, 'isReplying' => true]])->sortBy('userId')->values()->all(), $viewers());
-        // Without Livewire's block markers (CSS's :empty ignores them).
         // On its page (public/js/app/pane.js: "Noah Williams is replying, Mia Patel is viewing"), and
-        // above the composer.
+        // above the composer (public/js/app/composer.js: "Noah Williams is writing a reply").
         $response = $this->getPage($this->agent, '/conversation/'.$conversation->id);
         $presence = collect($this->listData($response)['presence']['list'])->firstWhere('id', (string) $conversation->id);
         $this->assertEquals($viewers(), collect($presence['viewers'])->sortBy('userId')->values()->all());
-        $page = preg_replace('/<!--\[if (END)?BLOCK\]><!\[endif\]-->/', '', $response->getContent());
-        $this->assertMatchesRegularExpression('/<p role="status" [^>]*id="conv-typing"[^>]*><span class="f-typing__dots" aria-hidden="true">.*<\/span>Noah Williams is writing a reply<\/p>/', $page);
 
         $open(false);
         $this->assertSame([false, false], array_column($viewers(), 'isReplying'));
-        $page = preg_replace('/<!--\[if (END)?BLOCK\]><!\[endif\]-->/', '', $this->getPage($this->agent, '/conversation/'.$conversation->id)->getContent());
-        $this->assertMatchesRegularExpression('/<p role="status" [^>]*id="conv-typing"[^>]*><\/p>/', $page);
     }
 
     public function testConversationPageListsItsFolderBesideIt()

@@ -7,7 +7,7 @@ use App\Conversation;
 use App\SavedReply;
 use App\User;
 use Illuminate\Http\UploadedFile;
-use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -16,6 +16,8 @@ use Tests\FeatureTestCase;
  */
 class SavedRepliesTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $admin;
     protected $agent;
     protected $mailbox;
@@ -124,9 +126,10 @@ class SavedRepliesTest extends FeatureTestCase
 
         $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => 'Casey Customer <casey@customer.example.org>', 'to' => $this->mailbox->email, 'subject' => 'Order']));
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
-        // The reply composer's Saved Replies menu.
-        Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationComposer::class, ['conversation' => $conversation])->call('open', 'reply')
-            ->assertSee('id="saved-replies-data"', false)->assertSee('Under global')->assertDontSee('Private elsewhere');
+        // The reply composer's Saved Replies menu (Composer/get), each with where it is.
+        $menu = collect($this->composerFor($conversation)['savedReplies']);
+        $this->assertSame(['Own reply', 'Global category', 'Under global'], $menu->pluck('name')->all());
+        $this->assertSame(['', '', 'Global category'], $menu->pluck('path')->all());
 
         // Under a global category: usable everywhere. Others' private: not.
         $this->ajax($this->agent, ['action' => 'get', 'saved_reply_id' => $under_global->id, 'mailbox_id' => $this->mailbox->id])->assertJsonPath('status', 'success');

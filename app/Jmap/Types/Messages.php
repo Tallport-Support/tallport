@@ -31,9 +31,17 @@ use App\Thread;
  *
  * Its state is the conversations' (a change to a message changes its conversation's paneVersion):
  * the browser fetches a conversation's messages again when that changes, so there is no
- * Message/changes. Messages are written by the composer; here a note is edited or deleted
- * (/set), a reply that failed is sent again (Message/retry) and a message translated on request
+ * Message/changes. The composer saves a reply's or a forward's draft and discards it (/set), and
+ * sends a reply, a note or a forward (Message/send); a note is edited or deleted (/set), a reply
+ * that failed is sent again (Message/retry) and a message translated on request
  * (Message/translate).
+ *
+ * What the composer writes (a draft, or a message to send): kind (reply, note or forward),
+ * bodyHtml, or bodyMarkdown for text written in Markdown (made HTML here, with the formats the
+ * conversation allows); to (a reply's address, a forward's list), cc and bcc (lists), from (an
+ * alias of the mailbox, "" for its own address), attachments ([{id, embed}], IDs as uploads give
+ * them), savedReplyId, convHistory (how much of the conversation the email quotes) and
+ * aiTranslation ({html or markdown, language}: what the agent wrote, when the text is its translation).
  */
 class Messages extends Type
 {
@@ -42,8 +50,13 @@ class Messages extends Type
         'author', 'createdByUserId', 'eventHtml', 'bodyHtml', 'bodyMarkdown', 'signatureHtml', 'headers', 'nostrSender', 'attachments',
         'downloadAllUrl', 'sendError', 'deliveryNotice', 'deliveryReport', 'bounceFor', 'forwardedFrom', 'forwardedTo',
         'externalImages', 'workflow', 'edited', 'translation', 'untranslated', 'isTranslating', 'senderTime',
-        'mayTranslate', 'mayEdit', 'mayDelete', 'createdAt', 'sentAt', 'openedAt',
+        'mayTranslate', 'mayEdit', 'mayDelete', 'createdAt', 'sentAt', 'openedAt', 'draft', 'bodyEditable',
     ];
+
+    /**
+     * What the composer may write (see above).
+     */
+    const WRITTEN = ['kind', 'bodyHtml', 'bodyMarkdown', 'to', 'cc', 'bcc', 'from', 'attachments', 'savedReplyId', 'convHistory', 'aiTranslation'];
 
     /**
      * Conversations loaded this request, by ID (null: not one the user sees).
@@ -69,6 +82,9 @@ class Messages extends Type
                 // As the history shows it (a module may leave some out).
                 if (isset($shown[$thread->id])) {
                     $objects[$thread->id] = $this->object($shown[$thread->id], $conversation, $shown);
+                    if ($properties && in_array('bodyEditable', $properties) && $objects[$thread->id]['mayEdit']) {
+                        $objects[$thread->id]['bodyEditable'] = $thread->body_markdown ?? \Helper::stripDangerousTags((string) $thread->body);
+                    }
                 }
             }
         }
@@ -118,8 +134,11 @@ class Messages extends Type
     }
 
     /**
-     * A note edited (bodyHtml, or bodyMarkdown for one written in Markdown) or deleted, as the
-     * history's menu does. Messages aren't created here: the composer sends them.
+     * A reply's or a forward's draft saved (create: with its conversationId; a forward's copies the
+     * conversation's files when forwardAttachments is true, and is created with them), changed
+     * (update: what the composer writes, as a whole) or discarded (destroy: its files go too,
+     * unless keepAttachments is true, for what the reply becomes). A note edited (bodyHtml, or
+     * bodyMarkdown for one written in Markdown) or deleted, as the history's menu does.
      */
     public function set(array $arguments)
     {
@@ -143,13 +162,26 @@ class Messages extends Type
             throw new MethodError('stateMismatch');
         }
 
-        $not_created = array_map(fn () => (new SetError('forbidden', 'Messages are sent from the composer.'))->toArray(), $create);
+        $created = [];
+        $not_created = [];
+        foreach ($create as $client_id => $message) {
+            try {
+                $created[$client_id] = $this->createDraft($message);
+            } catch (SetError $e) {
+                $not_created[$client_id] = $e->toArray();
+            }
+        }
         $updated = [];
         $not_updated = [];
         foreach ($update as $id => $patch) {
             $id = (string) $id;
             try {
                 $thread = $this->thread($id);
+                if ($thread->state == Thread::STATE_DRAFT && $thread->type == Thread::TYPE_MESSAGE) {
+                    $this->saveDraft($thread->conversation, $patch, $thread);
+                    $updated[$id] = null;
+                    continue;
+                }
                 if (!is_array($patch) || !$patch || array_is_list($patch) || array_diff(array_keys($patch), ['bodyHtml', 'bodyMarkdown'])) {
                     throw new SetError('invalidProperties', 'Only a note\'s body is changed here.', array_values(array_diff(array_keys((array) $patch), ['bodyHtml', 'bodyMarkdown'])));
                 }
@@ -168,8 +200,13 @@ class Messages extends Type
         foreach ($destroy as $id) {
             try {
                 $thread = $this->thread($id);
+                if ($thread->state == Thread::STATE_DRAFT && $thread->type == Thread::TYPE_MESSAGE) {
+                    $this->discardDraft($thread, !empty($arguments['keepAttachments']));
+                    $destroyed[] = $id;
+                    continue;
+                }
                 if (!$thread->isNote()) {
-                    throw new SetError('forbidden', 'Only notes are deleted.');
+                    throw new SetError('forbidden', 'Only notes and drafts are deleted.');
                 }
                 $this->result(\App\Misc\ConversationActions::deleteNote($thread, $this->user));
                 $destroyed[] = $id;
@@ -182,12 +219,319 @@ class Messages extends Type
             'accountId'    => Session::ACCOUNT_ID,
             'oldState'     => $old_state,
             'newState'     => $conversations->state(),
-            'created'      => null,
+            'created'      => $created ?: null,
             'updated'      => $updated ?: null,
             'destroyed'    => $destroyed ?: null,
             'notCreated'   => $not_created ?: null,
             'notUpdated'   => $not_updated ?: null,
             'notDestroyed' => $not_destroyed ?: null,
+        ];
+    }
+
+    /**
+     * Messages sent from the composer (send: {key: what it wrote, with conversationId, draftId
+     * (the draft it was), submissionKey (once per message: sent again, it isn't sent twice),
+     * status and assigneeId (null: anyone) it leaves the conversation with, folderId and xEmbed
+     * (where the user goes next), asWritten}): {sent: {key: {id, nextUrl, toast}}, notSent}. A
+     * reply that goes out translated isn't sent without its translation (translationNeeded:
+     * previewed first, App\Http\Controllers\AiTranslationsController), unless asWritten. The
+     * toast is the message to show ({text, undoUrl, undoUntil}), as a page after it would.
+     */
+    public function send(array $arguments)
+    {
+        $send = $arguments['send'] ?? null;
+        if (!is_array($send) || !$send || array_is_list($send)) {
+            throw new MethodError('invalidArguments', 'send is an object.');
+        }
+        if (count($send) > 1) {
+            throw new MethodError('requestTooLarge', 'One message at a time.');
+        }
+        $sent = [];
+        $not_sent = [];
+        foreach ($send as $key => $message) {
+            try {
+                $sent[$key] = $this->sendOne($message);
+            } catch (SetError $e) {
+                $not_sent[$key] = $e->toArray();
+            }
+        }
+
+        return ['accountId' => Session::ACCOUNT_ID, 'sent' => $sent ?: null, 'notSent' => $not_sent ?: null];
+    }
+
+    protected function sendOne($message)
+    {
+        $allowed = array_merge(self::WRITTEN, ['conversationId', 'draftId', 'submissionKey', 'status', 'assigneeId', 'folderId', 'xEmbed', 'asWritten']);
+        if (!is_array($message) || array_is_list($message) || array_diff(array_keys($message), $allowed)) {
+            throw new SetError('invalidProperties', 'Unknown properties.', array_values(array_diff(array_keys((array) $message), $allowed)));
+        }
+        $conversation = is_string($message['conversationId'] ?? null) && ctype_digit($message['conversationId']) ? $this->conversation($message['conversationId']) : null;
+        if (!$conversation) {
+            throw new SetError('notFound');
+        }
+        $kind = $message['kind'] ?? null;
+        if (!in_array($kind, ['reply', 'note', 'forward'], true)) {
+            throw new SetError('invalidProperties', 'kind is reply, note or forward.', ['kind']);
+        }
+        $key = $message['submissionKey'] ?? null;
+        if (!is_string($key) || !\Illuminate\Support\Str::isUuid($key)) {
+            throw new SetError('invalidProperties', 'submissionKey is a UUID.', ['submissionKey']);
+        }
+        $draft_id = $message['draftId'] ?? null;
+        if ($draft_id !== null && (!is_string($draft_id) || !ctype_digit($draft_id))) {
+            throw new SetError('invalidProperties', 'draftId is an ID.', ['draftId']);
+        }
+        $status = $message['status'] ?? null;
+        if (!is_int($status) || !array_key_exists($status, Conversation::$statuses) || $status == Conversation::STATUS_SPAM) {
+            throw new SetError('invalidProperties', 'Unknown status.', ['status']);
+        }
+        $assignee = $message['assigneeId'] ?? null;
+        if ($assignee !== null && (!is_string($assignee) || !ctype_digit($assignee))) {
+            throw new SetError('invalidProperties', 'assigneeId is an ID.', ['assigneeId']);
+        }
+        $fields = $this->fields($conversation, $message, $kind);
+        if (!self::hasText($fields['body'])) {
+            throw new SetError('invalidProperties', __('Please enter a message'), [isset($message['bodyMarkdown']) ? 'bodyMarkdown' : 'bodyHtml']);
+        }
+        // Decided now: the customer's language may have become known since the composer opened.
+        if ($kind == 'reply' && empty($message['asWritten']) && empty($fields['ai_draft_translation'])
+            && \App\Ai\ChatTranslation::needed($conversation, $this->user)
+        ) {
+            throw new SetError('translationNeeded', 'The reply goes out translated: preview its translation first.');
+        }
+        $fields += [
+            'thread_id'      => $draft_id,
+            'submission_key' => $key,
+            'status'         => $status,
+            'user_id'        => $assignee ?? -1,
+            'folder_id'      => is_string($message['folderId'] ?? null) ? $message['folderId'] : '',
+            'x_embed'        => !empty($message['xEmbed']) ? 1 : '',
+        ];
+        $response = app(\App\Misc\ConversationReplies::class)->sendReply($fields, $this->user);
+        if (($response['status'] ?? '') != 'success') {
+            throw new SetError('forbidden', $response['msg'] ?: __('Error occurred. Please try again later.'));
+        }
+        $thread_id = Thread::where('submission_key', $key)->value('id');
+
+        return [
+            'id'      => $thread_id ? (string) $thread_id : null,
+            'nextUrl' => $response['redirect_url'] ?? $conversation->url(),
+            'toast'   => self::toast(),
+        ];
+    }
+
+    /**
+     * The message sending left for the next page (ConversationReplies), taken for the browser to
+     * show now: {text, undoUrl, undoUntil}.
+     */
+    protected static function toast()
+    {
+        $text = session()->pull('flash_success_floating') ?? session()->pull('flash_warning_floating');
+        $undo = session()->pull('flash_undo_floating');
+        if ($text === null) {
+            return null;
+        }
+        $text = html_entity_decode(strip_tags((string) $text));
+        $undoable = is_array($undo) && ($undo['text'] ?? null) === $text && !empty($undo['thread_id']);
+
+        return [
+            'text'      => $text,
+            'undoUrl'   => $undoable ? route('conversations.undo.submit', ['thread_id' => $undo['thread_id']]) : null,
+            'undoUntil' => $undoable ? self::date(\Carbon\Carbon::createFromTimestamp($undo['expires_at'] ?? 0)) : null,
+        ];
+    }
+
+    /**
+     * A new draft: {id}, and a forward's files ({attachments}).
+     */
+    protected function createDraft($message)
+    {
+        if (!is_array($message) || array_is_list($message)) {
+            throw new SetError('invalidProperties', 'A draft is an object.');
+        }
+        $conversation = is_string($message['conversationId'] ?? null) && ctype_digit($message['conversationId']) ? $this->conversation($message['conversationId']) : null;
+        if (!$conversation) {
+            throw new SetError('notFound');
+        }
+        $forward_files = !empty($message['forwardAttachments']);
+        unset($message['conversationId'], $message['forwardAttachments']);
+        $copies = [];
+        if ($forward_files && ($message['kind'] ?? null) == 'forward') {
+            $copies = $this->forwardAttachments($conversation);
+            $message['attachments'] = array_merge($message['attachments'] ?? [], array_map(fn ($copy) => ['id' => $copy['id'], 'embed' => false], $copies));
+        }
+        $thread_id = $this->saveDraft($conversation, $message);
+
+        return ['id' => (string) $thread_id] + ($forward_files ? ['attachments' => $copies] : []);
+    }
+
+    /**
+     * A draft saved (ConversationReplies::saveDraft()): its ID.
+     */
+    protected function saveDraft(Conversation $conversation, $message, ?Thread $thread = null)
+    {
+        if (!is_array($message) || array_is_list($message) || array_diff(array_keys($message), self::WRITTEN)) {
+            throw new SetError('invalidProperties', 'Unknown properties.', array_values(array_diff(array_keys((array) $message), self::WRITTEN)));
+        }
+        $kind = $thread ? ($thread->isForward() ? 'forward' : 'reply') : ($message['kind'] ?? null);
+        if (!in_array($kind, ['reply', 'forward'], true) || (isset($message['kind']) && $message['kind'] !== $kind)) {
+            throw new SetError('invalidProperties', 'A draft is a reply or a forward.', ['kind']);
+        }
+        $fields = $this->fields($conversation, $message, $kind) + ['thread_id' => $thread ? $thread->id : null];
+        $response = app(\App\Misc\ConversationReplies::class)->saveDraft($fields, $this->user);
+        if (($response['status'] ?? '') != 'success' || empty($response['thread_id'])) {
+            throw new SetError('forbidden', $response['msg'] ?? __('Error occurred. Please try again later.'));
+        }
+
+        return $response['thread_id'];
+    }
+
+    /**
+     * A draft discarded; with $keep_files its files stay, for what the reply becomes (a note).
+     */
+    protected function discardDraft(Thread $thread, $keep_files)
+    {
+        if ($keep_files) {
+            if ($thread->created_by_user_id != $this->user->id) {
+                throw new SetError('forbidden', __('Not enough permissions'));
+            }
+            \App\Attachment::where('thread_id', $thread->id)->update(['thread_id' => null]);
+        }
+        $response = app(\App\Misc\ConversationReplies::class)->discardDraft(['thread_id' => $thread->id, 'from_thread_id' => ''], $this->user);
+        if (($response['status'] ?? '') != 'success') {
+            throw new SetError('forbidden', $response['msg'] ?: __('Error occurred. Please try again later.'));
+        }
+    }
+
+    /**
+     * What the composer wrote as ConversationReplies takes it.
+     */
+    protected function fields(Conversation $conversation, array $message, $kind)
+    {
+        $list = function ($name) use ($message) {
+            $value = $message[$name] ?? [];
+            if (!is_array($value) || !array_is_list($value) || array_filter($value, fn ($item) => !is_string($item))) {
+                throw new SetError('invalidProperties', $name.' is a list of addresses.', [$name]);
+            }
+
+            return array_values(array_filter(array_map('trim', $value), 'strlen'));
+        };
+        $text = function ($name) use ($message) {
+            $value = $message[$name] ?? '';
+            if (!is_string($value)) {
+                throw new SetError('invalidProperties', $name.' is text.', [$name]);
+            }
+
+            return $value;
+        };
+        $attachments = $message['attachments'] ?? [];
+        if (!is_array($attachments) || !array_is_list($attachments) || array_filter($attachments, fn ($attachment) => !is_string($attachment['id'] ?? null))) {
+            throw new SetError('invalidProperties', 'attachments is a list of {id, embed}.', ['attachments']);
+        }
+        $markdown = $message['bodyMarkdown'] ?? null;
+        if ($markdown !== null && !is_string($markdown)) {
+            throw new SetError('invalidProperties', 'bodyMarkdown is text.', ['bodyMarkdown']);
+        }
+        $ids = array_column($attachments, 'id');
+        $fields = [
+            'conversation_id' => $conversation->id,
+            'mailbox_id'      => $conversation->mailbox_id,
+            'saved_reply_id'  => is_string($message['savedReplyId'] ?? null) && ctype_digit($message['savedReplyId']) ? $message['savedReplyId'] : '',
+            'is_note'         => $kind == 'note' ? 1 : '',
+            'subtype'         => $kind == 'forward' ? Thread::SUBTYPE_FORWARD : '',
+            'conv_history'    => in_array($message['convHistory'] ?? '', Conversation::$email_history_codes, true) ? $message['convHistory'] : '',
+            'from_alias'      => $text('from'),
+            'cc'              => $kind == 'note' ? [] : $list('cc'),
+            'bcc'             => $kind == 'note' ? [] : $list('bcc'),
+            // Markdown made HTML with the formats the editor allows (a note has all).
+            'body'            => $markdown !== null ? \App\Misc\Markdown::toHtml($markdown, $kind == 'note' ? null : $conversation->editorFormats()) : $text('bodyHtml'),
+            'body_markdown'   => $markdown,
+            'attachments'     => $ids,
+            'attachments_all' => $ids,
+            'embeds'          => array_column(array_filter($attachments, fn ($attachment) => !empty($attachment['embed'])), 'id'),
+        ];
+        if ($kind == 'forward') {
+            $fields['to_email'] = $list('to');
+        } elseif ($kind == 'reply' && is_string($message['to'] ?? null) && $message['to'] !== '') {
+            $fields['to'] = $message['to'];
+        }
+        $translation = $message['aiTranslation'] ?? null;
+        if ($translation !== null) {
+            $html = is_array($translation) && is_string($translation['markdown'] ?? null) && !isset($translation['html'])
+                ? \App\Misc\Markdown::toHtml($translation['markdown'], $conversation->editorFormats())
+                : ($translation['html'] ?? null);
+            if (!is_array($translation) || !is_string($html) || !is_string($translation['language'] ?? null)) {
+                throw new SetError('invalidProperties', 'aiTranslation is {html or markdown, language}.', ['aiTranslation']);
+            }
+            if (trim(strip_tags($html)) !== '') {
+                $fields['ai_draft_translation'] = $html;
+                $fields['ai_draft_translation_language'] = $translation['language'];
+            }
+        }
+
+        return $fields;
+    }
+
+    /**
+     * Visually empty content (<p></p>) counts as empty, images do not.
+     */
+    protected static function hasText($html)
+    {
+        return trim(str_replace('&nbsp;', ' ', strip_tags((string) $html, '<img>'))) !== '';
+    }
+
+    /**
+     * Copies of the conversation's files for a forward, as the composer adds them.
+     */
+    protected function forwardAttachments(Conversation $conversation)
+    {
+        $attachments = [];
+        if ($conversation->has_attachments) {
+            foreach ($conversation->threads as $thread) {
+                if ($thread->has_attachments && (!$thread->isDraft() || count($conversation->threads) == 1)) {
+                    foreach ($thread->attachments as $attachment) {
+                        if ($copy = $attachment->duplicate()) {
+                            $attachments[] = self::composerAttachment($copy, false);
+                        }
+                    }
+                }
+            }
+        }
+
+        return $attachments;
+    }
+
+    /**
+     * A file as the composer holds it: its ID as an upload gives it (encrypted).
+     */
+    protected static function composerAttachment($attachment, $embed)
+    {
+        return [
+            'id'    => encrypt($attachment->id),
+            'name'  => (string) $attachment->file_name,
+            'size'  => (int) $attachment->size,
+            'url'   => $attachment->url(),
+            'embed' => (bool) $embed,
+        ];
+    }
+
+    /**
+     * A draft as the composer continues it.
+     */
+    protected function draft(Thread $thread, $mailbox)
+    {
+        $forward = $thread->isForward();
+
+        return [
+            'kind'        => $forward ? 'forward' : 'reply',
+            // As written (bodyHtml is as it shows): Markdown, or HTML.
+            'body'        => $thread->body_markdown ?? \Helper::stripDangerousTags((string) $thread->body),
+            'markdown'    => $thread->body_markdown !== null,
+            'to'          => $forward ? array_values($thread->getToArray()) : (string) $thread->getToFirst(),
+            'cc'          => array_values($thread->getCcArray()),
+            'bcc'         => array_values($thread->getBccArray()),
+            'from'        => $thread->from && $thread->from != $mailbox->email ? (string) $thread->from : '',
+            'attachments' => $thread->attachments->map(fn ($attachment) => self::composerAttachment($attachment, (bool) $attachment->embedded))->values()->all(),
         ];
     }
 
@@ -372,6 +716,10 @@ class Messages extends Type
             // An email sent a while before it arrived.
             'sentAt'          => $thread->sent_at && abs($thread->sent_at->diffInSeconds($thread->created_at)) > 60 ? self::date($thread->sent_at) : null,
             'openedAt'        => self::date($thread->opened_at),
+            // A draft as the composer continues it.
+            'draft'           => null,
+            // What its editor starts with (asked for by name, when it's edited).
+            'bodyEditable'    => null,
         ];
         if ($is_event) {
             return $object;
@@ -379,6 +727,7 @@ class Messages extends Type
 
         if ($is_draft) {
             $object['bodyHtml'] = EmailColors::neutral(safe_raw_html($thread->getCleanBody()));
+            $object['draft'] = $this->draft($thread, $mailbox);
         } elseif (!$report) {
             [$object['bodyHtml'], $object['signatureHtml']] = MessageBody::forThread($thread, $conversation, $mailbox);
         }

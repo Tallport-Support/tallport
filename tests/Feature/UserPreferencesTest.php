@@ -3,11 +3,10 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Livewire\ConversationComposer;
 use App\Misc\ConversationActions;
 use App\User;
 use Illuminate\Http\Request;
-use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -17,6 +16,8 @@ use Tests\FeatureTestCase;
  */
 class UserPreferencesTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     public function testSavedAndUsedWhenReplying()
     {
         $agent = $this->createUser();
@@ -38,10 +39,10 @@ class UserPreferencesTest extends FeatureTestCase
         $this->assertSame(Conversation::STATUS_CLOSED, (int) $agent->reply_status);
 
         // The reply: Send & Close, then this conversation again, closed (in Closed: stayed in).
-        $composer = Livewire::actingAs($agent)->test(ConversationComposer::class, ['conversation' => $conversation])
-            ->call('open', 'reply')->assertSet('status', Conversation::STATUS_CLOSED)->assertSee('Send &amp; Close', false);
-        $composer->set('body', '<p>Fixed.</p>')->call('send')->assertRedirect();
-        $this->assertSame(url('/conversation/'.$conversation->id), $composer->effects['redirect']);
+        $composer = $this->composerFor($conversation, $agent);
+        $this->assertSame(Conversation::STATUS_CLOSED, $composer['status']);
+        $sent = $this->sendFromComposer($conversation, ['bodyHtml' => '<p>Fixed.</p>', 'status' => $composer['status']], $agent);
+        $this->assertSame(url('/conversation/'.$conversation->id), $sent['nextUrl']);
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
 
         // An accent of one's own, else the installation's.

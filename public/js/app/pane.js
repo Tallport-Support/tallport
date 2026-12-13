@@ -12,13 +12,14 @@ import * as store from './store.js';
 import * as actions from './actions.js';
 import { current } from './list.js';
 import { messagesOf, ensure, fetching, patch, refresh, translating } from './messages.js';
+import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEditorModule } from './composer.js';
 
 /*
- * The open conversation beside the list: its heading and history, drawn here from what the app
- * knows (store.js, messages.js), in the email view (newest first, the composer under the heading)
- * or the chat view (a channel's: oldest first, a day at a time, the composer docked below). The
- * composer is still the server's (App\Livewire\ConversationPane): its element lives in the slot
- * drawn for it.
+ * The open conversation beside the list: its heading, history and composer (composer.js), drawn
+ * here from what the app knows (store.js, messages.js), in the email view (newest first, the
+ * composer under the heading) or the chat view (a channel's: oldest first, a day at a time, the
+ * composer docked below). The server's part (App\Livewire\ConversationPane: what opening a
+ * conversation does) lives in the slot drawn for it.
  */
 
 // The app's codes (App\Thread, App\Conversation).
@@ -97,6 +98,7 @@ export function Pane() {
             <${ChatHeading} conversation=${conversation} />
             <${ChatHistory} conversation=${conversation} />
             <${ComposerSlot} />
+            <${Composer} key=${conversation.id} conversation=${conversation} chat=${true} />
         </div>`;
     }
     return html`<div id="conv-layout" class=${'conv-type-' + type}>
@@ -104,6 +106,7 @@ export function Pane() {
             <div id="conv-subject">
                 <header class="conv-heading"><${Heading} conversation=${conversation} /></header>
                 <${ComposerSlot} />
+                <${Composer} key=${conversation.id} conversation=${conversation} chat=${false} />
             </div>
         </div>
         <div class="conv-thread"><${EmailHistory} conversation=${conversation} /></div>
@@ -111,8 +114,8 @@ export function Pane() {
 }
 
 /**
- * Where the server's part of the pane goes (its composer, the typing line, modules' additions:
- * App\Livewire\ConversationPane's element), moved in after each render.
+ * Where the server's part of the pane goes (App\Livewire\ConversationPane's element), moved in
+ * after each render.
  */
 let serverPart = null;
 function ComposerSlot() {
@@ -284,10 +287,9 @@ function EmailHistory({ conversation }) {
     const messages = messagesOf(conversation.id);
     const list = messages ? messages.list.slice().reverse() : [];
     const only = printThread();
-    useSent(conversation, messages);
     useFocus(conversation, messages);
     return html`<div class="conv-thread-host" aria-busy=${!messages || (!messages.current && fetching(conversation.id)) ? 'true' : undefined}>
-        <ol role="list" class="f-thread conv-sending-host" data-sending-host></ol>
+        <${SendingList} conversation=${conversation} chat=${false} />
         <${Thread} id="conv-layout-main" aria-label=${label('conversation_history')}>
             ${list.filter(message => !only || message.id === only).map((message, i) => html`<${Entry}
                 key=${message.id}
@@ -306,7 +308,6 @@ function ChatHistory({ conversation }) {
     const messages = messagesOf(conversation.id);
     // A reply being written stays in its composer: drafts aren't messages here.
     const list = messages ? messages.list.filter(message => message.state !== DRAFT) : [];
-    useSent(conversation, messages);
     useFocus(conversation, messages);
     const days = [];
     for (const message of list) {
@@ -335,17 +336,9 @@ function ChatHistory({ conversation }) {
                     <//>`,
                 ];
             })}
-            <ol role="list" class="f-thread f-thread--compact conv-sending-host" data-sending-host></ol>
+            <${SendingList} conversation=${conversation} chat=${true} />
         <//>
     </div>`;
-}
-
-/** What the composer showed while sending goes when the history next changes (it has the message then). */
-function useSent(conversation, messages) {
-    const version = messages ? messages.version : null;
-    useLayoutEffect(() => {
-        document.querySelectorAll('[data-sending-host] > .conv-sending').forEach(item => item.remove());
-    }, [conversation.id, version]);
 }
 
 /** The message its address names (/mailbox/support/drafts/1042/58231): in view, marked a moment. */
@@ -493,6 +486,7 @@ function Body({ message }) {
 /** A message from the customer (incoming) or the team (outgoing), a note, or a draft. */
 function MessageEntry({ message, older, oldest, conversation, chat, continued = false }) {
     const [showOriginal, setShowOriginal] = useState(false);
+    const [editing, setEditing] = useState(null);
     const me = store.me();
     const isDraft = message.type === MESSAGE && message.state === DRAFT;
     const isNote = message.type === NOTE;
@@ -573,7 +567,7 @@ function MessageEntry({ message, older, oldest, conversation, chat, continued = 
         status=${status}
         time=${!continued || !chat ? html`<${Time} message=${message} />` : null}
         footer=${footer}
-        actions=${printing() ? null : html`<${MessageActions} message=${message} conversation=${conversation} isDraft=${isDraft} />`}
+        actions=${printing() ? null : html`<${MessageActions} message=${message} conversation=${conversation} isDraft=${isDraft} onEdit=${() => edit(message, setEditing)} />`}
         actionsLabel=${label('message_actions')}
     >
         <div class="thread-body">
@@ -592,13 +586,13 @@ function MessageEntry({ message, older, oldest, conversation, chat, continued = 
                 : null}
             ${message.translatingNow ? html`<p class="f-help ai-translating" role="status"><${Spinner} /> ${label('translating')}</p>` : null}
             ${message.externalImages && !printing() ? html`<${ExternalImages} message=${message} />` : null}
-            ${message.deliveryReport ? null : html`<div class="thread-content f-prose" dir="auto">${isDraft
+            ${editing ? html`<${MessageEditor} message=${message} editing=${editing} done=${() => setEditing(null)} />` : message.deliveryReport ? null : html`<div class="thread-content f-prose" dir="auto">${isDraft
                 ? html`<div dangerouslySetInnerHTML=${raw(message.bodyHtml)}></div>`
                 : translation
                     ? html`<div dangerouslySetInnerHTML=${raw(translation.html)}></div>${translation.truncated ? html`<br /><small class="f-muted">${label('only_first', { count: appConfig().translation_chars })}</small>` : null}`
                     : html`<${Body} message=${message} />`}</div>`}
             ${message.edited ? html`<div class="thread-meta">
-                <span class="f-footnote f-muted">${message.edited.byName ? label('edited_by', { whom: message.edited.byName, when: ago(message.edited.at) }) : label('edited', { when: ago(message.edited.at) })}</span>
+                <span class="f-footnote f-muted">${message.edited.byName ? label('edited_by', { whom: message.edited.byName, when: ago(message.edited.at) }) : label('edited', { when: ago(message.edited.at) })}</span>${' '}
                 ${showOriginal
                     ? html`<a href="#" class="f-footnote thread-original-hide" onClick=${event => { event.preventDefault(); setShowOriginal(false); }}>${label('hide')}</a>
                         <div class="thread-original f-prose" dangerouslySetInnerHTML=${raw(message.edited.originalHtml)}></div>`
@@ -742,14 +736,10 @@ function DeliveryReport({ message }) {
 }
 
 /** A draft's Edit and Discard (the composer's), or a message's menu. */
-function MessageActions({ message, conversation, isDraft }) {
+function MessageActions({ message, conversation, isDraft, onEdit }) {
     if (isDraft) {
-        return html`<button type="button" class="f-button f-button--small edit-draft-trigger" onClick=${() => window.Livewire.dispatch('composer-edit-draft', { thread_id: Number(message.id) })}>${label('edit')}</button>
-            <button type="button" class="f-button f-button--small f-button--ghost discard-draft-trigger" onClick=${async () => {
-                if (await confirm({ title: label('discard_draft'), confirm: label('discard'), tone: 'danger' })) {
-                    window.Livewire.dispatch('composer-discard-draft', { thread_id: Number(message.id) });
-                }
-            }}>${label('discard')}</button>`;
+        return html`<button type="button" class="f-button f-button--small edit-draft-trigger" onClick=${() => editDraft(message)}>${label('edit')}</button>
+            <button type="button" class="f-button f-button--small f-button--ghost discard-draft-trigger" onClick=${() => discardDraft(message)}>${label('discard')}</button>`;
     }
     const isReply = [CUSTOMER, MESSAGE].includes(message.type);
     const senderTime = message.senderTime;
@@ -761,7 +751,7 @@ function MessageActions({ message, conversation, isDraft }) {
     >
         ${senderTime ? [html`<${MenuGroup} label=${label('sender_time', { time: senderTime.time, offset: senderTime.offset })}><//>`, html`<${MenuSeparator} />`] : null}
         ${message.mayTranslate ? html`<${MenuItem} class="thread-translate-trigger" onClick=${() => translate(message)}>${label('translate')}<//>` : null}
-        ${message.mayEdit ? html`<${MenuItem} class="thread-edit-trigger" onClick=${() => edit(message)}>${label('edit')}<//>` : null}
+        ${message.mayEdit ? html`<${MenuItem} class="thread-edit-trigger" onClick=${onEdit}>${label('edit')}<//>` : null}
         ${message.mayDelete ? html`<${MenuItem} class="thread-delete-trigger" onClick=${() => deleteNote(message)}>${label('delete')}<//>` : null}
         <${MenuLink} href=${url('new_conversation', { mailbox: conversation.mailboxId }) + '?from_thread_id=' + message.id} class="new-conv">${label('new_conversation')}<//>
         ${message.type === CUSTOMER ? html`<form method="POST" action=${url('clone_conversation', { mailbox: conversation.mailboxId, thread: message.id })}>
@@ -829,34 +819,61 @@ async function deleteNote(message) {
     refresh(message.conversationId);
 }
 
-/** A note edited in a dialog with the editor (the server's form), saved through the API. */
-function edit(message) {
-    const opened = dialog({ title: label('edit'), url: url('ajax_html', { action: 'edit_thread' }) + '?thread_id=' + encodeURIComponent(message.id), size: 'large' });
-    opened.loaded.then(body => {
-        // (Its footer is the dialog's own, out of the body.)
-        const save = opened.element.querySelector('.thread-edit-save');
-        if (!save) {
+/** A message edited in place: its text as written (Markdown, or its HTML) fetched for the editor. */
+async function edit(message, setEditing) {
+    try {
+        const answer = result(await api([['Message/get', { ids: [message.id], properties: ['bodyEditable', 'bodyMarkdown'] }, 'get']]), 'get');
+        const found = answer.list[0];
+        if (!found || found.bodyEditable === null) {
+            toast(label('error'), { tone: 'danger' });
             return;
         }
-        save.addEventListener('click', async () => {
-            const field = body.querySelector('#thread-editor-' + message.id);
-            const property = message.bodyMarkdown !== null ? 'bodyMarkdown' : 'bodyHtml';
-            window.Tallport.busy(save, true);
-            try {
-                const answer = result(await api([['Message/set', { update: { [message.id]: { [property]: field ? field.value : '' } } }, 'set']]), 'set');
-                const refused = answer.notUpdated && answer.notUpdated[message.id];
-                if (refused) {
-                    toast(refused.description || label('error'), { tone: 'danger' });
-                    window.Tallport.busy(save, false);
-                    return;
-                }
-            } catch (error) {
-                toast(label('error'), { tone: 'danger' });
-                window.Tallport.busy(save, false);
+        setEditing({ value: found.bodyEditable, markdown: found.bodyMarkdown !== null });
+    } catch (error) {
+        toast(label('error'), { tone: 'danger' });
+    }
+}
+
+/** The editor in place of a message's text, saved through the API (Message/set). */
+function MessageEditor({ message, editing, done }) {
+    const Editor = useEditorModule()?.Editor;
+    const [saving, setSaving] = useState(false);
+    const id = 'thread-editor-' + message.id;
+    const save = async () => {
+        const field = document.getElementById(id);
+        const property = editing.markdown ? 'bodyMarkdown' : 'bodyHtml';
+        // Unchanged (the editor writes its field only when it's changed): nothing to save, or it would show as edited.
+        if (!field || field.value === editing.value) {
+            done();
+            return;
+        }
+        setSaving(true);
+        try {
+            const answer = result(await api([['Message/set', { update: { [message.id]: { [property]: field.value } } }, 'set']]), 'set');
+            const refused = answer.notUpdated && answer.notUpdated[message.id];
+            if (refused) {
+                toast(refused.description || label('error'), { tone: 'danger' });
+                setSaving(false);
                 return;
             }
-            opened.close();
-            refresh(message.conversationId);
-        });
-    }).catch(() => {});
+        } catch (error) {
+            toast(label('error'), { tone: 'danger' });
+            setSaving(false);
+            return;
+        }
+        await refresh(message.conversationId).catch(() => {});
+        done();
+    };
+    // Pasted images are uploaded (public/js/editor.js: the closest upload address).
+    return html`<div class="thread-editor-container" data-upload-url=${urls().upload} onKeyDown=${event => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+            done();
+        }
+    }}>
+        ${Editor ? html`<${Editor} id=${id} class="thread-editor" value=${editing.value} mode=${editing.markdown ? 'markdown' : 'rich'} rows=${8} aria-label=${label('message')} messages=${editorMessages()} />` : html`<${Spinner} />`}
+        <div class="thread-editor-actions">
+            <${Button} onClick=${done}>${label('cancel')}<//>
+            <${Button} variant="primary" class="thread-edit-save" aria-busy=${saving ? 'true' : undefined} onClick=${save}>${label('save')}<//>
+        </div>
+    </div>`;
 }

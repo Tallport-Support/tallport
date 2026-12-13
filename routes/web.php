@@ -76,8 +76,9 @@ Route::post('/customers/{id}/nostr', ['uses' => 'NostrController@customerKeysSav
 
 // AI Assistant
 Route::post('/ai-assistant/customer-context/test', ['uses' => 'AiDraftsController@testCustomerContext', 'middleware' => ['auth', 'roles'], 'roles' => ['admin'], 'laroute' => true])->name('ai.customer_context.test');
-// AI Assistant reply drafts
+// AI Assistant reply drafts, and a reply's translation previewed
 Route::post('/ai-assistant/conversations/{id}/draft-reply', 'AiDraftsController@store')->middleware(['auth', 'throttle:30,1'])->name('ai.drafts.store');
+Route::post('/ai-assistant/conversations/{id}/reply-translation', 'AiTranslationsController@reply')->middleware(['auth', 'throttle:60,1'])->name('ai.translations.reply');
 
 // Users
 Route::get('/users', ['uses' => 'UsersController@users', 'laroute' => true])->name('users');

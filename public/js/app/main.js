@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { List, view, current, openFolder, refreshSoon, seedList, start, rowIds } from './list.js';
 import { Pane } from './pane.js';
 import * as messages from './messages.js';
+import * as composer from './composer.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): for now a folder's list of conversations
@@ -49,7 +50,7 @@ function once() {
         });
         // New messages (realtime.js), a conversation read by opening it (ConversationPane).
         window.Livewire.on('conversations-changed', refreshSoon);
-        // A message sent or arrived, a translation or summary ready (the composer, realtime.js): the open conversation's messages anew.
+        // A message arrived, a translation or summary ready (realtime.js): the open conversation's messages anew.
         window.Livewire.on('conversation-thread-created', () => {
             if (current.value) {
                 messages.refresh(current.value).catch(() => {});
@@ -114,7 +115,9 @@ function mountPane() {
     once();
     const data = document.querySelector('.app-pane-data');
     try {
-        messages.seed(data ? JSON.parse(data.textContent) : []);
+        const responses = data ? JSON.parse(data.textContent) : [];
+        messages.seed(responses);
+        composer.seed(responses);
     } catch (error) {
         // The messages come from the copy or the API.
     }

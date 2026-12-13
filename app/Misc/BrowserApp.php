@@ -25,6 +25,8 @@ class BrowserApp
         $libraries = json_decode((string) @file_get_contents(public_path('js/lib/importmap.json')), true)['imports'] ?? [];
         $imports = array_map(fn ($path) => asset($path), $libraries);
         $imports['fruitui/preact'] = self::versioned('vendor/fruitui/preact.js');
+        // The rich editor (TipTap), loaded when a composer shows.
+        $imports['fruitui/preact-editor'] = self::versioned('vendor/fruitui/preact-editor.js');
         foreach (self::modules() as $path) {
             $imports[asset($path)] = self::versioned($path);
         }
@@ -91,12 +93,20 @@ class BrowserApp
             'is_admin'  => $user->isAdmin(),
             'may_delete_attachments' => \App\Http\Controllers\AttachmentsController::canDelete($user),
             'translation_chars' => \App\Ai\Summaries::MAX_THREAD_CHARS,
+            // What Enter does in a chat's field and in another message's (App\Misc\KeyboardShortcuts).
+            'editor_enter' => ['chat' => KeyboardShortcuts::editorEnter('chat'), 'message' => KeyboardShortcuts::editorEnter('message')],
             // Addresses with :name for each value.
             'urls'      => [
                 'conversation'       => route('conversations.view', ['id' => ':id']),
                 'ajax_html'          => route('conversations.ajax_html', ['action' => ':action']),
                 'new_conversation'   => route('conversations.create', ['mailbox_id' => ':mailbox']),
                 'clone_conversation' => route('conversations.clone_conversation.submit', ['mailbox_id' => ':mailbox', 'from_thread_id' => ':thread']),
+                // The composer's (js/app/composer.js).
+                'upload'             => route('conversations.upload'),
+                'saved_replies'      => route('saved_replies.ajax'),
+                'kb'                 => route('kb.ajax'),
+                'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),
+                'reply_translation'  => route('ai.translations.reply', ['id' => ':id']),
             ],
             'labels'    => self::labels(),
         ];
@@ -147,7 +157,36 @@ class BrowserApp
         'other_channels' => 'Other channels: :channels', 'delivery_notice_for' => 'Delivery notice for :link', 'original_message' => 'Original Message',
         'date' => 'Date', 'delivery_report' => 'Delivery Report', 'edit' => 'Edit', 'discard_draft' => 'Discard this draft?', 'discard' => 'Discard',
         'sender_time' => 'Sent at :time their time (GMT:offset)', 'translate' => 'Translate', 'new_conversation' => 'New Conversation',
-        'clone_conversation' => 'Clone Conversation', 'show_original' => 'Show Original', 'print' => 'Print',
+        'clone_conversation' => 'Clone Conversation', 'show_original' => 'Show Original', 'print' => 'Print', 'cancel' => 'Cancel',
+        // The composer (js/app/composer.js).
+        'reply' => 'Reply', 'reply_to' => 'Reply to :name', 'message_to' => 'Message :name', 'note_for_team' => 'Note for your team',
+        'add_a_message' => 'Add a message', 'add_note' => 'Add Note', 'send' => 'Send', 'send_reply' => 'Send Reply',
+        'send_closed' => 'Send & Close', 'send_active' => 'Send & Active', 'send_pending' => 'Send & Pending',
+        'note_closed' => 'Add Note & Close', 'note_active' => 'Add Note & Active', 'note_pending' => 'Add Note & Pending',
+        'forward_closed' => 'Forward & Close', 'forward_active' => 'Forward & Active', 'forward_pending' => 'Forward & Pending',
+        'more_send_options' => 'More Send Options', 'email_address' => 'Email Address', 'assign_to' => 'Assign to',
+        'upload_attachments' => 'Upload Attachments', 'saved_replies' => 'Saved Replies', 'knowledge_base' => 'Knowledge Base',
+        'search' => 'Search', 'no_saved_replies' => 'No saved replies yet.', 'save_as_saved_reply' => 'Save as saved reply', 'name' => 'Name',
+        'paste_plain' => 'Paste as Plain Text', 'saved' => 'Saved', 'save_draft' => 'Save Draft', 'remove' => 'Remove',
+        'draft_with_ai' => 'Draft with AI', 'message' => 'Message', 'enter_to_send' => 'Enter to send, Shift+Enter for a new line.',
+        'noreply' => ':email looks like an address that does not read replies.',
+        'switch_to_note' => 'This reply will go to the customer. :%switch_start%Switch to a note:%switch_end% if you are replying to :user_name.',
+        'attachment_reminder' => 'You mentioned :phrase but there is no attachment. Send anyway?', 'send_anyway' => 'Send Anyway',
+        'please_enter_message' => 'Please enter a message', 'sending' => 'Sending', 'writing_reply' => ':user is writing a reply',
+        'translation_failed' => 'The reply could not be translated: :error', 'send_as_written' => 'Send as Written',
+        'translation' => 'Translation', 'will_be_sent_in' => 'Will be sent in :language', 'send_translation' => 'Send Translation',
+        'ai_draft' => 'AI Draft', 'drafting' => 'Drafting…', 'ai_documentation' => 'Searching the documentation…',
+        'ai_customer_context' => 'Asking for the customer\'s details…', 'ai_thinking' => 'Thinking…', 'ai_failed' => 'Could not draft a reply.',
+        'low_confidence' => 'Low Confidence', 'medium_confidence' => 'Medium Confidence', 'high_confidence' => 'High Confidence',
+        'dismiss_draft_details' => 'Dismiss Draft Details', 'dismiss' => 'Dismiss', 'insert_into_reply' => 'Insert Into Reply',
+        'draft_again' => 'Draft Again', 'notes' => 'Notes', 'documentation_used' => 'Documentation Used',
+        // FruitUI's editor and token field.
+        'text_formatting' => 'Text formatting', 'formatting' => 'Formatting', 'bold' => 'Bold', 'italic' => 'Italic', 'bullets' => 'Bullets',
+        'numbered_list' => 'Numbered List', 'quote' => 'Quote', 'link' => 'Link', 'image' => 'Image', 'remove_formatting' => 'Remove Formatting',
+        'redo' => 'Redo', 'link_address' => 'Link Address', 'image_address' => 'Image Address', 'apply' => 'Apply', 'insert' => 'Insert',
+        'remove_link' => 'Remove Link', 'remove_value' => 'Remove {value}', 'removed_value' => 'Removed {value}', 'count_items' => '{count} items',
+        'check_value' => 'Check this value before adding it.', 'at_most_characters' => 'Use at most {count} characters.',
+        'suggestions' => 'Suggestions', 'count_suggestions' => '{count} suggestions', 'no_suggestions' => 'No suggestions',
     ];
 
     protected static function labels()
@@ -179,8 +218,8 @@ class BrowserApp
     }
 
     /**
-     * The open conversation and its messages as the API gives them, for the page to draw at once
-     * (js/app/messages.js seed()).
+     * The open conversation, its messages and what its composer needs as the API gives them, for
+     * the page to draw at once (js/app/messages.js and composer.js seed()).
      */
     public static function paneData(User $user, Conversation $conversation)
     {
@@ -191,6 +230,7 @@ class BrowserApp
                 ['Conversation/get', $account + ['ids' => [(string) $conversation->id]], 'c'],
                 ['Message/query', $account + ['filter' => ['conversationId' => (string) $conversation->id]], 'q0'],
                 ['Message/get', $account + ['#ids' => ['resultOf' => 'q0', 'name' => 'Message/query', 'path' => '/ids']], 'g0'],
+                ['Composer/get', $account + ['ids' => [(string) $conversation->id]], 'composer'],
             ],
         ]));
 

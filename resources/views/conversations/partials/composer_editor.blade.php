@@ -1,4 +1,4 @@
-{{-- The composers' files and editor (livewire/conversation-composer, livewire/new-conversation):
+{{-- A new conversation's files and editor (livewire/new-conversation):
      $attachments, $body, $formats (the formatting allowed: null all, [] plain text), $placeholder,
      $draft_button, $placeholders (by mode, for a composer that switches); $markdown (the component's: body is Markdown); $inline (the chat view): FruitUI's chat field, Enter sends (App\Misc\KeyboardShortcuts). --}}
 @php $inline = !empty($inline); @endphp

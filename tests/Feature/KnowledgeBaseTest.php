@@ -6,7 +6,7 @@ use App\Ai\Document;
 use App\Conversation;
 use App\KbArticle;
 use App\User;
-use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -15,6 +15,8 @@ use Tests\FeatureTestCase;
  */
 class KnowledgeBaseTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $admin;
     protected $agent;
     protected $support;
@@ -77,9 +79,8 @@ class KnowledgeBaseTest extends FeatureTestCase
         $this->receiveEmail($this->support, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $this->support->email]));
         $conversation = Conversation::where('mailbox_id', $this->support->id)->first();
 
-        // The reply composer's Knowledge Base menu.
-        Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationComposer::class, ['conversation' => $conversation])->call('open', 'reply')
-            ->assertSee('id="kb-data"', false)->assertSee('Refunds')->assertDontSee('Sales prices');
+        // The reply composer's Knowledge Base menu (Composer/get).
+        $this->assertSame([['Refunds', 'Billing']], array_map(fn ($article) => [$article['title'], $article['category']], $this->composerFor($conversation)['articles']));
 
         $refunds = KbArticle::where('title', 'Refunds')->first();
         $this->postAjax($this->agent, route('kb.ajax'), ['action' => 'get', 'article_id' => $refunds->id])

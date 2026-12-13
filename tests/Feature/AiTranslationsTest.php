@@ -8,11 +8,9 @@ use App\Ai\ChatTranslation;
 use App\Ai\Summaries;
 use App\Ai\Translations;
 use App\Conversation;
-use App\Livewire\ConversationComposer;
 use App\Option;
 use App\Telegram\Telegram;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -448,18 +446,21 @@ class AiTranslationsTest extends FeatureTestCase
     }
 
     /**
-     * The composer's translation: an empty reply isn't translated; a preview can be dropped.
+     * The composer's translation (App\Http\Controllers\AiTranslationsController): an empty reply
+     * isn't translated; Markdown is translated as the reply it makes; only for who sees it.
      */
     public function testTheComposersTranslation()
     {
         ChatTranslation::setCustomerLanguage($this->conversation->customer, 'nl', true);
-        $composer = Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $this->conversation->fresh(), 'chat' => true]);
-        \App\Ai\Agents\ReplyTranslator::fake([['translation' => '<p>Bedankt</p>', 'same_language' => false, 'note' => '']]);
+        \App\Ai\Agents\ReplyTranslator::fake([['translation' => '<p><strong>Bedankt</strong></p>', 'same_language' => false, 'note' => '']]);
+        $url = route('ai.translations.reply', ['id' => $this->conversation->id]);
 
-        $composer->call('previewTranslation', '<p> </p>')->assertReturned('empty')->assertToasted('Please enter a message', 'danger');
+        $this->actingAs($this->agent)->post($url, ['html' => '<p> </p>'])->assertStatus(422)->assertJson(['status' => 'error', 'msg' => 'Please enter a message']);
         \App\Ai\Agents\ReplyTranslator::assertNeverPrompted();
-        $this->assertSame([['type' => 'directive', 'content' => '<p>Bedankt</p>', 'mode' => 'replace', 'name' => 'translation']], $this->streamed(fn () => $composer->call('previewTranslation', '<p>Thanks</p>')));
-        $composer->assertReturned('ready')->assertSet('translation.html', '<p>Bedankt</p>')
-            ->call('discardTranslation')->assertSet('translation', null);
+        $this->actingAs($this->createUser())->post($url, ['html' => '<p>Thanks</p>'])->assertForbidden();
+
+        $response = $this->actingAs($this->agent)->post($url, ['markdown' => '**Thanks**'])->assertOk()->assertHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        $this->assertStringEndsWith('data: '.json_encode(['status' => 'ready', 'html' => '<p><strong>Bedankt</strong></p>'])."\n\n", $response->streamedContent());
+        \App\Ai\Agents\ReplyTranslator::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, '<strong>Thanks</strong>'));
     }
 }

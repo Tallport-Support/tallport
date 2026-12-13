@@ -66,7 +66,7 @@ function savedReplyTemplateLoad()
 }
 
 // A saved reply's files (and which saved reply it was) for the composer
-// (App\Livewire\ConversationComposer, App\Livewire\NewConversation).
+// (public/js/app/composer.js, App\Livewire\NewConversation).
 function savedReplyFiles(response, saved_reply_id)
 {
 	if (saved_reply_id) {
@@ -76,15 +76,8 @@ function savedReplyFiles(response, saved_reply_id)
 	}
 }
 
-// The default reply template: in a reply when it opens, in a new
-// conversation when the page opens.
-document.addEventListener('livewire:init', function() {
-	Livewire.on('composer-opened', function(event) {
-		if (event.mode == 'reply') {
-			setTimeout(savedReplyTemplateLoad, 0);
-		}
-	});
-});
+// The default reply template in a new conversation when the page opens
+// (a conversation's composer puts it in a reply itself: public/js/app/composer.js).
 document.addEventListener('livewire:navigated', function() {
 	var data = document.getElementById('saved-replies-data');
 	if (data && data.getAttribute('data-new') == '1') {

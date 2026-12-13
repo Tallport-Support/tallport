@@ -15,6 +15,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Embeddings;
 use Laravel\Ai\Files\Base64Image;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -23,6 +24,8 @@ use Tests\FeatureTestCase;
  */
 class AiDraftsTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $agent;
     protected $mailbox;
     protected $conversation;
@@ -112,46 +115,39 @@ class AiDraftsTest extends FeatureTestCase
 
     public function testButtonOnlyWhereDraftingIsAllowed()
     {
-        $this->getConversationPage($this->agent)->assertSee('ai-draft-action')->assertSee('tallportAiDraft', false)->assertSee('Drafting…');
+        // In the toolbar, and in the composer (public/js/app/composer.js) when Composer/get allows it.
+        $allowed = fn () => $this->composerFor($this->conversation)['aiDrafts'];
+        $this->getConversationPage($this->agent)->assertSee('ai-draft-action');
+        $this->assertTrue($allowed());
 
         Option::set('aiassistant.drafts_per_day', 0);
         $this->getConversationPage($this->agent)->assertDontSee('ai-draft-action');
+        $this->assertFalse($allowed());
 
         Option::set('aiassistant.drafts_per_day', 5);
         Option::set('aiassistant.mailbox_features_off', [$this->mailbox->id => ['drafts']]);
         $this->getConversationPage($this->agent)->assertDontSee('ai-draft-action');
+        $this->assertFalse($allowed());
         $this->requestDraft($this->agent)->assertStatus(403);
     }
 
     /**
      * In a chat, Draft with AI is in the chat field too and writes into it; the card, in the
-     * composer above the field, keeps only the draft's details. With chat translation the agent's
-     * version goes in, as it's translated on sending.
+     * composer above the field, keeps only the draft's details (public/js/app/composer.js). With
+     * chat translation the agent's version goes in, as it's translated on sending.
      */
     public function testInAChatTheDraftGoesIntoTheField()
     {
-        $config = fn ($inline, $translated) => '{\\u0022inline\\u0022:'.($inline ? 'true' : 'false').',\\u0022translated\\u0022:'.($translated ? 'true' : 'false').',\\u0022handover\\u0022:null}';
-        $email_page = $this->getConversationPage($this->agent)->getContent();
-        $this->assertStringContainsString($config(false, false), $email_page);
-        $this->assertStringContainsString('Insert Into Reply', $email_page);
-        $this->assertStringContainsString('Medium Confidence', $email_page);
+        $composer = fn () => $this->composerFor($this->conversation->fresh());
+        $this->assertSame([false, true, null], [$composer()['chat'], $composer()['aiDrafts'], $composer()['translation']]);
 
         $this->conversation->channel = \App\Telegram\Telegram::CHANNEL;
         $this->conversation->save();
-        $chat_page = $this->getConversationPage($this->agent)->getContent();
-        $this->assertStringContainsString($config(true, false), $chat_page);
-        $this->assertSame(2, substr_count($chat_page, 'ai-draft-action'), 'In the toolbar and the chat field.');
-        // The details card, the composer's first part; no draft, translation or actions of its own.
-        $this->assertMatchesRegularExpression('/<form[^>]*conv-composer[^>]*>\s*(<!--.*?-->\s*)*<div wire:ignore><div class="ai-draft-panel"/', $chat_page);
-        $this->assertStringContainsString('Dismiss Draft Details', $chat_page);
-        // Long notes and sources show their first lines (FruitUI's Show More): the conversation stays in view.
-        $this->assertMatchesRegularExpression('/<div class="f-suggestion__details"[^>]*><div class="f-more" x-data="fruitMore"/', $chat_page);
-        $this->assertStringNotContainsString('Insert Into Reply', $chat_page);
-        $this->assertStringNotContainsString('f-suggestion__body', $chat_page);
+        $this->assertSame([true, true], [$composer()['chat'], $composer()['aiDrafts']]);
 
         Option::set('aiassistant.mailbox_chat_translation', [$this->mailbox->id => true]);
         \App\Ai\ChatTranslation::setCustomerLanguage($this->conversation->customer, 'zh-Hans', true);
-        $this->assertStringContainsString($config(true, true), $this->getConversationPage($this->agent)->getContent());
+        $this->assertTrue($composer()['translation']['needed']);
     }
 
     public function testUserWithoutAccessCannotDraft()

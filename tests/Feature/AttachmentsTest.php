@@ -6,6 +6,7 @@ use App\Attachment;
 use App\Conversation;
 use App\Thread;
 use App\User;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -14,6 +15,8 @@ use Tests\FeatureTestCase;
  */
 class AttachmentsTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $agent;
     protected $mailbox;
 
@@ -53,8 +56,9 @@ class AttachmentsTest extends FeatureTestCase
 
         $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
             ->assertSee('attachments-block', false)->assertSee('invoice.pdf')
-            ->assertSee(route('attachments.download_all', ['thread_id' => $thread->id]), false)
-            ->assertSee('id="attachment-reminder"', false);
+            ->assertSee(route('attachments.download_all', ['thread_id' => $thread->id]), false);
+        // The composer's reminder of a mentioned file (public/js/app/composer.js).
+        $this->assertContains('attached', $this->composerFor($conversation)['attachmentPhrases']);
 
         $response = $this->get(route('attachments.download_all', ['thread_id' => $thread->id]))->assertOk();
         $file = $response->baseResponse->getFile()->getPathname();

@@ -3,18 +3,20 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Livewire\ConversationComposer;
 use App\Thread;
-use Livewire\Livewire;
+use Illuminate\Support\Str;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
- * The open conversation's composer (App\Livewire\ConversationComposer):
- * replies, notes, forwards and drafts, sent through
- * App\Misc\ConversationReplies.
+ * The open conversation's composer (public/js/app/composer.js) through the API: what it's given
+ * (Composer/get), drafts it saves and discards (Message/set), what it sends (Message/send, through
+ * App\Misc\ConversationReplies) and the addresses it suggests and checks (Address/query, /get).
  */
 class ConversationComposerTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
     protected $conversation;
@@ -31,38 +33,73 @@ class ConversationComposerTest extends FeatureTestCase
         $this->conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
     }
 
-    protected function composer()
+    protected function composer($user = null)
     {
-        return Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $this->conversation]);
+        return $this->result('Composer/get', ['ids' => [(string) $this->conversation->id]], $user)['list'][0] ?? null;
     }
 
-    public function testModesAndTheSendButton()
+    /**
+     * Sent from the composer: the answer for it ({id, nextUrl, toast}, or the refusal).
+     */
+    protected function send(array $message, $user = null)
     {
-        $composer = $this->composer()->assertDontSee('btn-reply-submit', false);
+        $answer = $this->result('Message/send', ['send' => ['m' => $message + [
+            'conversationId' => (string) $this->conversation->id,
+            'submissionKey'  => (string) Str::uuid(),
+            'status'         => Conversation::STATUS_ACTIVE,
+        ]]], $user);
 
-        $composer->dispatch('composer-open', mode: 'reply')->assertSet('mode', 'reply')
-            ->assertSee('btn-reply-submit', false)->assertSee('Send &amp; Active', false)->assertDontSee('Forward &amp; Pending', false)->assertDontSee('Add Note &amp; Close', false);
-        // Note and Reply turn what's being written into the other (testConvertsBetweenReplyAndNote); Forward leaves it.
-        $composer->dispatch('composer-open', mode: 'forward')->assertSet('mode', 'reply');
-        $composer->dispatch('composer-open', mode: 'note')->assertSet('mode', 'note')->assertSee('Add Note &amp; Close', false);
-
-        $this->composer()->call('open', 'note')->assertSee('Add Note &amp; Close', false)->assertDontSee('name="cc"', false);
-        $this->composer()->call('open', 'forward')->assertSee('name="to_email"', false)->assertSee('Forward &amp; Pending', false)->assertDontSee('Send &amp; Active', false);
-
-        $this->actingAs($this->agent)->get($this->conversation->url())->assertStatus(200)->assertSee('conversation-composer', false);
-        $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket')->assertSee('Send &amp; Close', false);
+        return $answer['sent']['m'] ?? $answer['notSent']['m'];
     }
 
-    public function testUnavailableChatShowsAnExplanationAndAllowsOnlyANoteComposer()
+    protected function setDraft(array $arguments)
+    {
+        return $this->result('Message/set', $arguments);
+    }
+
+    protected function createDraft(array $message)
+    {
+        return $this->setDraft(['create' => ['d' => $message + ['conversationId' => (string) $this->conversation->id]]]);
+    }
+
+    protected function getDraft($id)
+    {
+        return $this->result('Message/get', ['ids' => [(string) $id], 'properties' => ['draft']])['list'][0];
+    }
+
+    public function testWhatTheComposerIsGiven()
+    {
+        $colleague = $this->createUser(['first_name' => 'Robin', 'last_name' => 'Colleague']);
+        $this->mailbox->users()->attach($colleague->id);
+        $composer = $this->composer();
+
+        $this->assertSame([(string) $this->conversation->id, (string) $this->mailbox->id, false, null], [$composer['id'], $composer['mailboxId'], $composer['chat'], $composer['chatUnavailable']]);
+        $this->assertSame([], $composer['from'], 'No aliases: nothing to choose.');
+        $this->assertSame($this->agent->replyStatus(), $composer['status']);
+        $this->assertNotContains(Conversation::STATUS_SPAM, array_column($composer['statuses'], 'id'));
+        $this->assertSame([['id' => (string) $colleague->id, 'name' => 'Robin Colleague']], $composer['assignees'], 'Others: the user is "Me".');
+        $this->assertNull($composer['formats'], 'Email: all formatting.');
+        $this->assertSame(Conversation::$email_history_codes, array_column($composer['history'], 'code'));
+        $this->assertSame('Casey Customer', $composer['customerName']);
+
+        // Only for who sees the conversation, and not for a new one (written on its own page).
+        $this->assertNull($this->composer($this->createUser()));
+        $this->conversation->state = Conversation::STATE_DRAFT;
+        $this->conversation->save();
+        $this->assertNull($this->composer());
+    }
+
+    public function testUnavailableChatAllowsOnlyANote()
     {
         $this->conversation->channel = \App\Matrix\Matrix::CHANNEL;
         $this->conversation->save();
         \App\Misc\ChatConversations::markUnavailable($this->conversation);
         $this->conversation->refresh();
-        $this->composer()->call('open', 'reply')
-            ->assertSee(\App\Misc\ChatConversations::unavailableMessage())->assertDontSee('btn-reply-submit', false)
-            ->call('switchToNote')->assertSet('mode', 'note')->assertSee('btn-reply-submit', false)
-            ->assertDontSee('Add Note &amp; Active', false);
+
+        $composer = $this->composer();
+        $this->assertTrue($composer['chat']);
+        $this->assertSame(\App\Misc\ChatConversations::unavailableMessage(), $composer['chatUnavailable']);
+        $this->assertFalse($composer['aiDrafts']);
         $actions = \App\Misc\ConversationActionButtons::getActions($this->conversation, $this->agent, $this->mailbox);
         $this->assertArrayNotHasKey('reply', $actions);
         \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationToolbar::class, ['conversation' => $this->conversation])
@@ -71,77 +108,78 @@ class ConversationComposerTest extends FeatureTestCase
     }
 
     /**
-     * The empty field says who it's for, by mode; all of them go along for a switch in place.
-     */
-    public function testTheFieldsPlaceholder()
-    {
-        $placeholders = 'data-placeholders="'.e(json_encode(['reply' => 'Reply to Casey Customer', 'note' => 'Note for your team', 'forward' => 'Add a message'])).'"';
-        $this->composer()->call('open', 'reply')->assertSee('placeholder="Reply to Casey Customer"', false)->assertSee($placeholders, false);
-        $this->composer()->call('open', 'note')->assertSee('placeholder="Note for your team"', false);
-        $this->composer()->call('open', 'forward')->assertSee('placeholder="Add a message"', false);
-    }
-
-    /**
      * To, when it's the conversation's customer alone: a read-only token, as Cc's are; a name with a
      * comma would split into two, so then the address alone.
      */
     public function testToIsAReadOnlyToken()
     {
-        $to = '#<textarea data-fruit-control (?=[^>]*id="to")(?=[^>]*readonly)[^>]*>%s</textarea>#';
-        $this->assertMatchesRegularExpression(sprintf($to, 'Casey Customer &lt;casey@customer.example.org&gt;'), $this->composer()->call('open', 'reply')->html());
+        $this->assertSame('Casey Customer <casey@customer.example.org>', $this->composer()['toLabel']);
 
         $this->conversation->customer->first_name = 'Customer, Casey';
         $this->conversation->customer->last_name = '';
         $this->conversation->customer->save();
-        $this->assertMatchesRegularExpression(sprintf($to, 'casey@customer.example.org'), $this->composer()->call('open', 'reply')->html());
+        $this->assertSame('casey@customer.example.org', $this->composer()['toLabel']);
     }
 
     public function testSendsAReplyWithCc()
     {
-        $this->composer()->call('open', 'reply')->call('send')->assertToasted('Please enter a message', 'danger');
+        $this->assertSame(['invalidProperties', 'Please enter a message'], [$this->send(['kind' => 'reply', 'bodyHtml' => '<p></p>'])['type'], $this->send(['kind' => 'reply', 'bodyHtml' => '<p></p>'])['description']]);
 
-        $this->composer()->call('open', 'reply')->set('cc', "pat@customer.example.org\n")
-            ->set('body', '<p>A new zipper is on its way.</p>')->call('send', Conversation::STATUS_PENDING)->assertRedirect();
-
-        // Recipient fields suggest customers.
-        $this->composer()->call('open', 'reply')->set('recipient_query', 'casey')
-            ->assertSee('<option value="casey@customer.example.org">Casey Customer</option>', false);
-
+        $key = (string) Str::uuid();
+        $message = ['kind' => 'reply', 'cc' => ['pat@customer.example.org', ' '], 'bodyHtml' => '<p>A new zipper is on its way.</p>', 'submissionKey' => $key, 'status' => Conversation::STATUS_PENDING];
+        $sent = $this->send($message);
         $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
+        $this->assertSame((string) $reply->id, $sent['id']);
+        $this->assertNotEmpty($sent['nextUrl']);
+        $this->assertSame('Message sent', $sent['toast']['text'] ?? null, 'The toast a page after it would show.');
+        $this->assertSame(route('conversations.undo.submit', ['thread_id' => $reply->id]), $sent['toast']['undoUrl']);
         $this->assertStringContainsString('A new zipper', $reply->body);
         $this->assertSame(['pat@customer.example.org'], $reply->getCcArray());
         $this->assertSame(Conversation::STATUS_PENDING, $this->conversation->fresh()->status);
+
+        // Sent again (the answer lost on the way): not sent twice.
+        $this->send($message);
+        $this->assertSame(1, $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->count());
         $this->assertCount(1, $this->sentEmailsTo('casey@customer.example.org'));
+
+        // Recipient fields suggest customers.
+        $this->assertSame(['casey@customer.example.org'], $this->result('Address/query', ['filter' => ['text' => 'casey']])['ids']);
+        $this->assertSame('Casey Customer', $this->result('Address/get', ['ids' => ['casey@customer.example.org']])['list'][0]['name']);
     }
 
     public function testAddsANoteAndForwards()
     {
-        $this->composer()->call('open', 'note')->set('body', 'Warranty covers it.')->call('send')
-            ->assertDispatched('composer-note-forget')->assertRedirect();
-        $this->assertSame(1, $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->count());
+        $this->send(['kind' => 'note', 'bodyMarkdown' => 'Warranty **covers** it.', 'cc' => ['pat@customer.example.org']]);
+        $note = $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
+        $this->assertStringContainsString('<strong>covers</strong>', $note->body);
+        $this->assertSame([], $note->getCcArray(), 'A note goes to nobody.');
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'));
 
-        $this->composer()->call('open', 'forward')->set('to_email', 'noreply@vendor.example.org')
-            ->assertSee('looks like an address that does not read replies', false)
-            ->set('body', '<p>Please check this.</p>')->call('send')->assertRedirect();
+        $this->assertTrue($this->result('Address/get', ['ids' => ['noreply@vendor.example.org']])['list'][0]['isNoreply'], 'Warned about.');
+        $this->send(['kind' => 'forward', 'to' => ['noreply@vendor.example.org'], 'bodyHtml' => '<p>Please check this.</p>', 'status' => Conversation::STATUS_PENDING]);
         $this->assertCount(1, $this->sentEmailsTo('noreply@vendor.example.org'));
     }
 
     public function testDraftsAreSavedEditedAndDiscarded()
     {
-        $composer = $this->composer()->call('open', 'reply')->call('saveDraft')->assertSet('thread_id', null);
-
-        $composer->set('body', '<p>Draft answer</p>')->call('saveDraft')->assertDispatched('composer-draft-saved');
-        $draft = Thread::find($composer->get('thread_id'));
+        $id = $this->createDraft(['kind' => 'reply', 'cc' => ['pat@customer.example.org'], 'bodyHtml' => '<p>Draft answer</p>'])['created']['d']['id'];
+        $draft = Thread::find($id);
         $this->assertSame(Thread::STATE_DRAFT, $draft->state);
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'), 'Drafts are not sent.');
 
-        $this->composer()->dispatch('composer-edit-draft', thread_id: $draft->id)->assertSet('mode', 'reply')->assertSet('thread_id', $draft->id)
-            ->assertDispatched('fruit-editor-set')
-            ->dispatch('composer-discard-draft', thread_id: $draft->id)->assertSet('mode', '');
-        $this->assertNull(Thread::find($draft->id));
+        $this->assertSame([$id => null], $this->setDraft(['update' => [$id => ['bodyHtml' => '<p>Better answer</p>', 'cc' => ['pat@customer.example.org']]]])['updated']);
+        // Continued later (its Edit, or ?show_draft=): what was written.
+        $this->assertSame([
+            'kind' => 'reply', 'body' => '<p>Better answer</p>', 'markdown' => false, 'to' => 'casey@customer.example.org',
+            'cc' => ['pat@customer.example.org'], 'bcc' => [], 'from' => '', 'attachments' => [],
+        ], $this->getDraft($id)['draft']);
+        $this->setDraft(['update' => [$id => ['bodyMarkdown' => 'Even **better**']]]);
+        $this->assertSame(['Even **better**', true], array_values(array_intersect_key($this->getDraft($id)['draft'], ['body' => 1, 'markdown' => 1])));
 
-        Livewire::actingAs($this->createUser())->test(ConversationComposer::class, ['conversation' => $this->conversation])->assertForbidden();
+        $this->assertSame([$id], $this->setDraft(['destroy' => [$id]])['destroyed']);
+        $this->assertNull(Thread::find($id));
+
+        $this->assertSame('notFound', $this->result('Message/set', ['create' => ['d' => ['conversationId' => (string) $this->conversation->id, 'kind' => 'reply', 'bodyHtml' => '<p>Hi</p>']]], $this->createUser())['notCreated']['d']['type']);
     }
 
     /**
@@ -156,38 +194,25 @@ class ConversationComposerTest extends FeatureTestCase
         $this->conversation->has_attachments = true;
         $this->conversation->save();
 
-        $composer = $this->composer()->call('open', 'forward')->assertSet('conv_history', 'full');
+        $created = $this->createDraft(['kind' => 'forward', 'forwardAttachments' => true, 'convHistory' => 'full'])['created']['d'];
 
-        $this->assertSame(['invoice.pdf'], array_column($composer->get('attachments'), 'name'));
-        $draft = Thread::find($composer->get('thread_id'));
+        $this->assertSame(['invoice.pdf'], array_column($created['attachments'], 'name'));
+        $draft = Thread::find($created['id']);
         $this->assertSame(Thread::STATE_DRAFT, $draft->state);
         $this->assertTrue($draft->isForward());
         $this->assertSame(['invoice.pdf'], $draft->attachments->pluck('file_name')->all());
         $this->assertSame(1, $thread->attachments()->count(), 'Copies: the original stays.');
 
         // Continued later: a forward again, with its files and address.
-        $composer->set('to_email', 'repairs@vendor.example.org')->set('body', '<p>Please fix</p>')->call('saveDraft');
-        $this->composer()->call('editDraft', $draft->id)->assertSet('mode', 'forward')->assertSet('to_email', 'repairs@vendor.example.org')
-            ->assertSet('attachments.0.name', 'invoice.pdf')->assertSet('attachments.0.embed', false);
-    }
-
-    public function testADraftToContinueFromTheAddress()
-    {
-        // Not a draft: not found.
-        $message = $this->conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
-        $this->composer()->call('editDraft', $message->id)->assertToasted('Thread not found', 'danger')->assertSet('mode', '');
-
-        $composer = $this->composer()->call('open', 'reply')->set('cc', 'pat@customer.example.org')->set('body', '<p>Draft</p>')->call('saveDraft');
-        $draft_id = $composer->get('thread_id');
-
-        Livewire::withQueryParams(['show_draft' => $draft_id])->actingAs($this->agent)
-            ->test(ConversationComposer::class, ['conversation' => $this->conversation])
-            ->assertSet('mode', 'reply')->assertSet('thread_id', $draft_id)->assertSet('cc', 'pat@customer.example.org')->assertSet('body', '<p>Draft</p>');
+        $this->setDraft(['update' => [$created['id'] => ['to' => ['repairs@vendor.example.org'], 'bodyHtml' => '<p>Please fix</p>', 'attachments' => [['id' => $created['attachments'][0]['id']]]]]]);
+        $got = $this->getDraft($created['id'])['draft'];
+        $this->assertSame(['forward', ['repairs@vendor.example.org']], [$got['kind'], $got['to']]);
+        $this->assertSame([['invoice.pdf', false]], array_map(fn ($file) => [$file['name'], $file['embed']], $got['attachments']));
     }
 
     /**
-     * A draft another user's conversation holds, or one already sent: the
-     * composer says so and keeps what was written.
+     * A draft another user's conversation holds, or one already sent: refused, so the composer
+     * keeps what was written.
      */
     public function testDraftAndSendErrors()
     {
@@ -195,37 +220,27 @@ class ConversationComposerTest extends FeatureTestCase
         $this->receiveEmail($other_mailbox, $this->makeEmail(['from' => 'pat@customer.example.org', 'to' => $other_mailbox->email]));
         $other_thread = Thread::whereHas('conversation', fn ($query) => $query->where('mailbox_id', $other_mailbox->id))->first();
 
-        $this->composer()->call('open', 'reply')->set('thread_id', $other_thread->id)->set('body', '<p>Draft</p>')
-            ->call('saveDraft')->assertToasted('Incorrect thread', 'danger')->assertNotDispatched('composer-draft-saved');
-
-        $this->composer()->dispatch('composer-discard-draft', thread_id: $other_thread->id)->assertToasted('Not enough permissions', 'danger');
+        $answer = $this->setDraft(['update' => [$other_thread->id => ['bodyHtml' => '<p>Draft</p>']], 'destroy' => [(string) $other_thread->id]]);
+        $this->assertSame(['notFound', 'notFound'], [$answer['notUpdated'][$other_thread->id]['type'], $answer['notDestroyed'][$other_thread->id]['type']]);
         $this->assertNotNull(Thread::find($other_thread->id));
 
         $sent = $this->conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
-        $this->composer()->call('open', 'reply')->set('thread_id', $sent->id)->set('body', '<p>Answer</p>')
-            ->call('send')->assertReturned(false)->assertToasted('Message has been already sent. Please discard this draft.', 'danger')
-            ->assertNoRedirect()->assertSet('body', '<p>Answer</p>');
+        $refused = $this->send(['kind' => 'reply', 'draftId' => (string) $sent->id, 'bodyHtml' => '<p>Answer</p>']);
+        $this->assertSame(['forbidden', 'Message has been already sent. Please discard this draft.'], [$refused['type'], $refused['description']]);
         $this->assertSame(0, $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->count());
-    }
 
-    public function testNotesAreNotSavedAsDrafts()
-    {
-        $this->composer()->call('saveDraft')->assertSet('thread_id', null);
-        $this->composer()->call('open', 'note')->set('body', '<p>Internal</p>')->call('saveDraft')->assertSet('thread_id', null)->assertNotDispatched('composer-draft-saved');
-
-        $this->assertSame(0, Thread::where('state', Thread::STATE_DRAFT)->count());
+        $this->assertSame('invalidProperties', $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Hi</p>', 'status' => Conversation::STATUS_SPAM])['type']);
+        $this->assertSame('invalidProperties', $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Hi</p>', 'submissionKey' => 'again'])['type']);
     }
 
     /**
-     * A note kept in the browser comes back into a closed composer.
+     * A note isn't a draft on the server (the browser keeps it).
      */
-    public function testANoteKeptInTheBrowser()
+    public function testNotesAreNotSavedAsDrafts()
     {
-        $this->composer()->call('openNote', '<p>Unsent note</p>')->assertSet('mode', 'note')->assertSet('body', '<p>Unsent note</p>')
-            ->assertDispatched('fruit-editor-set', target: 'body', html: '<p>Unsent note</p>');
+        $this->assertSame('invalidProperties', $this->createDraft(['kind' => 'note', 'bodyHtml' => '<p>Internal</p>'])['notCreated']['d']['type']);
 
-        $this->composer()->call('open', 'reply')->set('body', '<p>Reply</p>')->call('openNote', '<p>Unsent note</p>')
-            ->assertSet('mode', 'reply')->assertSet('body', '<p>Reply</p>');
+        $this->assertSame(0, Thread::where('state', Thread::STATE_DRAFT)->count());
     }
 
     /**
@@ -235,71 +250,32 @@ class ConversationComposerTest extends FeatureTestCase
     {
         $upload = \App\Attachment::create('photo.jpg', 'image/jpeg', null, 'jpeg', null, false);
         $saved = \App\Attachment::create('manual.pdf', 'application/pdf', null, '%PDF-1.4', null, false);
-        $removed = \App\Attachment::create('wrong.txt', 'text/plain', null, 'oops', null, false);
-        [$upload, $saved, $removed] = array_map(fn ($attachment) => [
-            'id' => encrypt($attachment->id), 'name' => $attachment->file_name, 'size' => 4, 'url' => $attachment->url(),
-        ], [$upload, $saved, $removed]);
+        \App\Attachment::create('wrong.txt', 'text/plain', null, 'oops', null, false);
 
-        $composer = $this->composer()->call('open', 'reply')
-            ->dispatch('composer-attach', attachments: [$upload, $removed, ['name' => 'no id']])
-            ->dispatch('composer-saved-reply', id: 7, attachments: [$saved])
-            ->assertSet('saved_reply_id', 7);
-        $this->assertSame(['photo.jpg', 'wrong.txt', 'manual.pdf'], array_column($composer->get('attachments'), 'name'));
-
-        $composer->call('removeAttachment', $removed['id']);
-        $this->assertSame(['photo.jpg', 'manual.pdf'], array_column($composer->get('attachments'), 'name'));
-        $composer->set('body', '<p>See the files.</p>')->call('send')->assertRedirect();
+        $this->send(['kind' => 'reply', 'bodyHtml' => '<p>See the files.</p>', 'savedReplyId' => '7', 'attachments' => [['id' => encrypt($upload->id)], ['id' => encrypt($saved->id)]]]);
 
         $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
         $this->assertEqualsCanonicalizing(['photo.jpg', 'manual.pdf'], $reply->attachments->pluck('file_name')->all());
+        $this->assertSame('invalidProperties', $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Hi</p>', 'attachments' => ['photo.jpg']])['type']);
     }
 
     /**
-     * A reply being written becomes a note (its saved draft gone, its text and files kept),
-     * and back (a saved draft again), from the Note and Reply buttons and the switch link.
+     * A reply being written becomes a note: its saved draft gone, its files kept for the note.
      */
-    public function testConvertsBetweenReplyAndNote()
+    public function testAReplyBecomesANote()
     {
         $file = \App\Attachment::create('photo.jpg', 'image/jpeg', null, 'jpeg', null, false);
-        $composer = $this->composer()->call('open', 'reply')
-            ->dispatch('composer-attach', attachments: [['id' => encrypt($file->id), 'name' => 'photo.jpg', 'size' => 4, 'url' => $file->url()]])
-            ->set('body', '<p>Shipping today.</p>')->call('saveDraft');
-        $draft = Thread::find($composer->get('thread_id'));
-        $this->assertSame($draft->id, $file->fresh()->thread_id);
+        $id = $this->createDraft(['kind' => 'reply', 'bodyHtml' => '<p>Shipping today.</p>', 'attachments' => [['id' => encrypt($file->id)]]])['created']['d']['id'];
+        $this->assertSame((int) $id, $file->fresh()->thread_id);
 
-        $composer->dispatch('composer-open', mode: 'note')->assertSet('mode', 'note')->assertSet('thread_id', null)
-            ->assertSet('body', '<p>Shipping today.</p>')->assertSet('status', $this->conversation->status)
-            ->assertDispatched('conversation-thread-created')->assertDispatched('composer-note-remember');
-        $this->assertNull(Thread::find($draft->id), 'The reply draft is gone.');
+        $this->assertSame([$id], $this->setDraft(['destroy' => [$id], 'keepAttachments' => true])['destroyed']);
+        $this->assertNull(Thread::find($id), 'The reply draft is gone.');
         $this->assertNotNull($file->fresh(), 'Its file stays for the note.');
-        $this->assertSame(['photo.jpg'], array_column($composer->get('attachments'), 'name'));
 
-        // Back to a reply: a saved draft again, and the note in the browser forgotten.
-        $composer->dispatch('composer-open', mode: 'reply')->assertSet('mode', 'reply')->assertDispatched('composer-note-forget');
-        $draft = Thread::find($composer->get('thread_id'));
-        $this->assertSame([Thread::STATE_DRAFT, '<p>Shipping today.</p>'], [$draft->state, $draft->body]);
-        $this->assertSame(['photo.jpg'], $draft->attachments->pluck('file_name')->all());
-
-        $composer->call('switchToNote')->assertSet('mode', 'note')->call('send')->assertRedirect();
+        $this->send(['kind' => 'note', 'bodyHtml' => '<p>Shipping today.</p>', 'attachments' => [['id' => encrypt($file->id)]]]);
         $note = $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
         $this->assertSame(['photo.jpg'], $note->attachments->pluck('file_name')->all());
         $this->assertSame(0, $this->conversation->threads()->where('state', Thread::STATE_DRAFT)->count());
-    }
-
-    /**
-     * An AI draft opens a reply with it, and its translation goes along.
-     */
-    public function testAnAiDraft()
-    {
-        $this->composer()->call('open', 'note')
-            ->dispatch('composer-ai-draft', html: '<p>Your zipper ships today.</p>', translation: 'Je rits wordt vandaag verzonden.', language: 'nl')
-            ->assertSet('mode', 'reply')->assertSet('body', '<p>Your zipper ships today.</p>')
-            ->assertSet('ai_draft_translation', '<p>Je rits wordt vandaag verzonden.</p>')->assertSet('ai_draft_translation_language', 'nl')
-            ->assertDispatched('fruit-editor-set', target: 'body', html: '<p>Your zipper ships today.</p>');
-
-        // Into the reply being written.
-        $this->composer()->call('open', 'reply')->set('cc', 'pat@customer.example.org')
-            ->dispatch('composer-ai-draft', html: '<p>Draft</p>')->assertSet('cc', 'pat@customer.example.org')->assertSet('body', '<p>Draft</p>');
     }
 
     /**
@@ -307,25 +283,22 @@ class ConversationComposerTest extends FeatureTestCase
      */
     public function testChoosingTheCustomersAddress()
     {
-        $customer = $this->conversation->customer;
-        $customer->addEmail('casey@work.example.org');
-        $composer = Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $this->conversation, 'toCustomers' => [
-            ['email' => 'casey@work.example.org', 'customer' => $customer],
-            ['email' => 'casey@customer.example.org', 'customer' => $customer],
-        ]]);
+        $this->conversation->customer->addEmail('casey@work.example.org');
 
-        $composer->assertSet('to_customers', [
-            'casey@work.example.org'     => 'Casey Customer <casey@work.example.org>',
-            'casey@customer.example.org' => 'Casey Customer <casey@customer.example.org>',
-        ])->call('open', 'reply')->assertSet('to', 'casey@customer.example.org');
+        $composer = $this->composer();
+        $this->assertEqualsCanonicalizing([
+            ['email' => 'casey@customer.example.org', 'name' => 'Casey Customer <casey@customer.example.org>'],
+            ['email' => 'casey@work.example.org', 'name' => 'Casey Customer <casey@work.example.org>'],
+        ], $composer['to']);
+        $this->assertSame('casey@customer.example.org', $composer['toDefault']);
 
-        $composer->set('to', 'casey@work.example.org')->set('body', '<p>To work</p>')->call('send')->assertRedirect();
+        $this->send(['kind' => 'reply', 'to' => 'casey@work.example.org', 'bodyHtml' => '<p>To work</p>']);
         $this->assertCount(1, $this->sentEmailsTo('casey@work.example.org'));
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'));
     }
 
     /**
-     * The assignee a reply leaves, as the mailbox says.
+     * The assignee a reply leaves, as the mailbox says; the one chosen gets it.
      */
     public function testTheAssigneeAsTheMailboxSays()
     {
@@ -333,16 +306,19 @@ class ConversationComposerTest extends FeatureTestCase
         $this->mailbox->users()->attach($colleague->id);
         $this->conversation->user_id = $colleague->id;
         $this->conversation->save();
-        $user_id = function ($ticket_assignee) {
+        $assignee = function ($ticket_assignee) {
             $this->mailbox->ticket_assignee = $ticket_assignee;
             $this->mailbox->save();
 
-            return $this->composer()->call('open', 'reply')->get('user_id');
+            return $this->composer()['assigneeId'];
         };
 
-        $this->assertSame(-1, $user_id(\App\Mailbox::TICKET_ASSIGNEE_ANYONE));
-        $this->assertSame($this->agent->id, $user_id(\App\Mailbox::TICKET_ASSIGNEE_REPLYING));
-        $this->assertSame($colleague->id, $user_id(\App\Mailbox::TICKET_ASSIGNEE_REPLYING_UNASSIGNED));
-        $this->assertSame($colleague->id, $user_id(\App\Mailbox::TICKET_ASSIGNEE_KEEP_CURRENT));
+        $this->assertNull($assignee(\App\Mailbox::TICKET_ASSIGNEE_ANYONE));
+        $this->assertSame((string) $this->agent->id, $assignee(\App\Mailbox::TICKET_ASSIGNEE_REPLYING));
+        $this->assertSame((string) $colleague->id, $assignee(\App\Mailbox::TICKET_ASSIGNEE_REPLYING_UNASSIGNED));
+        $this->assertSame((string) $colleague->id, $assignee(\App\Mailbox::TICKET_ASSIGNEE_KEEP_CURRENT));
+
+        $this->send(['kind' => 'reply', 'bodyHtml' => '<p>Mine now</p>', 'assigneeId' => (string) $this->agent->id]);
+        $this->assertSame($this->agent->id, $this->conversation->fresh()->user_id);
     }
 }

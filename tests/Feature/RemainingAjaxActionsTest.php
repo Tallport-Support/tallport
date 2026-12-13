@@ -11,6 +11,7 @@ use App\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -21,6 +22,8 @@ use Tests\FeatureTestCase;
  */
 class RemainingAjaxActionsTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $admin;
     protected $agent;
     protected $mailbox;
@@ -65,15 +68,15 @@ class RemainingAjaxActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation(['body' => 'Original text']);
         $thread = $conversation->threads()->first();
-        $this->sendReply($this->admin, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Admin note</p>', 'is_note' => 1]);
+        $this->sendReply($this->admin, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Admin note</p><script>x()</script>', 'is_note' => 1]);
         $note = $conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
 
-        // One's own note: its editor in a dialog (saved through the API); a customer's message: none, admins too.
-        $editor = fn ($user, $thread_id) => $this->actingAs($user)->get(route('conversations.ajax_html', ['action' => 'edit_thread', 'thread_id' => $thread_id]));
-        $editor($this->admin, $note->id)->assertOk()->assertSee('thread-editor-'.$note->id, false)->assertSee('Admin note')->assertSee('thread-edit-save', false);
-        $editor($this->admin, $thread->id)->assertForbidden();
+        // One's own note: edited in place (public/js/app/pane.js) from what was written; a customer's message: not, admins too.
+        $editable = fn ($user, $thread_id) => $this->result('Message/get', ['ids' => [(string) $thread_id], 'properties' => ['bodyEditable']], $user)['list'][0]['bodyEditable'];
+        $this->assertSame('<p>Admin note</p>', $editable($this->admin, $note->id));
+        $this->assertNull($editable($this->admin, $thread->id));
         // Agents may not edit others' notes.
-        $editor($this->agent, $note->id)->assertForbidden();
+        $this->assertNull($editable($this->agent, $note->id));
     }
 
     public function testRetrySendWithoutFailedJob()

@@ -9,11 +9,10 @@ use App\Ai\Settings;
 use App\Ai\Translations;
 use App\Conversation;
 use App\Jobs\SendNotificationToUsers;
-use App\Livewire\ConversationComposer;
 use App\Option;
 use App\Telegram\Telegram;
 use App\Thread;
-use Livewire\Livewire;
+use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
 /**
@@ -23,6 +22,8 @@ use Tests\FeatureTestCase;
  */
 class EmailTranslationTest extends FeatureTestCase
 {
+    use ComposesReplies;
+
     protected $agent;
     protected $mailbox;
     protected $conversation;
@@ -48,9 +49,22 @@ class EmailTranslationTest extends FeatureTestCase
         $this->conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
     }
 
-    protected function composer()
+    /**
+     * Whether a reply goes out translated now (the composer's translation.needed).
+     */
+    protected function translated()
     {
-        return Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $this->conversation->fresh()]);
+        return (bool) ($this->composerFor($this->conversation->fresh())['translation']['needed'] ?? false);
+    }
+
+    protected function preview(array $posted)
+    {
+        return $this->translationOutcome($this->conversation, $posted);
+    }
+
+    protected function send(array $message)
+    {
+        return $this->sendFromComposer($this->conversation->fresh(), $message);
     }
 
     protected function postForm($user, $uri, array $data)
@@ -104,15 +118,14 @@ class EmailTranslationTest extends FeatureTestCase
         $this->setCustomerLanguage('nl');
         ReplyTranslator::fake([['translation' => '<p>Ik zoek het voor u uit.</p>', 'same_language' => false, 'note' => '']]);
 
-        $composer = $this->composer()->call('open', 'reply')->assertSet('translating', true)
-            ->assertSee('data-translating', false)->assertSee('wire:stream.replace="translation"', false);
-        $this->streamed(fn () => $composer->call('previewTranslation', '<p>I will look into it.</p>'));
-        $composer->assertReturned('ready')->assertSee('Will be sent in Dutch')->assertDontSee('Translate Replies Into');
+        $this->assertSame(['language' => 'nl', 'name' => 'Dutch', 'needed' => true], $this->composerFor($this->conversation)['translation']);
+        $preview = $this->preview(['html' => '<p>I will look into it.</p>']);
+        $this->assertSame(['status' => 'ready', 'html' => '<p>Ik zoek het voor u uit.</p>'], $preview);
         ReplyTranslator::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, 'Waar blijft mijn bestelling?') && str_contains($prompt->prompt, 'I will look into it.')
             && !str_contains($prompt->prompt, 'Kind regards'));
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'));
 
-        $composer->call('sendTranslation', '<p>I will look into it.</p>', Conversation::STATUS_PENDING)->assertReturned('sent')->assertRedirect();
+        $this->send(['bodyHtml' => $preview['html'], 'aiTranslation' => ['html' => '<p>I will look into it.</p>', 'language' => 'en'], 'status' => Conversation::STATUS_PENDING]);
 
         $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
         $this->assertStringContainsString('Ik zoek het voor u uit.', $reply->body);
@@ -139,10 +152,12 @@ class EmailTranslationTest extends FeatureTestCase
         $markdown = "See **this**:\n\n![screen.png](".$attachment->url().')';
         ReplyTranslator::fake([['translation' => '<p>Zie <strong>dit</strong>:</p><p><img src="'.e($attachment->url()).'" alt="screen.png" /></p>', 'same_language' => false, 'note' => '']]);
 
-        $composer = $this->composer()->call('open', 'reply')
-            ->call('attach', [['id' => encrypt($attachment->id), 'name' => 'screen.png', 'url' => $attachment->url(), 'embed' => true]]);
-        $this->streamed(fn () => $composer->call('previewTranslation', $markdown));
-        $composer->call('sendTranslation', $markdown)->assertReturned('sent');
+        $preview = $this->preview(['markdown' => $markdown]);
+        ReplyTranslator::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, 'See <strong>this</strong>'));
+        $this->send([
+            'bodyHtml'    => $preview['html'], 'aiTranslation' => ['markdown' => $markdown, 'language' => 'en'],
+            'attachments' => [['id' => encrypt($attachment->id), 'embed' => true]],
+        ]);
 
         $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
         $message = $this->paneMessage($this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url()), $reply->id);
@@ -169,23 +184,18 @@ class EmailTranslationTest extends FeatureTestCase
         // As the editor has it: filled in, its formatting its own.
         $inserted = "<p>Hi Casey,</p>\n<p>We are open from 9 to 5, Casey.</p>\n<p>Wij zijn open van 9 tot 5.</p>\n<p>Wir haben von 9 bis 17&nbsp;Uhr geöffnet.</p>";
 
-        $composer = $this->composer()->call('open', 'reply')->call('savedReply', $saved_reply->id);
-        $composer->call('previewTranslation', $inserted)->assertReturned('same');
+        $id = (string) $saved_reply->id;
+        $this->assertSame(['status' => 'same'], $this->preview(['html' => $inserted, 'savedReplyId' => $id]));
         ReplyTranslator::assertNeverPrompted();
 
         // Changed: translated.
-        $this->streamed(fn () => $composer->call('previewTranslation', '<p>We are open from 9 to 6, Casey.</p><p>Wij zijn open van 9 tot 5.</p>'));
-        $composer->assertReturned('ready');
+        $this->assertSame('ready', $this->preview(['html' => '<p>We are open from 9 to 6, Casey.</p><p>Wij zijn open van 9 tot 5.</p>', 'savedReplyId' => $id])['status']);
         $saved_reply->as_written = false;
         $saved_reply->save();
-        $this->streamed(fn () => $composer->call('previewTranslation', $inserted));
-        $composer->assertReturned('ready');
-        $saved_reply->as_written = true;
-        $saved_reply->save();
+        $this->assertSame('ready', $this->preview(['html' => $inserted, 'savedReplyId' => $id])['status']);
 
         // Sent as written, as the composer does on "same".
-        $composer->call('discardTranslation')->call('previewTranslation', $inserted)->assertReturned('same');
-        $composer->call('send', null, $inserted, true)->assertReturned(true);
+        $this->send(['bodyHtml' => $inserted, 'savedReplyId' => $id, 'asWritten' => true]);
         $this->assertStringContainsString('Wir haben von 9 bis 17', $this->sentEmailsTo('casey@customer.example.org')[0]->getBody());
     }
 
@@ -198,11 +208,10 @@ class EmailTranslationTest extends FeatureTestCase
         ReplyTranslator::fake(function () {
             throw new \RuntimeException('Service unavailable');
         });
-        $composer = $this->composer()->call('open', 'reply')
-            ->call('previewTranslation', '<p>I will look into it.</p>')->assertReturned('error')->assertSee('Send as Written');
+        $this->assertSame('error', $this->preview(['html' => '<p>I will look into it.</p>'])['status']);
         $this->assertSame(0, $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->count());
 
-        $composer->call('send', Conversation::STATUS_CLOSED, '<p>I will look into it.</p>', true)->assertReturned(true);
+        $this->send(['bodyHtml' => '<p>I will look into it.</p>', 'asWritten' => true, 'status' => Conversation::STATUS_CLOSED]);
         $reply = $this->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
         $this->assertStringContainsString('I will look into it.', $reply->body);
         $this->assertNull(Translations::get($reply, 'en'));
@@ -213,10 +222,13 @@ class EmailTranslationTest extends FeatureTestCase
     {
         $this->setCustomerLanguage('nl');
 
-        $this->composer()->call('open', 'forward')->assertSet('translating', false)->assertDontSee('data-translating', false)
-            ->call('previewTranslation', '<p>Please check this.</p>')->assertReturned('off');
-        $this->composer()->call('open', 'note')->assertSet('translating', false)->assertDontSee('conv-chat-translation', false)
-            ->call('previewTranslation', '<p>Internal</p>')->assertReturned('off');
+        ReplyTranslator::fake()->preventStrayPrompts();
+
+        // Sent as written (the composer previews a reply's translation only).
+        $this->send(['kind' => 'forward', 'to' => ['repairs@vendor.example.org'], 'bodyHtml' => '<p>Please check this.</p>']);
+        $this->send(['kind' => 'note', 'bodyHtml' => '<p>Internal</p>']);
+        $this->assertStringContainsString('Please check this.', $this->sentEmailsTo('repairs@vendor.example.org')[0]->getBody());
+        $this->assertSame('<p>Internal</p>', $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->orderBy('id', 'desc')->value('body'), 'A forward is a note too.');
         ReplyTranslator::assertNeverPrompted();
     }
 
@@ -226,12 +238,12 @@ class EmailTranslationTest extends FeatureTestCase
     public function testNotTranslatedWhenTheCustomerReadsTheAgentsLanguage()
     {
         $this->setCustomerLanguage('nl', ['en']);
-        $this->composer()->call('open', 'reply')->assertSet('translating', false);
+        $this->assertFalse($this->translated());
         $this->setCustomerLanguage('en');
         $this->assertFalse(ChatTranslation::needed($this->conversation->fresh(), $this->agent));
         $this->setCustomerLanguage(null);
         $this->assertFalse(ChatTranslation::needed($this->conversation->fresh(), $this->agent));
-        $this->composer()->call('open', 'reply')->assertSet('translating', false)->assertDontSee('data-translating', false);
+        $this->assertFalse($this->translated());
     }
 
     /**
@@ -252,7 +264,7 @@ class EmailTranslationTest extends FeatureTestCase
         Option::$cache = [];
         $this->assertFalse(ChatTranslation::needed($this->conversation->fresh(), $this->agent));
         $this->assertTrue(ChatTranslation::needed($chat, $this->agent));
-        $this->composer()->call('open', 'reply')->assertSet('translating', false);
+        $this->assertFalse($this->translated());
     }
 
     /**
@@ -276,13 +288,10 @@ class EmailTranslationTest extends FeatureTestCase
         $this->assertSame('ja', $this->conversation->customer->fresh()->language);
         config(['app.limit_user_customer_visibility' => false]);
 
-        // An open composer: a preview in the language before is dropped.
-        ReplyTranslator::fake([['translation' => '<p>調べます。</p>', 'same_language' => false, 'note' => '']]);
-        $composer = $this->composer()->call('open', 'reply');
-        $this->streamed(fn () => $composer->call('previewTranslation', '<p>I will look into it.</p>'));
-        $composer->assertSee('Will be sent in Japanese');
+        // An open composer's next preview is in it (it drops one in the language before, and reads Composer/get again).
+        $this->assertSame('Japanese', $this->composerFor($this->conversation)['translation']['name']);
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'en'])->assertJson(['status' => 'success']);
-        $composer->dispatch('customer-language-changed')->assertSet('translation', null)->assertSet('translating', false);
+        $this->assertFalse($this->translated());
 
         // Detect Automatically: none until their next message says.
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => ''])->assertJson(['status' => 'success']);
@@ -313,9 +322,8 @@ class EmailTranslationTest extends FeatureTestCase
     {
         $this->setCustomerLanguage('nl');
         ReplyTranslator::fake([['translation' => '<p>Ik zoek het voor u uit.</p>', 'same_language' => false, 'note' => '']]);
-        $composer = $this->composer()->call('open', 'reply');
-        $this->streamed(fn () => $composer->call('previewTranslation', '<p>I will look into it.</p>'));
-        $composer->call('sendTranslation', '<p>I will look into it.</p>', Conversation::STATUS_PENDING)->assertReturned('sent');
+        $preview = $this->preview(['html' => '<p>I will look into it.</p>']);
+        $this->send(['bodyHtml' => $preview['html'], 'aiTranslation' => ['html' => '<p>I will look into it.</p>', 'language' => 'en'], 'status' => Conversation::STATUS_PENDING]);
         $this->captured_mail->flush();
 
         $this->notify();

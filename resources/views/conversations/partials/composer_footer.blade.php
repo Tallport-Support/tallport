@@ -1,4 +1,4 @@
-{{-- The composers' footer (livewire/conversation-composer, livewire/new-conversation): status,
+{{-- A new conversation's footer (livewire/new-conversation): status,
      assignee, the editor menus' data and the send button: $send_label, $send_menu (status => label),
      $history (the Conversation History choice; $history_exclude, $conv_history), $is_new;
      $send_only (the chat view): just the send button, status and assignee are the toolbar's. --}}

@@ -5,13 +5,13 @@ namespace Tests\Feature;
 use App\Attachment;
 use App\Conversation;
 use App\Folder;
-use App\Livewire\ConversationComposer;
 use App\Livewire\ConversationList;
 use App\SendLog;
 use App\Thread;
 use App\User;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -21,6 +21,8 @@ use Tests\FeatureTestCase;
  */
 class ConversationAjaxEdgeCasesTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -81,11 +83,6 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         return $attachment;
     }
 
-    protected function composer(Conversation $conversation)
-    {
-        return Livewire::actingAs($this->agent)->test(ConversationComposer::class, ['conversation' => $conversation]);
-    }
-
     protected function folder($type, $mailbox = null)
     {
         return ($mailbox ?: $this->mailbox)->folders()->where('type', $type)->first();
@@ -99,24 +96,25 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $draft = $this->replyDraft($conversation);
         $this->attach($draft);
 
-        $composer = $this->composer($conversation)->call('editDraft', $draft->id)
-            ->assertSet('thread_id', $draft->id)->assertSet('mode', 'reply')
-            ->assertSet('body', '<p>Not sent yet</p>')->assertSet('to', 'casey@customer.example.org');
-
-        $this->assertSame(['notes.txt'], array_column($composer->get('attachments'), 'name'));
-        $this->assertSame(Attachment::where('thread_id', $draft->id)->value('id'), decrypt($composer->get('attachments')[0]['id']));
+        // What the composer continues (Message/get's draft).
+        $got = $this->result('Message/get', ['ids' => [(string) $draft->id], 'properties' => ['conversationId', 'draft']])['list'][0];
+        $this->assertSame((string) $conversation->id, $got['conversationId']);
+        $this->assertSame(['reply', '<p>Not sent yet</p>', 'casey@customer.example.org'], [$got['draft']['kind'], $got['draft']['body'], $got['draft']['to']]);
+        $this->assertSame(['notes.txt'], array_column($got['draft']['attachments'], 'name'));
+        $this->assertSame(Attachment::where('thread_id', $draft->id)->value('id'), decrypt($got['draft']['attachments'][0]['id']));
     }
 
     /**
-     * Only the conversation's own drafts are continued.
+     * Only drafts the user sees are continued.
      */
     public function testEditDraftProblems()
     {
-        $conversation = $this->receiveConversation();
-        $other_draft = $this->replyDraft($this->receiveConversation(['from' => 'robin@customer.example.org']));
+        $other_mailbox = $this->createMailbox();
+        $this->receiveEmail($other_mailbox, $this->makeEmail(['from' => 'robin@customer.example.org', 'to' => $other_mailbox->email]));
+        $other = Conversation::where('mailbox_id', $other_mailbox->id)->first();
+        $other_draft = $this->saveDraft($this->createAdmin(), ['mailbox_id' => $other_mailbox->id, 'conversation_id' => $other->id, 'body' => '<p>Not yours</p>'])['thread_id'];
 
-        $this->composer($conversation)->call('editDraft', 999999)->assertToasted('Thread not found', 'danger')->assertSet('thread_id', null);
-        $this->composer($conversation)->call('editDraft', $other_draft->id)->assertToasted('Thread not found', 'danger')->assertSet('thread_id', null);
+        $this->assertSame(['999999', (string) $other_draft], $this->result('Message/get', ['ids' => ['999999', (string) $other_draft], 'properties' => ['draft']])['notFound']);
     }
 
     public function testUploadWithoutAFile()
@@ -187,12 +185,6 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         Livewire::actingAs($limited)->test(ConversationList::class, ['folder' => $this->folder(Folder::TYPE_UNASSIGNED)])->call('rowStar', $not_theirs->id, true);
 
         $this->assertFalse($not_theirs->isStarredByUser($limited->id));
-    }
-
-    public function testEditingAMissingThread()
-    {
-        $this->actingAs($this->agent)->get(route('conversations.ajax_html', ['action' => 'edit_thread', 'thread_id' => 999999]))->assertNotFound();
-        $this->actingAs($this->agent)->get(route('conversations.ajax_html', ['action' => 'edit_thread']))->assertNotFound();
     }
 
     // Empty folder.
