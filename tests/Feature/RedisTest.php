@@ -123,9 +123,10 @@ class RedisTest extends FeatureTestCase
         [$conversation, $reply] = $this->queuedReply();
         $admin = $this->createAdmin();
 
-        $job = $this->systemStatus($admin)['queuedJobs'][0];
+        // The reply's job, among others queued with it (its workflow trigger), in whichever order.
+        $job = collect($this->systemStatus($admin)['queuedJobs'])->firstWhere('id', $reply->getQueuedJobId());
+        $this->assertNotNull($job, 'The reply\'s job is listed.');
         $this->assertSame('Send reply to customer', $job['name']);
-        $this->assertSame($reply->getQueuedJobId(), $job['id']);
         $this->assertStringContainsString('#'.$conversation->number, json_encode($job['details']));
         $this->assertStringContainsString('Redis', $this->systemStatusText($admin));
 
