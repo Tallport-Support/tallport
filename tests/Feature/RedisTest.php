@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\Job;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -124,14 +123,13 @@ class RedisTest extends FeatureTestCase
         [$conversation, $reply] = $this->queuedReply();
         $admin = $this->createAdmin();
 
-        Livewire::withoutLazyLoading();
-        $this->actingAs($admin)->get(route('system'))
-            ->assertOk()
-            ->assertSee('Send reply to customer')
-            ->assertSee('#'.$conversation->number)
-            ->assertSeeInOrder(['Redis', 'queue']);
+        $job = $this->systemStatus($admin)['queuedJobs'][0];
+        $this->assertSame('Send reply to customer', $job['name']);
+        $this->assertSame($reply->getQueuedJobId(), $job['id']);
+        $this->assertStringContainsString('#'.$conversation->number, json_encode($job['details']));
+        $this->assertStringContainsString('Redis', $this->systemStatusText($admin));
 
-        $this->actingAs($admin)->post(route('system.action'), ['action' => 'cancel_job', 'job_id' => $reply->getQueuedJobId()]);
+        $this->systemRun($admin, 'cancelJob', ['jobId' => $job['id']]);
 
         $this->assertNull($reply->getQueuedJobId());
     }

@@ -4,11 +4,9 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Customer;
-use App\Livewire\SystemStatus;
 use App\Search\ConversationSearch;
 use App\Search\Indexer;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
@@ -333,9 +331,9 @@ class SearchTest extends FeatureTestCase
         $this->artisan('tallport:search-index', ['--prune' => true, '--seconds' => 0])->expectsOutputToContain('Removed: 1');
 
         $admin = $this->createAdmin();
-        Livewire::withoutLazyLoading();
-        $html = Livewire::actingAs($admin)->test(SystemStatus::class)->assertSee('Search Index')->html();
-        $this->assertMatchesRegularExpression('#(MariaDB|MySQL|PostgreSQL|SQLite) \d+\.\d+#', $html, 'The database and its version.');
+        $status = $this->systemStatusText($admin);
+        $this->assertStringContainsString('Search Index', $status);
+        $this->assertMatchesRegularExpression('#(MariaDB|MySQL|PostgreSQL|SQLite) \d+\.\d+#', $status, 'The database and its version.');
     }
 
     public function testCustomerSearchMatchesEveryWord()

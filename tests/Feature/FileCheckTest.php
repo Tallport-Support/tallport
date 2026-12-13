@@ -3,16 +3,14 @@
 namespace Tests\Feature;
 
 use App\ActivityLog;
-use App\Livewire\SystemFileCheck;
 use App\Misc\FileCheck;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
- * System > Status > Files (App\Misc\FileCheck, App\Livewire\SystemFileCheck) on
+ * System > Status > Files (App\Misc\FileCheck, System/run checkFiles and deleteLeftovers) on
  * an installation in a temporary folder, with GitHub's tree of the release faked.
  */
 class FileCheckTest extends FeatureTestCase
@@ -291,15 +289,19 @@ class FileCheckTest extends FeatureTestCase
         $this->putFile('old.js', 'old');
         $this->putFile('mine.txt', 'mine');
         $this->app->instance(FileCheck::class, $this->fileCheck(['old.js' => [self::sha('old')]]));
+        $admin = $this->createAdmin();
 
-        $component = Livewire::actingAs($this->createAdmin())->test(SystemFileCheck::class)
-            ->assertSee('Check Files')->assertDontSee('Unexpected Files')
-            ->call('check')
-            ->assertSee('Unexpected Files · 2')->assertSee('Leftover')->assertSee('Delete Leftovers…')
-            ->assertSee('Changed Files · 1')->assertSee('Missing Files · 1')->assertSee('public/index.php');
+        $found = $this->systemRun($admin, 'checkFiles');
+        $this->assertSame(['mine.txt', 'old.js'], $found['files']['unexpected']);
+        $this->assertSame(['old.js'], $found['files']['leftovers']);
+        $this->assertSame(['artisan'], $found['files']['changed']);
+        $this->assertSame(['public/index.php'], $found['files']['missing']);
+        $this->assertNull($found['message']);
 
-        $component->call('deleteLeftovers')->assertSee('Leftovers deleted.')
-            ->assertSee('Unexpected Files · 1')->assertDontSee('Delete Leftovers…');
+        $found = $this->systemRun($admin, 'deleteLeftovers');
+        $this->assertSame('Leftovers deleted.', $found['message']);
+        $this->assertSame(['mine.txt'], $found['files']['unexpected']);
+        $this->assertSame([], $found['files']['leftovers']);
         $this->assertFileDoesNotExist($this->dir.'/old.js');
         $this->assertFileExists($this->dir.'/mine.txt');
 
@@ -307,7 +309,8 @@ class FileCheckTest extends FeatureTestCase
         $this->putFile('artisan', 'artisan');
         $this->putFile('public/index.php', 'index');
         unlink($this->dir.'/mine.txt');
-        $component->call('check')->assertSee('All files match the release.')->assertDontSee('Leftovers deleted.');
+        $found = $this->systemRun($admin, 'checkFiles');
+        $this->assertSame([[], [], []], [$found['files']['unexpected'], $found['files']['changed'], $found['files']['missing']]);
     }
 
     public function testCheckShowsGitHubErrors()
@@ -315,19 +318,14 @@ class FileCheckTest extends FeatureTestCase
         Http::fake(['api.github.com/*' => Http::response(['message' => 'Not Found'], 404)]);
         $this->app->instance(FileCheck::class, $this->fileCheck());
 
-        Livewire::actingAs($this->createAdmin())->test(SystemFileCheck::class)
-            ->call('check')->assertSee('Release 9.8.7 wasn&#039;t found on GitHub.', false);
+        $this->assertSame('Release 9.8.7 wasn\'t found on GitHub.', $this->systemRun($this->createAdmin(), 'checkFiles')['error']);
     }
 
     public function testOnlyAdminsCheckFiles()
     {
         $this->app->instance(FileCheck::class, $this->fileCheck());
 
-        Livewire::actingAs($this->createUser())->test(SystemFileCheck::class)->assertForbidden();
-
-        // The status page has the Files section.
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->createAdmin())->get(route('system'))->assertOk();
-        Livewire::actingAs($this->createAdmin())->test(\App\Livewire\SystemStatus::class)->assertSee('Check Files');
+        $this->assertSame(['error' => 'forbidden'], $this->systemRun($this->createUser(), 'checkFiles'));
+        $this->actingAs($this->createAdmin())->get(route('system'))->assertOk()->assertSee('data-app-system-status', false);
     }
 }

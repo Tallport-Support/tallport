@@ -52,7 +52,7 @@
         <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::settingsKeywords('modules/modules')" :href="route('modules')" :current="$settings_route == 'modules'"><x-slot:icon><x-icon.puzzle class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Modules') }}</x-fruit::sidebar-item>
         {{-- Status: what needs attention, as System Status found it last (SystemController::PROBLEM_COUNT_CACHE). --}}
         @php $settings_problems = (int) \Cache::get(App\Http\Controllers\SystemController::PROBLEM_COUNT_CACHE); @endphp
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::settingsKeywords('livewire/system-status')" :href="route('system')" :current="in_array($settings_route, ['system', 'system.tools'])" :aria-label="$settings_problems ? trans_choice('Status, 1 needs attention|Status, :count need attention', $settings_problems) : null"><x-slot:icon><x-icon.server class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Status') }}
+        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('system')" :href="route('system')" :current="in_array($settings_route, ['system', 'system.tools'])" :aria-label="$settings_problems ? trans_choice('Status, 1 needs attention|Status, :count need attention', $settings_problems) : null"><x-slot:icon><x-icon.server class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Status') }}
             @if ($settings_problems)
                 <x-slot:badge class="f-badge--warning">{{ $settings_problems }}</x-slot:badge>
             @endif

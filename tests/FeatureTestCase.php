@@ -218,6 +218,40 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * System Status as the browser draws it (System/status, App\Jmap\Types\SystemStatus).
+     */
+    protected function systemStatus($user)
+    {
+        return $this->systemCall($user, 'System/status', []);
+    }
+
+    /**
+     * What System Status says, as one text, for assertions on its words.
+     */
+    protected function systemStatusText($user)
+    {
+        return json_encode($this->systemStatus($user), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * A System Status action (System/run) as the user: its result, or ['error' => its type].
+     */
+    protected function systemRun($user, $action, array $arguments = [])
+    {
+        return $this->systemCall($user, 'System/run', ['action' => $action] + $arguments);
+    }
+
+    private function systemCall($user, $name, array $arguments)
+    {
+        [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [[$name, ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $arguments, 'c']],
+        ])->assertOk()->json('methodResponses.0');
+
+        return $answer === 'error' ? ['error' => $result['type']] : $result;
+    }
+
+    /**
      * What a conversation's page draws from (App\Misc\BrowserApp::paneData(): the API's answers): the
      * conversation (Conversation/get's object) and its messages, oldest first (Message/get's objects)
      * for its heading and history; its details (Details/get's object) for the toolbar, and its customer

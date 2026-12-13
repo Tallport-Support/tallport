@@ -1903,7 +1903,7 @@ h1.settings-toolbar__title {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
-/* System Status (livewire/system-status): Needs Attention's problems, each with its icon,
+/* System Status (js/app/system.js): Needs Attention's problems, each with its icon,
    text and fix, as in FruitUI's Settings example (Manage › Status). */
 .system-status__ok {
     display: flex;
@@ -1959,16 +1959,13 @@ h1.settings-toolbar__title {
 .system-status__check .f-icon {
     color: var(--f-success);
 }
-.system-status__attempts {
-    color: var(--f-warning);
-}
 .system-status__job-actions {
     justify-content: flex-end;
 }
 .system-status__queue {
     width: auto;
 }
-/* System Status's Files (livewire/system-file-check): each group's paths in a disclosure. */
+/* System Status's Files (js/app/system.js): each group's paths in a disclosure. */
 .system-files__group {
     align-items: flex-start;
 }

@@ -8,6 +8,7 @@ import { fruitDatePicker } from '../js/pickers.js';
 import { fruitHistory } from '../js/history.js';
 import { fruitMore } from '../js/more.js';
 import { fruitAutocomplete } from '../js/autocomplete.js';
+import { fruitCopy } from '../js/copy.js';
 
 /*
  * FruitUI's components for Preact: the markup, classes and behaviours of the Blade components, for
@@ -462,6 +463,86 @@ export function More({ showLabel = 'Show More', hideLabel = 'Show Less', class: 
       ><svg class="f-icon f-more__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </button>
   </div>`;
+}
+
+/**
+ * A modal dialog (f-dialog), shown while `open` is true; its children are its header, body and
+ * footer (f-dialog__header, __body and __footer) as in x-fruit::dialog. Closing it (Escape, a
+ * `form method="dialog"` button) calls `onClose` with its return value. `size`: medium or large.
+ */
+export function Dialog({ open = false, onClose, size = 'medium', class: extra, children, ...rest }) {
+  check('Dialog', 'size', size, ['medium', 'large']);
+  const ref = useRef();
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const dialog = ref.current;
+    const closed = () => latest.current?.(dialog.returnValue);
+    dialog.addEventListener('close', closed);
+    return () => {
+      dialog.removeEventListener('close', closed);
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (open && !dialog.open) dialog.showModal();
+    else if (!open && dialog.open) dialog.close();
+  }, [open]);
+  return html`<dialog ref=${ref} class=${classes('f-dialog', size === 'large' && 'f-dialog--large', extra)} ...${rest}>
+    ${children}
+  </dialog>`;
+}
+
+const COPY_MESSAGES = { copy: 'Copy', copied: 'Copied', failed: 'Could not copy' };
+
+/**
+ * A button that copies `value` (fruitCopy), shows Copied for a moment and announces the result;
+ * without children an icon alone, named by `messages.copy`. `messages`: copy, copied, failed.
+ */
+export function CopyButton({
+  value = '',
+  variant = 'default',
+  size = 'regular',
+  messages = {},
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('CopyButton', 'variant', variant, ['default', 'primary', 'ghost']);
+  check('CopyButton', 'size', size, ['small', 'regular', 'large']);
+  const ref = useRef();
+  useBehaviour(ref, fruitCopy);
+  const words = { ...COPY_MESSAGES, ...messages };
+  const iconOnly = children == null || children === false || children === '';
+  return html`<span
+    ref=${ref}
+    class="f-copy"
+    data-fruit-copied-message=${words.copied}
+    data-fruit-failed-message=${words.failed}
+  >
+    <button
+      type="button"
+      data-fruit-copy=${value}
+      aria-label=${iconOnly ? words.copy : undefined}
+      class=${classes(
+        'f-button',
+        variant !== 'default' && `f-button--${variant}`,
+        size !== 'regular' && `f-button--${size}`,
+        iconOnly && 'f-button--icon',
+        extra,
+      )}
+      ...${rest}
+    >
+      <svg class="f-icon f-copy__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+      </svg>
+      <svg class="f-icon f-copy__done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+      ${!iconOnly && html`<span class="f-copy__label">${children}</span><span class="f-copy__done">${words.copied}</span>`}
+    </button>
+    <span class="f-sr-only" role="status"></span>
+  </span>`;
 }
 
 /** A card (f-card): a section of related content. */

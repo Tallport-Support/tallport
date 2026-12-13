@@ -30,7 +30,7 @@ class SystemController extends Controller
      */
     public function status(Request $request)
     {
-        // The checks load after the page (App\Livewire\SystemStatus).
+        // Drawn in the browser (js/app/system.js), which asks for the checks after the page.
         return view('system/status');
     }
 
@@ -261,6 +261,8 @@ class SystemController extends Controller
         // Check new version if enabled
         $new_version_available = false;
         if (!\Config::get('app.disable_updating')) {
+            // This check's error only, not an earlier one's.
+            SystemController::$latest_version_error = '';
             $latest_version = \Cache::remember('latest_version', 15 * 60, function () {
                 try {
                     return \Updater::getVersionAvailable();
@@ -454,85 +456,13 @@ class SystemController extends Controller
         return \Helper::shellExec('nohup sh -c '.escapeshellarg($command).' > /dev/null 2>&1 &') !== false;
     }
 
-    public function action(Request $request)
-    {
-        switch ($request->action) {
-            case 'cancel_job':
-                \App\Job::findPending($request->job_id)?->cancel();
-                \Session::flash('flash_success_floating', __('Done'));
-                break;
-
-            case 'retry_job':
-                \App\Job::findPending($request->job_id)?->runNow();
-                \Session::flash('flash_success_floating', __('Done'));
-                break;
-
-            case 'delete_failed_jobs':
-                \App\FailedJob::where('queue', $request->failed_queue)->delete();
-                \Session::flash('flash_success_floating', __('Failed jobs deleted'));
-                break;
-
-            case 'retry_all_failed_jobs':
-                foreach (\App\FailedJob::pluck('id') as $failed_job_id) {
-                    \Artisan::call('queue:retry', ['id' => $failed_job_id]);
-                }
-                \Session::flash('flash_success_floating', __('Failed jobs restarted'));
-                break;
-
-            case 'retry_failed_jobs':
-                $jobs = \App\FailedJob::where('queue', $request->failed_queue)->get();
-                foreach ($jobs as $job) {
-                    \Artisan::call('queue:retry', ['id' => $job->id]);
-                }
-                \Session::flash('flash_success_floating', __('Failed jobs restarted'));
-                break;
-        }
-
-        return redirect()->route('system');
-    }
-
     /**
-     * System tools: on System Status now (Maintenance, and Fetch Now in Background Tasks).
+     * System tools: on System Status now (Maintenance, and Fetch Now in Background Tasks), its
+     * actions System/run's (App\Jmap\Types\SystemStatus).
      */
     public function tools(Request $request)
     {
         return redirect()->route('system');
-    }
-
-    /**
-     * Execute tools action.
-     *
-     * @param Request $request [description]
-     *
-     * @return [type] [description]
-     */
-    public function toolsExecute(Request $request)
-    {
-        $outputLog = new BufferedOutput();
-
-        switch ($request->action) {
-            case 'clear_cache':
-                \Artisan::call('tallport:clear-cache', [], $outputLog);
-                break;
-
-            case 'migrate_db':
-                \Artisan::call('migrate', ['--force' => true], $outputLog);
-                break;
-
-            case 'logout_users':
-                \Artisan::call('tallport:logout-users', [], $outputLog);
-                break;
-        }
-
-        $output = $outputLog->fetch();
-        unset($outputLog);
-
-        if ($output) {
-            // \Session::flash does not work after BufferedOutput; System Status shows it (Maintenance).
-            \Cache::forever('tools_execute_output', $output);
-        }
-
-        return redirect()->route('system')->withInput($request->input());
     }
 
     /**
@@ -638,33 +568,5 @@ class SystemController extends Controller
         $result = count($commands)." commands executed:\r\n".(count($commands) ? '- ' : '').implode("\r\n- ", $commands);
 
         return response($result, 200)->header('Content-Type', 'text/plain');
-    }
-
-    /**
-     * Ajax HTML.
-     * Content Security Policy header is sent via ContentSecurityPolicy middleware.
-     */
-    public function ajaxHtml(Request $request)
-    {
-        switch ($request->action) {
-            case 'job_details':
-                $job = \App\FailedJob::find($request->param);
-                if (!$job) {
-                    abort(404);
-                }
-
-                $html = '';
-                $payload = json_decode($job->payload, true);
-
-                if (!empty($payload['data']['command'])) {
-                    $html .= '<pre>'.\Helper::stripDangerousTags(print_r(unserialize($payload['data']['command'], ['allowed_classes' => false]), 1)).'</pre>';
-                }
-                
-                $html .= '<pre>'.\Helper::stripDangerousTags($job->exception).'</pre>';
-
-                return response($html);
-        }
-
-        abort(404);
     }
 }

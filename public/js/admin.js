@@ -74,69 +74,6 @@ document.addEventListener('alpine:init', function () {
 		};
 	});
 
-	// System » Status: the protocol, updating the app, checking for updates, failed jobs' details.
-	window.Alpine.data('tallportSystemStatus', function () {
-		return {
-			https: location.protocol == 'https:',
-			update: function (event) {
-				var self = this;
-				var button = event.currentTarget;
-				Tallport.confirm({message: Lang.get('messages.confirm_update'), confirm: Lang.get('messages.update'), tone: 'danger'}).then(function (ok) {
-					if (!ok) {
-						return;
-					}
-					Tallport.busy(button, true);
-					// Not to receive 'Internet connection broken' messages while updating.
-					if (typeof(poly) != 'undefined' && poly) {
-						poly.disconnect();
-					}
-					Tallport.post(laroute.route('system.ajax'), {action: 'update'}).then(function (response) {
-						if (Tallport.isSuccess(response) && response.started) {
-							// Running in the background: wait for it to finish.
-							Tallport.result(response);
-							self.waitForUpdate(button);
-						} else if (Tallport.isSuccess(response)) {
-							Tallport.result(response);
-							window.location.href = '';
-						} else {
-							Tallport.toast(response.msg || htmlDecode(Lang.get('messages.error_occurred_updating')), 'danger');
-							Tallport.busy(button, false);
-						}
-					});
-				});
-			},
-			// The background update's status every few seconds; while files are being
-			// replaced a request may fail, which only means asking again.
-			waitForUpdate: function (button) {
-				var self = this;
-				setTimeout(function () {
-					Tallport.post(laroute.route('system.ajax'), {action: 'update_status'}).then(function (response) {
-						if (!Tallport.isSuccess(response) || !response.finished) {
-							self.waitForUpdate(button);
-						} else if (response.succeeded) {
-							window.location.href = '';
-						} else {
-							Tallport.toast(htmlDecode(Lang.get('messages.error_occurred_updating')) + '\n' + (response.log || ''), 'danger');
-							Tallport.busy(button, false);
-						}
-					});
-				}, 3000);
-			},
-			checkUpdates: function (event) {
-				var button = event.currentTarget;
-				Tallport.busy(button, true);
-				Tallport.post(laroute.route('system.ajax'), {action: 'check_updates'}).then(function (response) {
-					if (Tallport.isSuccess(response) && response.new_version_available) {
-						window.location.href = '';
-						return;
-					}
-					Tallport.result(response);
-					Tallport.busy(button, false);
-				});
-			}
-		};
-	});
-
 	// Modules: activating, updating and deleting modules.
 	window.Alpine.data('tallportModules', function () {
 		// A modules.ajax request; the page reloads when it is done.

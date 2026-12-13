@@ -60,9 +60,6 @@
         "update",
         "update_status"
     ],
-    "SystemController@ajaxHtml": [
-        "job_details"
-    ],
     "UsersController@ajax": [
         "delete_user",
         "reset_password",

@@ -52,7 +52,7 @@ class BrowserAppTest extends FeatureTestCase
                 continue;
             }
             $lines = (json_decode((string) file_get_contents(resource_path('lang/'.$locale.'.json')), true) ?: []) + $fruit($locale);
-            foreach (array_merge([BrowserApp::LABELS], BrowserApp::PAGE_LABELS) as $labels) {
+            foreach (array_merge([BrowserApp::LABELS], BrowserApp::PAGE_LABELS, BrowserApp::PAGE_KEYWORDS) as $labels) {
                 foreach ($labels as $key => $text) {
                     $this->assertArrayHasKey($text, $lines, $locale.': '.$key);
                 }

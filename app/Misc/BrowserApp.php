@@ -311,6 +311,50 @@ class BrowserApp
             'response_times_help' => 'Response times count every hour, from the customer\'s first message waiting for a reply. Median: half took less.',
             'duration_d' => ':value d', 'duration_h' => ':value h', 'duration_min' => ':value min',
         ],
+        'system' => [
+            'new_version' => 'A new version is available', 'view_details' => 'View details', 'update_now' => 'Update Now',
+            'check_for_updates' => 'Check for Updates', 'update' => 'Update', 'confirm_update' => 'Please backup application files and database before you continue.',
+            'update_failed' => 'Error occurred', 'needs_attention' => 'Needs Attention', 'everything_working' => 'Everything is working.',
+            'check_again' => 'Check Again', 'update_database' => 'Update Database', 'retry_all' => 'Retry All',
+            'copy' => 'Copy', 'copied' => 'Copied', 'copy_failed' => 'Could not copy',
+            'background_tasks' => 'Background Tasks', 'not_running' => 'Not running', 'fetch_now' => 'Fetch Now…', 'cant_use_cron' => 'Can\'t use cron?',
+            'crontab_intro' => 'Make sure that you have the following line in your crontab:',
+            'web_cron' => 'Alternatively cron job can be executed by requesting the following URL every minute (this method is not recommended as some features may not work as expected, use it at your own risk)',
+            'queued_jobs' => 'Queued Jobs', 'queued_help' => 'Work waiting to run, such as emails to send. Retry runs a job now; Cancel removes it, so it never runs.',
+            'no_queued_jobs' => 'No queued jobs', 'view_log' => 'View log', 'cancel' => 'Cancel', 'retry' => 'Retry',
+            'failed_jobs' => 'Failed Jobs', 'jobs_failed' => '1 job failed|:count jobs failed',
+            'jobs_cleaned' => 'Queued and failed jobs are cleaned automatically once in a while. No need to worry or delete them manually.',
+            'failed_help' => 'Retry runs the queue\'s failed jobs again. Delete removes them for good: what they would have sent is never sent.',
+            'queue' => 'Queue', 'delete' => 'Delete', 'view_details_button' => 'View Details', 'no_failed_jobs' => 'No failed jobs',
+            'maintenance' => 'Maintenance', 'clear_cache' => 'Clear Cache', 'clear_cache_help' => 'Rebuilds cached settings and pages. Safe at any time.',
+            'db_waiting' => 'Updates are waiting to be applied.', 'db_current' => 'The database is up to date.',
+            'sign_out_everyone' => 'Sign Out Everyone', 'sign_out_help' => 'Ends every session, including yours.', 'sign_out_title' => 'Sign out everyone?',
+            'sign_out_message' => 'Everyone, including you, will need to sign in again.', 'sign_out_button' => 'Sign Out Everyone…',
+            'files' => 'Files', 'check_files' => 'Check Files', 'check_files_help' => 'Compares the installed files with release :version on GitHub.',
+            'all_files_match' => 'All files match the release.',
+            'unexpected_files' => 'Unexpected Files', 'unexpected_help' => 'Not in the release. Leftovers are unchanged files of earlier releases; they can be deleted.',
+            'changed_files' => 'Changed Files', 'changed_help' => 'Different from the release, for example edited on the server.',
+            'missing_files' => 'Missing Files', 'missing_help' => 'In the release, but not on the server.', 'leftover' => 'Leftover',
+            'delete_leftovers_title' => 'Delete leftovers?', 'delete_leftovers_message' => 'The unchanged files of earlier releases are deleted. Nothing of yours is lost.',
+            'delete_leftovers' => 'Delete Leftovers', 'delete_leftovers_button' => 'Delete Leftovers…',
+            'fetch_emails_now' => 'Fetch Emails Now', 'days' => 'Days', 'days_help' => 'How far back to look for email', 'messages' => 'Messages',
+            'unread_only' => 'Unread Only', 'all' => 'All', 'all_help' => 'All also looks at email already read in the mailbox. Email already in Tallport is skipped.',
+            'debug_output' => 'Show Debug Output', 'debug_help' => 'Adds the conversation with the mail server, for finding connection problems.',
+            'done' => 'Done', 'fetch' => 'Fetch',
+        ],
+    ];
+
+    /**
+     * What Settings' search finds a browser-drawn page by (App\Misc\Sidebar::pageKeywords()): its
+     * section titles and row names, in English.
+     */
+    const PAGE_KEYWORDS = [
+        'system' => [
+            'Needs Attention', 'Info', 'App Version', 'Date & Time', 'Timezone', 'Protocol', 'Database', 'Search Index', 'Retention',
+            'Web Server', 'PHP Version', 'Maximum Upload Size', 'Requirements', 'PHP Extensions', 'PHP Functions', 'Folders',
+            'Background Tasks', 'Can\'t use cron?', 'Queued Jobs', 'Failed Jobs', 'Maintenance', 'Clear Cache', 'Update Database',
+            'Sign Out Everyone', 'Files', 'Check Files',
+        ],
     ];
 
     /**
@@ -346,6 +390,15 @@ class BrowserApp
             'labels'          => self::pageLabels('report'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
+    }
+
+    /**
+     * System Status (js/app/system.js): its words and where updates are asked for; the status
+     * follows (System/status: some checks take a while).
+     */
+    public static function systemData()
+    {
+        return ['labels' => self::pageLabels('system'), 'ajax' => route('system.ajax')];
     }
 
     /**

@@ -364,6 +364,7 @@
     "kind": "primitive",
     "classes": ["f-dialog"],
     "blade": ["dialog"],
+    "preact": ["Dialog"],
     "uses": [],
     "contracts": {
       "dialog": {
@@ -925,6 +926,7 @@
     "kind": "primitive",
     "classes": ["f-copy"],
     "blade": ["copy-button"],
+    "preact": ["CopyButton"],
     "uses": [],
     "contracts": {
       "copy-button": {

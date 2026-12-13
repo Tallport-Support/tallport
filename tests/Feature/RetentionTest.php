@@ -285,7 +285,7 @@ class RetentionTest extends FeatureTestCase
         $this->result('Customer/set', ['update' => [(string) $customer->id => ['legalHold' => true]]], $this->admin);
         $this->assertSame($this->admin->id, (int) $customer->fresh()->retention_hold_by);
 
-        $this->actingAs($this->admin)->get(route('system'))->assertOk();
+        $this->assertArrayHasKey('sections', $this->systemStatus($this->admin));
     }
 
     public function testFilesNoRecordPointsTo()
@@ -379,7 +379,6 @@ class RetentionTest extends FeatureTestCase
         $pending = Retention::pending();
         $this->assertSame(1, $pending['count']);
         $this->assertSame($expired_at->copy()->addDays(Retention::get('retention_grace_days'))->format('Y-m-d'), $pending['next']->format('Y-m-d'));
-        \Livewire\Livewire::withoutLazyLoading();
-        \Livewire\Livewire::actingAs($this->admin)->test(\App\Livewire\SystemStatus::class)->assertSee('1 waiting, the first to be deleted on');
+        $this->assertStringContainsString('1 waiting, the first to be deleted on', $this->systemStatusText($this->admin));
     }
 }

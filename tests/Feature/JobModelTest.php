@@ -44,10 +44,10 @@ class JobModelTest extends FeatureTestCase
         $cancelled = $this->queueJob('App\Jobs\SendReplyToCustomer');
         $delayed = $this->queueJob('App\Jobs\SendReplyToCustomer');
 
-        $this->actingAs($admin)->post(route('system.action'), ['action' => 'cancel_job', 'job_id' => $cancelled->id]);
+        $this->systemRun($admin, 'cancelJob', ['jobId' => (string) $cancelled->id]);
         $this->assertNull(Job::find($cancelled->id));
 
-        $this->actingAs($admin)->post(route('system.action'), ['action' => 'retry_job', 'job_id' => $delayed->id]);
+        $this->systemRun($admin, 'retryJob', ['jobId' => (string) $delayed->id]);
         $this->assertLessThanOrEqual(time(), Job::find($delayed->id)->available_at->getTimestamp());
     }
 

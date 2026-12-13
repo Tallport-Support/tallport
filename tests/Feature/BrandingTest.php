@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Option;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -60,12 +59,11 @@ class BrandingTest extends FeatureTestCase
         // The status page caches the latest version under this key.
         \Cache::put('latest_version', '99.0.0', 15);
 
-        Livewire::withoutLazyLoading();
-        $response = $this->actingAs($this->createAdmin())->get('/system/status');
+        $admin = $this->createAdmin();
+        $this->actingAs($admin)->get('/system/status')->assertSee('A new version is available');
 
-        $response->assertSee('A new version is available');
-        $response->assertSee('href="'.config('app.tallport_url').'/releases"', false);
-        $this->assertStringNotContainsString('freescout.net/github/releases', $response->getContent());
+        $this->assertSame(['available' => '99.0.0', 'url' => config('app.tallport_url').'/releases', 'error' => null], $this->systemStatus($admin)['updates']);
+        $this->assertStringNotContainsString('freescout.net/github/releases', $this->systemStatusText($admin));
     }
 
     public function testSystemEmailsAreFromTallport()

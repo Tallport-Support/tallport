@@ -54,6 +54,15 @@ class Sidebar
     }
 
     /**
+     * What Settings' search finds a page drawn in the browser by (BrowserApp::PAGE_KEYWORDS),
+     * in the user's language.
+     */
+    public static function pageKeywords($page)
+    {
+        return mb_strtolower(implode(' · ', array_unique(array_map(fn ($text) => __($text), BrowserApp::PAGE_KEYWORDS[$page]))));
+    }
+
+    /**
      * Lucide icons of folder types.
      */
     const FOLDER_ICONS = [

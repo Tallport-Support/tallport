@@ -6,7 +6,6 @@ use App\Conversation;
 use App\Incoming\RawSources;
 use App\Thread;
 use Illuminate\Filesystem\Filesystem;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -253,7 +252,6 @@ class ReceiveMailTest extends FeatureTestCase
         \App\Misc\Helper::$pcre_jit_available = true;
         $this->assertSame(1, \App\Conversation::count());
 
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->createAdmin())->get(route('system'))->assertOk()->assertDontSee('PCRE JIT');
+        $this->assertStringNotContainsString('PCRE JIT', $this->systemStatusText($this->createAdmin()));
     }
 }

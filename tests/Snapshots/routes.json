@@ -3012,43 +3012,9 @@
         "methods": [
             "POST"
         ],
-        "uri": "system/action",
-        "name": "system.action",
-        "action": "SystemController@action",
-        "middleware": [
-            "web",
-            "auth",
-            "roles",
-            "can:operate"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
         "uri": "system/ajax",
         "name": "system.ajax",
         "action": "SystemController@ajax",
-        "middleware": [
-            "web",
-            "auth",
-            "roles",
-            "can:operate"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "GET"
-        ],
-        "uri": "system/ajax-html/{action}/{param?}",
-        "name": "system.ajax_html",
-        "action": "SystemController@ajaxHtml",
         "middleware": [
             "web",
             "auth",
@@ -3097,23 +3063,6 @@
         "uri": "system/tools",
         "name": "system.tools",
         "action": "SystemController@tools",
-        "middleware": [
-            "web",
-            "auth",
-            "roles",
-            "can:operate"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "system/tools",
-        "name": "system.tools.action",
-        "action": "SystemController@toolsExecute",
         "middleware": [
             "web",
             "auth",

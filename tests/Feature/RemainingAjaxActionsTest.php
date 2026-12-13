@@ -279,12 +279,12 @@ class RemainingAjaxActionsTest extends FeatureTestCase
 
         $this->assertTrue($this->postAjax($this->admin, '/system/ajax', ['action' => 'check_updates'])->json()['new_version_available']);
         $this->assertSame('99.0.0', \Cache::get('latest_version'));
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get(route('system'))->assertSee('update-trigger', false)->assertDontSee('Background commands restart');
+        $status = $this->systemStatus($this->admin);
+        $this->assertSame('99.0.0', $status['updates']['available']);
+        $this->assertNull($status['justUpdated']);
 
         \Option::set('app_updated_at', time() - 60);
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get(route('system'))->assertSee('Background commands restart within a minute or two.');
+        $this->assertStringEndsWith('Background commands restart within a minute or two.', $this->systemStatus($this->admin)['justUpdated']);
     }
 
     /**

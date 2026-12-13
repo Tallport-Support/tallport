@@ -4,13 +4,11 @@ namespace Tests\Feature;
 
 use App\Attachment;
 use App\Conversation;
-use App\Livewire\SystemStatus;
 use App\Misc\AttachmentImages;
 use App\Thread;
 use App\User;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -273,12 +271,14 @@ class AttachmentImagesTest extends FeatureTestCase
         $admin = $this->createUser(['role' => User::ROLE_ADMIN]);
 
         $this->fakeConverter();
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($admin)->test(SystemStatus::class)->assertSee('HEIC Images')->assertSee('Converted on the server');
+        $status = $this->systemStatusText($admin);
+        $this->assertStringContainsString('HEIC Images', $status);
+        $this->assertStringContainsString('Converted on the server', $status);
 
         $this->fakeConverter(false);
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($admin)->test(SystemStatus::class)->assertSee('HEIC Images')->assertDontSee('Converted on the server');
+        $status = $this->systemStatusText($admin);
+        $this->assertStringContainsString('HEIC Images', $status);
+        $this->assertStringNotContainsString('Converted on the server', $status);
         $this->assertSame('', AttachmentImages::converter());
     }
 }

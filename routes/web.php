@@ -255,10 +255,7 @@ Route::post('/modules/ajax', ['uses' => 'ModulesController@ajax', 'laroute' => t
 // System
 Route::get('/system/status', ['uses' => 'SystemController@status', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system');
 Route::get('/system/tools', ['uses' => 'SystemController@tools', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.tools');
-Route::post('/system/tools', ['uses' => 'SystemController@toolsExecute', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.tools.action');
 Route::post('/system/ajax', ['uses' => 'SystemController@ajax', 'laroute' => true, 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.ajax');
-Route::post('/system/action', ['uses' => 'SystemController@action', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.action');
-Route::get('/system/ajax-html/{action}/{param?}', ['uses' => 'SystemController@ajaxHtml', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.ajax_html');
 
 // Uploads
 Route::post('/uploads/upload', ['uses' => 'SecureController@upload', 'laroute' => true])->middleware('throttle:100,1')->name('uploads.upload');

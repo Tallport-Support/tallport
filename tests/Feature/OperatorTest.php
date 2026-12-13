@@ -2,10 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\SystemStatus;
 use App\Option;
 use App\User;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -57,13 +55,16 @@ class OperatorTest extends FeatureTestCase
         $this->assertFalse($this->admin->can('operate'));
         $this->assertTrue($operator->can('operate'));
 
-        foreach ([route('modules'), route('modules.module', ['alias' => 'none']), route('system'), route('system.tools'), route('logs.app'), route('system.ajax_html', ['action' => 'job_details', 'param' => 1])] as $url) {
+        foreach ([route('modules'), route('modules.module', ['alias' => 'none']), route('system'), route('system.tools'), route('logs.app')] as $url) {
             $this->actingAs($this->admin)->get($url)->assertForbidden();
         }
-        foreach ([route('modules.ajax'), route('system.ajax'), route('system.action'), route('system.tools.action')] as $url) {
+        foreach ([route('modules.ajax'), route('system.ajax')] as $url) {
             $this->postForm($this->admin, $url, ['action' => 'clear_cache'])->assertForbidden();
         }
-        Livewire::actingAs($this->admin)->test(SystemStatus::class)->call('fetchNow')->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->systemStatus($this->admin));
+        foreach (array_keys(\App\Jmap\Types\SystemStatus::RUNS) as $action) {
+            $this->assertSame(['error' => 'forbidden'], $this->systemRun($this->admin, $action), $action);
+        }
 
         $this->actingAs($operator)->get(route('system'))->assertOk();
         $this->actingAs($operator)->get(route('modules'))->assertOk();

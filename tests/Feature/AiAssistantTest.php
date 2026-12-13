@@ -804,14 +804,12 @@ class AiAssistantTest extends FeatureTestCase
         };
 
         $this->assertCount(2, $workers());
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get('/system/status')->assertDontSee('queue:work (AI)');
+        $this->assertStringNotContainsString('queue:work (AI)', $this->systemStatusText($this->admin));
 
         $this->configureAi();
         $this->assertCount(3, $workers());
         $this->assertStringContainsString("queue:work 'database_ai' --queue='ai,".\Helper::getWorkerIdentifier(\App\Console\Kernel::AI_WORKER)."'", $workers()[2]);
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get('/system/status')->assertSee('queue:work (AI)');
+        $this->assertStringContainsString('queue:work (AI)', $this->systemStatusText($this->admin));
     }
 
     // The earlier assistant's data.

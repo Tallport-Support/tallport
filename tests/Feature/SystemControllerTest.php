@@ -127,14 +127,15 @@ class SystemControllerTest extends FeatureTestCase
         $server = $_SERVER;
         $_SERVER['HTTP_CF_RAY'] = '8a1b2c3d4e5f6a7b-AMS';
         try {
-            \Livewire\Livewire::withoutLazyLoading();
-            $this->actingAs($this->admin)->withServerVariables(['REMOTE_ADDR' => '162.158.1.20', 'HTTP_CF_CONNECTING_IP' => '203.0.113.9'])
-                ->get(route('system'))->assertOk()->assertSee('Visitor IPs Detected')->assertSee('Rocket Loader')
-                ->assertDontSee('#103-cloudflare', false);
+            $this->withServerVariables(['REMOTE_ADDR' => '162.158.1.20', 'HTTP_CF_CONNECTING_IP' => '203.0.113.9']);
+            $status = $this->systemStatusText($this->admin);
+            $this->assertStringContainsString('Visitor IPs Detected', $status);
+            $this->assertStringContainsString('Rocket Loader', $status);
 
-            \Livewire\Livewire::withoutLazyLoading();
-            $this->actingAs($this->admin)->withServerVariables(['REMOTE_ADDR' => '198.51.100.4', 'HTTP_CF_CONNECTING_IP' => '203.0.113.9'])
-                ->get(route('system'))->assertOk()->assertSee('Visitor IPs Unknown')->assertDontSee('Rocket Loader');
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.4', 'HTTP_CF_CONNECTING_IP' => '203.0.113.9']);
+            $status = $this->systemStatusText($this->admin);
+            $this->assertStringContainsString('Visitor IPs Unknown', $status);
+            $this->assertStringNotContainsString('Rocket Loader', $status);
         } finally {
             $_SERVER = $server;
         }
@@ -375,8 +376,7 @@ class SystemControllerTest extends FeatureTestCase
             'reserved_at' => null, 'available_at' => time() + 3600, 'created_at' => time(),
         ]);
 
-        $this->postForm($this->admin, route('system.action'), ['action' => 'retry_job', 'job_id' => $job_id])
-            ->assertRedirect(route('system'))->assertSessionHas('flash_success_floating', 'Done');
+        $this->assertSame('Done', $this->systemRun($this->admin, 'retryJob', ['jobId' => (string) $job_id])['message']);
 
         $available_at = \DB::table('jobs')->where('id', $job_id)->value('available_at');
         $this->assertTrue(is_numeric($available_at), 'A Unix time, as the queue expects: '.$available_at);
@@ -395,8 +395,7 @@ class SystemControllerTest extends FeatureTestCase
         ]);
 
         $started = microtime(true);
-        $this->postForm($this->admin, route('system.action'), ['action' => 'retry_job', 'job_id' => $job_id])
-            ->assertRedirect(route('system'));
+        $this->systemRun($this->admin, 'retryJob', ['jobId' => (string) $job_id]);
 
         $this->assertLessThan(1, microtime(true) - $started);
     }
@@ -416,29 +415,25 @@ class SystemControllerTest extends FeatureTestCase
         $emails = $failed('emails');
         $default = $failed('default');
 
-        $this->postForm($this->admin, route('system.action'), ['action' => 'retry_failed_jobs', 'failed_queue' => 'emails'])
-            ->assertRedirect(route('system'))->assertSessionHas('flash_success_floating', 'Failed jobs restarted');
+        $this->assertSame('Failed jobs restarted', $this->systemRun($this->admin, 'retryFailedJobs', ['queue' => 'emails'])['message']);
 
         $this->assertFalse(\DB::table('failed_jobs')->where('id', $emails)->exists());
         $this->assertTrue(\DB::table('failed_jobs')->where('id', $default)->exists());
     }
 
     /**
-     * Maintenance's tools run their commands; what a command prints is kept for the page.
+     * Maintenance's tools run their commands and answer with what the command printed.
      */
     public function testToolsRunTheirCommands()
     {
-        $this->postForm($this->admin, route('system.tools.action'), ['action' => 'migrate_db'])
-            ->assertRedirect(route('system'));
+        $this->systemRun($this->admin, 'migrateDb');
         $this->assertStringContainsString('--force', collect(\Tests\Support\StubCommand::$calls)->firstWhere('name', 'migrate')['arguments']);
 
-        $this->postForm($this->admin, route('system.tools.action'), ['action' => 'logout_users']);
+        $this->systemRun($this->admin, 'logoutUsers');
         $this->assertCommandCalled('tallport:logout-users');
-        $this->assertNull(\Cache::get('tools_execute_output'));
 
         $this->commandPrinting('tallport:clear-cache', 'Cache cleared');
-        $this->postForm($this->admin, route('system.tools.action'), ['action' => 'clear_cache']);
-        $this->assertSame('Cache cleared', trim(\Cache::get('tools_execute_output')));
+        $this->assertSame('Cache cleared', trim($this->systemRun($this->admin, 'clearCache')['output']));
     }
 
     // Ajax.
@@ -476,7 +471,9 @@ class SystemControllerTest extends FeatureTestCase
     public function testUnknownActions()
     {
         $this->assertSame('Unknown action', $this->postAjax($this->admin, route('system.ajax'), ['action' => 'no_such_action'])->json()['msg']);
-        $this->actingAs($this->admin)->get(route('system.ajax_html', ['action' => 'job_details', 'param' => 999999]))->assertStatus(404);
-        $this->actingAs($this->admin)->get(route('system.ajax_html', ['action' => 'no_such_action']))->assertStatus(404);
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'noSuchAction'));
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'clearCache', ['days' => 3]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'retryJob', ['jobId' => '1; drop']));
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'jobDetails', ['jobId' => '999999']));
     }
 }

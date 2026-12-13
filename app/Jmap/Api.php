@@ -56,6 +56,8 @@ class Api
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
         'Report/run'           => [Types\Reports::class, 'run', Session::TALLPORT],
+        'System/status'        => [Types\SystemStatus::class, 'status', Session::TALLPORT],
+        'System/run'           => [Types\SystemStatus::class, 'run', Session::TALLPORT],
     ];
 
     protected $user;

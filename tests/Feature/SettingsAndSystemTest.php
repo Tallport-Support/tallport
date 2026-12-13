@@ -2,10 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\SystemStatus;
 use App\Option;
 use App\SendLog;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -169,19 +167,20 @@ class SettingsAndSystemTest extends FeatureTestCase
 
     public function testSystemStatusChecksLoadAfterThePage()
     {
-        // The page shows a placeholder; the checks (running commands and more) load after it.
+        // The page brings the browser its words; the checks (running commands and more) come from System/status after it.
         $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('lazy-placeholder', false)->assertDontSee('tallport:fetch-emails');
+            ->assertSee('data-app-system-status', false)->assertSee('Background Tasks')->assertDontSee('tallport:fetch-emails')
+            // Settings' search finds it by its sections and rows.
+            ->assertSee('data-search="'.e(\App\Misc\Sidebar::pageKeywords('system')).'"', false);
+        $this->assertStringContainsString('clear cache', \App\Misc\Sidebar::pageKeywords('system'));
 
         // Fetching is listed while a mailbox is fetched.
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->admin)->test(SystemStatus::class)->assertDontSee('tallport:fetch-emails');
+        $this->assertStringNotContainsString('tallport:fetch-emails', $this->systemStatusText($this->admin));
         $this->createMailbox([], ['in_protocol' => \App\Mailbox::IN_PROTOCOL_IMAP, 'in_server' => 'imap.example.org', 'in_port' => 993, 'in_username' => 'support', 'in_password' => 'secret']);
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->admin)->test(SystemStatus::class)->assertSee('tallport:fetch-emails');
+        $fetch = collect($this->systemStatus($this->admin)['tasks'])->firstWhere('fetchNow', true);
+        $this->assertStringEndsWith('tallport:fetch-emails', $fetch['help']);
 
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->createUser())->test(SystemStatus::class)->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->systemStatus($this->createUser()));
     }
 
     public function testFailedJobsCanBeInspectedAndDeleted()
@@ -194,18 +193,18 @@ class SettingsAndSystemTest extends FeatureTestCase
             'failed_at'  => now(),
         ]);
 
-        // The status page calls it out at the top; its details open in a dialog.
-        Livewire::withoutLazyLoading();
-        $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSeeInOrder(['Needs Attention', '1 job failed', 'Retry All', 'Failed Jobs'])
-            ->assertSee('data-fruit-dialog-url', false)
-            ->assertSee(route('system.ajax_html', ['action' => 'job_details', 'param' => $job_id]), false);
+        // The status page calls it out at the top, with Retry All; its details open in a dialog.
+        $status = $this->systemStatus($this->admin);
+        $problem = collect($status['problems'])->firstWhere('key', 'failed_jobs');
+        $this->assertSame(['1 job failed', 'retryAllFailedJobs'], [$problem['text'], $problem['action']]);
+        $this->assertSame([(string) $job_id], array_column($status['failedJobs'], 'id'));
+        $this->assertSame(['emails'], $status['failedQueues']);
 
-        $this->actingAs($this->admin)->get('/system/ajax-html/job_details/'.$job_id)
-            ->assertStatus(200)->assertSee('Connection refused');
+        $details = $this->systemRun($this->admin, 'jobDetails', ['jobId' => (string) $job_id]);
+        $this->assertSame('Connection refused', $details['exception']);
+        $this->assertSame('placeholder', $details['command']);
 
-        $this->postForm($this->admin, '/system/action', ['action' => 'delete_failed_jobs', 'failed_queue' => 'emails'])
-            ->assertRedirect(route('system'));
+        $this->assertSame('Failed jobs deleted', $this->systemRun($this->admin, 'deleteFailedJobs', ['queue' => 'emails'])['message']);
         $this->assertFalse(\DB::table('failed_jobs')->where('id', $job_id)->exists());
     }
 
@@ -213,13 +212,14 @@ class SettingsAndSystemTest extends FeatureTestCase
     {
         // Tools are Status's Maintenance now.
         $this->actingAs($this->admin)->get(route('system.tools'))->assertRedirect(route('system'));
-        $this->postForm($this->admin, '/system/tools', ['action' => 'clear_cache'])->assertRedirect(route('system'));
+        $this->systemRun($this->admin, 'clearCache');
         $this->assertCommandCalled('tallport:clear-cache');
 
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($this->admin)->test(SystemStatus::class)
-            ->assertSeeInOrder(['Requirements', 'Background Tasks', 'Maintenance', 'Clear Cache', 'Update Database', 'Sign Out Everyone…'])
-            ->call('fetchNow', 2, false, true);
+        $this->actingAs($this->admin)->get(route('system'))->assertOk()
+            ->assertSee('Maintenance')->assertSee('Clear Cache')->assertSee('Sign Out Everyone…');
+        $this->systemRun($this->admin, 'fetchEmails', ['days' => 2, 'unseen' => false, 'debug' => true]);
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'fetchEmails', ['days' => 0]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'fetchEmails', ['unseen' => 'no']));
         $fetch = collect(\Tests\Support\StubCommand::$calls)->firstWhere('name', 'tallport:fetch-emails');
         $this->assertStringContainsString('--days=2', $fetch['arguments']);
         $this->assertStringContainsString('--unseen=0', $fetch['arguments']);
@@ -246,7 +246,7 @@ class SettingsAndSystemTest extends FeatureTestCase
             ->assertSee('f-badge--warning', false)->assertSee(route('logs'), false);
 
         // Retry All: the failed jobs again.
-        $this->postForm($this->admin, '/system/action', ['action' => 'retry_all_failed_jobs'])->assertRedirect(route('system'));
+        $this->systemRun($this->admin, 'retryAllFailedJobs');
         $this->assertFalse(\DB::table('failed_jobs')->where('id', $failed_id)->exists());
     }
 

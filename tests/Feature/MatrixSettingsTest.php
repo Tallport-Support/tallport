@@ -209,9 +209,10 @@ class MatrixSettingsTest extends FeatureTestCase
         $identity = MatrixMailbox::create(['mailbox_id' => $mailbox->id, 'active_mailbox_id' => $mailbox->id,
             'homeserver' => 'https://matrix.example.org', 'user_id' => '@support:example.org', 'user_hash' => hash('sha256', '@support:example.org'),
             'device_id' => 'OLD', 'status' => 'ready', 'credentials' => ['access_token' => 'private-access-token']]);
-        Livewire::withoutLazyLoading();
-        Livewire::actingAs($admin)->test(\App\Livewire\SystemStatus::class)
-            ->assertSee($identity->user_id)->assertSee('Last successful sync')->assertDontSee('private-access-token');
+        $status = $this->systemStatusText($admin);
+        $this->assertStringContainsString($identity->user_id, $status);
+        $this->assertStringContainsString('Last successful sync', $status);
+        $this->assertStringNotContainsString('private-access-token', $status);
         $account = Account::create($identity->user_id, 'OLD');
         CryptoRecord::write($identity->id, 'account', 'device', $account->export());
         CryptoRecord::write($identity->id, 'inbound', 'received', ['session_key' => 'kept']);
