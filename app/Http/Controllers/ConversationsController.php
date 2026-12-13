@@ -441,9 +441,12 @@ class ConversationsController extends Controller
         // Create conversation from thread
         $thread = null;
         $attachments = [];
+        // Discarded, it goes back to the conversation it's made from.
+        $back = null;
         if (!empty($request->from_thread_id)) {
             $orig_thread = Thread::find($request->from_thread_id);
             if ($orig_thread && auth()->user()->can('view', $orig_thread->conversation)) {
+                $back = route('conversations.view', ['id' => $orig_thread->conversation_id]);
                 $subject = $orig_thread->conversation->subject;
                 $subject = preg_replace('/^Fwd:/i', 'Re: ', $subject);
 
@@ -494,15 +497,20 @@ class ConversationsController extends Controller
 
         $conversation->subject = $subject;
 
+        // What it starts with (public/js/app/new.js): from a forwarded message, its sender.
+        $prefill = array_filter([
+            'to'          => array_values($to) ?: ($thread && $thread->to ? array_values($thread->getToArray()) : []),
+            'subject'     => $subject,
+            'body'        => $thread ? \Helper::stripDangerousTags((string) $thread->body) : '',
+            'attachments' => array_values(array_map(fn ($attachment) => \App\Jmap\Types\Messages::composerAttachment($attachment, (bool) $attachment->embedded), array_filter($attachments))),
+        ]);
+
         return view('conversations/create', [
             'conversation' => $conversation,
-            'thread'       => $thread,
             'mailbox'      => $mailbox,
             'folder'       => $folder,
-            'folders'      => $mailbox->getAssesibleFolders(),
-            'to'           => $to,
-            'from_aliases' => $mailbox->getAliases(true, true),
-            'attachments'  => $attachments,
+            'prefill'      => $prefill,
+            'back'         => $back,
         ]);
     }
 

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Misc\Noreply;
-use Livewire\Livewire;
 use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
@@ -56,13 +55,8 @@ class NoreplyTest extends FeatureTestCase
         $this->receiveEmail($mailbox, $this->makeEmail(['from' => 'Shop <no-reply@shop.example>', 'to' => $mailbox->email, 'subject' => 'Your order']));
         $conversation = Conversation::where('mailbox_id', $mailbox->id)->first();
 
-        // The reply composer warns about the address (public/js/app/composer.js, from Address/get).
+        // The composers warn about the address (public/js/app/composer.js and new.js, from Address/get).
         $this->assertSame([true, false], array_column($this->result('Address/get', ['ids' => ['no-reply@shop.example', 'casey@customer.example.org']], $agent)['list'], 'isNoreply'));
-        $new = new Conversation();
-        $new->mailbox = $mailbox;
-        Livewire::actingAs($agent)->test(\App\Livewire\NewConversation::class, ['conversation' => $new, 'mailbox' => $mailbox])
-            ->set('to', 'no-reply@shop.example')
-            ->assertSee('<strong>no-reply@shop.example</strong> looks like an address that does not read replies.', false);
 
         // Mail Settings also write the environment file: a temporary one.
         $env_dir = sys_get_temp_dir().'/tallport-env-'.uniqid();

@@ -9,13 +9,14 @@ use App\Misc\DeliveryReports;
 use App\Misc\Noreply;
 
 /**
- * Email addresses as the composer shows them (an address is its own ID): the customer's name,
- * whether it reads replies (App\Misc\Noreply) and an email to it that failed (App\Misc\DeliveryReports),
- * and customers' addresses matching what the user types (query, filter: text).
+ * Email addresses as the composer shows them (an address is its own ID): the customer (customerId)
+ * and their name, whether it reads replies (App\Misc\Noreply) and an email to it that failed
+ * (App\Misc\DeliveryReports), and customers' addresses matching what the user types (query, filter:
+ * text).
  */
 class Addresses extends Type
 {
-    const PROPERTIES = ['id', 'name', 'isNoreply', 'deliveryWarning'];
+    const PROPERTIES = ['id', 'customerId', 'name', 'isNoreply', 'deliveryWarning'];
 
     /**
      * Suggestions at most.
@@ -32,10 +33,12 @@ class Addresses extends Type
         foreach ($ids as $email) {
             $customer = trim($email) !== '' ? Customer::getByEmail($email) : null;
             $flagged_key = \App\Email::sanitizeEmail(trim($email));
+            // Only a customer the user may see.
+            $customer = $customer && $this->user->can('view', $customer) ? $customer : null;
             $objects[$email] = [
                 'id'              => $email,
-                // Only a customer the user may see.
-                'name'            => $customer && $this->user->can('view', $customer) && $customer->getFullName() !== '' ? $customer->getFullName() : null,
+                'customerId'      => $customer ? (string) $customer->id : null,
+                'name'            => $customer && $customer->getFullName() !== '' ? $customer->getFullName() : null,
                 'isNoreply'       => (bool) Noreply::isNoreply($email),
                 'deliveryWarning' => $flagged_key && isset($flagged[$flagged_key]) ? DeliveryReports::warningText($email, $flagged[$flagged_key]) : null,
             ];

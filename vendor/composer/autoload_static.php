@@ -1108,7 +1108,6 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Livewire\\ConversationList' => __DIR__ . '/../..' . '/app/Livewire/ConversationList.php',
         'App\\Livewire\\MatrixSettings' => __DIR__ . '/../..' . '/app/Livewire/MatrixSettings.php',
         'App\\Livewire\\ModuleUpdates' => __DIR__ . '/../..' . '/app/Livewire/ModuleUpdates.php',
-        'App\\Livewire\\NewConversation' => __DIR__ . '/../..' . '/app/Livewire/NewConversation.php',
         'App\\Livewire\\PasswordGate' => __DIR__ . '/../..' . '/app/Livewire/PasswordGate.php',
         'App\\Livewire\\ReportResults' => __DIR__ . '/../..' . '/app/Livewire/ReportResults.php',
         'App\\Livewire\\RetentionPreview' => __DIR__ . '/../..' . '/app/Livewire/RetentionPreview.php',

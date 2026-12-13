@@ -29,6 +29,7 @@ class Api
         'Details/get'          => [Types\Details::class, 'get', Session::TALLPORT],
         'Details/set'          => [Types\Details::class, 'set', Session::TALLPORT],
         'Customer/get'         => [Types\Customers::class, 'get', Session::TALLPORT],
+        'Customer/query'       => [Types\Customers::class, 'query', Session::TALLPORT],
         'Address/get'          => [Types\Addresses::class, 'get', Session::TALLPORT],
         'Address/query'        => [Types\Addresses::class, 'query', Session::TALLPORT],
         'Message/get'          => [Types\Messages::class, 'get', Session::TALLPORT],

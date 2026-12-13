@@ -77,21 +77,42 @@ export function ensureDetails(id, { force = false } = {}) {
  */
 function calls(conversation) {
     const customerId = conversation.customer.id || null;
-    const list = [['Details/get', { ids: [conversation.id] }, 'd']];
-    if (customerId) {
-        list.push(['Customer/get', { ids: [customerId] }, 'cu']);
-        list.push(['Conversation/query', {
+    // This one may be among them.
+    return [['Details/get', { ids: [conversation.id] }, 'd']].concat(customerId ? customerCalls(customerId, conversation.mailboxId, PREVIOUS + 1) : []);
+}
+
+/** A customer, and their conversations in a mailbox (the first of them). */
+function customerCalls(customerId, mailboxId, limit) {
+    return [
+        ['Customer/get', { ids: [customerId] }, 'cu'],
+        ['Conversation/query', {
             filter: { operator: 'AND', conditions: [
-                { customerId, mailboxId: conversation.mailboxId, state: STATE_PUBLISHED },
+                { customerId, mailboxId, state: STATE_PUBLISHED },
                 { operator: 'NOT', conditions: [{ status: STATUS_SPAM }] },
             ] },
             sort: [{ property: 'createdAt', isAscending: false }],
-            limit: PREVIOUS + 1,
+            limit,
             calculateTotal: true,
-        }, 'pq']);
-        list.push(['Conversation/get', { '#ids': ref('pq', 'Conversation/query', '/ids') }, 'pg']);
+        }, 'pq'],
+        ['Conversation/get', { '#ids': ref('pq', 'Conversation/query', '/ids') }, 'pg'],
+    ];
+}
+
+/**
+ * A customer's card without a conversation of theirs (a new conversation's): the customer, and their
+ * conversations in the mailbox ({ ids, total }).
+ */
+export async function customerCard(customerId, mailboxId) {
+    const responses = await api(customerCalls(String(customerId), String(mailboxId), PREVIOUS));
+    const customer = result(responses, 'cu').list[0];
+    if (!customer) {
+        return null;
     }
-    return list;
+    customers.set(customer.id, customer);
+    store.put(result(responses, 'pg').list);
+    const query = result(responses, 'pq');
+    changed();
+    return { ids: query.ids, total: query.total };
 }
 
 async function fetchDetails(conversation) {

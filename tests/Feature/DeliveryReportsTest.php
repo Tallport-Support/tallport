@@ -4,10 +4,8 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Email;
-use App\Livewire\NewConversation;
 use App\SendLog;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
@@ -260,16 +258,12 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->captured_mail->flush();
         $warning = 'An email to sam.taylor@customer.example.org failed on '.date('M j, Y').': The address does not exist.';
 
-        // The composer's recipients checked (public/js/app/composer.js, from Address/get).
+        // The composers' recipients checked (public/js/app/composer.js and new.js, from Address/get).
         $warning_for = fn ($address) => $this->result('Address/get', ['ids' => [$address]])['list'][0]['deliveryWarning'];
         $this->assertSame($warning, $warning_for('sam.taylor@customer.example.org'));
         $this->assertNull($warning_for('casey@customer.example.org'));
         $this->sendFromComposer($conversation, ['bodyHtml' => '<p>It is on its way.</p>']);
         $this->assertCount(1, $this->sentEmailsTo('sam.taylor@customer.example.org'));
-        $new = new Conversation();
-        $new->mailbox = $this->mailbox;
-        Livewire::actingAs($this->agent)->test(NewConversation::class, ['conversation' => $new, 'mailbox' => $this->mailbox])
-            ->set('cc', 'sam.taylor@customer.example.org')->assertSee($warning);
 
         // An agent without access to the customer can't clear it.
         config(['app.limit_user_customer_visibility' => true]);

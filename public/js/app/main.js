@@ -10,11 +10,13 @@ import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
 import * as navigate from './navigate.js';
+import { NewConversation, NewCustomer } from './new.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
- * conversation beside it with its toolbar and customer; others open in place (navigate.js).
+ * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
+ * new conversation (new.js).
  */
 
 let mounted = null;
@@ -131,8 +133,11 @@ function mountPane() {
     aheadSoon();
 }
 
-/** A part of the page drawn here (the toolbars and the customer), on each page that has its element. */
-function mountPart(selector, component) {
+/**
+ * A part of the page drawn here (the toolbars and the customer, a new conversation), on each page
+ * that has its element; with start, the app's lists and conversations kept current too.
+ */
+function mountPart(selector, component, start = true) {
     const host = document.querySelector(selector);
     const was = parts.get(selector);
     if (was && was !== host) {
@@ -142,7 +147,9 @@ function mountPart(selector, component) {
     if (!host || host === was) {
         return;
     }
-    once();
+    if (start) {
+        once();
+    }
     host.textContent = '';
     render(html`<${component} />`, host);
     parts.set(selector, host);
@@ -160,6 +167,8 @@ function mountAll() {
     mountPart('[data-app-list-toolbar]', ListToolbar);
     mountPart('[data-app-toolbar]', Toolbar);
     mountPart('[data-app-inspector]', Inspector);
+    mountPart('[data-app-new]', NewConversation, false);
+    mountPart('[data-app-new-customer]', NewCustomer, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

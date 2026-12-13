@@ -19,6 +19,9 @@ use App\SavedReply;
  * goes to and comes from, the status and assignee it leaves by default and the choices, the
  * formatting allowed, the reply's translation, AI drafts, saved replies and articles to insert.
  * Read when the composer opens: not synced, so there is no Composer/changes.
+ *
+ * A new conversation's composer is "new-" and its mailbox's ID; a draft conversation's (a new one
+ * saved) is its ID, with the draft as written (draft).
  */
 class Composers extends Type
 {
@@ -26,7 +29,7 @@ class Composers extends Type
         'id', 'mailboxId', 'chat', 'chatUnavailable', 'to', 'toDefault', 'toLabel', 'cc', 'from', 'fromDefault',
         'status', 'assigneeId', 'statuses', 'assignees', 'markdown', 'formats', 'translation', 'aiDrafts', 'aiLanguage',
         'handoverDraft', 'savedReplies', 'canSaveReplies', 'template', 'articles', 'attachmentPhrases', 'customerName',
-        'history',
+        'history', 'draft',
     ];
 
     public function get(array $arguments)
@@ -39,9 +42,14 @@ class Composers extends Type
 
         $objects = [];
         foreach ($found as $conversation) {
-            // A draft conversation is written on its own page (conversations/create).
-            if ($conversation->state != Conversation::STATE_DRAFT) {
-                $objects[$conversation->id] = $this->object($conversation);
+            $objects[$conversation->id] = $conversation->state == Conversation::STATE_DRAFT
+                ? $this->newObject($conversation->mailbox, $conversation)
+                : $this->object($conversation);
+        }
+        foreach ($ids as $id) {
+            $mailbox = preg_match('/^new-(\d+)$/', $id, $match) ? Mailbox::find((int) $match[1]) : null;
+            if ($mailbox && $this->user->can('view', $mailbox)) {
+                $objects[$id] = $this->newObject($mailbox);
             }
         }
 
@@ -71,27 +79,6 @@ class Composers extends Type
             $from[] = ['email' => $email != $mailbox->email ? (string) $email : '', 'name' => $name ? $email.' ('.$name.')' : (string) $email];
         }
         $from_default = $page['from_alias'] && $page['from_alias'] != $mailbox->email ? (string) $page['from_alias'] : '';
-
-        $statuses = [];
-        foreach (Conversation::getStatusesWithNames([Conversation::STATUS_SPAM]) as $status => $name) {
-            $statuses[] = ['id' => (int) $status, 'name' => $name];
-        }
-        $assignees = [];
-        foreach ($mailbox->usersAssignable() as $assignee) {
-            if ($assignee->id != $user->id) {
-                $assignees[] = ['id' => (string) $assignee->id, 'name' => $assignee->getFullName()];
-            }
-        }
-
-        $saved_replies = SavedReply::forEditor($mailbox, $user);
-        $path = [];
-        foreach ($saved_replies as $i => $item) {
-            $path = array_slice($path, 0, $item['depth']);
-            $saved_replies[$i]['path'] = implode(' › ', $path);
-            if ($item['category']) {
-                $path[] = $item['name'];
-            }
-        }
 
         $history = [];
         foreach (Conversation::$email_history_codes as $code) {
@@ -125,8 +112,8 @@ class Composers extends Type
             // A reply's: the user's preference (a chat's leaves it as it is).
             'status'            => $conversation->hasChannel() ? (int) $conversation->status : $user->replyStatus(),
             'assigneeId'        => $this->assignee($conversation),
-            'statuses'          => $statuses,
-            'assignees'         => $assignees,
+            'statuses'          => self::statuses(),
+            'assignees'         => $this->assignees($mailbox),
             'markdown'          => (bool) $user->markdown_replies,
             // A reply's formatting (null: all); a note has all.
             'formats'           => $conversation->editorFormats(),
@@ -135,14 +122,140 @@ class Composers extends Type
             'aiLanguage'        => AiSettings::language($mailbox, $user),
             // The AI agent's draft for the team (App\Ai\ChatAgent::handoverDraft()).
             'handoverDraft'     => $ai_drafts ? ChatAgent::handoverDraft($conversation, $user) : null,
-            'savedReplies'      => $saved_replies,
+            'savedReplies'      => $this->savedReplies($mailbox),
             'canSaveReplies'    => SavedReply::canManage($user, $mailbox),
             'template'          => (bool) SavedReply::template($mailbox->id),
             'articles'          => KnowledgeBaseController::forEditor($mailbox->id),
             'attachmentPhrases' => AttachmentsController::reminderPhrases(),
             'customerName'      => $customer ? $customer->getFullName(true) : '',
             'history'           => $history,
+            'draft'             => null,
         ];
+    }
+
+    /**
+     * A new conversation's composer in a mailbox, or a draft conversation's with its draft: its
+     * addresses, the status and assignee it starts with, all formatting, saved replies and articles.
+     */
+    protected function newObject(Mailbox $mailbox, ?Conversation $draft = null)
+    {
+        $user = $this->user;
+        $from = [];
+        $aliases = $mailbox->getAliases(true, true);
+        foreach (count($aliases) > 1 ? $aliases : [] as $email => $name) {
+            $from[] = ['email' => $email != $mailbox->email ? (string) $email : '', 'name' => $name ? $email.' ('.$name.')' : (string) $email];
+        }
+        $replying = in_array($mailbox->ticket_assignee, [Mailbox::TICKET_ASSIGNEE_REPLYING, Mailbox::TICKET_ASSIGNEE_REPLYING_UNASSIGNED]);
+
+        return [
+            'id'                => $draft ? (string) $draft->id : 'new-'.$mailbox->id,
+            'mailboxId'         => (string) $mailbox->id,
+            'chat'              => false,
+            'chatUnavailable'   => null,
+            'to'                => [],
+            'toDefault'         => '',
+            'toLabel'           => '',
+            'cc'                => [],
+            'from'              => $from,
+            'fromDefault'       => '',
+            'status'            => $user->replyStatus(),
+            'assigneeId'        => $replying ? (string) $user->id : ($draft && $draft->user_id ? (string) $draft->user_id : null),
+            'statuses'          => self::statuses(),
+            'assignees'         => $this->assignees($mailbox),
+            'markdown'          => (bool) $user->markdown_replies,
+            'formats'           => null,
+            'translation'       => null,
+            'aiDrafts'          => false,
+            'aiLanguage'        => AiSettings::language($mailbox, $user),
+            'handoverDraft'     => null,
+            'savedReplies'      => $this->savedReplies($mailbox),
+            'canSaveReplies'    => SavedReply::canManage($user, $mailbox),
+            'template'          => false,
+            'articles'          => KnowledgeBaseController::forEditor($mailbox->id),
+            'attachmentPhrases' => AttachmentsController::reminderPhrases(),
+            'customerName'      => '',
+            'history'           => [],
+            'draft'             => $draft ? $this->draft($draft, $mailbox) : null,
+        ];
+    }
+
+    /**
+     * A draft conversation as written: its draft (id), number, type (email or phone), subject,
+     * addresses, a phone conversation's customer (name, phone, email), text and files, and who
+     * started it when someone else did (author).
+     */
+    protected function draft(Conversation $conversation, Mailbox $mailbox)
+    {
+        $thread = $conversation->threads()->with('attachments')->orderBy('id')->first();
+        $customer = $conversation->customer;
+        $phone = $conversation->type == Conversation::TYPE_PHONE;
+        // Before the To field was kept with the message, it was the conversation's customer_email.
+        $to = $thread && $thread->to ? $thread->getToArray() : Conversation::sanitizeEmails($conversation->customer_email);
+        $last_phone = $customer ? array_last($customer->getPhones()) : null;
+        $author = $conversation->created_by_user_id != $this->user->id ? $conversation->created_by_user : null;
+
+        return [
+            'id'          => $thread ? (string) $thread->id : null,
+            'number'      => (int) $conversation->number,
+            'type'        => $phone ? 'phone' : 'email',
+            'subject'     => (string) $conversation->subject,
+            'to'          => $phone ? [] : array_values($to),
+            'cc'          => array_values($conversation->getCcArray()),
+            'bcc'         => array_values($conversation->getBccArray()),
+            'from'        => $thread && $thread->from && $thread->from != $mailbox->email ? (string) $thread->from : '',
+            'customerId'  => $customer ? (string) $customer->id : null,
+            'name'        => $phone && $customer ? (string) $customer->getFullName() : '',
+            'phone'       => $phone && !empty($last_phone['value']) ? (string) $last_phone['value'] : '',
+            'email'       => $phone ? (string) ($conversation->customer_email ?: ($customer ? $customer->getMainEmail() : '')) : '',
+            // As written (bodyHtml is as it shows): Markdown, or HTML.
+            'body'        => $thread ? ($thread->body_markdown ?? \Helper::stripDangerousTags((string) $thread->body)) : '',
+            'markdown'    => $thread && $thread->body_markdown !== null,
+            'attachments' => $thread ? $thread->attachments->map(fn ($attachment) => Messages::composerAttachment($attachment, (bool) $attachment->embedded))->values()->all() : [],
+            'author'      => $author ? $author->getFullName() : null,
+        ];
+    }
+
+    protected static function statuses()
+    {
+        $statuses = [];
+        foreach (Conversation::getStatusesWithNames([Conversation::STATUS_SPAM]) as $status => $name) {
+            $statuses[] = ['id' => (int) $status, 'name' => $name];
+        }
+
+        return $statuses;
+    }
+
+    /**
+     * Who else it may be assigned to (the composer adds the user).
+     */
+    protected function assignees(Mailbox $mailbox)
+    {
+        $assignees = [];
+        foreach ($mailbox->usersAssignable() as $assignee) {
+            if ($assignee->id != $this->user->id) {
+                $assignees[] = ['id' => (string) $assignee->id, 'name' => $assignee->getFullName()];
+            }
+        }
+
+        return $assignees;
+    }
+
+    /**
+     * The mailbox's saved replies as the editor lists them, each with its categories (path).
+     */
+    protected function savedReplies(Mailbox $mailbox)
+    {
+        $saved_replies = SavedReply::forEditor($mailbox, $this->user);
+        $path = [];
+        foreach ($saved_replies as $i => $item) {
+            $path = array_slice($path, 0, $item['depth']);
+            $saved_replies[$i]['path'] = implode(' › ', $path);
+            if ($item['category']) {
+                $path[] = $item['name'];
+            }
+        }
+
+        return $saved_replies;
     }
 
     /**

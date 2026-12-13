@@ -287,7 +287,11 @@ class ConversationPageDataTest extends FeatureTestCase
 
         $page = $this->actingAs($this->agent)->get($conversation->url());
 
-        $page->assertOk()->assertViewIs('conversations.create')->assertSee('new-conversation', false);
+        $page->assertOk()->assertViewIs('conversations.create');
+        $data = $this->newData($page);
+        $this->assertSame(['Unfinished', ['robin@customer.example.org']], [$data['composer']['draft']['subject'], $data['composer']['draft']['to']]);
+        $this->assertNull($data['prefill']);
+        $this->assertSame(\App\Misc\Sidebar::folderUrl($conversation->folder, $this->mailbox->id), $data['back']);
     }
 
     public function testOpenedFromANotificationReadsJustThatOne()
@@ -315,11 +319,11 @@ class ConversationPageDataTest extends FeatureTestCase
     {
         $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?subject=+Hello+&to=robin@customer.example.org,not-an-email,pat@customer.example.org&body='.urlencode('<p>Hi</p><script>alert(1)</script>'));
 
-        $response->assertOk();
-        $this->assertSame(['robin@customer.example.org' => 'robin@customer.example.org', 'pat@customer.example.org' => 'pat@customer.example.org'], $response->viewData('to'));
-        $this->assertSame('Hello', $response->viewData('conversation')->subject);
-        $this->assertStringContainsString('<p>Hi</p>', $response->viewData('thread')->body);
-        $this->assertStringNotContainsString('<script', $response->viewData('thread')->body);
+        $prefill = $this->newData($response->assertOk())['prefill'];
+        $this->assertSame(['robin@customer.example.org', 'pat@customer.example.org'], $prefill['to']);
+        $this->assertSame('Hello', $prefill['subject']);
+        $this->assertStringContainsString('<p>Hi</p>', $prefill['body']);
+        $this->assertStringNotContainsString('<script', $prefill['body']);
     }
 
     public function testNewConversationFromAForwardedThread()
@@ -332,11 +336,13 @@ class ConversationPageDataTest extends FeatureTestCase
 
         $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
 
-        $response->assertOk();
-        $this->assertMatchesRegularExpression('/^Re:\s+Broken lamp$/', $response->viewData('conversation')->subject);
-        $this->assertSame(['robin@customer.example.org'], $response->viewData('thread')->getToArray());
-        $this->assertStringContainsString('My lamp is broken.', $response->viewData('thread')->body);
-        $this->assertSame([], $response->viewData('attachments'));
+        $data = $this->newData($response->assertOk());
+        $this->assertMatchesRegularExpression('/^Re:\s+Broken lamp$/', $data['prefill']['subject']);
+        $this->assertSame(['robin@customer.example.org'], $data['prefill']['to']);
+        $this->assertStringContainsString('My lamp is broken.', $data['prefill']['body']);
+        $this->assertArrayNotHasKey('attachments', $data['prefill']);
+        // Discarded, back to the conversation it's made from.
+        $this->assertSame(route('conversations.view', ['id' => $conversation->id]), $data['back']);
     }
 
     /**
@@ -350,11 +356,9 @@ class ConversationPageDataTest extends FeatureTestCase
 
         $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
 
-        $response->assertOk()->assertSee('notes.txt');
-        $this->assertTrue((bool) $response->viewData('thread')->has_attachments);
-        $copies = $response->viewData('attachments');
-        $this->assertCount(1, $copies);
-        $this->assertNull($copies[0]->thread_id, 'A copy, not yet on a thread.');
+        $copies = $this->newData($response->assertOk())['prefill']['attachments'];
+        $this->assertSame(['notes.txt'], array_column($copies, 'name'));
+        $this->assertNull(Attachment::find(decrypt($copies[0]['id']))->thread_id, 'A copy, not yet on a thread.');
         $this->assertSame(2, Attachment::where('file_name', 'notes.txt')->count());
     }
 
@@ -366,9 +370,9 @@ class ConversationPageDataTest extends FeatureTestCase
 
         $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
 
-        $response->assertOk();
-        $this->assertNull($response->viewData('thread'));
-        $this->assertSame('', $response->viewData('conversation')->subject);
+        $data = $this->newData($response->assertOk());
+        $this->assertNull($data['prefill']);
+        $this->assertSame(\App\Misc\Sidebar::folderUrl(null, $this->mailbox->id), $data['back']);
     }
 
     // Clone.

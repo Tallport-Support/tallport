@@ -82,11 +82,11 @@ class ConversationComposerTest extends FeatureTestCase
         $this->assertSame(Conversation::$email_history_codes, array_column($composer['history'], 'code'));
         $this->assertSame('Casey Customer', $composer['customerName']);
 
-        // Only for who sees the conversation, and not for a new one (written on its own page).
+        // Only for who sees the conversation; a new one's (a draft conversation) is written with its draft.
         $this->assertNull($this->composer($this->createUser()));
         $this->conversation->state = Conversation::STATE_DRAFT;
         $this->conversation->save();
-        $this->assertNull($this->composer());
+        $this->assertSame('email', $this->composer()['draft']['type']);
     }
 
     public function testUnavailableChatAllowsOnlyANote()

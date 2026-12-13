@@ -126,16 +126,7 @@
         "name": "assignee_list.item_append",
         "arguments": 1,
         "files": [
-            "resources/views/conversations/partials/bulk_actions.blade.php",
-            "resources/views/conversations/partials/composer_footer.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "assignee_list.option_attrs",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/composer_footer.blade.php"
+            "resources/views/conversations/partials/bulk_actions.blade.php"
         ]
     },
     {
@@ -280,62 +271,6 @@
     },
     {
         "type": "action",
-        "name": "conv_editor.editor_toolbar_prepend",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/partials/composer_footer.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.after_prev_convs",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.append_send_dropdown",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/partials/composer_footer.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.before_prev_convs",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.create_form.after_subject",
-        "arguments": 3,
-        "files": [
-            "resources/views/livewire/new-conversation.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.create_form.before_subject",
-        "arguments": 3,
-        "files": [
-            "resources/views/livewire/new-conversation.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.create_form.subject_append",
-        "arguments": 0,
-        "files": [
-            "resources/views/livewire/new-conversation.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.created_by_customer",
         "arguments": 3,
         "files": [
@@ -380,14 +315,6 @@
     },
     {
         "type": "action",
-        "name": "conversation.customer.menu",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.customer_replied",
         "arguments": 3,
         "files": [
@@ -419,14 +346,6 @@
         "arguments": 1,
         "files": [
             "app/Observers/ConversationObserver.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.editor_extras",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/partials/composer_editor.blade.php"
         ]
     },
     {
@@ -480,22 +399,6 @@
     },
     {
         "type": "action",
-        "name": "conversation.new.conv_switch_buttons",
-        "arguments": 0,
-        "files": [
-            "resources/views/livewire/new-conversation.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.new.customer_sidebar",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/new-conversation.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.note_added",
         "arguments": 2,
         "files": [
@@ -511,14 +414,6 @@
         "arguments": 2,
         "files": [
             "app/Misc/ConversationActionButtons.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.prepend_send_dropdown",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/partials/composer_footer.blade.php"
         ]
     },
     {
@@ -945,14 +840,6 @@
         "arguments": 1,
         "files": [
             "app/Http/Controllers/CustomersController.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "customer_profile.menu",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/partials/customer_sidebar.blade.php"
         ]
     },
     {
@@ -1952,14 +1839,6 @@
         "arguments": 2,
         "files": [
             "app/Modules/Module.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "new_conversation_form.after",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/create.blade.php"
         ]
     },
     {

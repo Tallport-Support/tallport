@@ -53,7 +53,7 @@ export function Inspector() {
     return html`<div id="conv-layout-customer" aria-busy=${current_ ? undefined : 'true'}>
         ${customer && html`<div class="conv-customer-block">
             <${CustomerMenu} customer=${customer} conversation=${conversation} />
-            <${Snippet} customer=${customer} conversation=${conversation} details=${details} />
+            <${Snippet} customer=${customer} mainEmail=${conversation.customer.email} details=${details} />
         </div>`}
         ${customer && current_.previous.ids.length > 0 && html`<${Previous} customer=${customer} previous=${current_.previous} />`}
         <${Attachments} conversation=${conversation} />
@@ -62,14 +62,30 @@ export function Inspector() {
     </div>`;
 }
 
-/** Edit Profile, Change Customer (not for a channel's conversation), images from other servers hidden again. */
+/**
+ * A customer's card without a conversation of theirs open (a new conversation's, new.js): them, and
+ * their other conversations in the mailbox (details.js customerCard()).
+ */
+export function CustomerCard({ customerId, email, previous }) {
+    const customer = customerOf(customerId);
+    if (!customer) {
+        return null;
+    }
+    return html`<div class="conv-customer-block">
+            <${CustomerMenu} customer=${customer} conversation=${null} />
+            <${Snippet} customer=${customer} mainEmail=${email} details=${null} />
+        </div>
+        ${previous.ids.length > 0 && html`<${Previous} customer=${customer} previous=${previous} />`}`;
+}
+
+/** Edit Profile, Change Customer (a conversation's, not a channel's), images from other servers hidden again. */
 function CustomerMenu({ customer, conversation }) {
-    const query = new URLSearchParams({ folder_id: view.value.folderId || '', conversation_id: conversation.id }).toString();
+    const query = conversation ? new URLSearchParams({ folder_id: view.value.folderId || '', conversation_id: conversation.id }).toString() : '';
     return html`<${Menu} title=${label('settings')} class="customer-trigger"
         trigger=${html`<${Icon} name="settings" />`}
         triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('settings') }}>
         <${MenuLink} href=${url('customer', { id: customer.id })}>${label('edit_profile')}<//>
-        ${!conversation.channel && html`<${MenuLink} href=${url('ajax_html', { action: 'change_customer' }) + '?' + query} data-fruit-dialog-url="" data-fruit-dialog-title=${label('change_customer')}>${label('change_customer')}<//>`}
+        ${conversation && !conversation.channel && html`<${MenuLink} href=${url('ajax_html', { action: 'change_customer' }) + '?' + query} data-fruit-dialog-url="" data-fruit-dialog-title=${label('change_customer')}>${label('change_customer')}<//>`}
         ${customer.showsExternalImages && html`<${MenuItem} class="external-images-block" data-customer-id=${customer.id}>${label('hide_external_images')}<//>`}
     <//>`;
 }
@@ -80,8 +96,7 @@ function Detail({ icon, name, class: extra, title, children }) {
 }
 
 /** The customer at a glance: photo, name and tags, then their details (as in FruitUI's Support example inspector). */
-function Snippet({ customer, conversation, details }) {
-    const mainEmail = conversation.customer.email;
+function Snippet({ customer, mainEmail, details }) {
     const emails = customer.emails.slice().sort((a, b) => (a.email === mainEmail ? 0 : 1) - (b.email === mainEmail ? 0 : 1));
     const names = appConfig().language_names || {};
     const translated = details && details.isTranslated;

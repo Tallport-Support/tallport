@@ -304,9 +304,9 @@ class AllMailboxesTest extends FeatureTestCase
             return json_decode($match[1], true)['new_conversation_mailbox_id'];
         };
         $this->assertSame((string) $first->id, $new_in());
-        $this->get(route('conversations.create', ['mailbox_id' => $other->id]))->assertOk()
-            ->assertSee('id="new-mailbox"', false)->assertSee($this->support->name.' · '.$this->support->email)->assertSee($this->sales->name.' · '.$this->sales->email)
-            ->assertSee('<option value="'.$other->id.'" selected>', false);
+        $data = $this->newData($this->get(route('conversations.create', ['mailbox_id' => $other->id]))->assertOk());
+        $this->assertSame((string) $other->id, $data['composer']['mailboxId']);
+        $this->assertEqualsCanonicalizing([(string) $this->support->id, (string) $this->sales->id], array_column($data['mailboxes'], 'id'));
         $this->assertSame((string) $other->id, $new_in());
 
         // Muted: the row's bell-slash, and its name for screen readers.

@@ -3,14 +3,13 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Livewire\NewConversation;
 use App\Mailbox;
 use App\Misc\MailProviders;
 use App\Option;
 use App\SendLog;
 use App\Thread;
-use Livewire\Livewire;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Tests\Concerns\CallsJmap;
 use Tests\Concerns\FakesMailProviders;
 use Tests\FeatureTestCase;
 
@@ -21,6 +20,7 @@ use Tests\FeatureTestCase;
  */
 class MailProvidersTest extends FeatureTestCase
 {
+    use CallsJmap;
     use FakesMailProviders;
 
     const SES_ID = '010001a2b3c4d5e6-11111111-2222-3333-4444-555555555555-000000';
@@ -169,11 +169,10 @@ class MailProvidersTest extends FeatureTestCase
     public function testReplyToAnAgentStartedConversationThreads()
     {
         $this->useMailProvider($this->mailbox, Mailbox::OUT_METHOD_POSTMARK, ['postmark_token' => 'pm-token']);
-        $new = new Conversation();
-        $new->mailbox = $this->mailbox;
-        Livewire::actingAs($this->agent)->test(NewConversation::class, ['conversation' => $new, 'mailbox' => $this->mailbox])
-            ->set('to', 'casey@customer.example.org')->set('subject', 'Your order')->set('body', '<p>It ships today.</p>')
-            ->call('send')->assertRedirect();
+        $this->assertNotNull($this->result('Message/send', ['send' => ['m' => [
+            'kind' => 'new', 'mailboxId' => (string) $this->mailbox->id, 'to' => ['casey@customer.example.org'], 'subject' => 'Your order',
+            'bodyHtml' => '<p>It ships today.</p>', 'submissionKey' => (string) \Illuminate\Support\Str::uuid(), 'status' => Conversation::STATUS_ACTIVE,
+        ]]])['sent']);
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
         $this->assertCount(1, $this->provider_requests);
 

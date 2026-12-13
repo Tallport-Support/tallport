@@ -3,6 +3,8 @@
 namespace App\Jmap\Types;
 
 use App\Customer;
+use App\Jmap\MethodError;
+use App\Jmap\Session;
 use App\Misc\DeliveryReports;
 
 /**
@@ -10,7 +12,8 @@ use App\Misc\DeliveryReports;
  * channels they write from, their emails (each with a delivery problem when emails to it failed,
  * App\Misc\DeliveryReports), phones, websites and social profiles, where they are, notes, the
  * language replies to them are translated into and those they read besides (languages), their
- * Nostr devices by name, and whether images from other servers show in their emails.
+ * Nostr devices by name, and whether images from other servers show in their emails. Those whose
+ * name matches what the user types (query, filter: text) are a phone conversation's customer.
  */
 class Customers extends Type
 {
@@ -19,6 +22,11 @@ class Customers extends Type
         'websites', 'socialProfiles', 'location', 'address', 'zip', 'notes', 'language', 'languages', 'nostrDevices',
         'showsExternalImages',
     ];
+
+    /**
+     * Suggestions at most.
+     */
+    const QUERY_LIMIT = 20;
 
     public function get(array $arguments)
     {
@@ -33,6 +41,38 @@ class Customers extends Type
         }
 
         return $this->found($objects, $ids, $properties, (new Conversations($this->user))->state());
+    }
+
+    /**
+     * Customers whose name matches the text (two characters at least), as the customer search finds
+     * them.
+     */
+    public function query(array $arguments)
+    {
+        $filter = $arguments['filter'] ?? null;
+        $limit = $arguments['limit'] ?? self::QUERY_LIMIT;
+        if (!is_array($filter) || !is_string($filter['text'] ?? null) || count($filter) != 1) {
+            throw new MethodError('unsupportedFilter', 'Customers are queried by text.');
+        }
+        if (!is_int($limit) || $limit < 0) {
+            throw new MethodError('invalidArguments', 'limit is a positive number.');
+        }
+        $text = trim($filter['text']);
+        $ids = [];
+        if (mb_strlen($text) >= 2) {
+            $data = app(\App\Http\Controllers\CustomersController::class)
+                ->ajaxSearch(new \Illuminate\Http\Request(['q' => $text, 'search_by' => 'name', 'use_id' => 1]))
+                ->getData(true);
+            $ids = array_values(array_unique(array_filter(array_map('strval', array_column($data['results'] ?? [], 'id')))));
+        }
+
+        return [
+            'accountId'           => Session::ACCOUNT_ID,
+            'queryState'          => (new Conversations($this->user))->state(),
+            'canCalculateChanges' => false,
+            'position'            => 0,
+            'ids'                 => array_slice($ids, 0, min($limit, self::QUERY_LIMIT)),
+        ];
     }
 
     protected function object(Customer $customer)

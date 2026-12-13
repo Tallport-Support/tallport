@@ -134,8 +134,8 @@ abstract class FeatureTestCase extends TestCase
 
     /**
      * Send a reply, note, forward or new conversation as the composers do
-     * (App\Misc\ConversationReplies, which the API's Message/send and
-     * NewConversation call with their fields).
+     * (App\Misc\ConversationReplies, which the API's Message/send calls
+     * with their fields).
      *
      * @return array The result: status, msg, thread_id, redirect_url, …
      */
@@ -240,6 +240,31 @@ abstract class FeatureTestCase extends TestCase
             'messages'     => $results['g0']['list'],
             'details'      => $results['d']['list'][0],
             'customer'     => $results['cu']['list'][0] ?? null,
+        ];
+    }
+
+    /**
+     * What a new conversation's page gives the browser (App\Misc\BrowserApp::newData()): its
+     * composer (a draft's with the draft), the mailboxes, what it starts with and where it goes back.
+     */
+    protected function newData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-new-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has a new conversation.'
+        );
+        $data = json_decode($match[1], true);
+        $results = [];
+        foreach ($data['methodResponses'] as [$name, $result, $id]) {
+            $this->assertNotSame('error', $name, $id.': '.json_encode($result));
+            $results[$id] = $result;
+        }
+
+        return [
+            'composer'  => $results['composer']['list'][0] ?? null,
+            'mailboxes' => $results['mailboxes']['list'],
+            'prefill'   => $data['prefill'],
+            'back'      => $data['back'],
         ];
     }
 

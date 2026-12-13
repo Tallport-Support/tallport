@@ -76,7 +76,7 @@ function useContext(conversation) {
 
 const urls = () => appConfig().urls;
 const csrf = () => (window.Tallport && Tallport.csrf ? Tallport.csrf() : '');
-const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+export const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = (Math.random() * 16) | 0;
     return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
 }));
@@ -86,11 +86,14 @@ const textOf = value => {
     return (div.textContent || '').trim();
 };
 /** Visually empty content (<p></p>) counts as empty, images do not. */
-const hasText = (value, markdown) => (markdown ? String(value || '').trim() !== '' : textOf(value) !== '' || /<img\b/i.test(value || ''));
+export const hasText = (value, markdown) => (markdown ? String(value || '').trim() !== '' : textOf(value) !== '' || /<img\b/i.test(value || ''));
 const field = () => document.getElementById('body');
 const editorValue = () => (field() ? field().value : '');
 const setEditor = (text, markdown) => window.dispatchEvent(new CustomEvent('fruit-editor-set', { detail: { target: 'body', html: text, markdown: markdown ?? text } }));
 const insertEditor = (text, markdown) => window.dispatchEvent(new CustomEvent('fruit-editor-insert', { detail: { target: 'body', html: text, markdown: markdown ?? undefined } }));
+/** An uploaded image in the text: where the editor asked (insert), else at the cursor. */
+export const embedImage = (url, name, insert) => (insert ? insert(url, name)
+    : insertEditor('<img src="' + url + '" alt="' + name.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';') + '">'));
 const focusEditor = atEnd => window.editorFocus && window.editorFocus('body', atEnd);
 
 /** Once the editor drawn for this composer state has started (content sent before then is lost). */
@@ -123,6 +126,50 @@ function size(bytes) {
 }
 
 /** Simple Markdown (paragraphs, lists, bold, italic) as HTML, escaped: an AI draft's. */
+/** A file uploaded for a composer: { url, attachment } (the file as the composer holds it, if kept), or null when refused (said). */
+export async function uploadFile(file, attach) {
+    const data = new FormData();
+    data.append('file', file);
+    data.append('attach', attach ? 1 : 0);
+    const response = await post(urls().upload, data);
+    if (!window.Tallport.isSuccess(response) || !response.url) {
+        window.Tallport.result(response);
+        return null;
+    }
+    return {
+        url: response.url,
+        attachment: response.attachment_id ? { id: String(response.attachment_id), name: file.name, size: file.size, url: response.url, embed: !attach } : null,
+    };
+}
+
+/** Text mentioning an attachment (the mailbox's phrases), with none attached: sent anyway? */
+export function confirmAttachments(text, { markdown, attachments, phrases }) {
+    if (attachments.some(attachment => !attachment.embed)) {
+        return Promise.resolve(true);
+    }
+    const plain = (markdown ? text : textOf(text)).toLowerCase();
+    const phrase = (phrases || []).find(item => item && plain.indexOf(item.toLowerCase()) !== -1);
+    if (!phrase) {
+        return Promise.resolve(true);
+    }
+    return confirm({ title: label('attachment_reminder', { phrase: '“' + phrase + '”' }), confirm: label('send_anyway') });
+}
+
+/** A composer's files (not those in the text) and those still uploading. */
+export function AttachmentList({ attachments, uploading, remove }) {
+    const files = attachments.filter(attachment => !attachment.embed);
+    return [
+        files.length ? html`<ul class="conv-composer__attachments">
+            ${files.map(attachment => html`<li class="attachment-loaded" key=${attachment.id}>
+                <a href=${attachment.url} target="_blank">${attachment.name}</a>
+                <span class="f-muted"> (${size(attachment.size)})</span>
+                <button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label=${label('remove') + ': ' + attachment.name} title=${label('remove')} onClick=${() => remove(attachment.id)}><${Icon} name="x" aria-hidden="true" /></button>
+            </li>`)}
+        </ul>` : null,
+        uploading.length ? html`<ul class="conv-composer__uploading">${uploading.map(name => html`<li><${Spinner} /> <span>${name}</span></li>`)}</ul>` : null,
+    ];
+}
+
 export function markdownToHtml(text) {
     let out = '';
     let paragraph = [];
@@ -727,25 +774,17 @@ function ComposerFor({ conversation, context, chat }) {
         if (!attach && (file.type || '').indexOf('image/') !== 0) {
             attach = true;
         }
-        const data = new FormData();
-        data.append('file', file);
-        data.append('attach', attach ? 1 : 0);
         setUploading(list => list.concat([file.name]));
         try {
-            const response = await post(urls().upload, data);
-            if (!window.Tallport.isSuccess(response) || !response.url) {
-                window.Tallport.result(response);
+            const uploaded = await uploadFile(file, attach);
+            if (!uploaded) {
                 return;
             }
             if (!attach) {
-                if (insert) {
-                    insert(response.url, file.name);
-                } else {
-                    insertEditor('<img src="' + response.url + '" alt="' + file.name.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';') + '">');
-                }
+                embedImage(uploaded.url, file.name, insert);
             }
-            if (response.attachment_id) {
-                addAttachments([{ id: response.attachment_id, name: file.name, size: file.size, url: response.url, embed: !attach }]);
+            if (uploaded.attachment) {
+                addAttachments([uploaded.attachment]);
             }
         } finally {
             setUploading(list => {
@@ -759,15 +798,8 @@ function ComposerFor({ conversation, context, chat }) {
     /** Text mentioning an attachment, with none attached: sent anyway? */
     const attachmentReminder = text => {
         const current = formRef.current;
-        if (current.mode === 'note' || current.attachments.some(attachment => !attachment.embed)) {
-            return Promise.resolve(true);
-        }
-        const plain = (current.markdown ? text : textOf(text)).toLowerCase();
-        const phrase = (context.attachmentPhrases || []).find(item => item && plain.indexOf(item.toLowerCase()) !== -1);
-        if (!phrase) {
-            return Promise.resolve(true);
-        }
-        return confirm({ title: label('attachment_reminder', { phrase: '“' + phrase + '”' }), confirm: label('send_anyway') });
+        return current.mode === 'note' ? Promise.resolve(true)
+            : confirmAttachments(text, { markdown: current.markdown, attachments: current.attachments, phrases: context.attachmentPhrases });
     };
 
     /** Send (with a status from the send menu), after the uploads and the attachment reminder. */
@@ -1096,17 +1128,10 @@ function ComposerFor({ conversation, context, chat }) {
                         focusEditor();
                     }}
                     send=${sendPreview} />` : null}
-                ${form.attachments.some(attachment => !attachment.embed) ? html`<ul class="conv-composer__attachments">
-                    ${form.attachments.filter(attachment => !attachment.embed).map(attachment => html`<li class="attachment-loaded" key=${attachment.id}>
-                        <a href=${attachment.url} target="_blank">${attachment.name}</a>
-                        <span class="f-muted"> (${size(attachment.size)})</span>
-                        <button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label=${label('remove') + ': ' + attachment.name} title=${label('remove')} onClick=${() => {
-                            update(current => ({ attachments: current.attachments.filter(one => one.id !== attachment.id) }));
-                            dirty.current = true;
-                        }}><${Icon} name="x" aria-hidden="true" /></button>
-                    </li>`)}
-                </ul>` : null}
-                ${uploading.length ? html`<ul class="conv-composer__uploading">${uploading.map(name => html`<li><${Spinner} /> <span>${name}</span></li>`)}</ul>` : null}
+                <${AttachmentList} attachments=${form.attachments} uploading=${uploading} remove=${id => {
+                    update(current => ({ attachments: current.attachments.filter(one => one.id !== id) }));
+                    dirty.current = true;
+                }} />
                 <div class="conv-reply-body" ref=${reply} key=${editorKey} data-editor=${form.editor} aria-busy=${!Editor ? 'true' : undefined}
                     data-template-text=${form.templateText ?? undefined} data-template-pending=${form.templatePending ? '' : undefined}>
                     ${Editor ? html`<${Editor}
@@ -1137,7 +1162,7 @@ function ComposerFor({ conversation, context, chat }) {
 }
 
 /** The addresses written in a token field, one per line. */
-function tokens(value) {
+export function tokens(value) {
     return String(value || '').split('\n').map(item => item.trim()).filter(Boolean);
 }
 
@@ -1162,7 +1187,7 @@ function switchToNote(name, onSwitch) {
 }
 
 /** A toast for what was sent, with its Undo while there's time. */
-function showToast(answer) {
+export function showToast(answer) {
     if (!answer) {
         return;
     }
@@ -1231,13 +1256,13 @@ function Recipients({ context, conversation, form, update, dirty, isForward, has
     </div>`;
 }
 
-function noreplyText(email) {
+export function noreplyText(email) {
     const [before, after = ''] = label('noreply').split(':email');
     return [before, html`<strong>${email}</strong>`, after];
 }
 
 /** Addresses as tokens, customers suggested as the user types (Address/query). */
-function AddressField({ id, value, onChange }) {
+export function AddressField({ id, value, onChange }) {
     const [options, setOptions] = useState([]);
     const timer = useRef(null);
     const asked = useRef(0);
@@ -1275,8 +1300,8 @@ function AddressField({ id, value, onChange }) {
 }
 
 /** The status and assignee a reply leaves, and Send with its menu (other statuses, how much history the email quotes). */
-function Footer({ context, form, update, isNote, isForward, hasChannel, sendLabel, sendStatuses, kindIndex, busy, submit }) {
-    const history = !hasChannel && !isNote;
+export function Footer({ context, form, update, isNote, isForward, hasChannel, sendLabel, sendStatuses, kindIndex, busy, submit }) {
+    const history = !hasChannel && !isNote && context.history.length > 0;
     const exclude = isForward ? ['global', 'none'] : [];
     return html`<div id="editor_bottom_toolbar" class="f-composer__footer conv-composer__footer">
         <label class="conv-composer__field"><span class="editor-btm-text">${label('status')}</span>
@@ -1310,7 +1335,7 @@ function Footer({ context, form, update, isNote, isForward, hasChannel, sendLabe
 }
 
 /** Saved replies and knowledge base articles, each a searchable list in a floating panel. */
-function Pickers({ context, conversation, inline, body, markdown }) {
+export function Pickers({ context, conversation, inline, body, markdown }) {
     return html`<${Picker}
             class="saved-replies-picker"
             icon="message-square-text"

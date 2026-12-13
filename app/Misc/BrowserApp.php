@@ -6,6 +6,7 @@ use App\Conversation;
 use App\Folder;
 use App\Jmap\Api;
 use App\Jmap\Session;
+use App\Mailbox;
 use App\User;
 
 /**
@@ -222,6 +223,10 @@ class BrowserApp
         'all_mailboxes' => 'All Mailboxes', 'empty_trash' => 'Empty Trash', 'delete_all' => 'Delete All', 'more_for' => 'More for :name',
         'mailbox_settings' => 'Mailbox Settings', 'mute_notifications' => 'Mute Notifications', 'no_conversation' => 'No conversation selected',
         'choose_conversation' => 'Choose a conversation from the list.',
+        // A new conversation (js/app/new.js).
+        'type' => 'Type', 'mailbox_field' => 'Mailbox', 'customer_name' => 'Customer Name', 'optional' => '(optional)', 'create' => 'Create',
+        'number_pending' => 'Pending', 'author' => 'Author', 'send_separately' => 'Send emails separately to each recipient',
+        'deleted_draft' => 'Deleted draft',
     ];
 
     protected static function labels()
@@ -287,5 +292,29 @@ class BrowserApp
         ]));
 
         return $status == 200 ? $response['methodResponses'] : [];
+    }
+
+    /**
+     * A new conversation, or a draft one continued, as the API gives it for the page to draw at once
+     * (js/app/new.js): its composer (a draft's with the draft) and the mailboxes it may be started
+     * in; what the page was asked to start with (prefill: to, subject, body, attachments), and where
+     * discarding it goes (back).
+     */
+    public static function newData(User $user, Mailbox $mailbox, ?Conversation $draft = null, array $prefill = [], $back = null)
+    {
+        $account = ['accountId' => Session::ACCOUNT_ID];
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Composer/get', $account + ['ids' => [$draft ? (string) $draft->id : 'new-'.$mailbox->id]], 'composer'],
+                ['Mailbox/get', $account + ['ids' => null, 'properties' => ['id', 'name', 'email']], 'mailboxes'],
+            ],
+        ]));
+
+        return [
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+            'prefill'         => $prefill ?: null,
+            'back'            => $back ?? Sidebar::folderUrl($draft ? $draft->folder : null, $mailbox->id),
+        ];
     }
 }

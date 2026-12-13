@@ -3478,7 +3478,7 @@ body.fruit-ui {
     --livewire-progress-bar-color: var(--f-accent);
 }
 
-/* A message being sent (tallportComposer's showSending): shown at once, a little faded
+/* A message being sent (public/js/app/composer.js, sending): shown at once, a little faded
    until the history shows it saved; the email view's composer steps aside meanwhile. */
 .conv-sending .f-message {
     opacity: 0.6;

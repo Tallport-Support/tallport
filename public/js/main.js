@@ -18,28 +18,6 @@ function getCsrfToken()
 	return Tallport.csrf();
 }
 
-// The reply editor (FruitUI's editor, by its textarea's ID).
-// markdown: the same content in Markdown, used by an editor in Markdown (else the HTML is).
-function editorSetContent(id, html, markdown)
-{
-	window.dispatchEvent(new CustomEvent('fruit-editor-set', {detail: editorContent(id, html, markdown)}));
-}
-
-function editorInsert(id, html, markdown)
-{
-	window.dispatchEvent(new CustomEvent('fruit-editor-insert', {detail: editorContent(id, html, markdown)}));
-}
-
-function editorContent(id, html, markdown)
-{
-	var detail = {target: String(id).replace('#', ''), html: html};
-	if (markdown != null) {
-		detail.markdown = markdown;
-	}
-
-	return detail;
-}
-
 // at_end: the cursor after the text.
 function editorFocus(id, at_end)
 {
@@ -92,19 +70,6 @@ function getReplyBody()
 {
 	var body = document.getElementById('body');
 	return body ? body.value : '';
-}
-
-// Whether the reply editor is in Markdown (FruitUI's mode="markdown").
-function replyBodyIsMarkdown()
-{
-	var body = document.getElementById('body');
-	var editor = body ? body.closest('[data-fruit-mode]') : null;
-	return !!editor && editor.getAttribute('data-fruit-mode') == 'markdown';
-}
-
-function setReplyBody(text, markdown)
-{
-	editorSetContent('body', text, markdown);
 }
 
 // The open conversation's composer (public/js/app/composer.js): reply, note, forward or nothing.

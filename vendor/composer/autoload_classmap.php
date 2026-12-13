@@ -287,7 +287,6 @@ return array(
     'App\\Livewire\\ConversationList' => $baseDir . '/app/Livewire/ConversationList.php',
     'App\\Livewire\\MatrixSettings' => $baseDir . '/app/Livewire/MatrixSettings.php',
     'App\\Livewire\\ModuleUpdates' => $baseDir . '/app/Livewire/ModuleUpdates.php',
-    'App\\Livewire\\NewConversation' => $baseDir . '/app/Livewire/NewConversation.php',
     'App\\Livewire\\PasswordGate' => $baseDir . '/app/Livewire/PasswordGate.php',
     'App\\Livewire\\ReportResults' => $baseDir . '/app/Livewire/ReportResults.php',
     'App\\Livewire\\RetentionPreview' => $baseDir . '/app/Livewire/RetentionPreview.php',

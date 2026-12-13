@@ -160,9 +160,11 @@ class ConversationPagesTest extends FeatureTestCase
 
     public function testNewConversationPageRenders()
     {
-        $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id.'/new-ticket')
+        $page = $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id.'/new-ticket')
             ->assertStatus(200)
-            ->assertSee('New Conversation');
+            ->assertSee('<title>New Conversation', false)
+            ->assertSee('data-app-new', false);
+        $this->assertSame('new-'.$this->mailbox->id, $this->newData($page)['composer']['id']);
     }
 
     public function testAgentStartsConversationByEmail()
