@@ -20,7 +20,8 @@
     "./editor.css": "./src/editor.css",
     "./dist/*": "./build/*",
     "./layout.css": "./src/layout.css",
-    "./preact": "./src/preact/index.js"
+    "./preact": "./src/preact/index.js",
+    "./preact-editor": "./src/preact/editor.js"
   },
   "files": [
     "src/css",

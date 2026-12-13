@@ -37,6 +37,7 @@
     "kind": "composition",
     "classes": ["f-field", "f-label", "f-help", "f-error"],
     "blade": ["field"],
+    "preact": ["Field"],
     "uses": [],
     "contracts": {
       "field": {
@@ -102,6 +103,7 @@
     "kind": "primitive",
     "classes": ["f-input"],
     "blade": ["select"],
+    "preact": ["Select"],
     "uses": [],
     "contracts": {
       "select": {
@@ -285,6 +287,7 @@
     "kind": "composition",
     "classes": ["f-search"],
     "blade": ["search"],
+    "preact": ["Search"],
     "uses": [],
     "contracts": {
       "search": {
@@ -676,6 +679,7 @@
     "kind": "pattern",
     "classes": ["f-composer"],
     "blade": ["composer"],
+    "preact": ["Composer"],
     "uses": ["support.html", "chat.html"],
     "contracts": {
       "composer": {
@@ -708,6 +712,7 @@
     "kind": "pattern",
     "classes": ["f-floating-disclosure"],
     "blade": ["floating-disclosure"],
+    "preact": ["FloatingDisclosure"],
     "uses": ["index.html", "chat.html"],
     "contracts": {
       "floating-disclosure": {
@@ -865,6 +870,7 @@
     "kind": "primitive",
     "classes": ["f-token-field"],
     "blade": ["token-field"],
+    "preact": ["TokenField"],
     "uses": ["index.html"],
     "contracts": {
       "token-field": {
@@ -1075,6 +1081,7 @@
     "kind": "primitive",
     "classes": ["f-editor"],
     "blade": ["editor"],
+    "preact": ["Editor"],
     "uses": ["admin.html", "settings.html"],
     "contracts": {
       "editor": {
@@ -1446,6 +1453,7 @@
     "kind": "primitive",
     "classes": ["f-suggestion"],
     "blade": ["suggestion"],
+    "preact": ["Suggestion"],
     "uses": ["support.html"],
     "contracts": {
       "suggestion": {

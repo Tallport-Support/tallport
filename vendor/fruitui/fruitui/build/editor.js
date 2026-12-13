@@ -17297,193 +17297,194 @@ var ux = U.create({
 	}
 });
 function dx(e) {
-	e[X_] = !0, e.data("fruitEditor", () => {
-		let e, t, n, r, i, a, o, s, c, l, u, d, f, p, m, h, g, _ = {
-			bold: (e) => e.toggleBold(),
-			italic: (e) => e.toggleItalic(),
-			bulletList: (e) => e.toggleBulletList(),
-			orderedList: (e) => e.toggleOrderedList(),
-			blockquote: (e) => e.toggleBlockquote(),
-			undo: (e) => e.undo(),
-			redo: (e) => e.redo(),
-			clear: (e) => e.unsetAllMarks().clearNodes(),
-			link: (e) => e.setLink({ href: "https://example.com" }),
-			image: (e) => e.insertContent({
-				type: "image",
-				attrs: { src: "https://example.com/i.png" }
-			})
-		}, v = () => {
-			u = n.value, n.dispatchEvent(new Event("change", { bubbles: !0 }));
-		}, y = (e, n, { current: r = "", apply: a, remove: o }) => {
-			p?.();
-			let s = n === "link";
-			d = document.createElement("form"), d.className = "f-editor__popover", d.setAttribute("role", "dialog"), d.id = K_("fruit-editor-popover");
-			let c = sx(t, s ? "link-label" : "image-label", s ? "Link Address" : "Image Address");
-			d.setAttribute("aria-label", c);
-			let l = document.createElement("input");
-			l.className = "f-input", l.type = "url", l.required = !s || !r, l.value = r, l.placeholder = "https://", l.setAttribute("aria-label", c);
-			let u = document.createElement("button");
-			if (u.className = "f-button f-button--primary f-button--small", u.type = "submit", u.textContent = sx(t, s ? "apply-label" : "insert-label", s ? "Apply" : "Insert"), d.append(l, u), s && r && o) {
-				let e = document.createElement("button");
-				e.className = "f-button f-button--ghost f-button--small", e.type = "button", e.textContent = sx(t, "remove-link-label", "Remove Link"), e.addEventListener("click", () => {
-					o(), v(), p(!1);
-				}), d.append(e);
-			}
-			d.addEventListener("submit", (e) => {
-				e.preventDefault();
-				let t = l.value.trim();
-				(t || s) && a(t), v(), p(!1);
-			}), d.addEventListener("keydown", (e) => {
-				e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), p(!0));
-			}), i.append(d), f = ox(d, e, { start: !0 }), f.show(), e.setAttribute("aria-expanded", "true"), p = (t) => {
-				f?.destroy(), d?.remove(), d = f = p = null, e.setAttribute("aria-expanded", "false"), t && e.focus();
-			}, l.focus();
-		}, b = (t) => {
-			let n = e.getAttributes("link").href || "";
-			y(t, "link", {
-				current: n,
-				apply: (t) => {
-					let r = e.chain().focus().extendMarkRange("link");
-					t ? e.state.selection.empty && !n ? e.chain().focus().insertContent({
-						type: "text",
-						text: t,
-						marks: [{
-							type: "link",
-							attrs: { href: t }
-						}]
-					}).run() : r.setLink({ href: t }).run() : r.unsetLink().run();
-				},
-				remove: () => e.chain().focus().extendMarkRange("link").unsetLink().run()
-			});
-		}, x = (t) => y(t, "image", { apply: (t) => e.chain().focus().insertContent({
+	e[X_] = !0, e.data("fruitEditor", fx);
+}
+function fx() {
+	let e, t, n, r, i, a, o, s, c, l, u, d, f, p, m, h, g, _ = {
+		bold: (e) => e.toggleBold(),
+		italic: (e) => e.toggleItalic(),
+		bulletList: (e) => e.toggleBulletList(),
+		orderedList: (e) => e.toggleOrderedList(),
+		blockquote: (e) => e.toggleBlockquote(),
+		undo: (e) => e.undo(),
+		redo: (e) => e.redo(),
+		clear: (e) => e.unsetAllMarks().clearNodes(),
+		link: (e) => e.setLink({ href: "https://example.com" }),
+		image: (e) => e.insertContent({
 			type: "image",
-			attrs: { src: t }
-		}).run() }), S = (n) => {
-			if (t.dataset.fruitPaste !== "plain") return !1;
-			let r = n.clipboardData?.getData("text/plain");
-			if (!r) return !1;
-			let i = (e) => e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), a = r.replace(/\r\n?/g, "\n").split(/\n{2,}/).map((e) => `<p>${i(e).replace(/\n/g, "<br>")}</p>`).join("");
-			return e.chain().focus().insertContent(a, { parseOptions: { preserveWhitespace: !1 } }).run(), !0;
-		}, C = (t, r) => {
-			if (!e.schema.nodes.image) return !1;
-			let i = [...t ?? []].filter((e) => e.type.startsWith("image/"));
-			if (!i.length) return !1;
-			let a = new CustomEvent("fruit-editor-upload", {
-				bubbles: !0,
-				cancelable: !0,
-				detail: {
-					files: i,
-					insert: (t, n = "") => {
-						let i = Math.min(r ?? e.state.selection.from, e.state.doc.content.size);
-						e.chain().focus().insertContentAt(i, {
-							type: "image",
-							attrs: {
-								src: t,
-								alt: n
-							}
-						}).run(), v();
-					}
-				}
-			});
-			return n.dispatchEvent(a), !0;
-		}, w = () => {
-			let t = n.getAttribute("placeholder");
-			t && (e.view.dom.setAttribute("data-placeholder", t), e.view.dom.setAttribute("aria-placeholder", t)), e.view.dom.toggleAttribute("data-empty", g ? !g.value() : e.isEmpty);
-			let r = n.matches(":disabled") || n.readOnly;
-			e.setEditable(!r, !1), e.view.dom.tabIndex = n.matches(":disabled") ? -1 : n.tabIndex, e.view.dom.setAttribute("aria-disabled", String(n.matches(":disabled"))), i.inert = n.matches(":disabled"), e.view.dom.setAttribute("aria-readonly", String(n.readOnly));
-			for (let t of i.querySelectorAll("[data-fruit-command]")) {
-				let n = t.dataset.fruitCommand, i = g ? g.can(n) : _[n] && _[n](e.can().chain()).run();
-				t.disabled = r || !i, ["link", "image"].includes(n) ? t.setAttribute("aria-haspopup", "dialog") : [
-					"undo",
-					"redo",
-					"clear"
-				].includes(n) || t.setAttribute("aria-pressed", String(g ? g.pressed(n) : e.isActive(n)));
-			}
-		}, ee = () => {
-			m = t.querySelector("[data-fruit-formatting]"), t.classList.contains("f-editor--inline") ? (h = () => {
-				i.hidden = !i.hidden, m.setAttribute("aria-expanded", String(!i.hidden));
-			}, m?.addEventListener("click", h), m && (m.hidden = !1)) : i.hidden = !1;
-		}, te = (e) => {
-			let n = new Ff({
-				element: document.createElement("div"),
-				extensions: lx(t.dataset.fruitFormats)
-			});
-			n.commands.setContent(e, { emitUpdate: !1 });
-			let r = n.getJSON();
-			return n.destroy(), r;
-		};
-		return {
-			init() {
-				if (t = this.$el, n = this.$el.querySelector("textarea[data-fruit-control]"), r = this.$el.querySelector(".f-editor__surface"), i = this.$el.querySelector(".f-editor__toolbar"), !n || !r || !i) return;
-				let d = t.dataset.fruitFormats;
-				t.dataset.fruitMode === "markdown" && (g = ix({
-					root: t,
-					control: n,
-					ask: y,
-					commit: v,
-					read: te,
-					editor: () => e,
-					images: d === void 0 || d.split(/\s+/).includes("image")
-				})), l = u = n.value, e = new Ff({
-					element: r,
-					extensions: g?.extensions ?? lx(d),
-					content: g ? g.content(n.value) : n.value,
-					...g?.options,
-					editorProps: {
-						attributes: {
-							class: g ? "f-editor__markdown" : "f-prose",
-							role: "textbox",
-							"aria-multiline": "true"
-						},
-						handlePaste: (e, t) => g ? g.paste(t) : C(t.clipboardData?.files, e.state.selection.from) || S(t),
-						handleDrop: (e, t, n, r) => g ? g.drop(t, r) : C(t.dataTransfer?.files, e.posAtCoords({
-							left: t.clientX,
-							top: t.clientY
-						})?.pos)
-					},
-					onUpdate: () => {
-						l = g ? g.value() : e.isEmpty ? "" : e.getHTML(), J_(n, l, { commit: !1 }), e.view.dom.removeAttribute("aria-invalid");
-					},
-					onTransaction: () => {
-						e && w();
-					}
-				}), a = Y_(this, n, e.view.dom, (t) => {
-					n.value !== l && (e.commands.setContent(g ? g.content(n.value) : n.value, { emitUpdate: !1 }), l = u = n.value), t === "reset" && (u = n.value), w();
-				}, {
-					presentation: r,
-					focusRoot: this.$el
-				}), s = (e) => {
-					!this.$el.contains(e.relatedTarget) && n.value !== u && (u = n.value, n.dispatchEvent(new Event("change", { bubbles: !0 })));
-				}, this.$el.addEventListener("focusout", s);
-				let f = ({ html: e, markdown: t }) => e ?? (t ? {
+			attrs: { src: "https://example.com/i.png" }
+		})
+	}, v = () => {
+		u = n.value, n.dispatchEvent(new Event("change", { bubbles: !0 }));
+	}, y = (e, n, { current: r = "", apply: a, remove: o }) => {
+		p?.();
+		let s = n === "link";
+		d = document.createElement("form"), d.className = "f-editor__popover", d.setAttribute("role", "dialog"), d.id = K_("fruit-editor-popover");
+		let c = sx(t, s ? "link-label" : "image-label", s ? "Link Address" : "Image Address");
+		d.setAttribute("aria-label", c);
+		let l = document.createElement("input");
+		l.className = "f-input", l.type = "url", l.required = !s || !r, l.value = r, l.placeholder = "https://", l.setAttribute("aria-label", c);
+		let u = document.createElement("button");
+		if (u.className = "f-button f-button--primary f-button--small", u.type = "submit", u.textContent = sx(t, s ? "apply-label" : "insert-label", s ? "Apply" : "Insert"), d.append(l, u), s && r && o) {
+			let e = document.createElement("button");
+			e.className = "f-button f-button--ghost f-button--small", e.type = "button", e.textContent = sx(t, "remove-link-label", "Remove Link"), e.addEventListener("click", () => {
+				o(), v(), p(!1);
+			}), d.append(e);
+		}
+		d.addEventListener("submit", (e) => {
+			e.preventDefault();
+			let t = l.value.trim();
+			(t || s) && a(t), v(), p(!1);
+		}), d.addEventListener("keydown", (e) => {
+			e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), p(!0));
+		}), i.append(d), f = ox(d, e, { start: !0 }), f.show(), e.setAttribute("aria-expanded", "true"), p = (t) => {
+			f?.destroy(), d?.remove(), d = f = p = null, e.setAttribute("aria-expanded", "false"), t && e.focus();
+		}, l.focus();
+	}, b = (t) => {
+		let n = e.getAttributes("link").href || "";
+		y(t, "link", {
+			current: n,
+			apply: (t) => {
+				let r = e.chain().focus().extendMarkRange("link");
+				t ? e.state.selection.empty && !n ? e.chain().focus().insertContent({
 					type: "text",
-					text: t
-				} : "");
-				c = Z_(this.$el, n, {
-					insert: (t) => e.chain().focus().insertContent(f(t)).run(),
-					set: (t) => e.commands.setContent(f(t), { emitUpdate: !0 }),
-					toMarkdown: () => {
-						if (g) return;
-						let t = e.isEmpty ? "" : rx(e.getJSON()), i = r.contains(document.activeElement);
-						this.destroy(), J_(n, t, { commit: !1 }), this.init(), i && e.commands.focus();
-					},
-					...g && {
-						insert: g.insert,
-						set: g.set
-					},
-					commit: v
-				}), o = (t) => {
-					let n = t.target.closest("[data-fruit-command]");
-					if (!n || n.disabled || !_[n.dataset.fruitCommand]) return;
-					let r = n.dataset.fruitCommand;
-					g ? g.run(r, n) : r === "link" ? b(n) : r === "image" ? x(n) : _[r](e.chain().focus()).run();
-				}, i.addEventListener("click", o), ee(), r.hidden = !1, n.hidden = !0, w();
+					text: t,
+					marks: [{
+						type: "link",
+						attrs: { href: t }
+					}]
+				}).run() : r.setLink({ href: t }).run() : r.unsetLink().run();
 			},
-			destroy() {
-				a?.(), c?.(), p?.(), this.$el.removeEventListener("focusout", s), i?.removeEventListener("click", o), m?.removeEventListener("click", h), m && (m.hidden = !0, m.setAttribute("aria-expanded", "false")), e?.destroy(), n && (n.hidden = !1), i && (i.hidden = !0, i.inert = !1), r && (r.hidden = !0);
+			remove: () => e.chain().focus().extendMarkRange("link").unsetLink().run()
+		});
+	}, x = (t) => y(t, "image", { apply: (t) => e.chain().focus().insertContent({
+		type: "image",
+		attrs: { src: t }
+	}).run() }), S = (n) => {
+		if (t.dataset.fruitPaste !== "plain") return !1;
+		let r = n.clipboardData?.getData("text/plain");
+		if (!r) return !1;
+		let i = (e) => e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), a = r.replace(/\r\n?/g, "\n").split(/\n{2,}/).map((e) => `<p>${i(e).replace(/\n/g, "<br>")}</p>`).join("");
+		return e.chain().focus().insertContent(a, { parseOptions: { preserveWhitespace: !1 } }).run(), !0;
+	}, C = (t, r) => {
+		if (!e.schema.nodes.image) return !1;
+		let i = [...t ?? []].filter((e) => e.type.startsWith("image/"));
+		if (!i.length) return !1;
+		let a = new CustomEvent("fruit-editor-upload", {
+			bubbles: !0,
+			cancelable: !0,
+			detail: {
+				files: i,
+				insert: (t, n = "") => {
+					let i = Math.min(r ?? e.state.selection.from, e.state.doc.content.size);
+					e.chain().focus().insertContentAt(i, {
+						type: "image",
+						attrs: {
+							src: t,
+							alt: n
+						}
+					}).run(), v();
+				}
 			}
-		};
-	});
+		});
+		return n.dispatchEvent(a), !0;
+	}, w = () => {
+		let t = n.getAttribute("placeholder");
+		t && (e.view.dom.setAttribute("data-placeholder", t), e.view.dom.setAttribute("aria-placeholder", t)), e.view.dom.toggleAttribute("data-empty", g ? !g.value() : e.isEmpty);
+		let r = n.matches(":disabled") || n.readOnly;
+		e.setEditable(!r, !1), e.view.dom.tabIndex = n.matches(":disabled") ? -1 : n.tabIndex, e.view.dom.setAttribute("aria-disabled", String(n.matches(":disabled"))), i.inert = n.matches(":disabled"), e.view.dom.setAttribute("aria-readonly", String(n.readOnly));
+		for (let t of i.querySelectorAll("[data-fruit-command]")) {
+			let n = t.dataset.fruitCommand, i = g ? g.can(n) : _[n] && _[n](e.can().chain()).run();
+			t.disabled = r || !i, ["link", "image"].includes(n) ? t.setAttribute("aria-haspopup", "dialog") : [
+				"undo",
+				"redo",
+				"clear"
+			].includes(n) || t.setAttribute("aria-pressed", String(g ? g.pressed(n) : e.isActive(n)));
+		}
+	}, ee = () => {
+		m = t.querySelector("[data-fruit-formatting]"), t.classList.contains("f-editor--inline") ? (h = () => {
+			i.hidden = !i.hidden, m.setAttribute("aria-expanded", String(!i.hidden));
+		}, m?.addEventListener("click", h), m && (m.hidden = !1)) : i.hidden = !1;
+	}, te = (e) => {
+		let n = new Ff({
+			element: document.createElement("div"),
+			extensions: lx(t.dataset.fruitFormats)
+		});
+		n.commands.setContent(e, { emitUpdate: !1 });
+		let r = n.getJSON();
+		return n.destroy(), r;
+	};
+	return {
+		init() {
+			if (t = this.$el, n = this.$el.querySelector("textarea[data-fruit-control]"), r = this.$el.querySelector(".f-editor__surface"), i = this.$el.querySelector(".f-editor__toolbar"), !n || !r || !i) return;
+			let d = t.dataset.fruitFormats;
+			t.dataset.fruitMode === "markdown" && (g = ix({
+				root: t,
+				control: n,
+				ask: y,
+				commit: v,
+				read: te,
+				editor: () => e,
+				images: d === void 0 || d.split(/\s+/).includes("image")
+			})), l = u = n.value, e = new Ff({
+				element: r,
+				extensions: g?.extensions ?? lx(d),
+				content: g ? g.content(n.value) : n.value,
+				...g?.options,
+				editorProps: {
+					attributes: {
+						class: g ? "f-editor__markdown" : "f-prose",
+						role: "textbox",
+						"aria-multiline": "true"
+					},
+					handlePaste: (e, t) => g ? g.paste(t) : C(t.clipboardData?.files, e.state.selection.from) || S(t),
+					handleDrop: (e, t, n, r) => g ? g.drop(t, r) : C(t.dataTransfer?.files, e.posAtCoords({
+						left: t.clientX,
+						top: t.clientY
+					})?.pos)
+				},
+				onUpdate: () => {
+					l = g ? g.value() : e.isEmpty ? "" : e.getHTML(), J_(n, l, { commit: !1 }), e.view.dom.removeAttribute("aria-invalid");
+				},
+				onTransaction: () => {
+					e && w();
+				}
+			}), a = Y_(this, n, e.view.dom, (t) => {
+				n.value !== l && (e.commands.setContent(g ? g.content(n.value) : n.value, { emitUpdate: !1 }), l = u = n.value), t === "reset" && (u = n.value), w();
+			}, {
+				presentation: r,
+				focusRoot: this.$el
+			}), s = (e) => {
+				!this.$el.contains(e.relatedTarget) && n.value !== u && (u = n.value, n.dispatchEvent(new Event("change", { bubbles: !0 })));
+			}, this.$el.addEventListener("focusout", s);
+			let f = ({ html: e, markdown: t }) => e ?? (t ? {
+				type: "text",
+				text: t
+			} : "");
+			c = Z_(this.$el, n, {
+				insert: (t) => e.chain().focus().insertContent(f(t)).run(),
+				set: (t) => e.commands.setContent(f(t), { emitUpdate: !0 }),
+				toMarkdown: () => {
+					if (g) return;
+					let t = e.isEmpty ? "" : rx(e.getJSON()), i = r.contains(document.activeElement);
+					this.destroy(), J_(n, t, { commit: !1 }), this.init(), i && e.commands.focus();
+				},
+				...g && {
+					insert: g.insert,
+					set: g.set
+				},
+				commit: v
+			}), o = (t) => {
+				let n = t.target.closest("[data-fruit-command]");
+				if (!n || n.disabled || !_[n.dataset.fruitCommand]) return;
+				let r = n.dataset.fruitCommand;
+				g ? g.run(r, n) : r === "link" ? b(n) : r === "image" ? x(n) : _[r](e.chain().focus()).run();
+			}, i.addEventListener("click", o), ee(), r.hidden = !1, n.hidden = !0, w();
+		},
+		destroy() {
+			a?.(), c?.(), p?.(), this.$el.removeEventListener("focusout", s), i?.removeEventListener("click", o), m?.removeEventListener("click", h), m && (m.hidden = !0, m.setAttribute("aria-expanded", "false")), e?.destroy(), n && (n.hidden = !1), i && (i.hidden = !0, i.inert = !1), r && (r.hidden = !0);
+		}
+	};
 }
 //#endregion
-export { dx as default };
+export { dx as default, fx as fruitEditorBehaviour };

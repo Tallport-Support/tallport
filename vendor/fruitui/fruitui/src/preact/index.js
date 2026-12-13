@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
 import { fruitListSelection } from '../js/list-selection.js';
-import { fruitContextMenu, fruitMenu } from '../js/navigation.js';
+import { fruitContextMenu, fruitFloatingDisclosure, fruitMenu } from '../js/navigation.js';
+import { fruitTokenField } from '../js/selection.js';
 import { fruitHistory } from '../js/history.js';
 import { fruitMore } from '../js/more.js';
 
@@ -675,4 +676,260 @@ export function Typing({ class: extra, children, ...rest }) {
       html`<span class="f-typing__dots" aria-hidden="true"><span></span><span></span><span></span></span>${children}`
     }
   </p>`;
+}
+
+/** A message field's form: `placement="top"` for one above what it answers (an email's reply). */
+export function Composer({ placement = 'bottom', class: extra, children, ...rest }) {
+  check('Composer', 'placement', placement, ['bottom', 'top']);
+  return html`<form class=${classes('f-composer', placement === 'top' && 'f-composer--top', extra)} ...${rest}>
+    ${children}
+  </form>`;
+}
+
+/**
+ * A control with its label (`for` names the control's id), and its description or error;
+ * `layout="inline"` puts the label before the control on one line, as a mail form's To and Cc.
+ */
+export function Field({
+  label,
+  for: control,
+  layout = 'stacked',
+  description = null,
+  error = null,
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('Field', 'layout', layout, ['stacked', 'row', 'inline']);
+  return html`<div
+    class=${classes('f-field', layout === 'row' && 'f-field--row', layout === 'inline' && 'f-field--inline', extra)}
+    ...${rest}
+  >
+    <label class="f-label" for=${control}>${label}</label>
+    ${children}
+    ${description != null && description !== '' && html`<p class="f-help" id=${control ? `${control}-description` : undefined}>${description}</p>`}
+    ${error != null && error !== '' && html`<p class="f-error" id=${control ? `${control}-error` : undefined}>${error}</p>`}
+  </div>`;
+}
+
+/** A native select; `controlSize="small"` for a compact one. */
+export function Select({ controlSize = 'regular', class: extra, children, ...rest }) {
+  check('Select', 'controlSize', controlSize, ['regular', 'small']);
+  return html`<select class=${classes('f-input', controlSize === 'small' && 'f-input--small', extra)} ...${rest}>
+    ${children}
+  </select>`;
+}
+
+const TOKEN_MESSAGES = {
+  placeholder: 'Add an item',
+  removeLabel: 'Remove {value}',
+  removedMessage: 'Removed {value}',
+  countMessage: '{count} items',
+  invalidMessage: 'Check this value before adding it.',
+  lengthMessage: 'Use at most {count} characters.',
+  suggestionsLabel: 'Suggestions',
+  suggestionsCountMessage: '{count} suggestions',
+  noSuggestions: 'No suggestions',
+};
+const dataName = key => `data-fruit-${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
+
+/**
+ * Values as tokens (fruitTokenField): the textarea holds them one per line, as its form value. Its
+ * `value` is the first; the field changes it after that, and says so with input and change events.
+ * `options` (option elements) are suggestions; with `search="server"` the host answers each
+ * fruit-suggest event (its detail's query) with new options. `messages`: the field's words.
+ */
+export function TokenField({
+  value = '',
+  options = null,
+  search = 'local',
+  submit = 'text',
+  messages = {},
+  wrapper = {},
+  class: extra,
+  ...rest
+}) {
+  check('TokenField', 'search', search, ['local', 'server']);
+  check('TokenField', 'submit', submit, ['text', 'list']);
+  const ref = useRef();
+  const control = useRef();
+  useEffect(() => {
+    control.current.value = value;
+    return attach(ref.current, fruitTokenField).destroy;
+  }, []);
+  const words = { ...TOKEN_MESSAGES, ...messages };
+  const data = {};
+  for (const key of ['placeholder', 'removeLabel', 'removedMessage', 'countMessage', 'invalidMessage', 'lengthMessage'])
+    data[dataName(key)] = words[key];
+  if (options != null)
+    for (const key of ['suggestionsLabel', 'suggestionsCountMessage', 'noSuggestions'])
+      data[dataName(key)] = words[key];
+  const { class: wrapperClass, ...wrapperRest } = wrapper;
+  return html`<div
+    ref=${ref}
+    class=${classes('f-token-field', wrapperClass)}
+    data-fruit-submit=${submit === 'list' ? 'list' : undefined}
+    data-fruit-search=${options != null ? search : undefined}
+    ...${data}
+    ...${wrapperRest}
+  >
+    <textarea data-fruit-control ref=${control} class=${classes('f-input', extra)} ...${rest}></textarea>
+    ${options != null && html`<datalist>${options}</datalist>`}
+    <div data-fruit-ui></div>
+  </div>`;
+}
+
+/**
+ * A floating panel from a native disclosure (fruitFloatingDisclosure): `trigger` is the summary's
+ * content (`triggerProps` its attributes), the children the panel's; `placement="above"` opens it
+ * upward. The details element keeps its own open state.
+ */
+export function FloatingDisclosure({
+  trigger,
+  triggerProps = {},
+  placement = 'below',
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('FloatingDisclosure', 'placement', placement, ['below', 'above']);
+  const ref = useRef();
+  useBehaviour(ref, fruitFloatingDisclosure);
+  return html`<details
+    ref=${ref}
+    class=${classes('f-floating-disclosure', placement === 'above' && 'f-floating-disclosure--above', extra)}
+    ...${rest}
+  >
+    <summary ...${triggerProps}>${trigger}</summary>
+    <div class="f-floating-disclosure__content">${children}</div>
+  </details>`;
+}
+
+/** A search field: the input with its icon; `label` names it. */
+export function Search({ label = null, wrapper = {}, class: extra, ...rest }) {
+  const { class: wrapperClass, ...wrapperRest } = wrapper;
+  return html`<div class=${classes('f-search', wrapperClass)} ...${wrapperRest}>
+    <svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="m21 21-4.34-4.34" />
+      <circle cx="11" cy="11" r="8" />
+    </svg>
+    <input type="search" aria-label=${label ?? undefined} class=${classes('f-input', extra)} ...${rest} />
+  </div>`;
+}
+
+const SUGGESTION_TONES = ['neutral', 'working', 'warning', 'danger'];
+
+/**
+ * A generated suggestion to review and use, such as an AI reply draft: its `title`, `meta`, a
+ * `dismiss` button, a `status` line (`statusTone`), the suggestion (children; while it's being made,
+ * aria-busy="true" shows a placeholder), its `translation` (`translationLang`, `translationLabel`),
+ * `actions` and `details` (shown as their first lines). Without children (the suggestion is already
+ * where it's used, a chat's field) the card is its title, status and details.
+ */
+export function Suggestion({
+  title,
+  meta = null,
+  dismiss = null,
+  status = null,
+  statusTone = 'neutral',
+  translation = null,
+  translationLang = undefined,
+  translationLabel = 'Translation',
+  actions = null,
+  actionsLabel = 'Actions',
+  details = null,
+  slots = {},
+  showLabel = 'Show More',
+  hideLabel = 'Show Less',
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('Suggestion', 'statusTone', statusTone, SUGGESTION_TONES);
+  const has = node => node != null && node !== false && node !== '';
+  const part = (name, base, extraProps = {}) => {
+    const { class: partClass, ...partRest } = slots[name] ?? {};
+    return { class: classes(base, partClass), ...extraProps, ...partRest };
+  };
+  return html`<section aria-label=${title} class=${classes('f-suggestion', extra)} ...${rest}>
+    <header class="f-suggestion__header">
+      <svg class="f-icon f-suggestion__icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+        />
+        <path d="M20 2v4" />
+        <path d="M22 4h-4" />
+        <circle cx="4" cy="20" r="2" />
+      </svg>
+      <strong class="f-suggestion__title">${title}</strong>
+      ${has(meta) && html`<span ...${part('meta', 'f-suggestion__meta')}>${meta}</span>`}
+      ${has(dismiss) && html`<span ...${part('dismiss', 'f-suggestion__dismiss')}>${dismiss}</span>`}
+    </header>
+    ${
+      has(status) &&
+      html`<div ...${part('status', 'f-suggestion__status', { 'data-tone': statusTone })}>
+        <span class="f-spinner f-suggestion__status-spinner" aria-hidden="true"></span>
+        <svg
+          class="f-icon f-suggestion__status-icon f-suggestion__status-icon--neutral"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 16v-4" />
+          <path d="M12 8h.01" />
+        </svg>
+        <svg
+          class="f-icon f-suggestion__status-icon f-suggestion__status-icon--warning"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+          <path d="M12 9v4" />
+          <path d="M12 17h.01" />
+        </svg>
+        <svg
+          class="f-icon f-suggestion__status-icon f-suggestion__status-icon--danger"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" x2="12" y1="8" y2="12" />
+          <line x1="12" x2="12.01" y1="16" y2="16" />
+        </svg>
+        <span class="f-suggestion__status-text">${status}</span>
+      </div>`
+    }
+    ${
+      has(children) &&
+      html`<div class="f-skeleton f-suggestion__placeholder" aria-hidden="true">
+          <div class="f-skeleton__line"></div>
+          <div class="f-skeleton__line"></div>
+          <div class="f-skeleton__line"></div>
+          <div class="f-skeleton__line"></div>
+        </div>
+        <div class="f-suggestion__body f-prose">${children}</div>`
+    }
+    ${
+      has(translation) &&
+      html`<div ...${part('translation', 'f-suggestion__translation', { lang: translationLang })}>
+        <svg class="f-icon f-suggestion__translation-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 8 6 6" />
+          <path d="m4 14 6-6 2-3" />
+          <path d="M2 5h12" />
+          <path d="M7 2h1" />
+          <path d="m22 22-5-10-5 10" />
+          <path d="M14 18h6" />
+        </svg>
+        <span class="f-sr-only">${translationLabel}</span>
+        <div class="f-suggestion__translation-text f-prose">${translation}</div>
+      </div>`
+    }
+    ${has(actions) && html`<div role="group" aria-label=${actionsLabel} ...${part('actions', 'f-suggestion__actions')}>${actions}</div>`}
+    ${
+      has(details) &&
+      html`<div ...${part('details', 'f-suggestion__details')}>
+        <${More} showLabel=${showLabel} hideLabel=${hideLabel}>${details}<//>
+      </div>`
+    }
+  </section>`;
 }
