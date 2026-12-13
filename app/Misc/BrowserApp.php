@@ -669,7 +669,7 @@ class BrowserApp
             'error_occurred' => 'Error occurred', 'insert_variable' => 'Insert Variable', 'switch_markdown' => 'Switch to Markdown',
             'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.',
         ],
-        // Settings › General, Mail Settings and Alerts (js/app/appsettings.js), with Notifications' words (new users' defaults).
+        // Settings › General, Mail Settings, Alerts, Retention, Appearance (js/app/appsettings.js) and AI (aisettings.js), with Notifications' words (new users' defaults).
         'settings' => [
             'general' => 'General', 'company_name' => 'Company Name', 'default_language' => 'Default Language', 'timezone' => 'Timezone',
             'time_format' => 'Time Format', 'time_12' => '12-hour clock (e.g. 2:13pm)', 'time_24' => '24-hour clock (e.g. 14:13)',
@@ -730,6 +730,30 @@ class BrowserApp
             'powered_by_help' => 'Show "Powered by" in widgets for customers (such as the knowledge base widget)', 'switch_markdown' => 'Switch to Markdown',
             'before_markdown' => 'Written before Markdown. Switching converts the text; nothing changes until you save.', 'blue' => 'Blue',
             'purple' => 'Purple', 'pink' => 'Pink', 'red' => 'Red', 'orange' => 'Orange', 'yellow' => 'Yellow', 'green' => 'Green', 'graphite' => 'Graphite',
+            'ai_own_keys' => 'Use Your Own API Keys',
+            'ai_own_keys_help' => 'Your host provides the AI. Use your own API keys instead, for privacy or to pay the provider yourself.',
+            'ai_providers' => 'Providers',
+            'ai_providers_footer' => 'API keys: leave the masked value unchanged to keep the current key. Some local providers do not require a key.',
+            'ai_provider' => 'Provider', 'api_key' => 'API Key', 'ai_base_url' => 'Base URL',
+            'ai_base_url_help' => 'Optional. Leave blank to use the selected provider default.', 'ai_fast_mode' => 'Fast Mode',
+            'ai_remove_provider' => 'Remove This Provider', 'ai_remove_provider_help' => 'Features using it switch to the first provider.',
+            'ai_add_provider' => 'Add Provider', 'add' => 'Add', 'cancel' => 'Cancel', 'remove' => 'Remove', 'ai_models' => 'Models',
+            'ai_models_footer' => 'When the primary model fails (unreachable, out of credit, a wrong key or model), the backup is used.',
+            'ai_feature' => 'Feature', 'ai_primary' => 'Primary Model', 'ai_backup' => 'Backup Model', 'ai_docs_section' => 'Documentation',
+            'ai_no_embeddings' => 'The selected embedding provider does not support embeddings, so drafts are made without documentation. Summaries and translations are not affected.',
+            'ai_embedding_provider' => 'Embedding Provider', 'ai_same_provider' => 'Same as AI Provider', 'ai_embedding_api_key' => 'Embedding API Key',
+            'ai_embedding_api_key_help' => 'Leave blank when reusing the AI provider key. Leave the masked value unchanged to keep the current key.',
+            'ai_embedding_base_url' => 'Embedding Base URL',
+            'ai_embedding_base_url_help' => 'Optional. Leave blank to use the selected embedding provider default.', 'ai_embedding_model' => 'Embedding Model',
+            'ai_chunk_size' => 'Chunk Size', 'ai_chunk_overlap' => 'Chunk Overlap', 'ai_retrieval_limit' => 'Retrieval Limit', 'ai_language' => 'Language',
+            'ai_language_help' => 'Summaries and translations are in this language, unless a mailbox or user has its own.',
+            'ai_summary_start' => 'Summary Start', 'ai_summary_start_help' => 'Summarize conversations with more messages than this.',
+            'ai_drafts_per_day' => 'Drafts Per Day',
+            'ai_drafts_per_day_help' => 'Reply drafts each user can make per day, unless the user has their own limit. 0 turns drafting off.',
+            'ai_daily_tokens' => 'Daily Tokens Per Mailbox',
+            'ai_daily_tokens_help' => 'Tokens each mailbox may use per day, for all AI features. When they are used up, the AI is unavailable in that mailbox until tomorrow. 0: no limit.',
+            'ai_translations_per_hour' => 'Translations Per Customer Per Hour',
+            'ai_translations_per_hour_help' => 'Messages of one customer translated per hour, against floods; more are shown untranslated. 0: no limit.',
         ],
     ];
 
@@ -776,6 +800,16 @@ class BrowserApp
         'settings_branding' => [
             'Branding', 'Header Logo', 'Login Page Banner', 'Favicon', 'Accent Color', 'Name', 'Footer', 'Custom CSS', 'Emails to Customers',
             'Header', 'Widgets', 'Powered By',
+        ],
+        'settings_ai' => [
+            'Use Your Own API Keys', 'Providers', 'Add Provider', 'API Key', 'Base URL', 'Fast Mode', 'Models', 'Primary Model', 'Backup Model',
+            'Documentation', 'Embedding Provider', 'Embedding API Key', 'Embedding Base URL', 'Embedding Model', 'Chunk Size', 'Chunk Overlap',
+            'Retrieval Limit', 'Conversations', 'Language', 'Summary Start', 'Drafts Per Day', 'Daily Tokens Per Mailbox',
+            'Translations Per Customer Per Hour',
+        ],
+        'settings_ai_host' => [
+            'Providers', 'Add Provider', 'API Key', 'Base URL', 'Fast Mode', 'Models', 'Primary Model', 'Backup Model', 'Documentation',
+            'Embedding Provider', 'Embedding API Key', 'Embedding Base URL', 'Embedding Model', 'Daily Tokens Per Mailbox',
         ],
         'settings_alerts' => [
             'Email Alerts For Administrators', 'Fetching Problems', 'Check Interval (minutes)', 'Logs Monitoring', 'Logs to Monitor',
@@ -975,14 +1009,17 @@ class BrowserApp
     }
 
     /**
-     * Settings › General, Mail Settings or Alerts (js/app/appsettings.js): the section's settings
-     * (AppSettings/get) and their choices.
+     * Settings › General, Mail Settings, Alerts, Retention and Appearance (js/app/appsettings.js), and AI
+     * and AI Provided by the Host (js/app/aisettings.js): the section's settings (AppSettings/get, or
+     * AiSettings/get) and their choices.
      */
     public static function appSettingsData(User $user, $section)
     {
+        $type = isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings';
+        $properties = $type == 'AiSettings' ? \App\Jmap\Types\AiSettings::SECTIONS[$section] : [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'];
         [$status, $response] = (new Api($user))->handle(json_encode([
             'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [['AppSettings/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked']], 'settings']],
+            'methodCalls' => [[$type.'/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => $properties], 'settings']],
         ]));
         $app_name = ['app_name' => config('app.name')];
         $labels = self::pageLabels('settings') + array_filter(self::pageLabels('preferences'), fn ($key) => preg_match('/^(event_|notify_|email$|browser$|notifications$)/', $key), ARRAY_FILTER_USE_KEY);
@@ -992,6 +1029,7 @@ class BrowserApp
 
         return [
             'page'            => $section,
+            'type'            => $type,
             'operator'        => $user->can('operate'),
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],

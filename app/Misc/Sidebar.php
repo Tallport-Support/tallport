@@ -72,7 +72,7 @@ class Sidebar
             return self::pageKeywords('settings_'.$section);
         }
 
-        return self::settingsKeywords('settings/'.$section, ...(in_array($section, ['ai', 'ai_host']) ? ['settings/partials/ai_keys'] : []));
+        return self::settingsKeywords('settings/'.$section);
     }
 
     /**

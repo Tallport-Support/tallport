@@ -81,6 +81,8 @@ class Api
         'AppSettings/set'             => [Types\AppSettings::class, 'set', Session::TALLPORT],
         'AppSettings/testSending'     => [Types\AppSettings::class, 'testSending', Session::TALLPORT],
         'AppSettings/previewRetention' => [Types\AppSettings::class, 'previewRetention', Session::TALLPORT],
+        'AiSettings/get'              => [Types\AiSettings::class, 'get', Session::TALLPORT],
+        'AiSettings/set'              => [Types\AiSettings::class, 'set', Session::TALLPORT],
         'Workflow/get'                => [Types\Workflows::class, 'get', Session::TALLPORT],
         'Workflow/set'                => [Types\Workflows::class, 'set', Session::TALLPORT],
         'Workflow/sort'               => [Types\Workflows::class, 'sort', Session::TALLPORT],

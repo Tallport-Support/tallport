@@ -42,13 +42,6 @@ class AiAssistantTest extends FeatureTestCase
         }
     }
 
-    protected function postForm($user, $uri, array $data)
-    {
-        \Session::start();
-
-        return $this->actingAs($user)->post($uri, array_merge(['_token' => csrf_token()], $data));
-    }
-
     protected function receiveCustomerEmail($body = "Hallo,\n\nWaar blijft mijn bestelling?")
     {
         $this->receiveEmail($this->mailbox, $this->makeEmail([
@@ -110,33 +103,33 @@ class AiAssistantTest extends FeatureTestCase
 
     public function testSettingsPageRenders()
     {
-        $this->actingAs($this->admin)->get('/app-settings/ai')
-            ->assertStatus(200)
-            ->assertSee('Embedding Provider');
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/ai'), 'app-settings-data');
+        $this->assertSame(['ai', 'AiSettings', 'Embedding Provider'], [$data['page'], $data['type'], $data['labels']['ai_embedding_provider']]);
+        $this->assertSame(['p1'], array_column($data['settings']['providers'], 'id'));
+        $this->assertArrayNotHasKey('hostProviders', $data['settings']);
         $this->actingAs($this->agent)->get('/app-settings/ai')->assertStatus(403);
+        $this->assertSame(['error' => 'forbidden'], $this->changeAiSettings($this->agent, ['draftsPerDay' => 1]));
     }
 
     public function testSaveSettings()
     {
-        $other = $this->createMailbox();
-
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => [
-            'aiassistant.providers'                       => [
-                'p1'  => ['provider' => 'Anthropic', 'api_key' => 'sk-secret', 'base_url' => 'https://ai.example.org/v1/'],
-                'new' => ['provider' => 'openai', 'api_key' => 'sk-two', 'base_url' => ''],
+        $this->assertNull($this->changeAiSettings($this->admin, [
+            'providers' => [
+                ['id' => 'p1', 'provider' => 'Anthropic', 'apiKey' => 'sk-secret', 'baseUrl' => 'https://ai.example.org/v1/'],
+                ['provider' => 'openai', 'apiKey' => 'sk-two', 'baseUrl' => ''],
             ],
-            'aiassistant.models'                          => [
-                'summaries'    => ['primary' => ['provider' => 'p1', 'model' => ' claude-test '], 'backup' => ['provider' => 'p2', 'model' => 'gpt-backup']],
-                'translations' => ['primary' => ['provider' => 'p2', 'model' => 'gpt-cheap'], 'backup' => ['provider' => '', 'model' => 'ignored']],
-            ],
-            'aiassistant.documentation.embedding_provider' => 'same',
-            'aiassistant.documentation.chunk_size'        => 99,
-            'aiassistant.summary_conversation_threshold'  => 50,
-            'aiassistant.translation_language'            => 'nl',
-            'aiassistant.drafts_per_day'                  => 7,
-            'aiassistant.daily_tokens'                    => 50000,
-            'aiassistant.translations_per_customer_hour'  => 20,
-        ]])->assertRedirect(route('settings', ['section' => 'ai']));
+            'language'                    => 'nl',
+            'draftsPerDay'                => 7,
+            'dailyTokens'                 => 50000,
+            'translationsPerCustomerHour' => 20,
+            'embeddingProvider'           => 'same',
+        ]));
+        // The new provider's id, for its models.
+        $this->assertSame(['p1', 'p2'], array_column($this->aiSettings($this->admin)['providers'], 'id'));
+        $this->assertNull($this->changeAiSettings($this->admin, ['models' => [
+            'summaries'    => ['primary' => ['provider' => 'p1', 'model' => ' claude-test '], 'backup' => ['provider' => 'p2', 'model' => 'gpt-backup']],
+            'translations' => ['primary' => ['provider' => 'p2', 'model' => 'gpt-cheap'], 'backup' => ['provider' => '', 'model' => 'ignored']],
+        ]]));
 
         Option::$cache = [];
         $this->assertSame(['p1', 'p2'], array_keys(Settings::providers()));
@@ -147,22 +140,25 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame(['primary' => ['p1', 'claude-test'], 'backup' => ['p2', 'gpt-backup']], Settings::featureModels('summaries'));
         $this->assertSame(['primary' => ['p2', 'gpt-cheap'], 'backup' => null], Settings::featureModels('translations'));
         $this->assertSame([['tallport-p1', 'claude-test'], ['tallport-p2', 'gpt-backup']], Settings::attempts('summaries'));
-        $this->assertSame(500, (int) Option::get('aiassistant.documentation.chunk_size'));
-        $this->assertSame(10, Settings::summaryThreshold());
+        $this->assertSame('nl', Settings::defaultLanguage());
         $this->assertSame(7, Settings::draftsPerDay(null));
         $this->assertSame(50000, Settings::dailyTokens());
         $this->assertSame(20, Settings::translationsPerCustomerHour());
+        $settings = $this->aiSettings($this->admin);
+        $this->assertMatchesRegularExpression('/^\*+ \*+$/', implode(' ', array_column($settings['providers'], 'apiKey')), 'Keys come as asterisks.');
+        $this->assertSame(['provider' => 'p1', 'model' => 'claude-test'], $settings['models']['summaries']['primary']);
 
-        // The masked key keeps the key; a provider removed: its features use the first.
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => [
-            'aiassistant.providers' => ['p1' => ['provider' => 'anthropic', 'api_key' => '******'], 'p2' => ['provider' => 'openai', 'api_key' => '******', 'remove' => 1]],
-            'aiassistant.models'    => Option::get('aiassistant.models'),
-        ]]);
+        // The masked key keeps the key; a provider left out: its features use the first.
+        $this->assertNull($this->changeAiSettings($this->admin, ['providers' => [['id' => 'p1', 'provider' => 'anthropic', 'apiKey' => '******']]]));
         Option::$cache = [];
         $this->assertSame('sk-secret', Settings::apiKey());
         $this->assertSame(['p1'], array_keys(Settings::providers()));
         $this->assertSame(['primary' => ['p1', 'gpt-cheap'], 'backup' => null], Settings::featureModels('translations'));
         $this->assertNull(Settings::featureModels('summaries')['backup']);
+        // The installation's own keep one.
+        $this->assertNull($this->changeAiSettings($this->admin, ['providers' => []]));
+        Option::$cache = [];
+        $this->assertSame(['p1'], array_keys(Settings::providers()));
     }
 
     /**
@@ -376,34 +372,29 @@ class AiAssistantTest extends FeatureTestCase
         Option::$cache = [];
         $this->assertSame([false, false, false], array_column(Settings::providers(), 'fast_mode'));
 
-        $page = $this->actingAs($this->admin)->get('/app-settings/ai')->assertOk();
-        // Every row has the switch, shown for the provider chosen in it (so changing it in the form
-        // shows or hides it); a row without a fast tier never saves it (below).
-        $page->assertSee('settings[aiassistant.providers][p1][fast_mode]', false)
-            ->assertSee('settings[aiassistant.providers][p3][fast_mode]', false)
-            ->assertSee('x-show="JSON.parse(\'[\u0022openai\u0022,\u0022anthropic\u0022]\').includes(preset)"', false)
-            ->assertSee('Faster answers for translations, at a higher price per token (OpenAI priority processing, Anthropic fast mode).')
-            ->assertSee('Faster answers for translations with OpenAI&#039;s models', false)
-            ->assertSeeInOrder(['Google Gemini', 'DigitalOcean', 'Fast Mode']);
+        $presets = array_column($this->aiSettings($this->admin)['choices']['presets'], 'fastMode', 'id');
+        $this->assertSame('Faster answers for translations, at a higher price per token (OpenAI priority processing, Anthropic fast mode).', $presets['openai']);
+        $this->assertStringStartsWith('Faster answers for translations with OpenAI\'s models', $presets['digitalocean']);
+        $this->assertNull($presets['gemini']);
 
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => [
-            'aiassistant.providers' => [
-                'p1' => ['provider' => 'openai', 'api_key' => '******', 'fast_mode' => 1],
-                'p2' => ['provider' => 'gemini', 'api_key' => '******', 'fast_mode' => 1],
-                'p3' => ['provider' => 'digitalocean', 'api_key' => '******'],
-            ],
-            'aiassistant.models' => Option::get('aiassistant.models', []),
-        ]]);
+        $this->assertNull($this->changeAiSettings($this->admin, ['providers' => [
+            ['id' => 'p1', 'provider' => 'openai', 'apiKey' => '******', 'fastMode' => true],
+            ['id' => 'p2', 'provider' => 'gemini', 'apiKey' => '******', 'fastMode' => true],
+            ['id' => 'p3', 'provider' => 'digitalocean', 'apiKey' => '******'],
+        ]]));
         Option::$cache = [];
         $this->assertSame(['p1' => true, 'p2' => false, 'p3' => false], array_map(fn ($provider) => $provider['fast_mode'], Settings::providers()));
         $this->assertSame([true, false, false], array_column(Option::get('aiassistant.providers'), 'fast_mode'));
-        $this->actingAs($this->admin)->get('/app-settings/ai')->assertSee('name="settings[aiassistant.providers][p1][fast_mode]" value="1" checked', false);
+        $this->assertSame([true, false, false], array_column($this->aiSettings($this->admin)['providers'], 'fastMode'));
     }
 
     public function testSettingsRejectNonHttpUrls()
     {
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => ['aiassistant.providers' => ['p1' => ['provider' => 'openai', 'base_url' => 'javascript:alert(1)']]]])
-            ->assertSessionHasErrors('settings.aiassistant.providers.0.base_url');
+        $refused = $this->changeAiSettings($this->admin, [
+            'providers'        => [['id' => 'p1', 'provider' => 'openai', 'baseUrl' => 'javascript:alert(1)']],
+            'embeddingBaseUrl' => 'ftp://embed.example.org',
+        ]);
+        $this->assertSame(['providers/p1/baseUrl', 'embeddingBaseUrl'], array_keys($refused['messages']));
     }
 
     public function testLanguageFromUserElseMailboxElseInstallation()
@@ -1008,15 +999,17 @@ class AiAssistantTest extends FeatureTestCase
         $operator->operator = true;
         $operator->save();
 
-        $this->actingAs($this->admin)->get('/app-settings/ai')->assertOk()->assertDontSee('AI Provided by the Host')->assertDontSee('Use Your Own API Keys');
+        $this->assertSame([false, null], [$this->aiSettings($this->admin)['hostProvides'], $this->aiSettings($this->admin)['hostProviders']]);
         $this->actingAs($this->admin)->get('/app-settings/ai_host')->assertNotFound();
 
-        $this->actingAs($operator)->get('/app-settings/ai_host')->assertOk()->assertSee('Embedding Provider');
-        $this->postForm($operator, '/app-settings/ai_host', ['settings' => [
-            'aiassistant.host.providers'    => ['new' => ['provider' => 'openai', 'api_key' => 'hostsecret']],
-            'aiassistant.host.models'       => ['summaries' => ['primary' => ['provider' => 'h1', 'model' => 'host-model']]],
-            'aiassistant.host.daily_tokens' => 1000,
-        ]])->assertRedirect();
+        $data = $this->mailboxesPage($this->actingAs($operator)->get('/app-settings/ai_host'), 'app-settings-data');
+        $this->assertSame(['ai_host', []], [$data['page'], $data['settings']['hostProviders']]);
+        $this->assertArrayNotHasKey('providers', $data['settings']);
+        $this->assertNull($this->changeAiSettings($operator, [
+            'hostProviders'   => [['provider' => 'openai', 'apiKey' => 'hostsecret']],
+            'hostModels'      => ['summaries' => ['primary' => ['provider' => 'h1', 'model' => 'host-model']]],
+            'hostDailyTokens' => 1000,
+        ]));
         Option::$cache = [];
         $this->assertSame(['h1'], array_keys(Settings::providers(Settings::HOST)));
         $this->assertTrue(Settings::usesHost());
@@ -1025,14 +1018,13 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame('sk-test', Settings::apiKey(Settings::OWN), 'The own keys are kept.');
 
         // A customer's administrator sees the choice, not the host's keys, and can't change them.
-        $this->actingAs($this->admin)->get('/app-settings/ai')->assertOk()->assertSee('Use Your Own API Keys')->assertDontSee('AI Provided by the Host');
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => [
-            'aiassistant.host.providers' => ['h1' => ['provider' => 'openai', 'api_key' => 'mine']],
-            'aiassistant.providers'      => ['p1' => ['provider' => 'openai', 'api_key' => '******']],
-        ]]);
-        $this->postForm($this->admin, '/app-settings/ai_host', ['settings' => [
-            'aiassistant.host.providers' => ['h1' => ['provider' => 'openai', 'api_key' => 'mine']],
-        ]])->assertNotFound();
+        $settings = $this->aiSettings($this->admin);
+        $this->assertSame([true, false, null], [$settings['hostProvides'], $settings['ownKeys'], $settings['hostProviders']]);
+        $refused = $this->changeAiSettings($this->admin, [
+            'hostProviders' => [['id' => 'h1', 'provider' => 'openai', 'apiKey' => 'mine']],
+            'providers'     => [['id' => 'p1', 'provider' => 'openai', 'apiKey' => '******']],
+        ]);
+        $this->assertSame(['forbidden', ['hostProviders']], [$refused['type'], $refused['properties']]);
         Option::$cache = [];
         $this->assertSame('hostsecret', Settings::apiKey(Settings::HOST));
 
@@ -1042,12 +1034,11 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame('Refused: [redacted]', \App\Ai\Usage::redact('Refused: hostsecret'));
 
         // Their own keys instead.
-        $this->postForm($this->admin, '/app-settings/ai', ['settings' => [
-            'aiassistant.own_keys'  => 1,
-            'aiassistant.providers' => ['p1' => ['provider' => 'openai', 'api_key' => '******']],
-            'aiassistant.models'    => ['summaries' => ['primary' => ['provider' => 'p1', 'model' => 'own-model']]],
-            'aiassistant.daily_tokens' => 5,
-        ]]);
+        $this->assertNull($this->changeAiSettings($this->admin, [
+            'ownKeys'     => true,
+            'models'      => ['summaries' => ['primary' => ['provider' => 'p1', 'model' => 'own-model']]],
+            'dailyTokens' => 5,
+        ]));
         Option::$cache = [];
         $this->assertFalse(Settings::usesHost());
         $this->assertSame([['tallport-p1', 'own-model']], Settings::attempts('summaries'));
@@ -1056,9 +1047,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertFalse((bool) $usage->fresh()->host);
 
         // The operator can take the host's keys away.
-        $this->postForm($operator, '/app-settings/ai_host', ['settings' => [
-            'aiassistant.host.providers' => ['h1' => ['provider' => 'openai', 'api_key' => '******', 'remove' => 1]],
-        ]]);
+        $this->assertNull($this->changeAiSettings($operator, ['hostProviders' => []]));
         Option::$cache = [];
         $this->assertSame([], Settings::providers(Settings::HOST));
     }

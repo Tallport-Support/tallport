@@ -220,6 +220,7 @@ return array(
     'App\\Jmap\\Session' => $baseDir . '/app/Jmap/Session.php',
     'App\\Jmap\\SetError' => $baseDir . '/app/Jmap/SetError.php',
     'App\\Jmap\\Types\\Addresses' => $baseDir . '/app/Jmap/Types/Addresses.php',
+    'App\\Jmap\\Types\\AiSettings' => $baseDir . '/app/Jmap/Types/AiSettings.php',
     'App\\Jmap\\Types\\ApiKeys' => $baseDir . '/app/Jmap/Types/ApiKeys.php',
     'App\\Jmap\\Types\\AppSettings' => $baseDir . '/app/Jmap/Types/AppSettings.php',
     'App\\Jmap\\Types\\AutomaticMessages' => $baseDir . '/app/Jmap/Types/AutomaticMessages.php',

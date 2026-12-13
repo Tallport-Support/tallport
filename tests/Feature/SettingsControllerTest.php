@@ -100,25 +100,33 @@ class SettingsControllerTest extends FeatureTestCase
 
     public function testAiSettingsAreTidied()
     {
-        $this->postForm('/app-settings/ai', ['settings' => [
-            'aiassistant.providers' => [
-                'p1'  => ['provider' => 'openai', 'api_key' => 'sk-one'],
-                'new' => ['provider' => 'anthropic', 'api_key' => ''],
-            ],
-            'aiassistant.documentation.embedding_provider' => ' Mistral ',
-            'aiassistant.documentation.embedding_base_url' => ' https://embed.example.org/v1/ ',
-            'aiassistant.documentation.embedding_model'    => ' mistral-embed ',
-        ]])->assertSessionHasNoErrors()->assertRedirect(route('settings', ['section' => 'ai']));
+        $refused = $this->changeAiSettings($this->admin, ['providers' => [
+            ['id' => 'p1', 'provider' => 'openai', 'apiKey' => 'sk-one'],
+            ['provider' => 'anthropic', 'apiKey' => ''],
+        ]]);
+        $this->assertSame(['providers'], $refused['properties']);
+        $this->assertSame(['providers/new/apiKey'], array_keys($refused['messages']), 'A new provider needs the key it needs.');
 
+        $this->assertNull($this->changeAiSettings($this->admin, [
+            'embeddingProvider' => ' Mistral ',
+            'embeddingBaseUrl'  => ' https://embed.example.org/v1/ ',
+            'embeddingModel'    => ' mistral-embed ',
+            'chunkSize'         => 99,
+            'summaryStart'      => 50,
+        ]));
         Option::$cache = [];
-        $this->assertSame(['p1'], array_column(Option::get('aiassistant.providers'), 'id'), 'A new provider without the key it needs is not added.');
         $this->assertSame('mistral', Option::get('aiassistant.documentation.embedding_provider'));
         $this->assertSame('https://embed.example.org/v1', Option::get('aiassistant.documentation.embedding_base_url'));
         $this->assertSame('mistral-embed', Option::get('aiassistant.documentation.embedding_model'));
+        $settings = $this->aiSettings($this->admin);
+        $this->assertSame([500, 10], [$settings['chunkSize'], $settings['summaryStart']], 'Kept within their bounds.');
 
-        $this->postForm('/app-settings/ai', ['settings' => ['aiassistant.documentation.embedding_provider' => 'no-such-provider']]);
-        Option::$cache = [];
-        $this->assertSame('openai', Option::get('aiassistant.documentation.embedding_provider'));
+        $refused = $this->changeAiSettings($this->admin, ['embeddingProvider' => 'anthropic', 'draftsPerDay' => 'many', 'language' => 'xx']);
+        $this->assertSame(['embeddingProvider', 'language', 'draftsPerDay'], $refused['properties'], 'Anthropic has no embeddings.');
+        $this->assertSame('The value must be an integer.', $refused['messages']['draftsPerDay']);
+        $refused = $this->changeAiSettings($this->admin, ['id' => 'x', 'modelStatus' => []]);
+        $this->assertSame(['invalidProperties', ['id', 'modelStatus']], [$refused['type'], $refused['properties']]);
+        $this->assertSame(['error' => 'forbidden'], $this->changeAiSettings($this->createUser(), ['draftsPerDay' => 1]));
     }
 
     /**
@@ -140,20 +148,6 @@ class SettingsControllerTest extends FeatureTestCase
         Option::$cache = [];
         $this->assertSame('https://app.example.org', Option::get('api.cors_hosts'));
         $this->assertNull(session('flash_success_floating'), 'Nothing to show on the next page.');
-
-        // Said on the field's row (its control found by the key), beside its label.
-        $this->postAjax($this->admin, '/app-settings/ai', ['settings' => ['aiassistant.drafts_per_day' => 'many']])
-            ->assertStatus(422)->assertJsonPath('status', 'error')
-            ->assertJsonPath('errors', ['settings.aiassistant.drafts_per_day' => ['The value must be an integer.']]);
-
-        // A provider added: the page reloads, so the form's new provider isn't sent again.
-        $this->postAjax($this->admin, '/app-settings/ai', ['settings' => ['aiassistant.providers' => [
-            'p1' => ['provider' => 'openai', 'api_key' => 'sk-one'], 'new' => ['provider' => 'anthropic', 'api_key' => 'sk-two'],
-        ]]])->assertJson(['status' => 'success', 'reload' => true]);
-        Option::$cache = [];
-        $this->postAjax($this->admin, '/app-settings/ai', ['settings' => ['aiassistant.providers' => [
-            'p1' => ['provider' => 'openai', 'api_key' => '******'], 'p2' => ['provider' => 'anthropic', 'api_key' => '******'],
-        ]]])->assertJson(['status' => 'success', 'reload' => false]);
     }
 
     public function testChangingEmbeddingSettingsQueuesExistingDocumentsAgain()
@@ -173,9 +167,7 @@ class SettingsControllerTest extends FeatureTestCase
         $old_fingerprint = $document->fresh()->embedding_fingerprint;
         Bus::fake([AiIndexDocument::class]);
 
-        $this->postForm('/app-settings/ai', ['settings' => [
-            'aiassistant.documentation.embedding_base_url' => 'https://embed.example.org/v1/',
-        ]])->assertSessionHasNoErrors()->assertRedirect(route('settings', ['section' => 'ai']));
+        $this->assertNull($this->changeAiSettings($this->admin, ['embeddingBaseUrl' => 'https://embed.example.org/v1/']));
 
         $this->assertNotSame($old_fingerprint, Documents::embeddingFingerprint());
         $this->assertSame(Document::STATUS_PENDING, $document->fresh()->status);

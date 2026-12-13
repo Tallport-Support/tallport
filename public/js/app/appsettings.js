@@ -9,10 +9,11 @@ import { ServiceFields } from './mailboxemail.js';
 import { NotificationTable } from './preferences.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown } from './mailboxmessages.js';
+import { AiHostSettings, AiSettings } from './aisettings.js';
 
 /*
  * Settings › General, Mail Settings, Alerts, Retention and Appearance (App\Misc\BrowserApp::appSettingsData(),
- * App\Jmap\Types\AppSettings). General, Mail Settings and Alerts save as they change: a field when
+ * App\Jmap\Types\AppSettings), and the pages of AI (js/app/aisettings.js, AiSettings). General, Mail Settings and Alerts save as they change: a field when
  * it's left, a choice at once. Refused, it says why at the field, and that change is sent again
  * with the next. A setting the environment (.env) sets is shown disabled, with why. The system's
  * mail and fetching are the operator's: others see only the no-reply addresses on Mail Settings.
@@ -23,9 +24,9 @@ import { switchToMarkdown } from './mailboxmessages.js';
 const ID = 'singleton';
 
 /** The page's data, and the settings as saved with their choices. */
-const page = signal(null);
+export const page = signal(null);
 const saved = signal(null);
-let choices = null;
+export let choices = null;
 let loadedFrom = null;
 
 function load() {
@@ -55,7 +56,8 @@ function load() {
 /** Saves a change and keeps the settings as saved: null, or why it was refused ({ messages, description }). */
 async function save(patch) {
     try {
-        const answers = await api([['AppSettings/set', { update: { [ID]: patch } }, 's'], ['AppSettings/get', {}, 'g']]);
+        const type = page.value.type;
+        const answers = await api([[type + '/set', { update: { [ID]: patch } }, 's'], [type + '/get', {}, 'g']]);
         const refused = result(answers, 's').notUpdated;
         saved.value = result(answers, 'g').list[0];
         return refused && refused[ID] ? refused[ID] : null;
@@ -74,11 +76,12 @@ const HIDES = {
     sendingMethod: () => ['smtpServer', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'serviceSettings'],
     alertFetch: on => (on ? [] : ['alertFetchPeriod']),
     alertLogs: on => (on ? [] : ['alertLogNames', 'alertLogsPeriod', 'fetchErrorsThreshold']),
+    ownKeys: on => (on ? [] : ['providers', 'models', 'embeddingProvider', 'embeddingApiKey', 'embeddingBaseUrl', 'embeddingModel', 'dailyTokens']),
 };
 
 /** Why a property was refused where its field isn't (null when every one is shown at its field). */
 function unseen(messages) {
-    const name = Object.keys(messages).find(key => !document.getElementById(key.startsWith('serviceSettings/') ? 'out_api_' + key.slice(16) : 'settings-' + key));
+    const name = Object.keys(messages).find(key => !document.getElementById(key.startsWith('serviceSettings/') ? 'out_api_' + key.slice(16) : 'settings-' + key.replaceAll('/', '-')));
     return name ? messages[name] : null;
 }
 
@@ -87,7 +90,7 @@ function unseen(messages) {
  * (saveNow) or at once (set(…, true)). Changes not saved yet (pending) go with the next save;
  * the others show as saved.
  */
-function useAutoSave() {
+export function useAutoSave() {
     const [form, setForm] = useState(() => ({ ...saved.value }));
     const latest = useRef(form);
     const changed = useRef(new Set());
@@ -141,12 +144,14 @@ export function AppSettings() {
     if (!data || !saved.value || !choices) {
         return null;
     }
-    const Section = { general: General, emails: MailSettings, alerts: Alerts, retention: RetentionSettings, branding: Appearance }[data.page];
+    const Section = {
+        general: General, emails: MailSettings, alerts: Alerts, ai: AiSettings, ai_host: AiHostSettings, retention: RetentionSettings, branding: Appearance,
+    }[data.page];
     return Section ? html`<${Section} key=${data.page} />` : null;
 }
 
 /** The fields' parts, on the form ({ form, set, saveNow, errors }). */
-function fields({ form, set, saveNow, errors }) {
+export function fields({ form, set, saveNow, errors }) {
     const error = name => errors[name] || null;
     const locked = name => (form.locked && form.locked[name]) || null;
     const id = name => 'settings-' + name;

@@ -581,6 +581,28 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * The AI settings as AiSettings/get gives them to the user, with 'choices'.
+     */
+    protected function aiSettings($user)
+    {
+        $result = $this->systemCall($user, 'AiSettings/get', []);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $result['list'][0] + ['choices' => $result['choices']];
+    }
+
+    /**
+     * A change to the AI settings (AiSettings/set) as the user: null when it's saved, else why not
+     * (its SetError, or ['error' => …] when the method is refused).
+     */
+    protected function changeAiSettings($user, array $patch)
+    {
+        $result = $this->systemCall($user, 'AiSettings/set', ['update' => ['singleton' => $patch]]);
+
+        return isset($result['error']) ? $result : ($result['notUpdated']['singleton'] ?? null);
+    }
+
+    /**
      * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
      * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
      * 'settings', on its Email's tabs its Email as 'email'), which js/app/mailboxsettings.js and

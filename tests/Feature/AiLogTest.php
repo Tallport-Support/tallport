@@ -383,12 +383,11 @@ class AiLogTest extends FeatureTestCase
         $this->logCall(['provider_id' => 'p2', 'model' => 'claude-y', 'status' => Usage::STATUS_FAILED_THEN_BACKUP, 'error' => 'Out of credit', 'created_at' => now()->subMinutes(30)]);
         $this->logCall(['provider_id' => 'p2', 'model' => 'claude-y', 'status' => Usage::STATUS_FAILED, 'error' => 'Your credit balance is too low', 'created_at' => now()->subMinutes(5)]);
 
-        $this->actingAs($this->admin)->get('/app-settings/ai')->assertOk()
-            ->assertSee('Last call 2 minutes ago · 1.2 s')
-            ->assertSee('2 failures in the last hour · Your credit balance is too low')
-            ->assertSee(e(route('logs.ai', ['model' => 'gpt-x'])), false)
-            ->assertSee(e(route('logs.ai', ['model' => 'claude-y', 'outcome' => 'errors'])), false)
-            ->assertDontSee('Elsewhere');
+        $status = $this->aiSettings($this->admin)['modelStatus']['translations'];
+        $this->assertSame(['text' => 'Last call 2 minutes ago · 1.2 s', 'failing' => false, 'url' => route('logs.ai', ['model' => 'gpt-x'])], $status['primary']);
+        $this->assertSame([
+            'text' => '2 failures in the last hour · Your credit balance is too low', 'failing' => true, 'url' => route('logs.ai', ['model' => 'claude-y', 'outcome' => 'errors']),
+        ], $status['backup']);
 
         Usage::where('model', 'claude-y')->where('status', '!=', Usage::STATUS_OK)->update(['created_at' => now()->subHours(2)]);
         $this->assertSame('Last call failed 2 hours ago · Your credit balance is too low', Usage::modelStatus('translations', 'p2', 'claude-y')['text']);
