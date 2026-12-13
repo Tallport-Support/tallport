@@ -4,13 +4,12 @@ namespace Tests\Feature;
 
 use App\Attachment;
 use App\Conversation;
+use App\Jmap\Blobs;
 use App\SavedReply;
-use Illuminate\Http\UploadedFile;
 use Tests\FeatureTestCase;
 
 /**
- * Saved replies (SavedRepliesController): removing a file, and the ajax
- * actions' refusals.
+ * Saved replies (SavedRepliesController, Types\SavedReplies): removing a file, and the refusals.
  */
 class SavedRepliesControllerTest extends FeatureTestCase
 {
@@ -48,36 +47,37 @@ class SavedRepliesControllerTest extends FeatureTestCase
      */
     public function testDontTranslate()
     {
-        \Session::start();
-        $page = route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]);
-        $this->actingAs($this->admin)->get($page)->assertOk()->assertSee('Don’t Translate')->assertSee('for a reply already in several languages');
-        $save = fn (array $data) => $this->actingAs($this->admin)->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), array_merge(['_token' => csrf_token(), 'name' => 'Opening Hours'], $data));
+        $labels = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id])))['labels'];
+        $this->assertSame(['Don’t Translate', 'Sent as written where replies are translated, for a reply already in several languages'], [$labels['dont_translate'], $labels['dont_translate_help']]);
 
-        $save(['as_written' => 1])->assertRedirect();
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Opening Hours', 'asWritten' => true]));
         $saved_reply = SavedReply::where('name', 'Opening Hours')->firstOrFail();
         $this->assertTrue($saved_reply->as_written);
-        $save(['saved_reply_id' => $saved_reply->id])->assertRedirect();
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['asWritten' => false], $saved_reply->id));
         $this->assertFalse($saved_reply->fresh()->as_written);
+        $this->assertSame(['asWritten'], $this->saveSavedReply($this->admin, $this->mailbox, ['asWritten' => 1], $saved_reply->id)['properties']);
     }
 
+    /**
+     * Files: those left out are deleted; another saved reply's can't be taken.
+     */
     public function testRemovingAFile()
     {
-        \Session::start();
-        $save = function (array $data) {
-            return $this->actingAs($this->admin)->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), array_merge(['_token' => csrf_token(), 'name' => 'Label'], $data));
-        };
-        $save(['files' => [
-            UploadedFile::fake()->createWithContent('label.txt', 'Label'),
-            UploadedFile::fake()->createWithContent('terms.txt', 'Terms'),
-        ]])->assertRedirect();
+        $blob = fn ($contents) => Blobs::store($this->admin, $contents, 'text/plain')['blobId'];
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Label', 'files' => [
+            ['blobId' => $blob('Label'), 'name' => 'label.txt'], ['blobId' => $blob('Terms'), 'name' => 'terms.txt'],
+        ]]));
         $saved_reply = SavedReply::where('name', 'Label')->first();
         [$label_id, $terms_id] = $saved_reply->attachments;
 
-        $save(['saved_reply_id' => $saved_reply->id, 'remove_attachments' => [$label_id, 999999]])->assertRedirect();
-
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['files' => [['id' => (string) $terms_id]]], $saved_reply->id));
         $this->assertSame([$terms_id], $saved_reply->fresh()->attachments);
         $this->assertNull(Attachment::find($label_id));
         $this->assertNotNull(Attachment::find($terms_id));
+
+        $other = $this->savedReply('Other');
+        $this->assertSame(['files'], $this->saveSavedReply($this->admin, $this->mailbox, ['files' => [['id' => (string) $terms_id]]], $other->id)['properties']);
+        $this->assertSame([$terms_id], $saved_reply->fresh()->attachments);
     }
 
     public function testGetRefusals()
@@ -130,8 +130,8 @@ class SavedRepliesControllerTest extends FeatureTestCase
         $second = $this->savedReply('Second');
         $order = [$first->fresh()->sort_order, $second->fresh()->sort_order];
 
-        $this->ajax($this->agent, ['action' => 'sort', 'mailbox_id' => $this->mailbox->id, 'saved_replies' => [$second->id, $first->id]])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $this->mailbox, 'sort', ['ids' => [(string) $second->id, (string) $first->id]]));
         $this->assertSame($order, [$first->fresh()->sort_order, $second->fresh()->sort_order]);
+        $this->assertSame(['error' => 'invalidArguments'], $this->savedReplies($this->admin, $this->mailbox, 'sort', ['ids' => [$second->id]]));
     }
 }

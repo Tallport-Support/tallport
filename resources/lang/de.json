@@ -2010,5 +2010,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Ein Gespräch wird geschlossen, wenn der Kunde schreibt, dass sein Anliegen gelöst ist, und nichts weiter möchte.",
     "Don’t Translate": "Nicht Übersetzen",
     "Sent as written where replies are translated, for a reply already in several languages": "Wird wie geschrieben gesendet, wo Antworten übersetzt werden – für eine Antwort, die schon in mehreren Sprachen ist",
-    "Mark All as Read": "Alle als Gelesen Markieren"
+    "Mark All as Read": "Alle als Gelesen Markieren",
+    "Move Up": "Nach Oben Verschieben",
+    "Move Down": "Nach Unten Verschieben"
 }

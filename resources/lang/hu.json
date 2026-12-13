@@ -2010,5 +2010,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "A beszélgetés lezárul, amikor az ügyfél azt írja, hogy a kérése megoldódott, és nem kér mást.",
     "Don’t Translate": "Nincs Fordítás",
     "Sent as written where replies are translated, for a reply already in several languages": "Fordítás nélkül küldjük ott is, ahol a válaszokat lefordítjuk – több nyelven már megírt válaszhoz",
-    "Mark All as Read": "Összes Megjelölése Olvasottként"
+    "Mark All as Read": "Összes Megjelölése Olvasottként",
+    "Move Up": "Mozgatás Felfelé",
+    "Move Down": "Mozgatás Lefelé"
 }

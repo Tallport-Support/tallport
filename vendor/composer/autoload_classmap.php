@@ -244,6 +244,7 @@ return array(
     'App\\Jmap\\Types\\Preferences' => $baseDir . '/app/Jmap/Types/Preferences.php',
     'App\\Jmap\\Types\\Presence' => $baseDir . '/app/Jmap/Types/Presence.php',
     'App\\Jmap\\Types\\Reports' => $baseDir . '/app/Jmap/Types/Reports.php',
+    'App\\Jmap\\Types\\SavedReplies' => $baseDir . '/app/Jmap/Types/SavedReplies.php',
     'App\\Jmap\\Types\\SearchSnippets' => $baseDir . '/app/Jmap/Types/SearchSnippets.php',
     'App\\Jmap\\Types\\Security' => $baseDir . '/app/Jmap/Types/Security.php',
     'App\\Jmap\\Types\\SystemStatus' => $baseDir . '/app/Jmap/Types/SystemStatus.php',

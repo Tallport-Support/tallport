@@ -322,6 +322,30 @@ function Versions(props) {
         </div>`;
 }
 
+/** The editor's Insert Variable menu: puts {%name%} in the editor (id). */
+export function varsMenu(editorVars, id) {
+    const insert = name => window.dispatchEvent(new CustomEvent('fruit-editor-insert', { detail: { target: id, html: '{%' + name + '%}', markdown: '{%' + name + '%}' } }));
+    return editorVars.length ? html`<${Menu} title=${label('insert_variable')} class="editor-vars"
+        trigger=${html`${label('insert_variable')}<span class="f-menu__chevron" aria-hidden="true"></span>`} triggerProps=${{ class: 'f-button--ghost' }}>
+        ${editorVars.map(item => html`<${MenuGroup} key=${item.label} label=${item.label}>
+            ${item.vars.map(variable => html`<${MenuItem} key=${variable.name} onClick=${() => insert(variable.name)}>${variable.label}<//>`)}
+        <//>`)}
+    <//>` : null;
+}
+
+/** Switches the editor (id) to Markdown, focused: its text in Markdown, or null when it refused (disabled or read-only). */
+export function switchToMarkdown(id) {
+    window.dispatchEvent(new CustomEvent('fruit-editor-mode', { detail: { target: id, mode: 'markdown' } }));
+    const field = document.getElementById(id);
+    const editor = field && field.closest('.f-editor');
+    if (!editor || editor.dataset.fruitMode !== 'markdown') {
+        return null;
+    }
+    const text = editor.querySelector('[role=textbox]');
+    text && text.focus();
+    return field.value;
+}
+
 /** One version: its row shows its language and first line; open, its subject (for email) and message, and Remove. */
 function Version({ group, version, choices, Editor, errors, disabled, nameOf, change, remove, kind }) {
     const id = group.base + '--' + version.language;
@@ -333,24 +357,12 @@ function Version({ group, version, choices, Editor, errors, disabled, nameOf, ch
     const set = values => change(group.key, version.language, values);
     const messageId = id + '-message';
     const toMarkdown = () => {
-        window.dispatchEvent(new CustomEvent('fruit-editor-mode', { detail: { target: messageId, mode: 'markdown' } }));
-        const field = document.getElementById(messageId);
-        const editor = field && field.closest('.f-editor');
-        // Refused (disabled or read-only): it stays as it is.
-        if (!editor || editor.dataset.fruitMode !== 'markdown') {
-            return;
+        const message = switchToMarkdown(messageId);
+        if (message !== null) {
+            set({ switched: true, message });
         }
-        set({ switched: true, message: field.value });
-        const text = editor.querySelector('[role=textbox]');
-        text && text.focus();
     };
-    const insert = name => window.dispatchEvent(new CustomEvent('fruit-editor-insert', { detail: { target: messageId, html: '{%' + name + '%}', markdown: '{%' + name + '%}' } }));
-    const vars = choices.editorVars.length ? html`<${Menu} title=${label('insert_variable')} class="editor-vars"
-        trigger=${html`${label('insert_variable')}<span class="f-menu__chevron" aria-hidden="true"></span>`} triggerProps=${{ class: 'f-button--ghost' }}>
-        ${choices.editorVars.map(item => html`<${MenuGroup} key=${item.label} label=${item.label}>
-            ${item.vars.map(variable => html`<${MenuItem} key=${variable.name} onClick=${() => insert(variable.name)}>${variable.label}<//>`)}
-        <//>`)}
-    <//>` : null;
+    const vars = varsMenu(choices.editorVars, messageId);
     return html`<details class="f-disclosure settings-version" id=${id} data-group=${group.key} data-language=${version.language}
         open=${version.open || group.versions.length === 1}>
         <summary><span>${nameOf(version.language)}</span><span class="f-form-row__value">${preview}</span></summary>

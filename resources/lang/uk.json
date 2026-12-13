@@ -2010,5 +2010,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Розмова закривається, коли клієнт пише, що його запит вирішено, і більше нічого не просить.",
     "Don’t Translate": "Не Перекладати",
     "Sent as written where replies are translated, for a reply already in several languages": "Надсилається без перекладу там, де відповіді перекладаються, — для відповіді, уже написаної кількома мовами",
-    "Mark All as Read": "Позначити Все як Прочитане"
+    "Mark All as Read": "Позначити Все як Прочитане",
+    "Move Up": "Перемістити Вгору",
+    "Move Down": "Перемістити Вниз"
 }

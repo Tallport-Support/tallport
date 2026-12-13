@@ -1070,6 +1070,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Types\\Preferences' => __DIR__ . '/../..' . '/app/Jmap/Types/Preferences.php',
         'App\\Jmap\\Types\\Presence' => __DIR__ . '/../..' . '/app/Jmap/Types/Presence.php',
         'App\\Jmap\\Types\\Reports' => __DIR__ . '/../..' . '/app/Jmap/Types/Reports.php',
+        'App\\Jmap\\Types\\SavedReplies' => __DIR__ . '/../..' . '/app/Jmap/Types/SavedReplies.php',
         'App\\Jmap\\Types\\SearchSnippets' => __DIR__ . '/../..' . '/app/Jmap/Types/SearchSnippets.php',
         'App\\Jmap\\Types\\Security' => __DIR__ . '/../..' . '/app/Jmap/Types/Security.php',
         'App\\Jmap\\Types\\SystemStatus' => __DIR__ . '/../..' . '/app/Jmap/Types/SystemStatus.php',

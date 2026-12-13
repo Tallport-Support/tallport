@@ -497,6 +497,26 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * One of SavedReply's methods for the mailbox as the user: its answer, or ['error' => its type].
+     */
+    protected function savedReplies($user, \App\Mailbox $mailbox, $method, array $arguments = [])
+    {
+        return $this->mailboxApi($user, 'SavedReply/'.$method, ['mailboxId' => (string) $mailbox->id] + $arguments);
+    }
+
+    /**
+     * A saved reply saved (SavedReply/set) as the user, a new one or a change to one ($id): null
+     * when it's saved, else why not (its SetError).
+     */
+    protected function saveSavedReply($user, \App\Mailbox $mailbox, array $properties, $id = null)
+    {
+        $result = $this->savedReplies($user, $mailbox, 'set', $id ? ['update' => [(string) $id => $properties]] : ['create' => ['reply' => $properties]]);
+        $this->assertArrayNotHasKey('error', $result, json_encode($result));
+
+        return $id ? ($result['notUpdated'][(string) $id] ?? null) : ($result['notCreated']['reply'] ?? null);
+    }
+
+    /**
      * A change to a mailbox's Greeting or Auto Reply (AutomaticMessages/set) as the user: null when
      * it's saved, else why not (its SetError).
      */

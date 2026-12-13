@@ -633,6 +633,15 @@ class BrowserApp
             'make_key' => 'Make Key', 'revoke' => 'Revoke', 'last_used' => 'Last Used',
             'new_key_confirm' => 'Make a new API key? Websites using the current key stop working.', 'revoke_confirm' => 'Revoke this API key? Websites using it stop working.',
             'documentation' => 'Documentation',
+            'new_saved_reply' => 'New Saved Reply',
+            'saved_replies_empty' => 'Saved replies are texts (with files) that agents put in a reply in a click. Variables like the customer\'s name are filled in.',
+            'saved_replies_order' => 'Drag to change the order. A saved reply with others under it is a category.', 'drag_order' => 'Drag to change the order',
+            'move_up' => 'Move Up', 'move_down' => 'Move Down', 'global' => 'Global', 'global_badge' => 'Available in every mailbox', 'default_reply' => 'Default reply',
+            'reply_text' => 'Reply', 'reply_text_help' => 'Variables (Insert variable) are filled in for the conversation.',
+            'category' => 'Category', 'category_help' => 'Under another saved reply, which becomes a category.',
+            'global_help' => 'Available in every mailbox (with what is under it)', 'default_reply_help' => 'Put in every new reply of this mailbox',
+            'dont_translate' => 'Don’t Translate', 'dont_translate_help' => 'Sent as written where replies are translated, for a reply already in several languages',
+            'danger_zone' => 'Danger Zone', 'delete_saved_reply' => 'Delete this saved reply?', 'saved_reply_deleted' => 'Saved reply deleted',
         ],
     ];
 
@@ -923,6 +932,15 @@ class BrowserApp
         } elseif ($current == 'mailboxes.documentation') {
             $calls[] = ['MailboxDocumentation/get', $account, 'documentation'];
         }
+        // Saved Replies: the list (without their texts), and the one open.
+        $saved_reply_id = $current == 'mailboxes.saved_replies' && $route == 'mailboxes.saved_replies.edit' ? (string) request()->route('saved_reply_id') : null;
+        if ($current == 'mailboxes.saved_replies') {
+            $saved_replies = ['accountId' => Session::ACCOUNT_ID, 'mailboxId' => (string) $mailbox->id];
+            $calls[] = ['SavedReply/get', $saved_replies + ['properties' => ['name', 'parentId', 'depth', 'isCategory', 'isGlobal', 'isDefault', 'files']], 'savedReplies'];
+            if ($saved_reply_id) {
+                $calls[] = ['SavedReply/get', $saved_replies + ['ids' => [$saved_reply_id]], 'savedReply'];
+            }
+        }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
         $labels = self::pageLabels('mailboxes');
         $labels['from_name_help'] = strip_tags($labels['from_name_help']);
@@ -939,6 +957,8 @@ class BrowserApp
             'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,
             'messageChoices'  => $messages ? self::messageChoices() : null,
             'aiChoices'       => $current == 'mailboxes.ai' ? self::aiChoices() : null,
+            'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
+            'savedReplyChoices' => $current == 'mailboxes.saved_replies' && $route != 'mailboxes.saved_replies' ? self::savedReplyChoices() : null,
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
@@ -990,6 +1010,20 @@ class BrowserApp
         }
 
         return ['languages' => $languages, 'editorVars' => $vars, 'uploadUrl' => route('uploads.upload')];
+    }
+
+    /**
+     * A saved reply's page's choices: the editor's variables (all of them: a saved reply is put in
+     * by someone), where its images are uploaded, and the largest file.
+     */
+    protected static function savedReplyChoices()
+    {
+        $vars = [];
+        foreach (EditorVars::groups() as $group => $group_vars) {
+            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
+        }
+
+        return ['editorVars' => $vars, 'uploadUrl' => route('uploads.upload'), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
     }
 
     /**

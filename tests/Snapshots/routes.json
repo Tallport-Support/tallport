@@ -2149,46 +2149,11 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/saved-replies/save",
-        "name": "mailboxes.saved_replies.save",
-        "action": "SavedRepliesController@save",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "mailbox/{id}/settings/saved-replies/{saved_reply_id}",
         "name": "mailboxes.saved_replies.edit",
         "action": "SavedRepliesController@edit",
-        "middleware": [
-            "web",
-            "mailbox.address",
-            "auth"
-        ],
-        "where": {
-            "id": "[a-z0-9-]+",
-            "mailbox_id": "[a-z0-9-]+",
-            "saved_reply_id": "\\d+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{id}/settings/saved-replies/{saved_reply_id}/delete",
-        "name": "mailboxes.saved_replies.delete",
-        "action": "SavedRepliesController@delete",
         "middleware": [
             "web",
             "mailbox.address",

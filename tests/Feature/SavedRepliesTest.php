@@ -4,9 +4,9 @@ namespace Tests\Feature;
 
 use App\Attachment;
 use App\Conversation;
+use App\Jmap\Blobs;
 use App\SavedReply;
 use App\User;
-use Illuminate\Http\UploadedFile;
 use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
@@ -54,61 +54,76 @@ class SavedRepliesTest extends FeatureTestCase
 
     public function testManage()
     {
-        \Session::start();
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id]))->assertOk()->assertSee('New Saved Reply');
-        $this->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk();
+        $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id])));
+        $this->assertSame(['list', []], [$page['savedReplyPage'], $page['savedReplies']['list']]);
+        $this->assertSame('New Saved Reply', $page['labels']['new_saved_reply']);
+        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-saved-reply', false);
 
-        $this->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), [
-            '_token' => csrf_token(), 'name' => 'Shipping', 'text' => '<p>Shipping</p>',
-        ])->assertRedirect(route('mailboxes.saved_replies', ['id' => $this->mailbox->id]));
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => ' Shipping ', 'text' => '<p>Shipping</p>']));
         $category = SavedReply::where('name', 'Shipping')->first();
 
-        $this->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), [
-            '_token' => csrf_token(), 'name' => 'Where is my order', 'text' => '<p>Hi {%customer.firstName%}<script>x</script></p>',
-            'parent_saved_reply_id' => $category->id, 'global' => 1, 'auto_load' => 1,
-            'files' => [UploadedFile::fake()->createWithContent('label.txt', 'Label')],
-        ])->assertRedirect();
+        $blob = Blobs::store($this->admin, 'Label', 'text/plain')['blobId'];
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, [
+            'name' => 'Where is my order', 'text' => '<p>Hi {%customer.firstName%}<script>x</script></p>',
+            'parentId' => (string) $category->id, 'isGlobal' => true, 'isDefault' => true, 'files' => [['blobId' => $blob, 'name' => 'label.txt']],
+        ]));
         $reply = SavedReply::where('name', 'Where is my order')->first();
         $this->assertSame($category->id, $reply->parent_saved_reply_id);
         $this->assertTrue($reply->global);
         $this->assertTrue($reply->auto_load);
         $this->assertStringNotContainsString('<script>', $reply->text);
         $this->assertCount(1, $reply->attachments);
+        $this->assertSame('Label', Attachment::find($reply->attachments[0])->getFileContents());
+        // The upload is used up.
+        $this->assertNull(Blobs::get($this->admin, $blob));
 
-        $this->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), ['_token' => csrf_token(), 'name' => 'Shipping'])
-            ->assertSessionHasErrors('name');
+        $refused = $this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Shipping']);
+        $this->assertSame(['name' => 'A saved reply with this name already exists in this mailbox.'], $refused['messages']);
+        $this->assertSame('The Name field is required.', $this->saveSavedReply($this->admin, $this->mailbox, ['text' => '<p>x</p>'])['messages']['name']);
+        $this->assertSame('blobNotFound', $this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Lost', 'files' => [['blobId' => $blob, 'name' => 'x.txt']]])['type']);
         // Not under itself or what's under it.
-        $this->post(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), [
-            '_token' => csrf_token(), 'saved_reply_id' => $category->id, 'name' => 'Shipping', 'parent_saved_reply_id' => $reply->id,
-        ]);
+        $this->assertSame(['parentId'], $this->saveSavedReply($this->admin, $this->mailbox, ['parentId' => (string) $reply->id], $category->id)['properties']);
         $this->assertNull($category->fresh()->parent_saved_reply_id);
+        $this->assertSame('notFound', $this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Elsewhere'], $this->savedReply(['name' => 'Other mailbox\'s'], $this->createMailbox())->id)['type']);
 
-        $this->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $reply->id]))->assertOk()->assertSee('label.txt');
-        $this->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id]))->assertSee('Where is my order')->assertSee('Global');
+        // The page has it all; the list its rows.
+        $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $reply->id])));
+        $this->assertSame('edit', $page['savedReplyPage']);
+        $open = $page['savedReply']['list'][0];
+        $this->assertSame(['Where is my order', (string) $category->id, 1, true, true, false, false], [$open['name'], $open['parentId'], $open['depth'], $open['isGlobal'], $open['isDefault'], $open['asWritten'], $open['isMarkdown']]);
+        $this->assertSame(['label.txt', 5], [$open['files'][0]['name'], $open['files'][0]['size']]);
+        $this->assertSame([['Shipping', 0, true], ['Where is my order', 1, false]], array_map(fn ($row) => [$row['name'], $row['depth'], $row['isCategory']], $page['savedReplies']['list']));
+        $this->assertArrayNotHasKey('text', $page['savedReplies']['list'][0]);
+        $this->assertNotEmpty($page['savedReplyChoices']['editorVars']);
+        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => 999999]))->assertNotFound();
 
         // Order of a level.
         $other = $this->savedReply(['name' => 'Refunds']);
-        $this->ajax($this->admin, ['action' => 'sort', 'mailbox_id' => $this->mailbox->id, 'saved_replies' => [$other->id, $category->id]])->assertJsonPath('status', 'success');
+        $this->assertArrayHasKey('newState', $this->savedReplies($this->admin, $this->mailbox, 'sort', ['ids' => [(string) $other->id, (string) $category->id]]));
         $this->assertSame(['Refunds', 'Shipping'], SavedReply::ofMailbox($this->mailbox->id)->whereNull('parent_saved_reply_id')->pluck('name')->values()->all());
 
         // Deleting a category: what's under it moves up; files go too.
         $attachment_id = $reply->attachments[0];
-        $this->post(route('mailboxes.saved_replies.delete', ['id' => $this->mailbox->id, 'saved_reply_id' => $category->id]), ['_token' => csrf_token()])->assertRedirect();
+        $this->assertSame([(string) $category->id], $this->savedReplies($this->admin, $this->mailbox, 'set', ['destroy' => [(string) $category->id]])['destroyed']);
         $this->assertNull($reply->fresh()->parent_saved_reply_id);
-        $this->post(route('mailboxes.saved_replies.delete', ['id' => $this->mailbox->id, 'saved_reply_id' => $reply->id]), ['_token' => csrf_token()]);
+        $this->savedReplies($this->admin, $this->mailbox, 'set', ['destroy' => [(string) $reply->id]]);
         $this->assertNull(Attachment::find($attachment_id));
     }
 
     public function testPermissions()
     {
         $this->actingAs($this->agent)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id]))->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $this->mailbox, 'get'));
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent, $this->mailbox, 'set', ['create' => ['r' => ['name' => 'Mine']]]));
 
         $this->agent->permissions = [User::PERM_EDIT_SAVED_REPLIES => true];
         $this->agent->save();
         $this->actingAs($this->agent->fresh())->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id]))->assertOk();
+        $this->assertNull($this->saveSavedReply($this->agent->fresh(), $this->mailbox, ['name' => 'Mine']));
 
         $other = $this->createMailbox([], ['name' => 'Other']);
         $this->get(route('mailboxes.saved_replies', ['id' => $other->id]))->assertForbidden();
+        $this->assertSame(['error' => 'forbidden'], $this->savedReplies($this->agent->fresh(), $other, 'get'));
     }
 
     public function testInTheEditor()

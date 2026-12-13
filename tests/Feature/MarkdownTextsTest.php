@@ -50,12 +50,9 @@ class MarkdownTextsTest extends FeatureTestCase
 
     public function testSavedReplies()
     {
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))
-            ->assertSee('name="text_markdown"', false)->assertSee('data-fruit-mode="markdown"', false);
-
-        $this->postForm(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), [
-            'name' => 'Thanks', 'text_markdown' => "Hi {%customer.firstName%},\n**thanks** & <i>bye</i>",
-        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, [
+            'name' => 'Thanks', 'textMarkdown' => "Hi {%customer.firstName%},\r\n**thanks** & <i>bye</i>",
+        ]));
         $saved_reply = SavedReply::where('name', 'Thanks')->first();
         $this->assertSame("Hi {%customer.firstName%},\n**thanks** & <i>bye</i>", $saved_reply->text_markdown);
         $this->assertSame("<p>Hi {%customer.firstName%},<br />\n<strong>thanks</strong> &amp; bye</p>", $saved_reply->text);
@@ -75,21 +72,22 @@ class MarkdownTextsTest extends FeatureTestCase
         $saved_reply->text_markdown = null;
         $saved_reply->text = '<p style="color:red">Red</p>';
         $saved_reply->save();
-        // ...with Switch to Markdown, which gives the field its Markdown name (editorSwitch).
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id]))
-            ->assertSee('name="text"', false)->assertDontSee('name="text_markdown"', false)
-            ->assertSee("editorSwitch('saved_reply_text', 'text_markdown')", false)->assertSee('Switch to Markdown');
+        // ...with Switch to Markdown on its page (js/app/savedreplies.js).
+        $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id])));
+        $this->assertSame([false, '<p style="color:red">Red</p>', null], [$page['savedReply']['list'][0]['isMarkdown'], $page['savedReply']['list'][0]['text'], $page['savedReply']['list'][0]['textMarkdown']]);
+        $this->assertSame('Switch to Markdown', $page['labels']['switch_markdown']);
         $this->assertNull($this->postAjax($this->admin, route('saved_replies.ajax'), [
             'action' => 'get', 'saved_reply_id' => $saved_reply->id, 'mailbox_id' => $this->mailbox->id,
         ])->json('markdown'));
 
         // Switched and saved: Markdown from then on.
-        $this->postForm(route('mailboxes.saved_replies.save', ['id' => $this->mailbox->id]), [
-            'saved_reply_id' => $saved_reply->id, 'name' => 'Thanks', 'text_markdown' => '**Red**',
-        ])->assertSessionHasNoErrors();
-        $this->assertSame('**Red**', $saved_reply->fresh()->text_markdown);
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id]))
-            ->assertSee('name="text_markdown"', false)->assertDontSee("editorSwitch('saved_reply_text'", false);
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Thanks', 'textMarkdown' => '**Red**'], $saved_reply->id));
+        $this->assertSame(['**Red**', '<p><strong>Red</strong></p>'], [$saved_reply->fresh()->text_markdown, $saved_reply->fresh()->text]);
+        $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id])));
+        $this->assertTrue($page['savedReply']['list'][0]['isMarkdown']);
+        // Rich text again: as written.
+        $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['text' => '<p>Rich</p>', 'textMarkdown' => null], $saved_reply->id));
+        $this->assertSame([null, '<p>Rich</p>'], [$saved_reply->fresh()->text_markdown, $saved_reply->fresh()->text]);
     }
 
     public function testSignature()

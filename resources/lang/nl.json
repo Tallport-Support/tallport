@@ -2011,5 +2011,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Een gesprek wordt gesloten wanneer de klant schrijft dat de vraag is opgelost en verder niets vraagt.",
     "Don’t Translate": "Niet Vertalen",
     "Sent as written where replies are translated, for a reply already in several languages": "Verzonden zoals geschreven waar antwoorden worden vertaald, voor een antwoord dat al in meerdere talen is",
-    "Mark All as Read": "Alles als Gelezen Markeren"
+    "Mark All as Read": "Alles als Gelezen Markeren",
+    "Move Up": "Verplaats Omhoog",
+    "Move Down": "Verplaats Omlaag"
 }

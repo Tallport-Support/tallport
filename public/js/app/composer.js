@@ -634,7 +634,7 @@ function ComposerFor({ conversation, context, chat }) {
         shown = handle;
         const onOpen = event => handle.open(((Array.isArray(event.detail) ? event.detail[0] : event.detail) || {}).mode);
         window.addEventListener('composer-open', onOpen);
-        // Saved replies (saved_replies.js): which one, and its files.
+        // Saved replies (its Saved Replies menu): which one, and its files.
         const onSavedReply = event => {
             const detail = (Array.isArray(event.detail) ? event.detail[0] : event.detail) || {};
             update({ savedReplyId: String(detail.id || '') });

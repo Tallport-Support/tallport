@@ -136,9 +136,7 @@ Route::group(['middleware' => 'mailbox.address', 'where' => ['id' => '[a-z0-9-]+
     Route::get('/mailbox/{mailbox_id}/settings/workflows/{id}', 'WorkflowsController@edit')->where('id', '\d+')->name('mailboxes.workflows.update');
     Route::get('/mailbox/{id}/settings/saved-replies', 'SavedRepliesController@index')->name('mailboxes.saved_replies');
     Route::get('/mailbox/{id}/settings/saved-replies/new', 'SavedRepliesController@edit')->name('mailboxes.saved_replies.create');
-    Route::post('/mailbox/{id}/settings/saved-replies/save', 'SavedRepliesController@save')->name('mailboxes.saved_replies.save');
     Route::get('/mailbox/{id}/settings/saved-replies/{saved_reply_id}', 'SavedRepliesController@edit')->where('saved_reply_id', '\d+')->name('mailboxes.saved_replies.edit');
-    Route::post('/mailbox/{id}/settings/saved-replies/{saved_reply_id}/delete', 'SavedRepliesController@delete')->where('saved_reply_id', '\d+')->name('mailboxes.saved_replies.delete');
 });
 // Their older addresses: to these.
 foreach ([

@@ -2010,5 +2010,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Müştəri sorğusunun həll olunduğunu yazıb başqa heç nə istəmədikdə söhbət bağlanır.",
     "Don’t Translate": "Tərcümə Etmə",
     "Sent as written where replies are translated, for a reply already in several languages": "Cavabların tərcümə edildiyi yerdə yazıldığı kimi göndərilir; artıq bir neçə dildə olan cavab üçün",
-    "Mark All as Read": "Hamısını Oxunmuş Kimi İşarələ"
+    "Mark All as Read": "Hamısını Oxunmuş Kimi İşarələ",
+    "Move Up": "Yuxarı Köçür",
+    "Move Down": "Aşağı Köçür"
 }

@@ -137,7 +137,8 @@ PHP;
         $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('href="'.route('mailboxes').'"', false);
 
         $response = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()->assertSee('data-app-mailboxes', false)->assertSee('data-app-mailbox-new', false);
-        $this->assertStringNotContainsString('Danger Zone', $response->getContent());
+        // No Danger Zone (the words, among the settings pages' labels, aside).
+        $this->assertStringNotContainsString('Danger Zone', preg_replace('#<script type="application/json".*?</script>#s', '', $response->getContent()));
         $data = $this->mailboxesPage($response, 'app-mailboxes-data');
         $mailboxes = collect($data['mailboxes']['list'])->keyBy('name');
         $this->assertSame(['managed-box', $managed->email, false], [$mailboxes['Managed Box']['slug'], $mailboxes['Managed Box']['email'], $mailboxes['Managed Box']['isArchived']]);

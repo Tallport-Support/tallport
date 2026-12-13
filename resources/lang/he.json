@@ -2010,5 +2010,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "שיחה נסגרת כשהלקוח כותב שהפנייה שלו נפתרה ואינו מבקש דבר נוסף.",
     "Don’t Translate": "ללא תרגום",
     "Sent as written where replies are translated, for a reply already in several languages": "נשלחת כפי שנכתבה גם כשתשובות מתורגמות, עבור תשובה שכבר כתובה בכמה שפות",
-    "Mark All as Read": "סמן הכל כנקרא"
+    "Mark All as Read": "סמן הכל כנקרא",
+    "Move Up": "הזז למעלה",
+    "Move Down": "הזז למטה"
 }

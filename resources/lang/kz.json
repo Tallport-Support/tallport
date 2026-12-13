@@ -2403,5 +2403,7 @@
     "A conversation closes when the customer writes that their request is resolved and asks for nothing more.": "Клиент өтінішінің шешілгенін жазып, басқа ештеңе сұрамаса, тикет жабылады.",
     "Don’t Translate": "Аудармау",
     "Sent as written where replies are translated, for a reply already in several languages": "Жауаптар аударылатын жерде жазылғандай жіберіледі – бірнеше тілде жазылған жауап үшін",
-    "Mark All as Read": "Барлығын Оқылған Деп Белгілеу"
+    "Mark All as Read": "Барлығын Оқылған Деп Белгілеу",
+    "Move Up": "Жоғары Жылжыту",
+    "Move Down": "Төмен Жылжыту"
 }
