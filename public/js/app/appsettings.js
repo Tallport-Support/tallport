@@ -10,10 +10,12 @@ import { NotificationTable } from './preferences.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown } from './mailboxmessages.js';
 import { AiHostSettings, AiSettings } from './aisettings.js';
+import { ApiSettings } from './apisettings.js';
 
 /*
  * Settings › General, Mail Settings, Alerts, Retention and Appearance (App\Misc\BrowserApp::appSettingsData(),
- * App\Jmap\Types\AppSettings), and the pages of AI (js/app/aisettings.js, AiSettings). General, Mail Settings and Alerts save as they change: a field when
+ * App\Jmap\Types\AppSettings), and the pages of AI (js/app/aisettings.js, AiSettings) and API & Webhooks
+ * (js/app/apisettings.js, ApiSettings). General, Mail Settings and Alerts save as they change: a field when
  * it's left, a choice at once. Refused, it says why at the field, and that change is sent again
  * with the next. A setting the environment (.env) sets is shown disabled, with why. The system's
  * mail and fetching are the operator's: others see only the no-reply addresses on Mail Settings.
@@ -25,7 +27,7 @@ const ID = 'singleton';
 
 /** The page's data, and the settings as saved with their choices. */
 export const page = signal(null);
-const saved = signal(null);
+export const saved = signal(null);
 export let choices = null;
 let loadedFrom = null;
 
@@ -47,7 +49,7 @@ function load() {
             got = null;
         }
         saved.value = got ? got.list[0] : null;
-        choices = got ? got.choices : null;
+        choices = got ? got.choices || {} : null;
         page.value = data;
     }
     return page.value;
@@ -145,7 +147,8 @@ export function AppSettings() {
         return null;
     }
     const Section = {
-        general: General, emails: MailSettings, alerts: Alerts, ai: AiSettings, ai_host: AiHostSettings, retention: RetentionSettings, branding: Appearance,
+        general: General, emails: MailSettings, alerts: Alerts, ai: AiSettings, ai_host: AiHostSettings, api: ApiSettings, retention: RetentionSettings,
+        branding: Appearance,
     }[data.page];
     return Section ? html`<${Section} key=${data.page} />` : null;
 }

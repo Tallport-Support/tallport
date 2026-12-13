@@ -6,7 +6,7 @@
 
 {{-- A settings section as a level beside the sidebar (layouts/app). Tallport's sections save as they
      change; a section with a Save button of its own (a module's, or Retention's) keeps it, at the end.
-     General, Mail Settings and Alerts are drawn in the browser (settings/app). --}}
+     Tallport's own are drawn in the browser (settings/app). --}}
 @section('drilldown')
     <x-fruit::drilldown-column :title="$section_name" :id="'settings-'.$section">
         <x-fruit::page :width="$section == 'api' ? 'medium' : 'narrow'">

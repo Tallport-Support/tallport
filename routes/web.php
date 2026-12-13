@@ -53,7 +53,6 @@ Route::get('/app-logs/{name?}', ['uses' => 'SecureController@logs', 'middleware'
 
 // Settings
 Route::get('/app-settings/api/webhook/{id}', ['uses' => 'ApiSettingsController@webhook', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->where('id', 'new|[0-9]+')->name('settings.api.webhook');
-Route::post('/app-settings/api/action', ['uses' => 'ApiSettingsController@action', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('settings.api.action');
 Route::get('/app-settings/{section?}', ['uses' => 'SettingsController@view', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('settings');
 Route::post('/app-settings/{section?}', ['uses' => 'SettingsController@save', 'middleware' => ['auth', 'roles'], 'roles' => ['admin']])->name('settings.save');
 

@@ -139,14 +139,15 @@ class SettingsControllerTest extends FeatureTestCase
         $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
             ->assertSee('f-drilldown', false)->assertSee('>General</h2>', false)->assertSee('data-app-settings', false)
             ->assertDontSee('form="page-form"', false);
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'api']))->assertOk()
-            ->assertSee('Tallport.autoSave($el)', false)->assertDontSee('form="page-form"', false);
 
+        // A module's section, saved in the background (Tallport.autoSave()): nothing to show on the next page.
+        $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
+        $this->addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings);
         \Session::start();
-        $this->postAjax($this->admin, '/app-settings/api', ['settings' => ['api.cors_hosts' => 'https://app.example.org']])
+        $this->postAjax($this->admin, '/app-settings/demo', ['settings' => ['demo.note' => 'Hello']])
             ->assertOk()->assertJson(['status' => 'success', 'reload' => false]);
         Option::$cache = [];
-        $this->assertSame('https://app.example.org', Option::get('api.cors_hosts'));
+        $this->assertSame('Hello', Option::get('demo.note'));
         $this->assertNull(session('flash_success_floating'), 'Nothing to show on the next page.');
     }
 

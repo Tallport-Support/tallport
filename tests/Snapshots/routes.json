@@ -640,22 +640,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "app-settings/api/action",
-        "name": "settings.api.action",
-        "action": "ApiSettingsController@action",
-        "middleware": [
-            "web",
-            "auth",
-            "roles"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "app-settings/api/webhook/{id}",

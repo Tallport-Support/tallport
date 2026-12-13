@@ -754,6 +754,22 @@ class BrowserApp
             'ai_daily_tokens_help' => 'Tokens each mailbox may use per day, for all AI features. When they are used up, the AI is unavailable in that mailbox until tomorrow. 0: no limit.',
             'ai_translations_per_hour' => 'Translations Per Customer Per Hour',
             'ai_translations_per_hour_help' => 'Messages of one customer translated per hour, against floods; more are shown untranslated. 0: no limit.',
+            'api_section' => 'API', 'api_key_help' => 'The global key may do everything, in every mailbox. Users can make keys that act as themselves in their profile (API Keys).',
+            'api_key_header' => 'Send the key in the X-Tallport-API-Key header.', 'cors_hosts' => 'Allowed CORS Hosts',
+            'cors_hosts_help' => 'Websites that may call the API from a browser, comma separated; * for any. Leave empty for none.',
+            'new_api_key' => 'Generate a New API Key', 'new_api_key_confirm' => 'Integrations using the current API key will stop working. Continue?',
+            'new_api_key_done' => 'A new API key has been generated', 'api_keys' => 'API Keys', 'api_user' => 'User', 'api_key_name' => 'Name',
+            'api_key_token' => 'Key', 'api_access' => 'Access', 'api_mailboxes' => 'Mailboxes', 'api_last_used' => 'Last used',
+            'api_read_write' => 'Read and write', 'api_read_only' => 'Read only', 'api_all' => 'All', 'api_never' => 'Never', 'api_revoke' => 'Revoke',
+            'api_revoke_confirm' => 'Revoke this API key?', 'api_revoked' => 'API key revoked', 'api_no_keys' => 'No API keys yet.', 'webhooks' => 'Webhooks',
+            'webhooks_footer' => 'Events are sent as a POST with the conversation or customer as JSON (as the API returns it). The X-Tallport-Event header names the event; X-Tallport-Signature is the base64 HMAC-SHA1 of the body with the secret key below. Failed deliveries are tried again for about an hour and a half.',
+            'webhook_secret' => 'Secret Key', 'webhook_events_count' => '1 event|:count events', 'add_webhook' => 'Add Webhook',
+            'webhook_status' => 'Status', 'webhook_not_used' => 'Not used yet', 'webhook_url' => 'URL', 'webhook_events' => 'Events',
+            'webhook_mailboxes' => 'Mailboxes', 'webhook_mailboxes_footer' => 'None: conversations of every mailbox. Customer events are always sent.',
+            'webhook_failed' => 'Failed deliveries', 'webhook_date' => 'Date', 'webhook_event' => 'Event', 'webhook_error' => 'Error',
+            'webhook_attempts' => 'Attempts', 'webhook_danger' => 'Danger Zone', 'delete_webhook' => 'Delete Webhook',
+            'delete_webhook_confirm' => 'Delete this webhook?', 'webhook_delete' => 'Delete', 'webhook_saved' => 'Webhook saved',
+            'webhook_deleted' => 'Webhook deleted',
         ],
     ];
 
@@ -810,6 +826,9 @@ class BrowserApp
         'settings_ai_host' => [
             'Providers', 'Add Provider', 'API Key', 'Base URL', 'Fast Mode', 'Models', 'Primary Model', 'Backup Model', 'Documentation',
             'Embedding Provider', 'Embedding API Key', 'Embedding Base URL', 'Embedding Model', 'Daily Tokens Per Mailbox',
+        ],
+        'settings_api' => [
+            'API', 'API Key', 'Allowed CORS Hosts', 'Generate a New API Key', 'API Keys', 'Webhooks', 'Secret Key', 'Add Webhook', 'URL', 'Events',
         ],
         'settings_alerts' => [
             'Email Alerts For Administrators', 'Fetching Problems', 'Check Interval (minutes)', 'Logs Monitoring', 'Logs to Monitor',
@@ -1009,17 +1028,25 @@ class BrowserApp
     }
 
     /**
-     * Settings › General, Mail Settings, Alerts, Retention and Appearance (js/app/appsettings.js), and AI
-     * and AI Provided by the Host (js/app/aisettings.js): the section's settings (AppSettings/get, or
-     * AiSettings/get) and their choices.
+     * Settings › General, Mail Settings, Alerts, Retention and Appearance (js/app/appsettings.js), AI and AI
+     * Provided by the Host (js/app/aisettings.js), and API & Webhooks (js/app/apisettings.js): the section's
+     * settings (AppSettings/get, AiSettings/get or ApiSettings/get, with the webhooks) and their choices.
      */
     public static function appSettingsData(User $user, $section)
     {
-        $type = isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings';
-        $properties = $type == 'AiSettings' ? \App\Jmap\Types\AiSettings::SECTIONS[$section] : [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'];
+        $type = $section == 'api' ? 'ApiSettings' : (isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings');
+        $calls = [[$type.'/get', ['accountId' => Session::ACCOUNT_ID], 'settings']];
+        if ($type == 'AppSettings') {
+            $calls[0][1]['properties'] = [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'];
+        } elseif ($type == 'AiSettings') {
+            $calls[0][1]['properties'] = \App\Jmap\Types\AiSettings::SECTIONS[$section];
+        } else {
+            // API & Webhooks: the webhooks as rows.
+            $calls[] = ['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'url', 'events']], 'webhooks'];
+        }
         [$status, $response] = (new Api($user))->handle(json_encode([
             'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [[$type.'/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => $properties], 'settings']],
+            'methodCalls' => $calls,
         ]));
         $app_name = ['app_name' => config('app.name')];
         $labels = self::pageLabels('settings') + array_filter(self::pageLabels('preferences'), fn ($key) => preg_match('/^(event_|notify_|email$|browser$|notifications$)/', $key), ARRAY_FILTER_USE_KEY);
@@ -1031,11 +1058,32 @@ class BrowserApp
             'page'            => $section,
             'type'            => $type,
             'operator'        => $user->can('operate'),
+            'urls'            => ['webhook' => route('settings.api.webhook', ['id' => ':id'])],
             'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
 
+
+    /**
+     * A webhook's level beside API & Webhooks (js/app/apisettings.js): the webhook (Webhook/get, with its
+     * failed deliveries) and the choices; none to add one (id null).
+     */
+    public static function webhookData(User $user, $id)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'webhook']],
+        ]));
+
+        return [
+            'page'            => 'webhook',
+            'id'              => $id ? (string) $id : null,
+            'urls'            => ['section' => route('settings', ['section' => 'api']), 'webhook' => route('settings.api.webhook', ['id' => ':id'])],
+            'labels'          => self::pageLabels('settings'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
     /**
      * Settings › Mailboxes (js/app/mailboxsettings.js): the mailboxes the user manages (Mailbox/get),
      * New Mailbox open when the older address asked for it (?new).

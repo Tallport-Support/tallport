@@ -28,6 +28,8 @@ class DatabaseSettings
         'alert_logs'         => ['env' => 'APP_ALERT_LOGS', 'config' => ['app.alert_logs']],
         'alert_logs_period'  => ['env' => 'APP_ALERT_LOGS_PERIOD', 'config' => ['app.alert_logs_period']],
         'api.cors_hosts'     => ['env' => 'APIWEBHOOKS_CORS_HOSTS', 'config' => ['api.cors_hosts']],
+        // What the global API key is made with (App\Api\ApiKey::globalKey()); a new one, a new key.
+        'api.key_salt'       => ['env' => 'APIWEBHOOKS_API_KEY_SALT', 'config' => ['api.key_salt']],
     ];
 
     /**

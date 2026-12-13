@@ -8,10 +8,10 @@ use Validator;
 class SettingsController extends Controller
 {
     /**
-     * Sections drawn in the browser (js/app/appsettings.js and aisettings.js, App\Jmap\Types\AppSettings
-     * and AiSettings), saved with the API.
+     * Sections drawn in the browser (js/app/appsettings.js, aisettings.js and apisettings.js,
+     * App\Jmap\Types\AppSettings, AiSettings and ApiSettings), saved with the API.
      */
-    const BROWSER_SECTIONS = ['general', 'emails', 'alerts', 'ai', 'ai_host', 'retention', 'branding'];
+    const BROWSER_SECTIONS = ['general', 'emails', 'alerts', 'ai', 'ai_host', 'api', 'retention', 'branding'];
 
     /**
      * Create a new controller instance.
@@ -94,34 +94,8 @@ class SettingsController extends Controller
      */
     public function getSectionParams($section, $param = '')
     {
-        $params = [];
-
-        switch ($section) {
-            case 'api':
-                $params = [
-                    'template_vars' => [
-                        'api_key'        => \App\Api\ApiKey::globalKey(),
-                        'api_keys'       => \App\Api\ApiKey::with('user')->orderBy('user_id')->orderBy('id')->get(),
-                        'webhooks'       => \App\Api\Webhook::orderBy('id')->get(),
-                        'webhook_secret' => \App\Api\Webhook::secret(),
-                        'webhook_events' => \App\Api\Webhook::allEvents(),
-                        'mailboxes'      => \App\Mailbox::orderBy('name')->get(),
-                    ],
-                    'validator_rules' => [
-                        'settings.api\.cors_hosts' => 'nullable|string|max:1000',
-                    ],
-                    'settings' => [
-                        'api.cors_hosts' => [
-                            'env' => 'APIWEBHOOKS_CORS_HOSTS',
-                        ],
-                    ],
-                ];
-                break;
-            default:
-                $params = \Eventy::filter('settings.section_params', $params, $section);
-                break;
-        }
-
+        // Modules' sections (Tallport's own are drawn in the browser, BROWSER_SECTIONS).
+        $params = \Eventy::filter('settings.section_params', [], $section);
         $params = \Eventy::filter('settings.alter_section_params', $params, $section);
 
         if ($param) {
@@ -137,19 +111,7 @@ class SettingsController extends Controller
 
     public function getSectionSettings($section)
     {
-        $settings = [];
-
-        switch ($section) {
-            case 'api':
-                $settings = [
-                    'api.cors_hosts' => config('api.cors_hosts'),
-                ];
-                break;
-            default:
-                $settings = \Eventy::filter('settings.section_settings', $settings, $section);
-                break;
-        }
-
+        $settings = \Eventy::filter('settings.section_settings', [], $section);
         $settings = \Eventy::filter('settings.alter_section_settings', $settings, $section);
 
         return $settings;

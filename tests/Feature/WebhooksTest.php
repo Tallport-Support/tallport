@@ -166,50 +166,98 @@ class WebhooksTest extends FeatureTestCase
         $this->assertSame(0, Webhook::count());
     }
 
+    /**
+     * Settings › API & Webhooks (ApiSettings, js/app/apisettings.js): the global key and another made
+     * on request (an option, not .env), CORS hosts, users' keys to revoke; webhooks as rows, each a
+     * level of its own (Webhook objects).
+     */
     public function testSettings()
     {
-        \Session::start();
-        $this->actingAs($this->admin);
         $key = ApiKey::generate($this->agent, 'Script', ApiKey::ABILITY_READ)[0];
 
-        $this->get(route('settings', ['section' => 'api']))->assertOk()
-            ->assertSee(ApiKey::globalKey())->assertSee(Webhook::secret())->assertSee('Script')
-            ->assertSee(route('settings.api.webhook', ['id' => 'new']), false)->assertDontSee('>Save<', false);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'api'])), 'app-settings-data');
+        $settings = $data['settings'];
+        $this->assertSame(['api', 'ApiSettings'], [$data['page'], $data['type']]);
+        $this->assertSame([ApiKey::globalKey(), Webhook::secret(), '', []], [$settings['apiKey'], $settings['webhookSecret'], $settings['corsHosts'], $settings['locked']]);
+        $this->assertSame([[
+            'id' => (string) $key->id, 'userName' => $this->agent->getFullName(), 'name' => 'Script', 'tokenPreview' => $key->token_preview,
+            'access' => 'read', 'mailboxes' => null, 'lastUsedAt' => null,
+        ]], $settings['userKeys']);
+        $this->assertSame([], $data['webhooks']['list']);
         // Add Webhook opens a level of its own, beside API & Webhooks, with the events to choose.
-        $this->get(route('settings.api.webhook', ['id' => 'new']))->assertOk()
-            ->assertSeeInOrder(['>API &amp; Webhooks</h2>', '>Add Webhook</h2>'], false)->assertSee('convo.customer.reply.created');
+        $level = $this->get(route('settings.api.webhook', ['id' => 'new']))->assertOk()
+            ->assertSeeInOrder(['>API &amp; Webhooks</h2>', '>Add Webhook</h2>', 'data-app-webhook'], false);
+        $new = $this->mailboxesPage($level, 'app-webhook-data');
+        $this->assertNull($new['id']);
+        $this->assertContains('convo.customer.reply.created', $new['webhook']['choices']['events']);
+        $this->assertSame([['id' => (string) $this->mailbox->id, 'name' => $this->mailbox->name]], $new['webhook']['choices']['mailboxes']);
 
-        $this->post(route('settings.save', ['section' => 'api']), ['_token' => csrf_token(), 'settings' => ['api.cors_hosts' => 'https://app.example.org']])->assertRedirect();
+        $this->assertNull($this->apiSettings('set', ['update' => ['singleton' => ['corsHosts' => ' https://app.example.org ']]])['notUpdated']);
         \Option::$cache = [];
         $this->assertSame('https://app.example.org', \Option::get('api.cors_hosts'));
-        $this->assertStringNotContainsString('APIWEBHOOKS_CORS_HOSTS', file_get_contents($this->env_dir.'/.env.testing'));
+        $this->assertSame(['https://app.example.org'], config('cors.allowed_origins'));
+        $this->assertSame(['corsHosts'], $this->apiSettings('set', ['update' => ['singleton' => ['corsHosts' => str_repeat('a', 1001)]]])['notUpdated']['singleton']['properties']);
 
-        $this->post(route('settings.api.action'), ['_token' => csrf_token(), 'action' => 'regenerate_key'])->assertRedirect();
-        $this->assertMatchesRegularExpression('/APIWEBHOOKS_API_KEY_SALT=\w{10}/', file_get_contents($this->env_dir.'/.env.testing'));
+        // Another global key; the old one stops working.
+        $old = ApiKey::globalKey();
+        $this->assertNotSame($old, $this->apiSettings('newKey')['apiKey']);
+        \Option::$cache = [];
+        $this->assertSame(10, strlen(\Option::get('api.key_salt')));
+        $this->assertNotSame($old, ApiKey::globalKey());
+        $this->assertSame("APP_TIMEZONE=UTC\n", file_get_contents($this->env_dir.'/.env.testing'), '.env is left alone.');
+        $this->json('GET', '/api/webhooks', [], ['X-Tallport-API-Key' => $old])->assertStatus(401);
+        $this->json('GET', '/api/webhooks', [], ['X-Tallport-API-Key' => ApiKey::globalKey()])->assertOk();
 
-        $response = $this->post(route('settings.api.action'), ['_token' => csrf_token(), 'action' => 'save_webhook', 'url' => 'https://hooks.example.org/b', 'events' => ['convo.created'], 'mailboxes' => [$this->mailbox->id]]);
+        $created = $this->webhookCall('set', ['create' => ['w' => ['url' => 'https://hooks.example.org/b', 'events' => ['convo.created'], 'mailboxIds' => [(string) $this->mailbox->id]]]]);
         $webhook = Webhook::first();
-        $response->assertRedirect(route('settings.api.webhook', ['id' => $webhook->id]));
+        $this->assertSame(['id' => (string) $webhook->id], $created['created']['w']);
         $this->assertSame([$this->mailbox->id], $webhook->mailboxes);
-        // Its row on API & Webhooks; its level saves as it changes, in the background.
-        $html = $this->get(route('settings.api.webhook', ['id' => $webhook->id]))->assertOk()
-            ->assertSee('Tallport.autoSave($el)', false)->assertSee('Delete Webhook')->getContent();
-        $this->assertMatchesRegularExpression('#aria-current="page"\s*><span class="webhook-row__url">https://hooks.example.org/b</span><span class="f-form-row__value">1 event</span>#', $html);
-        $this->postAjax($this->admin, route('settings.api.action'), ['action' => 'save_webhook', 'webhook_id' => $webhook->id, 'url' => 'https://hooks.example.org/c', 'events' => ['convo.status']])
-            ->assertJson(['status' => 'success']);
-        $this->postAjax($this->admin, route('settings.api.action'), ['action' => 'save_webhook', 'webhook_id' => $webhook->id, 'url' => 'not a url', 'events' => ['convo.status']])
-            ->assertStatus(422)->assertJsonValidationErrors('url');
-        $this->assertSame('https://hooks.example.org/c', $webhook->fresh()->url);
-        $this->assertSame(['convo.status'], $webhook->fresh()->events);
-        $this->assertNull($webhook->fresh()->mailboxes);
-        $this->post(route('settings.api.action'), ['_token' => csrf_token(), 'action' => 'save_webhook', 'url' => 'https://hooks.example.org/d', 'events' => ['nonsense']])->assertSessionHasErrors('events.0');
+        // Its row on API & Webhooks, open beside it.
+        $level = $this->get(route('settings.api.webhook', ['id' => $webhook->id]))->assertOk();
+        $this->assertSame([['id' => (string) $webhook->id, 'url' => 'https://hooks.example.org/b', 'events' => ['convo.created']]], $this->mailboxesPage($level, 'app-settings-data')['webhooks']['list']);
+        $this->assertSame((string) $webhook->id, $this->mailboxesPage($level, 'app-webhook-data')['id']);
 
-        $this->post(route('settings.api.action'), ['_token' => csrf_token(), 'action' => 'revoke_key', 'key_id' => $key->id]);
+        $this->assertNull($this->webhookCall('set', ['update' => [(string) $webhook->id => ['url' => 'https://hooks.example.org/c', 'events' => ['convo.status'], 'mailboxIds' => null]]])['notUpdated']);
+        $refused = $this->webhookCall('set', ['update' => [(string) $webhook->id => ['url' => 'not a url']]])['notUpdated'][(string) $webhook->id];
+        $this->assertSame(['url'], $refused['properties']);
+        $this->assertSame(['url' => 'https://hooks.example.org/c', 'events' => ['convo.status'], 'mailboxes' => null], $webhook->fresh()->only('url', 'events', 'mailboxes'));
+        $refused = $this->webhookCall('set', ['create' => ['x' => ['url' => 'https://hooks.example.org/d', 'events' => ['nonsense']]]])['notCreated']['x'];
+        $this->assertSame(['events'], $refused['properties']);
+        $this->assertSame(['url', 'events'], $this->webhookCall('set', ['create' => ['x' => []]])['notCreated']['x']['properties'], 'A new one has both.');
+
+        $this->assertSame(['revoked' => true], $this->apiSettings('revokeKey', ['id' => (string) $key->id]));
         $this->assertNull(ApiKey::find($key->id));
-        $this->post(route('settings.api.action'), ['_token' => csrf_token(), 'action' => 'delete_webhook', 'webhook_id' => $webhook->id]);
+        $this->assertSame([(string) $webhook->id], $this->webhookCall('set', ['destroy' => [(string) $webhook->id]])['destroyed']);
         $this->assertSame(0, Webhook::count());
 
         $this->actingAs($this->agent)->get(route('settings', ['section' => 'api']))->assertStatus(403);
+        $this->actingAs($this->agent)->get(route('settings.api.webhook', ['id' => 'new']))->assertStatus(403);
+        foreach (['ApiSettings/get', 'ApiSettings/newKey', 'Webhook/get', 'Webhook/set'] as $method) {
+            $this->assertSame('forbidden', $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+                'using' => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT], 'methodCalls' => [[$method, ['accountId' => \App\Jmap\Session::ACCOUNT_ID], 'c']],
+            ])->json('methodResponses.0.1.type'), $method);
+        }
+    }
+
+    protected function apiSettings($method, array $arguments = [])
+    {
+        return $this->jmapCall('ApiSettings/'.$method, $arguments);
+    }
+
+    protected function webhookCall($method, array $arguments = [])
+    {
+        return $this->jmapCall('Webhook/'.$method, $arguments);
+    }
+
+    protected function jmapCall($name, array $arguments)
+    {
+        [$answer, $result] = $this->actingAs($this->admin)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [[$name, ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $arguments, 'c']],
+        ])->assertOk()->json('methodResponses.0');
+        $this->assertNotSame('error', $answer, json_encode($result));
+
+        return $result;
     }
 
     public function testWorkflowsCanTriggerWebhooks()
@@ -244,10 +292,12 @@ class WebhooksTest extends FeatureTestCase
             $log->forceFill(['webhook_id' => $webhook->id, 'event' => 'convo.created', 'status_code' => $status, 'finished' => $finished, 'attempts' => $attempts, 'error' => $error])->save();
         }
 
-        $html = $this->actingAs($this->admin)->get(route('settings.api.webhook', ['id' => $webhook->id]))->assertOk()
-            ->assertSee('Failed deliveries (2)')->assertSee('Response status code: 500')->assertSee('3 / '.Webhook::MAX_ATTEMPTS)->getContent();
-        $this->assertMatchesRegularExpression('/f-badge--success[^>]*>\s*200/', $html);
-        $this->assertMatchesRegularExpression('/f-badge--danger[^>]*>\s*500/', $html);
+        $deliveries = $this->webhookCall('get', ['ids' => [(string) $webhook->id]])['list'][0]['failedDeliveries'];
+        $this->assertSame([[500, false, 'Response status code: 500', 3, false], [200, true, '', 1, true]], array_map(fn ($delivery) => [
+            $delivery['statusCode'], $delivery['delivered'], $delivery['error'], $delivery['attempts'], $delivery['finished'],
+        ], $deliveries));
+        $this->assertSame(Webhook::MAX_ATTEMPTS, $this->webhookCall('get', [])['choices']['maxAttempts']);
+        $this->assertArrayNotHasKey('failedDeliveries', $this->webhookCall('get', ['properties' => ['id', 'url']])['list'][0], 'Only when asked for.');
         $this->assertSame($webhook->id, WebhookLog::first()->webhook->id);
     }
 }
