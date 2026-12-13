@@ -142,43 +142,6 @@ function maybeShowConnectionRestored()
 		});
 	};
 
-	// The toolbar's assignee and status menus after someone else changed them.
-	var flash = function (element) {
-		if (element) {
-			element.classList.remove('is-updated');
-			void element.offsetWidth;
-			element.classList.add('is-updated');
-		}
-	};
-	var menuChanged = function (menu_id, selector, value, label_class) {
-		var menu = document.getElementById(menu_id);
-		var item = menu ? menu.querySelector('['+selector+'="'+value+'"]') : null;
-		// A checked choice (the status) or the current item (the assignee).
-		var radio = item && item.getAttribute('role') == 'menuitemradio';
-		if (!item || item.getAttribute(radio ? 'aria-checked' : 'aria-current') == 'true') {
-			return false;
-		}
-		if (radio) {
-			menu.querySelectorAll('['+selector+'][role="menuitemradio"]').forEach(function (choice) {
-				choice.setAttribute('aria-checked', 'false');
-			});
-			item.setAttribute('aria-checked', 'true');
-		} else {
-			menu.querySelectorAll('['+selector+'][aria-current]').forEach(function (current) {
-				current.classList.remove('active');
-				current.removeAttribute('aria-current');
-			});
-			item.classList.add('active');
-			item.setAttribute('aria-current', 'true');
-		}
-		var label = menu.querySelector('.conv-info-val span');
-		if (label) {
-			label.textContent = item.textContent.trim();
-		}
-		flash(menu);
-		return true;
-	};
-
 	// After missed events: what could have changed, refreshed (also a page that was
 	// prefetched a while before it was shown: tallport.js).
 	var catchUp = window.tallportCatchUp = function () {
@@ -416,22 +379,9 @@ function maybeShowConnectionRestored()
 					Livewire.dispatch('conversation-thread-created');
 					blinkTitle('✉ '+Lang.get('messages.new_message'));
 				}
-				if (data.conversation_user_id) {
-					menuChanged('conv-assignee', 'data-user_id', data.conversation_user_id);
-				}
-				if (data.conversation_status && menuChanged('conv-status', 'data-status', data.conversation_status)) {
-					// The trigger's dot as the menu's for that status (Conversation::STATUS_TONES).
-					var dot = document.querySelector('#conv-status summary .conv-status-dot');
-					var item_dot = document.querySelector('#conv-status [data-status="'+data.conversation_status+'"] .conv-status-dot');
-					if (dot && item_dot) {
-						dot.className = item_dot.className;
-						// "Status: Active": the label's prefix kept, in the user's language.
-						var trigger = dot.closest('summary');
-						var prefix = (trigger.getAttribute('aria-label') || '').split(': ')[0];
-						var name = item_dot.parentElement.textContent.trim();
-						trigger.setAttribute('aria-label', prefix+': '+name);
-						trigger.setAttribute('title', prefix+': '+name);
-					}
+				// Its assignee or status changed: the toolbar and the list follow (public/js/app).
+				if ((data.conversation_user_id || data.conversation_status) && window.TallportApp) {
+					TallportApp.refresh([data.conversation_id]);
 				}
 			}).on('App\\Events\\RealtimeConvTranslating', showTranslating);
 		};

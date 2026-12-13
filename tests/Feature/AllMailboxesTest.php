@@ -7,6 +7,7 @@ use App\Folder;
 use App\Misc\AllMailboxes;
 use App\Thread;
 use App\User;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -15,6 +16,8 @@ use Tests\FeatureTestCase;
  */
 class AllMailboxesTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $support;
     protected $sales;
@@ -81,9 +84,9 @@ class AllMailboxesTest extends FeatureTestCase
         $html = $page->getContent();
         $this->assertMatchesRegularExpression('#aria-current="page"[^>]*data-folder_id="'.$folder_id.'" data-mailbox_id="-1"#', $html);
         $this->assertDoesNotMatchRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open#', $html);
-        // Older and newer across the mailboxes, still in All Mailboxes.
-        $page->assertSee('href="'.$older->url().'" class="f-button f-button--ghost f-button--icon" title="Older"', false);
-        $this->get($older->url())->assertOk()->assertSee('href="'.$newer->url().'" class="f-button f-button--ghost f-button--icon" title="Newer"', false);
+        // Older and newer across the mailboxes (the list's rows, public/js/app/toolbar.js), still in All Mailboxes.
+        $this->assertSame([$newer->id, $older->id], $this->listedIds($page));
+        $this->assertSame([$newer->id, $older->id], $this->listedIds($this->get($older->url())->assertOk()));
 
         // Back to the list after an action.
         $this->get(route('mailboxes.view.folder', ['id' => $this->sales->id, 'folder_id' => $folder_id]))
@@ -113,11 +116,11 @@ class AllMailboxesTest extends FeatureTestCase
         $support->changeUser($this->agent->id, $this->agent);
         $current($this->get($support->url())->assertOk()->getContent(), -Folder::TYPE_MINE, -1);
 
-        // Deleted: back to All Mailboxes.
+        // Deleted: All Mailboxes stays (the browser opens the next conversation there).
         $this->agent->permissions = [User::PERM_DELETE_CONVERSATIONS => true];
         $this->agent->save();
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationToolbar::class, ['conversation' => $sales])
-            ->call('delete')->assertRedirect(route('mailboxes.all', ['folder_id' => $unassigned]));
+        $this->result('Conversation/set', ['update' => [(string) $sales->id => ['state' => Conversation::STATE_DELETED]]]);
+        $this->assertSame(AllMailboxes::MAILBOX_ID, \App\Misc\Sidebar::scope($this->agent));
 
         // A folder of Support selected: Support it is, even for a conversation of Sales.
         $support_unassigned = $this->support->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
@@ -275,34 +278,36 @@ class AllMailboxesTest extends FeatureTestCase
     }
 
     /**
-     * New Conversation is in the list's toolbar: in the mailbox being viewed; from All Mailboxes in the
-     * one the user used last, else their first. A mailbox's commands are in the toolbar while one of its
-     * folders is open, and on each mailbox's row in the sidebar (a context menu); the sidebar holds only
-     * mailboxes and folders. A muted mailbox's row shows a bell-slash and says so.
+     * New Conversation is in the list's toolbar (public/js/app/listbar.js): in the mailbox being viewed;
+     * from All Mailboxes in the one the user used last, else their first. A mailbox's commands are in
+     * the toolbar while one of its folders is open, and on each mailbox's row in the sidebar (a context
+     * menu); the sidebar holds only mailboxes and folders. A muted mailbox's row shows a bell-slash and
+     * says so.
      */
     public function testNewConversationAndMailboxCommandsInTheToolbar()
     {
         $admin = $this->createAdmin();
         $html = $this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
-        // The keyboard shortcut's New Conversation: the open mailbox's, once.
-        $this->assertMatchesRegularExpression('#href="'.preg_quote(route('conversations.create', ['mailbox_id' => $this->support->id]), '#').'" class="[^"]*new-conversation-link[^"]*" aria-label="New Conversation"#', $html);
-        $this->assertSame(1, substr_count($html, 'new-conversation-link'));
-        $this->assertStringContainsString('aria-label="More for '.$this->support->name.'"', $html);
+        $this->assertStringContainsString('data-app-list-toolbar', $html);
         foreach ([$this->support, $this->sales] as $mailbox) {
             $this->assertStringContainsString('details.app-sidebar__mailbox[data-mailbox_id=&#039;'.$mailbox->id.'&#039;] &gt; summary', $html);
             $this->assertStringContainsString(route('mailboxes.update', ['id' => $mailbox->getSlug()]), $html);
         }
         $this->assertStringNotContainsString('app-sidebar__mailbox-actions', $html);
 
-        // From All Mailboxes: the first, then the one used last; no mailbox's commands in its toolbar.
+        // From All Mailboxes: the first, then the one used last.
         $first = \App\Misc\Sidebar::mailboxes($admin)[0][0];
         $other = $first->id == $this->support->id ? $this->sales : $this->support;
-        $all = $this->get(route('mailboxes.all'))->assertOk()->assertDontSee('aria-label="More for', false);
-        $all->assertSee('href="'.route('conversations.create', ['mailbox_id' => $first->id]).'" class="f-button f-button--ghost f-button--icon new-conversation-link"', false);
+        $new_in = function () {
+            $this->assertSame(1, preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $this->get(route('mailboxes.all'))->assertOk()->getContent(), $match));
+
+            return json_decode($match[1], true)['new_conversation_mailbox_id'];
+        };
+        $this->assertSame((string) $first->id, $new_in());
         $this->get(route('conversations.create', ['mailbox_id' => $other->id]))->assertOk()
             ->assertSee('id="new-mailbox"', false)->assertSee($this->support->name.' · '.$this->support->email)->assertSee($this->sales->name.' · '.$this->sales->email)
             ->assertSee('<option value="'.$other->id.'" selected>', false);
-        $this->get(route('mailboxes.all'))->assertSee('href="'.route('conversations.create', ['mailbox_id' => $other->id]).'"', false);
+        $this->assertSame((string) $other->id, $new_in());
 
         // Muted: the row's bell-slash, and its name for screen readers.
         $this->postAjax($admin, route('mailboxes.ajax'), ['action' => 'mute', 'mailbox_id' => $this->support->id, 'mute' => 1])->assertJson(['status' => 'success']);
@@ -320,7 +325,8 @@ class AllMailboxesTest extends FeatureTestCase
 
         $this->actingAs($single)->get('/')->assertOk();
         $this->get(route('mailboxes.all'))->assertRedirect();
-        $this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->assertDontSee('All Mailboxes');
+        $this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()
+            ->assertDontSee('<p class="f-sidebar__heading">All Mailboxes</p>', false)->assertSee('<p class="f-sidebar__heading">Mailbox</p>', false);
     }
 
     public function testMailboxMenu()

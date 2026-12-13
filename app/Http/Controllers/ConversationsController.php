@@ -44,7 +44,7 @@ class ConversationsController extends Controller
         }
 
         // Seen: its notifications read. Pages fetched by wire:navigate may be prefetched on
-        // hover and never shown: they say they were seen themselves (the viewed ajax action).
+        // hover and never shown: they say they were seen themselves (the API's Conversation/open).
         $prefetchable = (bool) $request->header('X-Livewire-Navigate');
         if (!$prefetchable) {
             self::markNotificationsRead($conversation, $user, $request->mark_as_read);
@@ -75,12 +75,15 @@ class ConversationsController extends Controller
             $template = 'conversations/create';
         }
 
-        // Other users see who is viewing (polycast conview), modules that it's opened.
-        \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
-        // The customer's photo looked up online, when there's none (any more).
-        \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
-        \Eventy::action('conversation.view.start', $conversation, $request);
-        \App\Ai\Summaries::opened($conversation, $user);
+        // Other users see who is viewing (polycast conview), modules that it's opened. A conversation's
+        // page fetched by wire:navigate says so itself when shown (the API's Conversation/open).
+        if (!$prefetchable || $template != 'conversations/view') {
+            \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
+            // The customer's photo looked up online, when there's none (any more).
+            \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
+            \Eventy::action('conversation.view.start', $conversation, $request);
+            \App\Ai\Summaries::opened($conversation, $user);
+        }
 
         // The folder's conversations beside the conversation (split view).
         $list = null;
@@ -92,7 +95,7 @@ class ConversationsController extends Controller
     }
 
     /**
-     * What a conversation's page shows (conversations/view, App\Livewire\ConversationPane):
+     * What a conversation's page shows (conversations/view, and the composer: App\Jmap\Types\Composers):
      * its threads, customer, recipients, aliases, viewers and previous conversations.
      * Computed once per request for a conversation and user.
      */
@@ -619,25 +622,6 @@ class ConversationsController extends Controller
         $user = auth()->user();
 
         switch ($request->action) {
-
-            // A conversation page shown after wire:navigate (public/js/conversations.js):
-            // what opening it does (ConversationsController::view()), now that it's seen.
-            case 'viewed':
-                $conversation = Conversation::find($request->conversation_id);
-                if (!$conversation || !$user->can('view', $conversation)) {
-                    $response['msg'] = __('Not enough permissions');
-                    break;
-                }
-                self::markNotificationsRead($conversation, $user, $request->mark_as_read);
-                // Read now: the browser's local inbox syncs (the sidebar's counts with it).
-                $response['changed'] = (bool) \App\ConversationRead::unreadIds([$conversation], $user);
-                \App\ConversationRead::markRead($conversation->id, $user);
-                // openFolder() checks it's still in the folder.
-                if ($shown_in = \App\Misc\Sidebar::conversationFolder($conversation, $user)) {
-                    session()->put('folder_conversation.'.$shown_in->id, $conversation->id);
-                }
-                $response['status'] = 'success';
-                break;
 
             // Change conversation customer
             case 'conversation_change_customer':

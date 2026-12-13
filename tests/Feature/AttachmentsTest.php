@@ -54,9 +54,10 @@ class AttachmentsTest extends FeatureTestCase
             'photo.png'   => ['image/png', 'PNG'],
         ]);
 
-        $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
-            ->assertSee('attachments-block', false)->assertSee('invoice.pdf')
-            ->assertSee(route('attachments.download_all', ['thread_id' => $thread->id]), false);
+        // The inspector lists the messages' files (public/js/app/inspector.js), the message has Download all.
+        $message = $this->paneData($this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk())['messages'][0];
+        $this->assertSame(['invoice.pdf', 'photo.png'], array_column($message['attachments'], 'name'));
+        $this->assertSame(route('attachments.download_all', ['thread_id' => $thread->id]), $message['downloadAllUrl']);
         // The composer's reminder of a mentioned file (public/js/app/composer.js).
         $this->assertContains('attached', $this->composerFor($conversation)['attachmentPhrases']);
 

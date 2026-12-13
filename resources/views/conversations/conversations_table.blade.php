@@ -136,7 +136,7 @@
         <x-fruit::item-list class="conv-list__items" :id="empty($no_checkboxes) ? 'conversations' : null" :selection="empty($no_checkboxes) ? 'multiple' : 'none'" :aria-label="__('Conversations')">
             @php
                 // The conversation a folder opens at is being read (shown read, as the browser draws it).
-                $unread_ids = array_diff(App\ConversationRead::unreadIds($conversations, Auth::user()), array_filter([$params['opening_id'] ?? null]));
+                $unread_ids = App\ConversationRead::unreadIds($conversations, Auth::user());
                 // A translated conversation previews its latest message in the user's language.
                 $translated_previews = App\Ai\Translations::previews($conversations, Auth::user());
                 $translated_subjects = App\Ai\Translations::subjects($conversations, Auth::user());

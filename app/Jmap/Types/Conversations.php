@@ -165,9 +165,9 @@ class Conversations extends Type
 
     /**
      * What the user changes (/set), each as the app does it (its lineitem, notifications, hooks):
-     * read and starred for them (keywords $seen, $flagged), status, assignee, subject, and to the Deleted
-     * folder and back (state). Destroyed: deleted forever, only from Deleted. Each update is whole
-     * or not at all. New conversations aren't made here.
+     * read, starred and followed by them (keywords $seen, $flagged; isFollowing), status, assignee,
+     * subject, and to the Deleted folder and back (state). Destroyed: deleted forever, only from
+     * Deleted. Each update is whole or not at all. New conversations aren't made here.
      */
     public function set(array $arguments)
     {
@@ -246,6 +246,47 @@ class Conversations extends Type
     }
 
     /**
+     * The user opened a conversation (id), beside a folder's list (folderId, or null), as its page
+     * does: it's read, its notifications too (only notificationId's: opened from it), the folder opens
+     * at it next time, and modules and the
+     * AI hear of it (conversation.view.start, App\Ai\Summaries::opened()). wasUnread: it was
+     * unread (the lists and counts change).
+     */
+    public function open(array $arguments)
+    {
+        $id = $arguments['id'] ?? null;
+        $folder_id = $arguments['folderId'] ?? null;
+        $notification_id = $arguments['notificationId'] ?? null;
+        if (!is_string($id) || ($folder_id !== null && !is_string($folder_id)) || ($notification_id !== null && !is_string($notification_id))) {
+            throw new MethodError('invalidArguments', 'id is a conversation\'s ID, folderId a folder\'s or null, notificationId a notification\'s or null.');
+        }
+        $conversation = ctype_digit($id) ? $this->visible(Conversation::where('id', (int) $id))->first() : null;
+        if (!$conversation || !$this->user->can('view', $conversation)) {
+            throw new MethodError('notFound');
+        }
+        $user = $this->user;
+        // Nothing waits for these: after the answer is sent.
+        app()->terminating(function () use ($conversation, $user, $notification_id) {
+            \App\Http\Controllers\ConversationsController::markNotificationsRead($conversation, $user, $notification_id);
+            \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
+            \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
+        });
+        $unread = (bool) ConversationRead::unreadIds([$conversation], $user);
+        if ($unread) {
+            ConversationRead::markRead($conversation->id, $user);
+        }
+        $folder = $folder_id !== null ? $this->folder($folder_id) : null;
+        $folder = $folder ?: \App\Misc\Sidebar::conversationFolder($conversation, $user);
+        if ($folder) {
+            session()->put('folder_conversation.'.$folder->id, $conversation->id);
+        }
+        \Eventy::action('conversation.view.start', $conversation, request());
+        \App\Ai\Summaries::opened($conversation, $user);
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id, 'wasUnread' => $unread];
+    }
+
+    /**
      * A conversation's PatchObject, checked whole before anything changes: the properties it sets.
      */
     protected function update($conversation, $patch)
@@ -299,6 +340,12 @@ class Conversations extends Type
                     }
                     $change['subject'] = trim($value);
                     break;
+                case 'isFollowing':
+                    if (!is_bool($value)) {
+                        throw new SetError('invalidProperties', 'isFollowing is true or false.', ['isFollowing']);
+                    }
+                    $change['following'] = $value;
+                    break;
                 default:
                     throw new SetError('invalidProperties', 'Not set here.', [$path]);
             }
@@ -341,6 +388,9 @@ class Conversations extends Type
         }
         if (isset($change['flagged']) && $change['flagged'] != $conversation->isStarredByUser($user->id)) {
             $change['flagged'] ? $conversation->star($user) : $conversation->unstar($user);
+        }
+        if (isset($change['following'])) {
+            \App\Misc\ConversationActions::follow($conversation, $user, $change['following']);
         }
 
         return array_values(array_unique(array_map(fn ($path) => explode('/', $path)[0], array_keys($patch))));
@@ -455,6 +505,15 @@ class Conversations extends Type
                     break;
                 case 'assigneeId':
                     $value === null ? $query->whereNull('conversations.user_id') : $query->where('conversations.user_id', is_string($value) ? (int) $value : 0);
+                    break;
+                case 'customerId':
+                    $query->where('conversations.customer_id', is_string($value) ? (int) $value : 0);
+                    break;
+                case 'state':
+                    if (!is_int($value)) {
+                        throw new MethodError('invalidArguments', 'state is a conversation state.');
+                    }
+                    $query->where('conversations.state', $value);
                     break;
                 case 'isUnread':
                     $unread = fn ($query) => ConversationRead::whereUnread($query, $this->user);
@@ -573,7 +632,7 @@ class Conversations extends Type
                 'updatedAt'         => self::date($conversation->updated_at),
                 'userUpdatedAt'     => self::date($conversation->user_updated_at),
                 'createdAt'         => self::date($conversation->created_at),
-                // What its pane shows, in short (the browser's snapshots of it: App\Inbox\Sync::paneVersions()).
+                // What opening it shows, in short (what the browser keeps of it: App\Inbox\Sync::paneVersions()).
                 'paneVersion'       => $panes[$id] ?? null,
                 // The AI's summary (App\Ai\Summaries) in their language, else another: where it stands, and
                 // for a long one what's been tried and what's open.

@@ -106,14 +106,6 @@ class Runner
                 }
             }
         }, 20, 1);
-
-        // Manual workflows in the conversation's menu.
-        \Eventy::addAction('conversation.append_action_buttons', function ($conversation, $mailbox) {
-            $workflows = Workflow::activeFor($conversation->mailbox_id, Workflow::TYPE_MANUAL);
-            if (count($workflows)) {
-                echo view('workflows/partials/run_menu', ['workflows' => $workflows])->render();
-            }
-        }, 20, 2);
     }
 
     /**

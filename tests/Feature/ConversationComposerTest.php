@@ -100,11 +100,10 @@ class ConversationComposerTest extends FeatureTestCase
         $this->assertTrue($composer['chat']);
         $this->assertSame(\App\Misc\ChatConversations::unavailableMessage(), $composer['chatUnavailable']);
         $this->assertFalse($composer['aiDrafts']);
-        $actions = \App\Misc\ConversationActionButtons::getActions($this->conversation, $this->agent, $this->mailbox);
-        $this->assertArrayNotHasKey('reply', $actions);
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationToolbar::class, ['conversation' => $this->conversation])
-            ->assertDontSee('changeStatus('.Conversation::STATUS_ACTIVE.')', false)
-            ->assertDontSee('changeStatus('.Conversation::STATUS_PENDING.')', false);
+        // The toolbar (public/js/app/toolbar.js): a note alone, and no Active or Pending.
+        $details = $this->result('Details/get', ['ids' => [(string) $this->conversation->id]])['list'][0];
+        $this->assertSame([false, true, false], [$details['actions']['reply'], $details['actions']['note'], $details['aiDrafts']]);
+        $this->assertTrue($details['chatUnavailable']);
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Livewire\ConversationList;
 use App\Misc\AllMailboxes;
 use App\Misc\ConversationListQuery;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -16,6 +17,8 @@ use Tests\FeatureTestCase;
  */
 class ConversationListTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -452,9 +455,8 @@ class ConversationListTest extends FeatureTestCase
         $this->assertSame(1, $unread());
         $this->assertNull(session('folder_conversation.'.$folder->id));
 
-        // Shown: read, and the folder opens at it again.
-        $this->postAjax($this->agent, '/conversation/ajax', ['action' => 'viewed', 'conversation_id' => $conversation->id, 'folder_id' => $folder->id])
-            ->assertJson(['status' => 'success']);
+        // Shown (Conversation/open): read, and the folder opens at it again.
+        $this->result('Conversation/open', ['id' => (string) $conversation->id, 'folderId' => (string) $folder->id]);
         $this->assertSame(0, $unread());
         $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
 
@@ -463,8 +465,7 @@ class ConversationListTest extends FeatureTestCase
         $this->actingAs($this->agent)->get($conversation->url($folder->id))->assertOk();
         $this->assertSame(0, $unread());
 
-        $this->postAjax($this->createUser(), '/conversation/ajax', ['action' => 'viewed', 'conversation_id' => $conversation->id])
-            ->assertJson(['status' => 'error']);
+        $this->assertSame('notFound', $this->failure('Conversation/open', ['id' => (string) $conversation->id], $this->createUser()));
     }
 
     /**

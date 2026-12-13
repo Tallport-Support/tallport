@@ -9,6 +9,7 @@ use App\Livewire\ConversationList;
 use App\Misc\Sidebar;
 use App\Thread;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -17,6 +18,8 @@ use Tests\FeatureTestCase;
  */
 class ConversationReadTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $teammate;
     protected $mailbox;
@@ -53,12 +56,12 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertFalse($this->unread($conversation, $this->agent));
         $this->assertTrue($this->unread($conversation, $this->teammate));
 
-        // Shown after wire:navigate.
-        $viewed = ['action' => 'viewed', 'conversation_id' => $conversation->id];
+        // Opened in place (public/js/app/navigate.js).
+        $open = fn () => $this->result('Conversation/open', ['id' => (string) $conversation->id], $this->teammate);
         // It was unread: the browser's local inbox syncs (the sidebar's counts with it).
-        $this->postAjax($this->teammate, '/conversation/ajax', $viewed)->assertJson(['status' => 'success', 'changed' => true]);
+        $this->assertTrue($open()['wasUnread']);
         $this->assertFalse($this->unread($conversation, $this->teammate));
-        $this->postAjax($this->teammate, '/conversation/ajax', $viewed)->assertJson(['status' => 'success', 'changed' => false]);
+        $this->assertFalse($open()['wasUnread']);
     }
 
     public function testOwnRepliesAndEventsDontMakeItUnread()

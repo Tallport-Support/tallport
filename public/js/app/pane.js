@@ -1,7 +1,7 @@
 import { html } from 'htm/preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-    Alert, Attachment, Avatar, Badge, Button, Disclosure, Divider, History, Menu, MenuGroup, MenuItem, MenuLink,
+    Alert, Attachment, Avatar, Badge, Button, Disclosure, Divider, EmptyState, History, Menu, MenuGroup, MenuItem, MenuLink,
     MenuSeparator, Message, MessageEvent, More, Spinner, Thread, confirm, dialog, toast,
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
@@ -18,8 +18,7 @@ import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEdit
  * The open conversation beside the list: its heading, history and composer (composer.js), drawn
  * here from what the app knows (store.js, messages.js), in the email view (newest first, the
  * composer under the heading) or the chat view (a channel's: oldest first, a day at a time, the
- * composer docked below). The server's part (App\Livewire\ConversationPane: what opening a
- * conversation does) lives in the slot drawn for it.
+ * composer docked below). Opening one is navigate.js's.
  */
 
 // The app's codes (App\Thread, App\Conversation).
@@ -70,7 +69,7 @@ const isAdmin = () => appConfig().is_admin;
 /** Whether the conversation shows as a chat: a channel's (Telegram, Nostr, web chat), unless printed. */
 const chatView = conversation => !!conversation.channel && !printing();
 
-/** The open conversation, its view and its composer's slot. */
+/** The open conversation and its view, else (an empty folder) that none is. */
 export function Pane() {
     const id = current.value;
     store.revision.value;
@@ -85,19 +84,17 @@ export function Pane() {
             store.askPresence([String(id)]);
         }
     }, [id]);
-    // None open (an empty folder): the server's part says so.
     if (!id) {
-        return html`<${ComposerSlot} />`;
+        return html`<${EmptyState} class="split-view__empty" icon=${html`<${Icon} name="mail-open" />`} title=${label('no_conversation')}>${label('choose_conversation')}<//>`;
     }
     if (!conversation) {
-        return html`<div id="conv-layout" class="conv-layout--loading" aria-busy="true"><${ComposerSlot} /></div>`;
+        return html`<div id="conv-layout" class="conv-layout--loading" aria-busy="true"></div>`;
     }
     const type = CONVERSATION_TYPES[conversation.type] || 'email';
     if (chatView(conversation)) {
         return html`<div id="conv-layout" class=${'conv-chat conv-type-' + type}>
             <${ChatHeading} conversation=${conversation} />
             <${ChatHistory} conversation=${conversation} />
-            <${ComposerSlot} />
             <${Composer} key=${conversation.id} conversation=${conversation} chat=${true} />
         </div>`;
     }
@@ -105,30 +102,11 @@ export function Pane() {
         <div id="conv-layout-header">
             <div id="conv-subject">
                 <header class="conv-heading"><${Heading} conversation=${conversation} /></header>
-                <${ComposerSlot} />
                 <${Composer} key=${conversation.id} conversation=${conversation} chat=${false} />
             </div>
         </div>
         <div class="conv-thread"><${EmailHistory} conversation=${conversation} /></div>
     </div>`;
-}
-
-/**
- * Where the server's part of the pane goes (App\Livewire\ConversationPane's element), moved in
- * after each render.
- */
-let serverPart = null;
-function ComposerSlot() {
-    const ref = useRef();
-    useLayoutEffect(() => {
-        serverPart = document.querySelector('[data-app-server-pane]') || serverPart;
-        if (serverPart && serverPart.parentNode !== ref.current) {
-            ref.current.append(serverPart);
-            // The copy shown while the server's part loads (conversations.js) goes with it.
-            document.querySelectorAll('.conv-pane.pane-local').forEach(copy => ref.current.append(copy));
-        }
-    });
-    return html`<div class="conv-pane-slot" ref=${ref}></div>`;
 }
 
 /** The email view's heading: status, number and mailbox, the star, the subject, who wrote in, the summary and who else has it open. */

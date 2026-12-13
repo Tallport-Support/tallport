@@ -168,7 +168,8 @@ class WorkflowsController extends Controller
                     break;
                 }
                 Runner::runManual($workflow, [$conversation], $user);
-                \Session::flash('flash_success_floating', __('Workflow :workflow has run', ['workflow' => $workflow->name]));
+                // Said by the toolbar (public/js/app/toolbar.js).
+                $response['msg_success'] = __('Workflow :workflow has run', ['workflow' => $workflow->name]);
                 $conversation = Conversation::find($conversation->id);
                 if (!$conversation || !$user->can('view', $conversation)) {
                     $response['redirect_url'] = route('mailboxes.view', ['id' => $workflow->mailbox_id ?: $request->mailbox_id]);

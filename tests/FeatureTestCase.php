@@ -218,9 +218,10 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What a conversation's page draws its heading and history from (App\Misc\BrowserApp::paneData():
-     * the API's answers): the conversation (Conversation/get's object) and its messages, oldest first
-     * (Message/get's objects).
+     * What a conversation's page draws from (App\Misc\BrowserApp::paneData(): the API's answers): the
+     * conversation (Conversation/get's object) and its messages, oldest first (Message/get's objects)
+     * for its heading and history; its details (Details/get's object) for the toolbar, and its customer
+     * (Customer/get's object, or null) for the inspector.
      */
     protected function paneData($response)
     {
@@ -234,7 +235,12 @@ abstract class FeatureTestCase extends TestCase
             $results[$id] = $result;
         }
 
-        return ['conversation' => $results['c']['list'][0], 'messages' => $results['g0']['list']];
+        return [
+            'conversation' => $results['c']['list'][0],
+            'messages'     => $results['g0']['list'],
+            'details'      => $results['d']['list'][0],
+            'customer'     => $results['cu']['list'][0] ?? null,
+        ];
     }
 
     /**

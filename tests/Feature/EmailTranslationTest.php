@@ -268,14 +268,15 @@ class EmailTranslationTest extends FeatureTestCase
     }
 
     /**
-     * The customer's language is set in the conversation's sidebar by agents who may edit the
-     * customer; an open composer's next preview is in it.
+     * The customer's language is set in the conversation's inspector (public/js/app/inspector.js) by
+     * agents who may edit the customer; an open composer's next preview is in it.
      */
     public function testTheSidebarSetsTheCustomersLanguage()
     {
         $this->setCustomerLanguage('nl', ['de']);
-        $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()
-            ->assertSee('customer-language__select', false)->assertSee('Detect Automatically')->assertSee('also reads German');
+        $pane = $this->paneData($this->actingAs($this->agent)->get($this->conversation->url())->assertOk());
+        $this->assertTrue($pane['details']['isTranslated']);
+        $this->assertSame(['nl', ['de']], [$pane['customer']['language'], $pane['customer']['languages']]);
 
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => 'ja'])->assertJson(['status' => 'success']);
         $this->assertSame('ja', $this->conversation->customer->fresh()->language);
@@ -296,12 +297,13 @@ class EmailTranslationTest extends FeatureTestCase
         // Detect Automatically: none until their next message says.
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'set_language', 'customer_id' => $this->conversation->customer_id, 'language' => ''])->assertJson(['status' => 'success']);
         $this->assertNull($this->conversation->customer->fresh()->language);
-        $this->actingAs($this->agent)->get($this->conversation->url())->assertSee('customer-language__select', false);
+        $translated = fn () => $this->paneData($this->actingAs($this->agent)->get($this->conversation->url()))['details']['isTranslated'];
+        $this->assertTrue($translated());
 
         // Without AI set up: no select.
         Option::set('aiassistant.api_key', '');
         Option::$cache = [];
-        $this->actingAs($this->agent)->get($this->conversation->url())->assertDontSee('customer-language__select', false);
+        $this->assertFalse($translated());
     }
 
     /**

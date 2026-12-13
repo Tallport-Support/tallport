@@ -6,10 +6,10 @@ use App\Ai\DraftJob;
 use App\Conversation;
 use App\Customer;
 use App\Folder;
-use App\Livewire\ConversationToolbar;
 use App\Retention\Retention;
 use App\Thread;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -20,6 +20,8 @@ use Tests\FeatureTestCase;
  */
 class RetentionTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $admin;
     protected $mailbox;
 
@@ -267,13 +269,17 @@ class RetentionTest extends FeatureTestCase
         $this->assertSame(36, Retention::get('retention_keep_months'));
         $this->assertSame(90, Retention::get('retention_grace_days'), 'Not one of the choices: the default.');
 
-        // A conversation on legal hold (its toolbar's menu), a customer (their profile).
+        // A conversation on legal hold (its toolbar's menu: Details/set), a customer (their profile).
         $conversation = $this->conversation('casey@customer.example.org', 1);
-        Livewire::actingAs($this->admin)->test(ConversationToolbar::class, ['conversation' => $conversation])->call('toggleHold');
+        $hold = fn ($user, $on) => $this->result('Details/set', ['update' => [(string) $conversation->id => ['isOnLegalHold' => $on]]], $user);
+        $this->assertSame([(string) $conversation->id => null], $hold($this->admin, true)['updated']);
         $this->assertNotNull($conversation->fresh()->retention_hold_at);
+        $this->assertTrue($this->result('Details/get', ['ids' => [(string) $conversation->id]], $this->admin)['list'][0]['isOnLegalHold']);
         $agent = $this->createUser();
         $this->mailbox->users()->attach($agent->id);
-        Livewire::actingAs($agent)->test(ConversationToolbar::class, ['conversation' => $conversation])->call('toggleHold')->assertForbidden();
+        $this->assertSame('forbidden', $hold($agent, false)['notUpdated'][$conversation->id]['type']);
+        $this->assertNull($this->result('Details/get', ['ids' => [(string) $conversation->id]], $agent)['list'][0]['isOnLegalHold'], 'Administrators only.');
+        $this->assertNotNull($conversation->fresh()->retention_hold_at);
 
         $customer = $conversation->customer;
         $this->actingAs($this->admin)->post(route('customers.update', ['id' => $customer->id]), [

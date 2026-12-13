@@ -31,15 +31,6 @@ class Sync
     }
 
     /**
-     * A conversation rendered to be fetched ahead (InboxController::pane()): nothing is asked of
-     * the AI for it (a summary, a translation), as nobody opened it.
-     */
-    public static function prefetching()
-    {
-        return (bool) request()->attributes->get('inbox_prefetch');
-    }
-
-    /**
      * What the page gives the browser's copy (public/js/inbox.js): its key, the API and what it keeps.
      */
     public static function config(User $user)
@@ -51,7 +42,6 @@ class Sync
             'url'         => route('jmap.api'),
             'account'     => \App\Jmap\Session::ACCOUNT_ID,
             'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
-            'pane_url'    => url('/inbox/pane'),
             'recent_days' => self::RECENT_DAYS,
         ];
     }
@@ -75,9 +65,9 @@ class Sync
     }
 
     /**
-     * What each conversation's pane shows, in short: when it changes (a message, an edit, a
-     * translation, its summary, its status), a snapshot of the pane in the browser
-     * (public/js/inbox.js) is out of date. [conversation ID => version]
+     * What opening each conversation shows, in short: when it changes (a message, an edit, a
+     * translation, its summary, its status), what the browser keeps of it (its messages and
+     * details, public/js/app) is out of date. [conversation ID => version]
      */
     public static function paneVersions($conversations)
     {

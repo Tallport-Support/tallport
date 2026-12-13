@@ -45,6 +45,21 @@ class Folders extends Type
     }
 
     /**
+     * The user opened a folder (id): its mailbox, or All Mailboxes, is where they work from now on,
+     * as when its page opens (App\Misc\Sidebar::select()).
+     */
+    public function select(array $arguments)
+    {
+        $folder = (new Conversations($this->user))->folder($arguments['id'] ?? null);
+        if (!$folder) {
+            throw new MethodError('notFound');
+        }
+        \App\Misc\Sidebar::select($folder);
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $folder->id];
+    }
+
+    /**
      * Changes a folder's order (sortBy, isSortAscending): the user's for its kind of folder. Folders
      * aren't created or destroyed here.
      */

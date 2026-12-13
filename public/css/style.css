@@ -3055,15 +3055,11 @@ h1.settings-toolbar__title {
     content: "· ";
 }
 .conv-thread-host,
-.conv-pane,
 .conv-app-pane,
-.conv-pane-slot,
+.conv-toolbar-host,
+.conv-inspector-host,
 .conv-list-toolbar-host {
     display: contents;
-}
-/* The server's part (the composer) until the browser puts it in its place (public/js/app/pane.js). */
-.conv-app-pane ~ [data-app-server-pane] {
-    display: none;
 }
 /* What the composer shows while sending (conversations.js), above the history. */
 .conv-sending-host:empty {
@@ -3446,15 +3442,6 @@ h1.settings-toolbar__title {
 .web-notifications-host {
     display: contents;
 }
-/* Changed by someone else (public/js/realtime.js). */
-@keyframes tallport-updated {
-    from { opacity: 0.2; }
-    to { opacity: 1; }
-}
-.is-updated {
-    animation: tallport-updated 2s ease;
-}
-
 /* A conversation action shown on wide screens only, or narrow ones only. */
 @media (max-width: 767px) {
     .conv-action-wide {
@@ -3519,20 +3506,8 @@ body.fruit-ui {
   transition: box-shadow 0.6s;
 }
 
-/* Offline (public/js/conversations.js): the notice while it lasts. */
+/* Offline (public/js/app/navigate.js): the notice while it lasts. */
 .app-offline[hidden] {
     display: none;
 }
 
-/* While the browser's copy shows (public/js/conversations.js), no loading bar: it's there already. */
-.inbox-copy #nprogress {
-    display: none;
-}
-
-/* A copy's toolbar (public/js/conversations.js): only Newer and Older answer. */
-#conv-toolbar.pane-local {
-    pointer-events: none;
-}
-#conv-toolbar.pane-local .conv-next-prev a {
-    pointer-events: auto;
-}

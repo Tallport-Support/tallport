@@ -115,18 +115,20 @@ class AiDraftsTest extends FeatureTestCase
 
     public function testButtonOnlyWhereDraftingIsAllowed()
     {
-        // In the toolbar, and in the composer (public/js/app/composer.js) when Composer/get allows it.
+        // In the toolbar (public/js/app/toolbar.js) when Details/get allows it, and in the composer
+        // (public/js/app/composer.js) when Composer/get does.
         $allowed = fn () => $this->composerFor($this->conversation)['aiDrafts'];
-        $this->getConversationPage($this->agent)->assertSee('ai-draft-action');
+        $in_toolbar = fn () => $this->paneData($this->getConversationPage($this->agent))['details']['aiDrafts'];
+        $this->assertTrue($in_toolbar());
         $this->assertTrue($allowed());
 
         Option::set('aiassistant.drafts_per_day', 0);
-        $this->getConversationPage($this->agent)->assertDontSee('ai-draft-action');
+        $this->assertFalse($in_toolbar());
         $this->assertFalse($allowed());
 
         Option::set('aiassistant.drafts_per_day', 5);
         Option::set('aiassistant.mailbox_features_off', [$this->mailbox->id => ['drafts']]);
-        $this->getConversationPage($this->agent)->assertDontSee('ai-draft-action');
+        $this->assertFalse($in_toolbar());
         $this->assertFalse($allowed());
         $this->requestDraft($this->agent)->assertStatus(403);
     }

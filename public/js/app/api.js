@@ -25,7 +25,22 @@ export async function api(calls) {
     if (!response.ok) {
         throw new Error('API ' + response.status);
     }
-    return byId((await response.json()).methodResponses);
+    const body = await response.json();
+    if (body.sessionState && settings.session && body.sessionState !== settings.session) {
+        updated = true;
+    }
+    return byId(body.methodResponses);
+}
+
+let updated = false;
+
+/**
+ * Whether the server's session changed since the page loaded (an update: App\Jmap\Session's
+ * version): the app then loads anew at the next conversation or folder opened, so new markup
+ * doesn't meet old code.
+ */
+export function appUpdated() {
+    return updated;
 }
 
 /** Responses ([name, result, id]) by ID. */

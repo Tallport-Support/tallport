@@ -102,9 +102,15 @@ class JmapTest extends FeatureTestCase
 
         // The session: found at the well-known address.
         $this->get('/.well-known/jmap')->assertRedirect(route('jmap.session'));
-        $this->getJson(route('jmap.session'))->assertOk()->assertJsonPath('apiUrl', route('jmap.api'))
+        $session = $this->getJson(route('jmap.session'))->assertOk()->assertJsonPath('apiUrl', route('jmap.api'))
             ->assertJsonPath('primaryAccounts', [Session::TALLPORT => Session::ACCOUNT_ID])
-            ->assertJsonPath('capabilities.'.Session::CORE.'.maxObjectsInGet', Session::MAX_OBJECTS_IN_GET);
+            ->assertJsonPath('capabilities.'.Session::CORE.'.maxObjectsInGet', Session::MAX_OBJECTS_IN_GET)->json();
+        $this->assertSame(config('app.version'), $session['capabilities'][Session::TALLPORT]['version']);
+        // The version running is in the session's state: after an update, a browser app loads anew
+        // (public/js/app/api.js).
+        $state = Session::state($this->agent);
+        config(['app.version' => '0.0.1']);
+        $this->assertNotSame($state, Session::state($this->agent));
     }
 
     /**
@@ -420,6 +426,13 @@ class JmapTest extends FeatureTestCase
         $this->assertSame([(string) $this->mailbox->id], array_column($mailboxes, 'id'));
         $this->assertSame('Support', $mailboxes[0]['name']);
         $this->assertNotEmpty($mailboxes[0]['accent']);
+        // The list's heading: muted for the user, and its settings' link.
+        $this->assertSame([false, false], [$mailboxes[0]['isMuted'], $mailboxes[0]['maySeeSettings']]);
+        $this->postAjax($this->agent, route('mailboxes.ajax'), ['action' => 'mute', 'mailbox_id' => $this->mailbox->id, 'mute' => 1])->assertJson(['status' => 'success']);
+        // The user's mailbox settings are cached for a request (App\MailboxUser).
+        \Cache::driver('array')->flush();
+        $this->assertTrue($this->result('Mailbox/get', ['ids' => [(string) $this->mailbox->id], 'properties' => ['isMuted']])['list'][0]['isMuted']);
+        $this->assertTrue($this->result('Mailbox/get', ['ids' => [(string) $this->mailbox->id], 'properties' => ['maySeeSettings']], $this->createAdmin())['list'][0]['maySeeSettings']);
         $this->assertSame([(string) $private->id], $this->result('Mailbox/get', ['ids' => [(string) $private->id]])['notFound']);
 
         $users = collect($this->result('User/get', ['ids' => null])['list'])->keyBy('id');

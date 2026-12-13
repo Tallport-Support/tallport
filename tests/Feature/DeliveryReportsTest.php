@@ -279,23 +279,21 @@ class DeliveryReportsTest extends FeatureTestCase
 
         $this->postAjax($this->agent, '/customers/ajax', ['action' => 'clear_delivery_problem', 'email_id' => $email->id])->assertJson(['status' => 'success']);
         $this->assertNull($email->fresh()->delivery_problem);
-        $this->viewConversation($conversation)->assertDontSee('customer-delivery-problem', false);
+        $this->assertNull($this->result('Customer/get', ['ids' => [(string) $email->customer_id], 'properties' => ['emails']])['list'][0]['emails'][0]['deliveryProblem']);
         $this->assertNull($warning_for('sam.taylor@customer.example.org'));
     }
 
     /**
-     * The sidebar shows the flag with Clear.
+     * The customer's inspector shows the flag (public/js/app/inspector.js, with Clear).
      */
     public function testFlagOnTheProfile()
     {
         $conversation = $this->receiveSample('delivery-report-arf-complaint.eml');
 
         $this->assertSame('casey.jones@mail.example.org', $conversation->customer_email);
-        $this->viewConversation($conversation)
-            ->assertSee('Complaint from')
-            ->assertSee('The recipient marked the email as spam.')
-            ->assertSee('Bounced '.date('M j, Y').' (Complaint)', false)
-            ->assertSee('customer-delivery-problem__clear', false);
+        $this->viewConversation($conversation)->assertSee('Complaint from');
+        $emails = $this->result('Customer/get', ['ids' => [(string) $conversation->customer_id], 'properties' => ['emails']])['list'][0]['emails'];
+        $this->assertSame(['text' => 'Bounced '.date('M j, Y').' (Complaint)', 'reason' => 'The recipient marked the email as spam.'], $emails[0]['deliveryProblem']);
         $this->actingAs($this->agent)->get(route('customers.update', ['id' => $conversation->customer_id]))->assertOk();
     }
 }

@@ -1,20 +1,25 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import * as store from './store.js';
-import { List, view, current, openFolder, refreshSoon, seedList, start, rowIds } from './list.js';
+import { List, view, current, refreshSoon, seedList, start, rowIds } from './list.js';
 import { Pane } from './pane.js';
+import { Toolbar } from './toolbar.js';
+import { Inspector } from './inspector.js';
+import { ListToolbar } from './listbar.js';
 import * as messages from './messages.js';
 import * as composer from './composer.js';
+import * as details from './details.js';
+import * as navigate from './navigate.js';
 
 /*
- * The app the browser runs (App\Misc\BrowserApp): for now a folder's list of conversations
- * (conversations/partials/app_list) and the open conversation beside it, drawn here on the mailbox
- * and conversation pages. The page's other parts (Livewire, conversations.js) reach it through
- * window.TallportApp.
+ * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
+ * list of conversations (conversations/partials/app_list) with its toolbar, and the open
+ * conversation beside it with its toolbar and customer; others open in place (navigate.js).
  */
 
 let mounted = null;
 let paneMounted = null;
+const parts = new Map();
 let started = false;
 let aheadTimer = null;
 
@@ -43,12 +48,12 @@ function once() {
         window.TallportInbox.ready.then(() => store.fromCopy());
     }
     const livewire = () => {
-        // Changed elsewhere (the open conversation's toolbar): those conversations anew.
+        // Changed elsewhere (a Livewire list of search results): those conversations anew.
         window.Livewire.on('conversation-changed', event => {
             const data = Array.isArray(event) ? event[0] : event;
             store.refresh(((data && data.ids) || []).map(String));
         });
-        // New messages (realtime.js), a conversation read by opening it (ConversationPane).
+        // New messages (realtime.js).
         window.Livewire.on('conversations-changed', refreshSoon);
         // A message arrived, a translation or summary ready (realtime.js): the open conversation's messages anew.
         window.Livewire.on('conversation-thread-created', () => {
@@ -56,14 +61,8 @@ function once() {
                 messages.refresh(current.value).catch(() => {});
             }
         });
-        // Followed or not (the toolbar): its heading says so.
-        window.Livewire.on('conversation-followed', () => {
-            if (current.value) {
-                store.refresh([String(current.value)]);
-            }
-        });
     };
-    // Opened in place (conversations.js): the ones after it fetched ahead.
+    // Opened in place (navigate.js): the ones after it fetched ahead.
     document.addEventListener('tallport:conversation-opened', aheadSoon);
     if (window.Livewire) {
         livewire();
@@ -118,6 +117,7 @@ function mountPane() {
         const responses = data ? JSON.parse(data.textContent) : [];
         messages.seed(responses);
         composer.seed(responses);
+        details.seed(responses);
     } catch (error) {
         // The messages come from the copy or the API.
     }
@@ -131,24 +131,38 @@ function mountPane() {
     aheadSoon();
 }
 
+/** A part of the page drawn here (the toolbars and the customer), on each page that has its element. */
+function mountPart(selector, component) {
+    const host = document.querySelector(selector);
+    const was = parts.get(selector);
+    if (was && was !== host) {
+        render(null, was);
+        parts.delete(selector);
+    }
+    if (!host || host === was) {
+        return;
+    }
+    once();
+    host.textContent = '';
+    render(html`<${component} />`, host);
+    parts.set(selector, host);
+}
+
+/** The page's other scripts (realtime.js) reach the app here. */
 window.TallportApp = {
-    /** Another folder in place: the conversation it opens at ({ id, url }, id 0: none), or null when not known yet. */
-    openFolder: (folderId, options) => openFolder(folderId, options || {}),
-    /** The conversation open beside the list. */
-    current: id => {
-        current.value = id ? String(id) : null;
-    },
-    /** A change shown at once ({ property: value }, as Conversation/set's patches); returns its end. */
-    preview: (id, patch) => store.preview({ [String(id)]: patch }),
     /** Conversations fetched anew (changed elsewhere). */
     refresh: ids => store.refresh(ids.map(String)),
-    /** The rows' IDs, in order. */
-    rows: () => rowIds(),
 };
 
-mount();
-mountPane();
-document.addEventListener('livewire:navigated', () => {
+function mountAll() {
     mount();
     mountPane();
-});
+    mountPart('[data-app-list-toolbar]', ListToolbar);
+    mountPart('[data-app-toolbar]', Toolbar);
+    mountPart('[data-app-inspector]', Inspector);
+}
+
+// On every page: one opened later with wire:navigate may have the app.
+navigate.listen();
+mountAll();
+document.addEventListener('livewire:navigated', mountAll);

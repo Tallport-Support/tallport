@@ -42,7 +42,9 @@ class Session
                 'maxObjectsInSet'       => self::MAX_OBJECTS_IN_SET,
                 'collationAlgorithms'   => [],
             ],
-            self::TALLPORT => new \stdClass(),
+            // The version running: when it changes (an update), the session's state does, and a
+            // browser app loads anew.
+            self::TALLPORT => ['version' => (string) config('app.version')],
         ];
     }
 

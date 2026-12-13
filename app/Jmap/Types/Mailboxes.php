@@ -8,17 +8,19 @@ use App\Mailbox;
  * The mailboxes the user may see (a JMAP Mailbox is a folder; Tallport's are Folder): their name,
  * address and color; for the user, how many conversations are unread (unreadConversations) and
  * whether active ones wait for them (hasActiveForUser), as the sidebar shows them; whom its
- * conversations can be assigned to (assignableUserIds, by name).
+ * conversations can be assigned to (assignableUserIds, by name); whether the user muted its
+ * notifications (isMuted) and may open its settings (maySeeSettings).
  */
 class Mailboxes extends Type
 {
-    const PROPERTIES = ['id', 'name', 'email', 'accent', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds'];
+    const PROPERTIES = ['id', 'name', 'email', 'accent', 'unreadConversations', 'hasActiveForUser', 'assignableUserIds', 'isMuted', 'maySeeSettings'];
 
     public function get(array $arguments)
     {
         $ids = $this->ids($arguments, true);
         $properties = $this->properties($arguments);
         $counts = $this->unreadCounts();
+        $muted = $this->user->mailboxesSettings()->where('mute', true)->pluck('mailbox_id')->map(fn ($id) => (int) $id)->all();
         $objects = [];
         foreach (Mailbox::whereIn('id', $this->mailboxIds() ?: [0])->orderBy('name')->get() as $mailbox) {
             $objects[$mailbox->id] = [
@@ -29,6 +31,8 @@ class Mailboxes extends Type
                 'unreadConversations' => (int) ($counts['mailboxes'][$mailbox->id] ?? 0),
                 'hasActiveForUser'    => !empty($counts['for_you']['mailboxes'][$mailbox->id]),
                 'assignableUserIds'   => \App\User::sortUsers($mailbox->usersAssignable())->map(fn ($user) => (string) $user->id)->values()->all(),
+                'isMuted'             => in_array((int) $mailbox->id, $muted, true),
+                'maySeeSettings'      => $this->user->can('updateSettings', $mailbox) || $this->user->can('updateEmailSignature', $mailbox) || $this->user->can('update', $mailbox),
             ];
         }
 

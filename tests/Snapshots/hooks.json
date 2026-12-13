@@ -118,8 +118,7 @@
         "name": "assignee_list.a_class",
         "arguments": 2,
         "files": [
-            "resources/views/conversations/partials/bulk_actions.blade.php",
-            "resources/views/livewire/conversation-toolbar.blade.php"
+            "resources/views/conversations/partials/bulk_actions.blade.php"
         ]
     },
     {
@@ -128,8 +127,7 @@
         "arguments": 1,
         "files": [
             "resources/views/conversations/partials/bulk_actions.blade.php",
-            "resources/views/conversations/partials/composer_footer.blade.php",
-            "resources/views/livewire/conversation-toolbar.blade.php"
+            "resources/views/conversations/partials/composer_footer.blade.php"
         ]
     },
     {
@@ -290,34 +288,10 @@
     },
     {
         "type": "action",
-        "name": "conversation.action_buttons",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-toolbar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.after_customer_sidebar",
-        "arguments": 1,
-        "files": [
-            "resources/views/livewire/conversation-inspector.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.after_prev_convs",
         "arguments": 3,
         "files": [
             "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.append_action_buttons",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-toolbar.blade.php"
         ]
     },
     {
@@ -334,22 +308,6 @@
         "arguments": 3,
         "files": [
             "resources/views/conversations/partials/customer_sidebar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.convinfo.before_nav",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-toolbar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversation.convinfo.prepend",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-toolbar.blade.php"
         ]
     },
     {
@@ -557,14 +515,6 @@
     },
     {
         "type": "action",
-        "name": "conversation.prepend_action_buttons",
-        "arguments": 2,
-        "files": [
-            "resources/views/livewire/conversation-toolbar.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "conversation.prepend_send_dropdown",
         "arguments": 3,
         "files": [
@@ -744,7 +694,7 @@
         "arguments": 2,
         "files": [
             "app/Http/Controllers/ConversationsController.php",
-            "app/Livewire/ConversationPane.php"
+            "app/Jmap/Types/Conversations.php"
         ]
     },
     {
@@ -1476,7 +1426,7 @@
         "name": "layout.title.name",
         "arguments": 1,
         "files": [
-            "app/Livewire/ConversationPane.php",
+            "app/Misc/BrowserApp.php",
             "resources/views/layouts/app.blade.php"
         ]
     },
@@ -1866,14 +1816,6 @@
         "arguments": 5,
         "files": [
             "app/Mailbox.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "mailbox.view.before_name",
-        "arguments": 1,
-        "files": [
-            "resources/views/mailboxes/partials/list_toolbar.blade.php"
         ]
     },
     {

@@ -23,6 +23,8 @@ export const users = signal({});
 export const presence = signal({});
 /** The browser keeps a copy and has read it (the lists can then be drawn from it). */
 export const copyReady = signal(false);
+/** Connected: what needs the server is disabled while offline. */
+export const online = signal(navigator.onLine !== false);
 
 function changed() {
     revision.value++;
@@ -294,6 +296,15 @@ function synced({ conversations: list, destroyed, folders: folderList, mailboxes
 export function listen() {
     window.addEventListener('tallport:inbox-synced', event => synced(event.detail || {}));
     window.addEventListener('tallport:presence', event => viewer(event.detail || {}));
+    window.addEventListener('online', () => (online.value = true));
+    window.addEventListener('offline', () => (online.value = false));
+    // A mailbox's notifications muted or not (here, or in the sidebar: public/js/mailboxes.js).
+    window.addEventListener('tallport-mute', event => {
+        const id = String((event.detail || {}).mailbox_id);
+        if (mailboxes.value[id]) {
+            mailboxes.value = { ...mailboxes.value, [id]: { ...mailboxes.value[id], isMuted: !!event.detail.muted } };
+        }
+    });
 }
 
 /** The user's own ID. */

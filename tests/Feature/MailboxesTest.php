@@ -201,11 +201,11 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent, $signer], ['name' => 'Support']);
         $mailbox->users()->updateExistingPivot($signer->id, ['access' => json_encode([Mailbox::ACCESS_PERM_SIGNATURE])]);
 
-        $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))
-            ->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false)->assertSee('Mailbox Settings');
-        $this->actingAs($agent)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertDontSee('Mailbox Settings');
+        $settings = 'href="'.route('mailboxes.update', ['id' => 'support']).'"';
+        $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertSee($settings, false);
+        $this->actingAs($agent)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertDontSee($settings, false);
 
-        $this->actingAs($signer)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertSee('Mailbox Settings');
+        $this->actingAs($signer)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertSee($settings, false);
         $this->actingAs($signer)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->id]));
         $this->actingAs($signer)->get(route('mailboxes.email', ['id' => $mailbox->id]))->assertOk()->assertSee('name="signature_markdown"', false)->assertDontSee('id="email"', false)
             ->assertDontSee('name="aliases"', false);

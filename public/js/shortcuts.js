@@ -21,10 +21,10 @@ document.addEventListener('DOMContentLoaded', function() {
 		elements[0].click();
 		return true;
 	};
-	// As a click: Newer and Older open in place (conversations.js).
+	// As a click: Newer and Older open in place (public/js/app/toolbar.js).
 	var go = function(link) {
 		var href = link ? link.getAttribute('href') : '';
-		if (!href || href == '#') {
+		if (!href || href == '#' || link.getAttribute('aria-disabled') == 'true') {
 			return false;
 		}
 		link.click();
@@ -117,14 +117,12 @@ document.addEventListener('DOMContentLoaded', function() {
 					case 'd':
 						done = click('.conv-delete', true);
 						break;
-					// From the list on screen (conversations.js), else Newer and Older.
+					// Newer and Older (in place: public/js/app/toolbar.js).
 					case 'j':
-						var newer = window.tallportNeighbour && tallportNeighbour(-1);
-						done = newer ? (newer.click(), true) : go(nav[0]);
+						done = go(nav[0]);
 						break;
 					case 'k':
-						var older = window.tallportNeighbour && tallportNeighbour(1);
-						done = older ? (older.click(), true) : go(nav[1]);
+						done = go(nav[1]);
 						break;
 					case 'q':
 						done = go(document.querySelector('a.new-conversation-link'));

@@ -222,7 +222,6 @@ class ConversationList extends Component
         $ids = Conversation::findMany($ids ?? array_map('intval', (array) $this->selected))
             ->filter(fn ($conversation) => $user->can('view', $conversation))->pluck('id')->all();
         $read ? ConversationRead::markRead($ids, $user) : ConversationRead::markUnread($ids, $user);
-        unset($this->params['opening_id']);
     }
 
     /**
@@ -270,49 +269,6 @@ class ConversationList extends Component
         Conversation::bulkDelete($ids, $user);
 
         $this->changed(__('Conversations deleted'), $ids);
-    }
-
-    /**
-     * Another conversation opened beside the list (App\Livewire\ConversationPane): its row
-     * is the current one (marked by the script meanwhile).
-     */
-    #[On('conversation-open')]
-    public function conversationOpened($id)
-    {
-        $this->params['current_conversation_id'] = (int) $id;
-        unset($this->params['opening_id']);
-        $this->skipRender();
-    }
-
-    /**
-     * Another folder opened in place (public/js/tallport.js): its conversations, from
-     * the first page, with the one it opens at current (App\Livewire\ConversationPane).
-     */
-    #[On('folder-open')]
-    public function openFolder($folder_id, $conversation_id = null)
-    {
-        $folder = ConversationOpens::findFolder($folder_id);
-        $user = auth()->user();
-        if (!$folder) {
-            $this->skipRender();
-
-            return;
-        }
-        // The user works in its mailbox now (App\Misc\Sidebar).
-        \App\Misc\Sidebar::select($folder);
-        // This kind of folder's order: the user's choice, or its default.
-        $this->sorting = Conversation::getConvTableSorting(null, $folder);
-        $list = app(ConversationListQuery::class)->folderList($folder, $user);
-        $this->folder_id = $folder->id;
-        $this->mailbox_id = $folder->id < 0 ? AllMailboxes::MAILBOX_ID : $folder->mailbox_id;
-        $this->params = array_intersect_key($this->params, ['target_blank' => 1]) + $list['params']
-            + ['current_conversation_id' => $conversation_id ?: app(ConversationListQuery::class)->folderConversationId($folder, $user)];
-        // Opened with the folder: read (the pane marks it in the same request).
-        $this->params['opening_id'] = $this->params['current_conversation_id'];
-        $this->filter = [];
-        $this->page = 1;
-        $this->selected = [];
-        $this->url = $folder->id < 0 ? route('mailboxes.all', ['folder_id' => $folder->id]) : $folder->url($folder->mailbox_id);
     }
 
     /**

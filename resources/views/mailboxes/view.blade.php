@@ -12,11 +12,11 @@
 
 @section('main_class', 'fruit-ui')
 
-{{-- Beside the list, the open conversation's parts without one (an empty folder, a later page of
-     the list): a folder or a conversation opens in them in place (public/js/conversations.js). --}}
+{{-- Beside the list, the open conversation's parts without one (an empty folder): a folder or a
+     conversation opens in them in place (public/js/app/navigate.js). --}}
 @section('split_class', 'app-workspace--empty')
 @section('list_toolbar')
-    <livewire:conversation-list-toolbar :folder="$folder" />
+    <div class="conv-list-toolbar-host" data-app-list-toolbar></div>
 @endsection
 
 @section('list')
@@ -31,7 +31,7 @@
 @endsection
 
 @section('toolbar')
-    <livewire:conversation-toolbar :folder="$folder" />
+    <div class="conv-toolbar-host" data-app-toolbar></div>
 @endsection
 
 @section('inspector_label', __('Customer'))
@@ -41,11 +41,10 @@
 @endsection
 
 @section('inspector')
-    <livewire:conversation-inspector :folder="$folder" />
+    <div class="conv-inspector-host" data-app-inspector></div>
 @endsection
 
 @section('content')
-    {{-- A conversation opened in place, drawn by the browser (public/js/app/pane.js) around the server's part. --}}
+    {{-- A conversation opened in place, drawn by the browser (public/js/app/pane.js). --}}
     <div class="conv-app-pane" data-app-pane></div>
-    <livewire:conversation-pane :folder="$folder" />
 @endsection

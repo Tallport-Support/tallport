@@ -8,6 +8,7 @@ use App\Thread;
 use App\WebChat\Visitor;
 use App\WebChat\WebChat;
 use Illuminate\Http\UploadedFile;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -16,6 +17,8 @@ use Tests\FeatureTestCase;
  */
 class WebChatTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     const SITE = 'https://www.forma.example';
 
     protected $admin;
@@ -581,13 +584,16 @@ class WebChatTest extends FeatureTestCase
         $this->api('POST', '/t/m', ['body' => 'Hello'], $token)->assertOk();
         $conversation = Visitor::firstOrFail()->conversation;
 
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationToolbar::class, ['conversation' => $conversation])->call('toggleBlockVisitor');
+        // The toolbar's Block Visitor (Details/set).
+        $block = fn ($on) => $this->result('Details/set', ['update' => [(string) $conversation->id => ['visitor/isBlocked' => $on]]]);
+        $block(true);
         $this->assertTrue(\App\WebChat\Spam::isBlocked($conversation));
+        $this->assertTrue($this->result('Details/get', ['ids' => [(string) $conversation->id], 'properties' => ['visitor']])['list'][0]['visitor']['isBlocked']);
         $this->api('POST', '/t/m', ['body' => 'Spam'], $token)->assertOk()->assertJson(['message' => ['id' => null]]);
         $this->api('POST', '/t/m', ['body' => 'Spam from a new visitor'], $this->visitorToken())->assertOk()->assertJson(['message' => ['id' => null]]);
         $this->assertSame(1, \App\Thread::where('type', Thread::TYPE_CUSTOMER)->count());
 
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationToolbar::class, ['conversation' => $conversation])->call('toggleBlockVisitor');
+        $block(false);
         $this->api('POST', '/t/m', ['body' => 'Sorry'], $token)->assertOk()->assertJsonPath('message.body', 'Sorry');
         $this->assertNotNull($this->api('GET', '/t/m', [], $token)->json('messages.1.id'));
 
@@ -640,7 +646,8 @@ class WebChatTest extends FeatureTestCase
         $this->assertNull(Customer::find($anonymous->id), 'Merged into their account.');
         $this->assertSame($customer->id, $visitor->conversation->customer_id);
         $this->assertSame($customer->id, Customer::getCustomerByChannel(WebChat::CHANNEL, 's:acct-42')->id);
-        $this->actingAs($this->agent)->get('/conversation/'.$visitor->conversation_id)->assertSee('Plan:')->assertSee('Pro')->assertDontSee('ignored');
+        // What the website says about them, in the inspector (Details/get).
+        $this->assertSame([['name' => 'Plan', 'value' => 'Pro']], $this->result('Details/get', ['ids' => [(string) $visitor->conversation_id]])['list'][0]['visitor']['data']);
 
         // Another browser: their chat back.
         $phone = $this->api('POST', '/t/i', ['identity' => $this->signed(['sub' => 'acct-42'])])->assertOk()->json('token');

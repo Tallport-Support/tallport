@@ -270,28 +270,3 @@ function workflowsListInit()
 		});
 	});
 }
-
-// A conversation's menu: run a manual workflow (App\Workflows\Runner adds the links).
-document.addEventListener('click', function (e) {
-	var link = e.target.closest ? e.target.closest('.workflow-run') : null;
-	if (!link) {
-		return;
-	}
-	e.preventDefault();
-	Tallport.post(laroute.route('workflows.ajax'), {
-		action: 'run',
-		workflow_id: link.getAttribute('data-workflow-id'),
-		conversation_id: document.body.getAttribute('data-conversation_id'),
-		mailbox_id: document.body.getAttribute('data-mailbox_id')
-	}).then(function (response) {
-		if (Tallport.isSuccess(response)) {
-			if (response.redirect_url) {
-				window.location.href = response.redirect_url;
-			} else {
-				window.location.reload();
-			}
-		} else {
-			Tallport.result(response);
-		}
-	});
-});

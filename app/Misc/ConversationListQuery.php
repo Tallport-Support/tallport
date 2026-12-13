@@ -12,27 +12,6 @@ use Symfony\Component\HttpFoundation\InputBag;
  */
 class ConversationListQuery
 {
-    public function folderConversationId($folder, $user)
-    {
-        $memo = request()->attributes->get('folder_conversation_id', []);
-        $key = $folder->id.'-'.$user->id;
-        if (!array_key_exists($key, $memo)) {
-            $list = $this->folderList($folder, $user);
-            $conversation_id = null;
-            if (count($list['conversations'])) {
-                $query = $folder->id < 0 ? AllMailboxes::query($folder, $user) : Conversation::getQueryByFolder($folder, $user->id);
-                $conversation_id = session()->get('folder_conversation.'.$folder->id);
-                if (!$conversation_id || !$query->where('conversations.id', $conversation_id)->exists()) {
-                    $conversation_id = $list['conversations']->first()->id;
-                }
-            }
-            $memo[$key] = $conversation_id;
-            request()->attributes->set('folder_conversation_id', $memo);
-        }
-
-        return $memo[$key];
-    }
-
     public function folderList($folder, $user, $page = null)
     {
         $memo = request()->attributes->get('folder_list', []);

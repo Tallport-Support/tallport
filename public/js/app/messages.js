@@ -87,6 +87,15 @@ export function ensure(id) {
     return promise;
 }
 
+/** Whether a conversation's messages are kept here or in the browser's copy (offline, it opens only then). */
+export async function available(id) {
+    id = String(id);
+    if (loaded.has(id)) {
+        return true;
+    }
+    return !!(window.TallportInbox && (await window.TallportInbox.messages(id)));
+}
+
 /** Fetched again now (after a change made here). */
 export function refresh(id) {
     return fetchMessages([String(id)]).then(found => found[String(id)] ?? null);

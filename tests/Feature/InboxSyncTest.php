@@ -109,16 +109,12 @@ class InboxSyncTest extends FeatureTestCase
         $this->travel(1)->seconds();
         $conversation->fresh()->changeStatus(Conversation::STATUS_PENDING, $this->agent);
         $this->assertNotSame($third, $version(), 'Its status.');
-
-        $this->actingAs($this->agent)->withUnencryptedCookie('tallport_narrow', '0')->get('/conversation/'.$conversation->id)
-            ->assertSee('data-pane-version="'.$version().'"', false);
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationPane::class, ['conversation' => $conversation->fresh(), 'folder' => $conversation->folder])
-            ->dispatch('conversation-open', id: $conversation->id)->assertDispatched('conversation-opened', version: $version());
     }
 
     /**
-     * A conversation fetched ahead: rendered as it would show, but without what opening it
-     * does: nothing asked of the AI (a summary, a translation), not read, nobody told.
+     * A conversation fetched ahead (public/js/app/messages.js, details.js): what it shows, but
+     * without what opening it does: nothing asked of the AI (a summary, a translation), not read,
+     * nobody told.
      */
     public function testAConversationFetchedAheadHasNoSideEffects()
     {
@@ -146,26 +142,24 @@ class InboxSyncTest extends FeatureTestCase
                 $writes[] = $query->sql;
             }
         });
-        $response = $this->actingAs($this->agent)->getJson(route('inbox.pane', ['id' => $conversation->id]))->assertOk()
-            ->assertJsonPath('version', Sync::paneVersions([$conversation->fresh()])[$conversation->id]);
-        $this->assertStringContainsString('data-app-server-pane', $response->json('parts')['.conv-pane']);
-        $this->assertStringContainsString('conv-toolbar', $response->json('parts')['#conv-toolbar']);
-        // Its history, fetched ahead the same way (public/js/app/messages.js).
-        $history = $this->actingAs($this->agent)->postJson(route('jmap.api'), [
+        // Its history, details and customer.
+        $fetched = $this->actingAs($this->agent)->postJson(route('jmap.api'), [
             'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
             'methodCalls' => [
                 ['Message/query', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'filter' => ['conversationId' => (string) $conversation->id]], 'q'],
                 ['Message/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, '#ids' => ['resultOf' => 'q', 'name' => 'Message/query', 'path' => '/ids']], 'g'],
+                ['Details/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [(string) $conversation->id]], 'd'],
+                ['Customer/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'ids' => [(string) $conversation->customer_id]], 'cu'],
             ],
-        ])->assertOk()->json('methodResponses.1.1.list');
-        $this->assertStringContainsString('Where is my order?', $history[0]['bodyHtml']);
+        ])->assertOk()->json('methodResponses');
+        $this->assertStringContainsString('Where is my order?', $fetched[1][1]['list'][0]['bodyHtml']);
+        $this->assertTrue($fetched[2][1]['list'][0]['actions']['reply']);
+        $this->assertSame((string) $conversation->customer_id, $fetched[3][1]['list'][0]['id']);
 
         \Queue::assertNothingPushed();
         $this->assertSame([], $writes, 'Nothing written.');
         $this->assertSame(0, \DB::table('polycast_events')->count(), 'Nobody told.');
         $this->assertSame([$conversation->id], ConversationRead::unreadIds([$conversation], $this->agent), 'Still unread.');
-
-        $this->actingAs($this->createUser())->getJson(route('inbox.pane', ['id' => $conversation->id]))->assertNotFound();
     }
 
     /**
@@ -176,7 +170,7 @@ class InboxSyncTest extends FeatureTestCase
         // One key a session, on the page for the browser.
         $page = $this->actingAs($this->agent)->get('/')->getContent();
         $this->assertStringContainsString('data-inbox=', $page);
-        // Offline (public/js/conversations.js): its notice, hidden until then, and what it says.
+        // Offline (public/js/app/navigate.js): its notice, hidden until then, and what it says.
         $this->assertMatchesRegularExpression('/class="f-alert f-alert--warning app-offline"[^>]*hidden/', $page);
         $this->assertStringContainsString('data-unavailable="Not available offline."', $page);
         $config = Sync::config($this->agent);

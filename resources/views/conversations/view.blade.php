@@ -8,7 +8,7 @@
     @section('body_class', 'body-conv')
 @endif
 
-@section('body_attrs')@parent data-conversation_id="{{ $conversation->id }}" data-mailbox_id="{{ $conversation->mailbox_id }}" data-folder_id="{{ $folder->id }}" data-pane-version="{{ App\Inbox\Sync::paneVersions([$conversation])[$conversation->id] }}"@endsection
+@section('body_attrs')@parent data-conversation_id="{{ $conversation->id }}" data-mailbox_id="{{ $conversation->mailbox_id }}" data-folder_id="{{ $folder->id }}"@endsection
 {{-- Its address beside the folder shown (App\Misc\Addresses), whatever address opened it (a folder's,
      the link to share, an older one): reload and Back come back here. And a message to scroll to. --}}
 @section('body_attrs')@parent data-page-url="{{ App\Misc\Addresses::forConversation($conversation, $folder, request()->attributes->get('focus_thread_id')) }}" @if (request()->attributes->get('focus_thread_id')) data-focus-thread="{{ request()->attributes->get('focus_thread_id') }}" @endif@endsection
@@ -17,7 +17,7 @@
     {{-- The folder's conversations beside the conversation. --}}
     @section('split_class', 'split-view--open')
     @section('list_toolbar')
-        <livewire:conversation-list-toolbar :folder="$folder" />
+        <div class="conv-list-toolbar-host" data-app-list-toolbar></div>
     @endsection
     @section('list')
         @include('mailboxes/partials/list_search', ['mailbox' => $list['mailbox']])
@@ -25,8 +25,9 @@
     @endsection
 @endif
 
+{{-- The toolbar and the customer, drawn by the browser (public/js/app/toolbar.js, inspector.js). --}}
 @section('toolbar')
-    <livewire:conversation-toolbar :conversation="$conversation" :folder="$folder" />
+    <div class="conv-toolbar-host" data-app-toolbar></div>
 @endsection
 
 @section('inspector_label', __('Customer'))
@@ -36,15 +37,14 @@
 @endsection
 
 @section('inspector')
-    <livewire:conversation-inspector :conversation="$conversation" :folder="$folder" />
+    <div class="conv-inspector-host" data-app-inspector></div>
 @endsection
 
 @section('content')
     @include('partials/flash_messages')
 
     {{-- The conversation, drawn by the browser (public/js/app/pane.js) from the API's answers given
-         here (App\Misc\BrowserApp::paneData()), around the server's part: its composer. --}}
+         here (App\Misc\BrowserApp::paneData()); others open in place (public/js/app/navigate.js). --}}
     <div class="conv-app-pane" data-app-pane></div>
     <script type="application/json" class="app-pane-data">{!! json_encode(App\Misc\BrowserApp::paneData(Auth::user(), $conversation), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
-    <livewire:conversation-pane :conversation="$conversation" :folder="$folder" />
 @endsection

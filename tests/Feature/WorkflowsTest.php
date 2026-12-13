@@ -217,10 +217,13 @@ class WorkflowsTest extends FeatureTestCase
         // Order, menus, run, delete.
         $this->postAjax($admin, route('workflows.ajax'), ['action' => 'sort', 'mailbox_id' => $this->mailbox->id, 'workflows' => [$workflow->id]])->assertJsonPath('status', 'success');
         $conversation = $this->conversation('Question');
-        $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)
-            ->assertSee('data-workflow-id="'.$everywhere->id.'"', false)->assertDontSee(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]), false);
+        // The toolbar's Run Workflow (public/js/app/toolbar.js, from Details/get): the manual ones.
+        $page = $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)
+            ->assertDontSee(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]), false);
+        $this->assertSame([['id' => (string) $everywhere->id, 'name' => 'Everywhere']], $this->paneData($page)['details']['workflows']);
         $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $workflow->id, 'conversation_id' => $conversation->id])->assertJsonPath('status', 'error');
-        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $everywhere->id, 'conversation_id' => $conversation->id])->assertJsonPath('status', 'success');
+        $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'run', 'workflow_id' => $everywhere->id, 'conversation_id' => $conversation->id])
+            ->assertJsonPath('status', 'success')->assertJsonPath('msg_success', 'Workflow Everywhere has run');
         $this->assertSame(Conversation::STATUS_CLOSED, $conversation->fresh()->status);
         $this->postAjax($this->agent, route('workflows.ajax'), ['action' => 'delete', 'workflow_id' => $workflow->id])->assertJsonPath('status', 'error');
         $this->postAjax($admin, route('workflows.ajax'), ['action' => 'delete', 'workflow_id' => $workflow->id])->assertJsonPath('status', 'success');

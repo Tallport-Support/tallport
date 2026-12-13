@@ -609,7 +609,7 @@ export function List() {
     const { rows, known, total, more } = listed.value;
     const open = current.value;
     // Where the conversation shows beside the list (not a narrow window's list page).
-    const beside = !!document.querySelector('.conv-pane');
+    const beside = !!document.querySelector('[data-app-pane]');
     const presence = store.presence.value;
     useEffect(() => {
         const ids = rows.slice(0, shownCount.value).map(conversation => conversation.id).filter(id => !(id in presence));
@@ -664,7 +664,25 @@ export function start() {
     window.addEventListener('tallport:inbox-changed', refreshSoon);
 }
 
-/** The rows drawn (conversations.js: the conversation a folder opens at, Newer and Older). */
+/** The rows drawn (the conversation a folder opens at, Newer and Older). */
 export function rowIds() {
     return listed.value.rows.map(conversation => conversation.id);
+}
+
+/** Once the list in view is known (its first page fetched); after a while regardless. */
+export function whenKnown() {
+    return new Promise(resolve => {
+        let stop = null;
+        const timer = setTimeout(() => done(), 15000);
+        const done = () => {
+            clearTimeout(timer);
+            queueMicrotask(() => stop && stop());
+            resolve();
+        };
+        stop = effect(() => {
+            if (listed.value.known) {
+                done();
+            }
+        });
+    });
 }

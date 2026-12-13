@@ -27,7 +27,7 @@ use App\Thread;
  *
  * Bodies are HTML made safe and tidied as the page showed them (App\Misc\MessageBody), and what
  * the server says in sentences (an event, a delivery report) is in the user's language. Nothing
- * here asks the AI for a translation: opening the conversation does (ConversationPane).
+ * here asks the AI for a translation: opening the conversation does (Conversation/open).
  *
  * Its state is the conversations' (a change to a message changes its conversation's paneVersion):
  * the browser fetches a conversation's messages again when that changes, so there is no

@@ -99,7 +99,7 @@ class ChannelLogsTest extends FeatureTestCase
             ->assertSee('href="'.route('logs.telegram').'"', false);
 
         $this->get(route('logs.telegram', ['outcome' => 'failed']))->assertOk()->assertSee('Bad Gateway')->assertSee('blocked')->assertDontSee('71, 72');
-        $this->get(route('logs.telegram', ['mailbox_id' => $this->other_mailbox->id]))->assertOk()->assertSee('Bad Gateway')->assertDontSee('blocked');
+        $this->get(route('logs.telegram', ['mailbox_id' => $this->other_mailbox->id]))->assertOk()->assertSee('Bad Gateway')->assertDontSee('bot was blocked');
         $this->get(route('logs.telegram', ['mailbox_id' => 999999]))->assertOk()->assertSee('This log is empty.');
 
         // In the Log menu of the other logs, under Outgoing Emails.

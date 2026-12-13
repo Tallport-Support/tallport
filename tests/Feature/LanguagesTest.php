@@ -189,38 +189,30 @@ class LanguagesTest extends FeatureTestCase
     }
 
     /**
-     * The sidebar: the customer's language, set there (a select), and those they read besides;
-     * printed, as text.
+     * The inspector (public/js/app/inspector.js): the customer's language, set there where replies
+     * are translated, and those they read besides.
      */
     public function testTheSidebarShowsTheCustomersLanguages()
     {
         $conversation = $this->receive();
+        $shown = fn () => $this->paneData($this->page($this->agent, $conversation));
         // Not translated: their language isn't shown.
-        $this->page($this->agent, $conversation)->assertDontSee('<li class="customer-language"', false)->assertDontSee('customer-language__select', false);
+        $this->assertFalse($shown()['details']['isTranslated']);
 
         Option::set('aiassistant.mailbox_email_translation', [$this->mailbox->id => 1]);
         Option::$cache = [];
         \Cache::store('array')->flush();
-        $this->page($this->agent, $conversation)->assertSee('<li class="customer-language" x-data>', false)
-            ->assertSee('<option value="nl" selected>', false);
+        $pane = $shown();
+        $this->assertTrue($pane['details']['isTranslated']);
+        $this->assertSame(['nl', []], [$pane['customer']['language'], $pane['customer']['languages']]);
 
         $conversation->customer->languages = ['en', 'de'];
         $conversation->customer->save();
-        $this->page($this->agent, $conversation)->assertSee('· also reads English, German');
-        \Cache::store('array')->flush();
-        $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, 'print' => 1]))
-            ->assertSee('Dutch · also reads English, German')->assertDontSee('customer-language__select', false);
+        $this->assertSame(['en', 'de'], $shown()['customer']['languages']);
 
         $conversation->customer->language = null;
         $conversation->customer->save();
-        $this->page($this->agent, $conversation)->assertSee('Reads English, German')->assertSee('Detect Automatically');
-
-        // Printed, none: no line.
-        $conversation->customer->languages = null;
-        $conversation->customer->save();
-        \Cache::store('array')->flush();
-        $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, 'print' => 1]))
-            ->assertDontSee('<li class="customer-language"', false);
+        $this->assertSame([null, ['en', 'de']], [$shown()['customer']['language'], $shown()['customer']['languages']]);
     }
 
     /**

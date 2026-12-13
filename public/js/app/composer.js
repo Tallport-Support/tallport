@@ -10,6 +10,7 @@ import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
 import * as messages from './messages.js';
+import { openConversation, openFolder } from './navigate.js';
 
 /*
  * The open conversation's composer: a reply, a note or a forward, its recipients, files and
@@ -885,8 +886,11 @@ function ComposerFor({ conversation, context, chat }) {
             return;
         }
         const conversationPath = new URL(urls().conversation.replace(':id', '0'), window.location.href).pathname.replace(/0$/, '');
-        if (path.indexOf(conversationPath) === 0 && /^\d+$/.test(path.slice(conversationPath.length)) && window.Livewire) {
-            window.Livewire.dispatch('conversation-next', { id: Number(path.slice(conversationPath.length)) });
+        const folder = Object.values(store.folders.value).find(item => new URL(item.url, window.location.href).pathname === path);
+        if (path.indexOf(conversationPath) === 0 && /^\d+$/.test(path.slice(conversationPath.length))) {
+            openConversation(path.slice(conversationPath.length));
+        } else if (folder && document.querySelector('[data-app-list]')) {
+            openFolder(folder.id);
         } else if (window.Livewire && window.Livewire.navigate) {
             window.Livewire.navigate(address);
         } else {

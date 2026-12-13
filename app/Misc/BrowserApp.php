@@ -79,7 +79,9 @@ class BrowserApp
             'locale'    => $locale,
             'timezone'  => $user->timezone ?: config('app.timezone'),
             'hour12'    => $user->time_format == User::TIME_FORMAT_12,
-            'api'       => ['url' => route('jmap.api'), 'account' => Session::ACCOUNT_ID, 'using' => [Session::CORE, Session::TALLPORT]],
+            // The session's state now: when an answer's differs (an update), the app loads anew.
+            'api'       => ['url' => route('jmap.api'), 'account' => Session::ACCOUNT_ID, 'using' => [Session::CORE, Session::TALLPORT], 'session' => Session::state($user)],
+            'app_name'  => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
             // A conversation's address to share: its ID in place of 0.
             'share_url' => route('conversations.view', ['id' => 0]),
             'may_delete' => $user->can('delete', new Conversation()),
@@ -91,6 +93,13 @@ class BrowserApp
                 'deleted' => Folder::TYPE_DELETED, 'spam' => Folder::TYPE_SPAM, 'known' => array_keys(Folder::$types),
             ],
             'is_admin'  => $user->isAdmin(),
+            // After changing a conversation's status or assignee: stay in it, else on to the next.
+            'stay_in_conversation' => (bool) $user->stay_in_conversation,
+            // New Conversation from All Mailboxes: in the mailbox used last (App\Misc\Sidebar).
+            'new_conversation_mailbox_id' => Sidebar::newConversationMailboxId($user) ? (string) Sidebar::newConversationMailboxId($user) : null,
+            // The languages replies can be translated into (the customer's language, App\Ai\ChatTranslation).
+            'languages' => array_map(fn ($code) => [$code, \App\Ai\Settings::optionName($code)], array_keys(\App\Ai\Settings::displayNames())),
+            'language_names' => \App\Ai\Settings::displayNames(),
             'may_delete_attachments' => \App\Http\Controllers\AttachmentsController::canDelete($user),
             'translation_chars' => \App\Ai\Summaries::MAX_THREAD_CHARS,
             // What Enter does in a chat's field and in another message's (App\Misc\KeyboardShortcuts).
@@ -107,6 +116,15 @@ class BrowserApp
                 'kb'                 => route('kb.ajax'),
                 'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),
                 'reply_translation'  => route('ai.translations.reply', ['id' => ':id']),
+                // The customer inspector's and the list's toolbar (js/app/inspector.js, listbar.js).
+                'customer'               => route('customers.update', ['id' => ':id']),
+                'customer_conversations' => route('customers.conversations', ['id' => ':id']),
+                'customer_nostr'         => route('customers.nostr', ['id' => ':id']),
+                'customers_ajax'         => route('customers.ajax'),
+                'conversations_ajax'     => route('conversations.ajax'),
+                'mailboxes_ajax'         => route('mailboxes.ajax'),
+                'mailbox_settings'       => route('mailboxes.update', ['id' => ':id']),
+                'workflows_ajax'         => route('workflows.ajax'),
             ],
             'labels'    => self::labels(),
         ];
@@ -187,6 +205,23 @@ class BrowserApp
         'remove_link' => 'Remove Link', 'remove_value' => 'Remove {value}', 'removed_value' => 'Removed {value}', 'count_items' => '{count} items',
         'check_value' => 'Check this value before adding it.', 'at_most_characters' => 'Use at most {count} characters.',
         'suggestions' => 'Suggestions', 'count_suggestions' => '{count} suggestions', 'no_suggestions' => 'No suggestions',
+        // The toolbar (js/app/toolbar.js).
+        'delete_conversation_confirm' => 'Delete this conversation?', 'delete_forever' => 'Delete Forever', 'conversation_deleted' => 'Conversation deleted',
+        'conversation_restored' => 'Conversation restored', 'following' => 'Following', 'unfollowed' => 'Unfollowed', 'follow' => 'Follow',
+        'unfollow' => 'Unfollow', 'merge' => 'Merge', 'move' => 'Move', 'merge_conversations' => 'Merge Conversations', 'move_conversation' => 'Move Conversation',
+        'block_visitor' => 'Block Visitor', 'visitor_blocked' => 'Visitor blocked: their messages are dropped.', 'visitor_unblocked' => 'Visitor unblocked.',
+        'legal_hold' => 'Legal Hold', 'legal_hold_on' => 'On legal hold: it will not be deleted.', 'legal_hold_lifted' => 'Legal hold lifted.',
+        'restore' => 'Restore', 'not_spam' => 'Not Spam', 'newer' => 'Newer', 'older' => 'Older', 'run_workflow' => 'Run Workflow',
+        // The customer inspector (js/app/inspector.js).
+        'settings' => 'Settings', 'edit_profile' => 'Edit Profile', 'change_customer' => 'Change Customer', 'hide_external_images' => 'Hide images from other servers',
+        'email' => 'Email', 'copy' => 'Copy', 'clear' => 'Clear', 'website' => 'Website', 'page' => 'Page', 'social_profiles' => 'Social Profiles',
+        'location' => 'Location', 'address' => 'Address', 'local_time' => 'Local time', 'local_time_title' => 'From the time zone of their latest email',
+        'language' => 'Language', 'detect_automatically' => 'Detect Automatically', 'also_reads' => 'also reads :languages', 'reads' => 'Reads :languages',
+        'view_all' => 'View all :number', 'ai_tokens' => 'AI: :count tokens',
+        // The list's toolbar (js/app/listbar.js) and the pane without a conversation.
+        'all_mailboxes' => 'All Mailboxes', 'empty_trash' => 'Empty Trash', 'delete_all' => 'Delete All', 'more_for' => 'More for :name',
+        'mailbox_settings' => 'Mailbox Settings', 'mute_notifications' => 'Mute Notifications', 'no_conversation' => 'No conversation selected',
+        'choose_conversation' => 'Choose a conversation from the list.',
     ];
 
     protected static function labels()
@@ -218,12 +253,22 @@ class BrowserApp
     }
 
     /**
-     * The open conversation, its messages and what its composer needs as the API gives them, for
-     * the page to draw at once (js/app/messages.js and composer.js seed()).
+     * The open conversation, its messages and what its composer, toolbar and customer need as the
+     * API gives them, for the page to draw at once (js/app/messages.js, composer.js and details.js seed()).
      */
     public static function paneData(User $user, Conversation $conversation)
     {
         $account = ['accountId' => Session::ACCOUNT_ID];
+        // The customer's previous conversations in the mailbox (the inspector).
+        $previous = [
+            'filter' => ['operator' => 'AND', 'conditions' => [
+                ['customerId' => (string) $conversation->customer_id, 'mailboxId' => (string) $conversation->mailbox_id, 'state' => Conversation::STATE_PUBLISHED],
+                ['operator' => 'NOT', 'conditions' => [['status' => Conversation::STATUS_SPAM]]],
+            ]],
+            'sort'           => [['property' => 'createdAt', 'isAscending' => false]],
+            'limit'          => Conversation::PREV_CONVERSATIONS_LIMIT + 1,
+            'calculateTotal' => true,
+        ];
         [$status, $response] = (new Api($user))->handle(json_encode([
             'using'       => [Session::CORE, Session::TALLPORT],
             'methodCalls' => [
@@ -231,6 +276,13 @@ class BrowserApp
                 ['Message/query', $account + ['filter' => ['conversationId' => (string) $conversation->id]], 'q0'],
                 ['Message/get', $account + ['#ids' => ['resultOf' => 'q0', 'name' => 'Message/query', 'path' => '/ids']], 'g0'],
                 ['Composer/get', $account + ['ids' => [(string) $conversation->id]], 'composer'],
+                // Its toolbar and customer (js/app/details.js makes the same calls).
+                ['Details/get', $account + ['ids' => [(string) $conversation->id]], 'd'],
+                ...($conversation->customer_id ? [
+                    ['Customer/get', $account + ['ids' => [(string) $conversation->customer_id]], 'cu'],
+                    ['Conversation/query', $account + $previous, 'pq'],
+                    ['Conversation/get', $account + ['#ids' => ['resultOf' => 'pq', 'name' => 'Conversation/query', 'path' => '/ids']], 'pg'],
+                ] : []),
             ],
         ]));
 

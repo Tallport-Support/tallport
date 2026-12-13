@@ -610,7 +610,7 @@ class AiAssistantTest extends FeatureTestCase
 
         $this->assertSame(1234, \App\Ai\Usage::forConversation($conversation));
         $this->assertDatabaseHas('aiassistant_usage', ['conversation_id' => $conversation->id, 'mailbox_id' => $this->mailbox->id, 'customer_id' => $conversation->customer_id, 'feature' => 'translation', 'input_tokens' => 1200, 'output_tokens' => 34]);
-        $this->getConversationPage($this->agent, $conversation)->assertSee('AI: 1,234 tokens');
+        $this->assertSame(1234, $this->pane($this->agent, $conversation)['details']['aiTokens']);
     }
 
     /**
@@ -856,8 +856,8 @@ class AiAssistantTest extends FeatureTestCase
     }
 
     /**
-     * Opened in place (another conversation in the column), as when its page loads: the AI is
-     * asked for what's missing in the user's language; the history itself (the API) never asks.
+     * Opened in place (Conversation/open), as when its page loads: the AI is asked for what's
+     * missing in the user's language; the history itself (the API) never asks.
      */
     public function testOpeningInPlaceAsksForWhatsMissing()
     {
@@ -871,8 +871,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->jmap($this->agent, [['Message/query', ['filter' => ['conversationId' => (string) $second->id]], 'q'], ['Message/get', ['#ids' => ['resultOf' => 'q', 'name' => 'Message/query', 'path' => '/ids']], 'g']]);
         \Queue::assertNothingPushed();
 
-        Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationPane::class, ['conversation' => $first, 'folder' => $first->folder])
-            ->dispatch('conversation-open', id: $second->id, folder_id: $first->folder_id);
+        $this->jmap($this->agent, [['Conversation/open', ['id' => (string) $second->id, 'folderId' => (string) $first->folder_id], 'o']]);
         \Queue::assertPushed(\App\Jobs\AiTranslateThread::class, fn ($job) => $job->thread_id == $thread->id);
         \Queue::assertPushed(\App\Jobs\AiSummarizeConversation::class, fn ($job) => $job->conversation_id == $second->id);
         \Queue::assertNotPushed(\App\Jobs\AiTranslateThread::class, fn ($job) => $job->thread_id != $thread->id);

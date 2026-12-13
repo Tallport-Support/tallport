@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Folder;
-use App\Livewire\ConversationInspector;
 use App\Livewire\ConversationList;
 use App\Misc\ConversationActions;
 use App\Thread;
@@ -668,13 +667,6 @@ class ConversationActionsTest extends FeatureTestCase
         $folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
 
         Livewire::actingAs($this->createUser())->test(ConversationList::class, ['folder' => $folder])->assertForbidden();
-    }
-
-    public function testCustomerSidebar()
-    {
-        $conversation = $this->receiveConversation();
-
-        Livewire::actingAs($this->agent)->test(ConversationInspector::class, ['conversation' => $conversation])->assertSee('Casey Customer');
     }
 
     public function testMergeSearch()

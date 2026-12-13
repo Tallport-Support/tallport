@@ -4,8 +4,7 @@
         "conversation_merge",
         "conversation_move",
         "empty_folder",
-        "merge_search",
-        "viewed"
+        "merge_search"
     ],
     "ConversationsController@ajaxHtml": [
         "change_customer",

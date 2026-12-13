@@ -3,7 +3,7 @@
  * date through the API (JMAP, App\Jmap): Conversation/query for what's kept, Conversation/changes
  * for what changed since, with the folders, mailboxes and people the lists show. The app's lists
  * (public/js/app/store.js) read it once (snapshot()) and then hear each sync's changes, in every
- * tab (tallport:inbox-synced); a conversation opened in place shows its snapshot at once.
+ * tab (tallport:inbox-synced), and a conversation's messages are kept for opening it at once.
  *
  * - What's kept: unread conversations, those assigned to the user and open, starred, open, and
  *   the last few days of everything, each up to a ceiling; others fetched besides go after 3 days.
@@ -18,7 +18,8 @@
     'use strict';
 
     var VERSION = 4;
-    var PANES = 200;
+    // Conversations whose messages are kept.
+    var RECENT = 200;
     var TEMPORARY_DAYS = 3;
     var POLL_MS = 60000;
     var PAGE_PAUSE_MS = 250;
@@ -76,7 +77,8 @@
                 conversations.createIndex('folders', 'folders', { multiEntry: true });
                 conversations.createIndex('activity', 'last_activity');
                 db.createObjectStore('meta', { keyPath: 'k' });
-                // Snapshots of conversations as they were shown (conversations.js).
+                // Snapshots of conversations as they were shown, no longer kept: emptied by wipe(), gone
+                // at the next version.
                 db.createObjectStore('panes', { keyPath: 'id' }).createIndex('saved', 'saved');
                 // Conversations' messages (Message/get), as the app draws them (public/js/app/messages.js).
                 db.createObjectStore('messages', { keyPath: 'id' }).createIndex('saved', 'saved');
@@ -509,14 +511,6 @@
         });
     }
 
-    /**
-     * A conversation as it was shown (its pane, toolbar and customer: HTML), encrypted, with
-     * what it showed (App\Inbox\Sync::paneVersions()); the most recent few hundred.
-     */
-    function savePane(id, version, parts) {
-        return saveRecent('panes', id, version, parts);
-    }
-
     /** A conversation's messages, with the paneVersion they are of; the most recent few hundred. */
     function saveMessages(id, version, list) {
         return saveRecent('messages', id, version, list);
@@ -543,13 +537,13 @@
                 return request(s.put({ id: String(id), version: version, saved: Date.now(), box: box })).then(function () {
                     return request(s.count());
                 }).then(function (count) {
-                    if (count <= PANES) {
+                    if (count <= RECENT) {
                         return null;
                     }
                     // The oldest go.
                     return new Promise(function (resolve) {
                         var cursor = s.index('saved').openCursor();
-                        var left = count - PANES;
+                        var left = count - RECENT;
                         cursor.onsuccess = function () {
                             var c = cursor.result;
                             if (!c || left-- <= 0) {
@@ -563,62 +557,6 @@
                 });
             });
         }).catch(function () {});
-    }
-
-    /**
-     * A conversation's snapshot, when it still shows what the conversation has (its
-     * paneVersion is the same); else null.
-     */
-    function pane(id) {
-        if (!dbName) {
-            return Promise.resolve(null);
-        }
-        id = String(id);
-        return Promise.all([
-            store('panes').then(function (s) { return request(s.get(id)); }),
-            store('conversations').then(function (s) { return request(s.get(id)); }),
-        ]).then(function (found) {
-            if (!found[0] || !found[1]) {
-                return null;
-            }
-            return decrypt(found[1].box).then(function (conversation) {
-                return conversation.paneVersion === found[0].version ? decrypt(found[0].box) : null;
-            });
-        }).catch(function () {
-            return null;
-        });
-    }
-
-    /**
-     * The version to fetch a conversation ahead in (its paneVersion), when its snapshot is
-     * missing or of another; else null (or when it isn't in the copy).
-     */
-    function paneWanted(id) {
-        if (!dbName) {
-            return Promise.resolve(null);
-        }
-        id = String(id);
-        return Promise.all([
-            store('panes').then(function (s) { return request(s.get(id)); }),
-            store('conversations').then(function (s) { return request(s.get(id)); }),
-        ]).then(function (found) {
-            if (!found[1]) {
-                return null;
-            }
-            return decrypt(found[1].box).then(function (conversation) {
-                var version = conversation.paneVersion;
-                return version && (!found[0] || found[0].version !== version) ? version : null;
-            });
-        }).catch(function () {
-            return null;
-        });
-    }
-
-    /** A conversation rendered to fetch it ahead (InboxController::pane()), or null. */
-    function fetchPane(id) {
-        return fetch(config.pane_url + '/' + parseInt(id), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }).then(function (response) {
-            return response.ok ? response.json() : null;
-        });
     }
 
     /** Changed here (a Livewire action): synced now, not at the server's hint a few seconds on. */
@@ -679,10 +617,6 @@
         keeps: function () { return !!dbName; },
         ready: ready,
         snapshot: snapshot,
-        pane: pane,
-        paneWanted: paneWanted,
-        fetchPane: fetchPane,
-        savePane: savePane,
         messages: messages,
         saveMessages: saveMessages,
     };
