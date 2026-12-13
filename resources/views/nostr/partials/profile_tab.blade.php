@@ -1,1 +1,0 @@
-<a href="{{ route('customers.nostr', ['id' => $customer_id]) }}" @if (Route::currentRouteName() == 'customers.nostr') aria-current="page" @endif>{{ __('Nostr') }}@if ($count) <span class="f-badge">{{ $count }}</span>@endif</a>

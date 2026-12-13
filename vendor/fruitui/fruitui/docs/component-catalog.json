@@ -54,6 +54,7 @@
     "kind": "primitive",
     "classes": ["f-switch"],
     "blade": ["switch"],
+    "preact": ["Switch"],
     "uses": [],
     "contracts": {
       "switch": {
@@ -168,6 +169,7 @@
     "kind": "primitive",
     "classes": ["f-input", "f-calendar", "f-date-picker"],
     "blade": ["date"],
+    "preact": ["DateField"],
     "uses": [],
     "contracts": {
       "date": {
@@ -854,6 +856,7 @@
     "kind": "primitive",
     "classes": ["f-combobox"],
     "blade": ["combobox"],
+    "preact": ["Combobox"],
     "uses": ["support.html"],
     "contracts": {
       "combobox": {
@@ -1380,6 +1383,7 @@
     "kind": "pattern",
     "classes": ["f-form-section", "f-form-row"],
     "blade": ["form-section"],
+    "preact": ["FormSection"],
     "uses": ["settings.html", "admin.html", "examples/laravel/settings.blade.php"],
     "contracts": {
       "form-section": {

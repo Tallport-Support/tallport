@@ -73,6 +73,7 @@ return [
     'public/js/bootstrap3-editable/img/loading.gif' => ['5b33f7e54f4e55b6b8774d86d96895db9af044b4'],
     'public/js/bootstrap3-editable/js/bootstrap-editable.js' => ['13f3d52ee70ec0f15a760e0b14b1eb400f5170a0'],
     'public/js/bootstrap3-editable/js/bootstrap-editable.min.js' => ['e2703aee8d832ee1feae2d9a276489ae8610aff4'],
+    'public/js/customers.js' => ['857513489fceba05fc48f78659f4b196bf000c3f', 'b9ca6ff37c5ee14dd745b48eef2ed2c15b961c9b'],
     'public/js/datatables/datatables.css' => ['006f8656acfbf0ef4b645051e9d2400555b903d9'],
     'public/js/datatables/datatables.js' => ['3361ce6f7cc2a51e46b59e82797d3c88aad829fb'],
     'public/js/datatables/datatables.min.css' => ['21b379e3dd4abbf174d6b3559233a88adf83ea80'],

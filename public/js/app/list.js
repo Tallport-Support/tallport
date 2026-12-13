@@ -28,7 +28,7 @@ const NO_FILTER = { unread: false, status: null, assigneeId: null };
 export const view = signal({ folderId: null, filter: NO_FILTER });
 /** The conversation open beside the list. */
 export const current = signal(null);
-const selected = signal([]);
+export const selected = signal([]);
 const shownCount = signal(PAGE);
 const menuTarget = signal(null);
 /** A minute's tick: the rows' times follow. */
@@ -388,7 +388,7 @@ function userName(user) {
     return user.id === me() ? label('me') : user.name;
 }
 
-function StatusDot({ status }) {
+export function StatusDot({ status }) {
     if (status === null || status === undefined) {
         return html`<span class="conv-status-dot conv-status-dot--mixed" aria-hidden="true"></span>`;
     }
@@ -436,7 +436,7 @@ function Header({ folder, filter, rows }) {
 }
 
 /** The selection bar: what to do with the selected conversations (as the conversation's toolbar). */
-function Selection({ folder, rows }) {
+export function Selection({ folder, rows }) {
     const ids = selected.value;
     const chosen = rows.filter(conversation => ids.includes(conversation.id));
     const shared = chosen.length && chosen.every(conversation => conversation.status === chosen[0].status) ? chosen[0].status : null;
@@ -474,7 +474,7 @@ function Presence({ viewers }) {
         >${named.map(viewer => label(viewer.replying ? 'replying' : 'viewing', { user: viewer.firstName })).join(' · ')}</span></span>`;
 }
 
-function Badges({ conversation, folder }) {
+export function Badges({ conversation, folder }) {
     const kind = types();
     const parts = [];
     if (conversation.isExpired) {
@@ -553,7 +553,7 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
     && a.viewers === b.viewers && a.beside === b.beside && a.clock === b.clock && a.users === b.users && a.mailboxes === b.mailboxes);
 
 /** The rows' menu (one for all): a selected row's acts on the selection. */
-function RowMenu() {
+export function RowMenu() {
     const target = menuTarget.value;
     const ids = targetsOf(target);
     const shown = ids.map(store.conversation).filter(Boolean);

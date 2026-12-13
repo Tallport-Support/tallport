@@ -9,15 +9,18 @@ use App\Nostr\Keys;
 use App\Nostr\MailboxKey;
 use App\Nostr\NostrMailbox;
 use Illuminate\Support\Facades\Bus;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
  * NostrController: importing and replacing a mailbox's key, the settings
  * form's checks, publishing to relays (offline: a closed port) and a
- * customer's keys.
+ * customer's keys (NostrKey/get, query and set).
  */
 class NostrControllerTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     const UNREACHABLE = 'ws://127.0.0.1:1';
 
     protected $admin;
@@ -186,34 +189,36 @@ class NostrControllerTest extends FeatureTestCase
     public function testCustomerKeys()
     {
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
-        $url = '/customers/'.$customer->id.'/nostr';
+        $add = fn ($customer, $pubkey, $label = null) => $this->result('NostrKey/set', ['create' => ['k' => ['customerId' => (string) $customer->id, 'pubkey' => $pubkey, 'label' => $label]]]);
 
-        $this->postForm($this->agent, $url, ['action' => 'add', 'pubkey' => 'npub1nonsense'])
-            ->assertRedirect(route('customers.nostr', ['id' => $customer->id]))
-            ->assertSessionHas('flash_error_floating', 'This is not a valid public key. Use an npub, nprofile or hex key.');
+        $refused = $add($customer, 'npub1nonsense')['notCreated']['k'];
+        $this->assertSame(['invalidProperties', 'This is not a valid public key. Use an npub, nprofile or hex key.'], [$refused['type'], $refused['description']]);
         $this->assertCount(0, CustomerKey::forCustomer($customer->id));
 
         $pubkey = Keys::pubkeyFromPrivate(Keys::generatePrivateKey());
-        $this->postForm($this->agent, $url, ['action' => 'add', 'pubkey' => $pubkey, 'label' => 'Phone']);
+        $created = $add($customer, $pubkey, 'Phone')['created']['k'];
         $key = CustomerKey::byPubkey($pubkey);
         $this->assertSame($customer->id, $key->customer_id);
+        $this->assertSame(['id' => (string) $key->id, 'customerId' => (string) $customer->id, 'pubkey' => $pubkey, 'npub' => Keys::npub($pubkey), 'label' => 'Phone'], array_intersect_key($created, array_flip(['id', 'customerId', 'pubkey', 'npub', 'label'])));
+        $this->assertSame([(string) $key->id], $this->result('NostrKey/query', ['filter' => ['customerId' => (string) $customer->id]])['ids']);
+        $this->assertSame('Phone', $this->result('NostrKey/get', ['ids' => [(string) $key->id]])['list'][0]['label']);
 
-        $this->postForm($this->agent, $url, ['action' => 'label', 'key_id' => $key->id, 'label' => '  Old phone  '])
-            ->assertSessionHas('flash_success_floating', 'Label updated');
+        $this->result('NostrKey/set', ['update' => [(string) $key->id => ['label' => '  Old phone  ']]]);
         $this->assertSame('Old phone', $key->fresh()->label);
-        $this->postForm($this->agent, $url, ['action' => 'label', 'key_id' => $key->id, 'label' => '']);
+        $this->result('NostrKey/set', ['update' => [(string) $key->id => ['label' => '']]]);
         $this->assertNull($key->fresh()->label);
+        $this->assertSame('invalidProperties', $this->result('NostrKey/set', ['update' => [(string) $key->id => ['customerId' => '1']]])['notUpdated'][(string) $key->id]['type']);
 
-        // Another customer's key: not moved, a link to them instead.
+        // Another customer's key: not moved, their name instead.
         $sam = $this->createCustomer('sam@customer.example.org', ['first_name' => 'Sam', 'last_name' => 'Other']);
-        $this->postForm($this->agent, '/customers/'.$sam->id.'/nostr', ['action' => 'add', 'pubkey' => Keys::npub($pubkey)])
-            ->assertSessionHas('flash_error_floating', 'This key already belongs to <a href="'.$customer->url().'">Robin Customer</a>. Merge the two customers if they are the same person.');
+        $refused = $add($sam, Keys::npub($pubkey))['notCreated']['k'];
+        $this->assertSame(['alreadyExists', 'This key already belongs to Robin Customer. Merge the two customers if they are the same person.'], [$refused['type'], $refused['description']]);
         $this->assertSame($customer->id, $key->fresh()->customer_id);
 
-        // Labels of another customer's keys can't be changed through this one.
-        $this->postForm($this->agent, '/customers/'.$sam->id.'/nostr', ['action' => 'label', 'key_id' => $key->id, 'label' => 'Hijacked'])
-            ->assertSessionMissing('flash_success_floating');
-        $this->assertNull($key->fresh()->label);
+        $this->assertSame([(string) $key->id], $this->result('NostrKey/set', ['destroy' => [(string) $key->id]])['destroyed']);
+        $this->assertNull(CustomerKey::byPubkey($pubkey));
+        $this->assertSame('notFound', $this->result('NostrKey/set', ['destroy' => [(string) $key->id]])['notDestroyed'][(string) $key->id]['type']);
+        $this->assertSame('unsupportedFilter', $this->failure('NostrKey/query', ['filter' => []]));
     }
 
     public function testCustomerKeysFollowLimitedVisibility()
@@ -226,7 +231,16 @@ class NostrControllerTest extends FeatureTestCase
 
         $this->actingAs($this->agent)->get('/customers/'.$sam->id.'/nostr')->assertStatus(403);
         $pubkey = Keys::pubkeyFromPrivate(Keys::generatePrivateKey());
-        $this->postForm($this->agent, '/customers/'.$sam->id.'/nostr', ['action' => 'add', 'pubkey' => $pubkey])->assertStatus(403);
+        $result = $this->result('NostrKey/set', ['create' => ['k' => ['customerId' => (string) $sam->id, 'pubkey' => $pubkey]]]);
+        $this->assertSame('notFound', $result['notCreated']['k']['type']);
         $this->assertNull(CustomerKey::byPubkey($pubkey));
+
+        // Theirs, linked by someone who sees them: not shown, labeled or removed here.
+        $key = CustomerKey::link($sam, $pubkey, CustomerKey::SOURCE_MANUAL, 'Phone');
+        $this->assertSame([(string) $key->id], $this->result('NostrKey/get', ['ids' => [(string) $key->id]])['notFound']);
+        $this->assertSame([], $this->result('NostrKey/query', ['filter' => ['customerId' => (string) $sam->id]])['ids']);
+        $this->assertSame('notFound', $this->result('NostrKey/set', ['update' => [(string) $key->id => ['label' => 'Hijacked']]])['notUpdated'][(string) $key->id]['type']);
+        $this->assertSame('notFound', $this->result('NostrKey/set', ['destroy' => [(string) $key->id]])['notDestroyed'][(string) $key->id]['type']);
+        $this->assertSame('Phone', $key->fresh()->label);
     }
 }

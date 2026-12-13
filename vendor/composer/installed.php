@@ -184,7 +184,7 @@
         'fruitui/fruitui' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'ea76ab9c9cc8bdfe2106bd7b4eff831f2e60918a',
+            'reference' => '431df6752145b219ac7d9239969e0313a8663d76',
             'type' => 'library',
             'install_path' => __DIR__ . '/../fruitui/fruitui',
             'aliases' => array(

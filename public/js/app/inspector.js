@@ -96,7 +96,7 @@ function Detail({ icon, name, class: extra, title, children }) {
 }
 
 /** The customer at a glance: photo, name and tags, then their details (as in FruitUI's Support example inspector). */
-function Snippet({ customer, mainEmail, details }) {
+export function Snippet({ customer, mainEmail, details }) {
     const emails = customer.emails.slice().sort((a, b) => (a.email === mainEmail ? 0 : 1) - (b.email === mainEmail ? 0 : 1));
     const names = appConfig().language_names || {};
     const translated = details && details.isTranslated;

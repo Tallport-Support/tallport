@@ -1162,116 +1162,27 @@ class ConversationsController extends Controller
     }
 
     /**
-     * Search.
+     * The search page: drawn by the browser (js/app/search.js) from the API's answers given with it
+     * (App\Misc\BrowserApp::searchData()). A conversation's number (#123, or the number alone when
+     * it's the only one found) opens that conversation.
      */
     public function search(Request $request)
     {
         $user = auth()->user();
-        $conversations = [];
-        $customers = [];
-
         $mode = $this->getSearchMode($request);
-
-        // Search query
         $q = $this->getSearchQuery($request);
+        $f = is_array($request->f) ? $request->f : [];
+        $data = \App\Misc\BrowserApp::searchData($user, $q, $f, $mode);
 
-        // Filters.
-        $filters = $this->getSearchFilters($request);
-        $filters_data = [];
-        // Modify filters is needed.
-        if (!empty($filters['customer'])) {
-            // Get customer name.
-            $filters_data['customer'] = Customer::find($filters['customer']);
-        }
-        //$filters = \Eventy::filter('search.filters', $filters, $filters_data, $mode, $q);
-        if ($user->canSeeOnlyAssignedConversations()) {
-            $filters['assigned'] = $user->id;
-        }
-
-        // Remember recent query.
-        $recent_search_queries = session('recent_search_queries') ?? [];
-        if ($q && !in_array($q, $recent_search_queries)) {
-            array_unshift($recent_search_queries, $q);
-            $recent_search_queries = array_slice($recent_search_queries, 0, 4);
-            session()->put('recent_search_queries', $recent_search_queries);
-        }
-
-        $conversations = [];
-
-        if (\Eventy::filter('search.is_needed', true, 'conversations')) {
-            // If search string starts with # - try to find conversation by number.
-            if (\Str::startsWith($q, '#')) {
-                $conv_number = ltrim($q, '#');
-                if (is_numeric($conv_number)) {
-                    $conversation = Conversation::where(Conversation::numberFieldName(), $conv_number)->first();
-                    if ($conversation && $user->can('view', $conversation)) {
-                        $conversations[] = $conversation;
-                    }
-                }
-            }
-
-            if (!count($conversations)) {
-                $conversations = $this->searchQuery($user, $q, $filters);
+        if (preg_match('/^#?(\d+)$/', $q, $m) && !\App\Misc\BrowserApp::searchFilter($f) && !$request->x_embed) {
+            $conversation = Conversation::where(Conversation::numberFieldName(), $m[1])->first();
+            $found = collect($data['methodResponses'])->firstWhere(2, 'query')[1]['ids'] ?? [];
+            if ($conversation && $user->can('view', $conversation) && (str_starts_with($q, '#') || $found == [(string) $conversation->id])) {
+                return redirect()->away($conversation->url($conversation->folder_id));
             }
         }
 
-        // Jump to the conversation if searching by conversation number.
-        if (count($conversations) == 1 
-            && ($conversations[0]->number == $q || $conversations[0]->number == ltrim($q, '#'))
-            && empty($filters)
-            && !$request->x_embed
-        ) {
-            return redirect()->away($conversations[0]->url($conversations[0]->folder_id));
-        }
-
-        $customers = $this->searchCustomers($request, $user);
-
-        // Dummy folder
-        $folder = $this->getSearchFolder($conversations);
-
-        // List of available filters.
-        if ($mode == Conversation::SEARCH_MODE_CONV) {
-            $filters_list = \Eventy::filter('search.filters_list', Conversation::$search_filters, $mode, $filters, $q);
-        } else {
-            $filters_list = \Eventy::filter('search.filters_list_customers', Customer::$search_filters, $mode, $filters, $q);
-        }
-
-        $mailboxes = \Cache::remember('search_filter_mailboxes_'.$user->id, 5 * 60, function () use ($user) {
-            return $user->mailboxesCanView();
-        });
-        $users = \Cache::remember('search_filter_users_'.$user->id, 5 * 60, function () use ($user, $mailboxes) {
-            return \Eventy::filter('search.assignees', $user->whichUsersCanView($mailboxes), $user, $mailboxes);
-        });
-        $search_mailbox = null;
-        if (isset($filters['mailbox'])) {
-            $mailbox_id = (int)$filters['mailbox'];
-            if ($mailbox_id && in_array($mailbox_id, $mailboxes->pluck('id')->toArray())) {
-                foreach ($mailboxes as $mailbox_item) {
-                    if ($mailbox_item->id == $mailbox_id) {
-                        $search_mailbox = $mailbox_item;
-                        break;
-                    }
-                }
-            }
-        } elseif (count($mailboxes) == 1) {
-            $search_mailbox = $mailboxes[0];
-        }
-
-        return view('conversations/search', [
-            'folder'        => $folder,
-            'q'             => $request->q,
-            'filters'       => $filters,
-            'filters_list'  => $filters_list,
-            'filters_data'  => $filters_data,
-            //'filters_list_all'  => $filters_list_all,
-            'mode'          => $mode,
-            'conversations' => $conversations,
-            'customers'     => $customers,
-            'recent'        => session('recent_search_queries'),
-            'users'         => $users,
-            'mailboxes'     => $mailboxes,
-            'search_mailbox'  => $search_mailbox,
-        ]);
+        return view('conversations/search', ['q' => $q, 'data' => $data]);
     }
 
     /**
@@ -1283,116 +1194,11 @@ class ConversationsController extends Controller
     }
 
     /**
-     * Search conversations.
-     */
-    public function searchQuery($user, $q, $filters)
-    {
-        return app(\App\Misc\ConversationListQuery::class)->searchQuery($user, $q, $filters, request());
-    }
-
-    /**
      * Get and format search query.
      */
     public function getSearchQuery($request)
     {
         return app(\App\Misc\ConversationListQuery::class)->getSearchQuery($request);
-    }
-
-    /**
-     * Get and format search filters.
-     */
-    public function getSearchFilters($request)
-    {
-        return app(\App\Misc\ConversationListQuery::class)->getSearchFilters($request);
-    }
-
-    /**
-     * Search conversations.
-     */
-    public function searchCustomers($request, $user)
-    {
-        $limited_visibility = config('app.limit_user_customer_visibility') && !$user->isAdmin();
-
-        // Get IDs of mailboxes to which user has access
-        $mailbox_ids = $user->mailboxesIdsCanView();
-
-        // Filters
-        $filters = $this->getSearchFilters($request);
-
-        // Search query
-        $q = $this->getSearchQuery($request);
-
-        // We need to use aggregate function for email to avoid "Grouping error" error in PostgreSQL.
-        $query_customers = Customer::select(['customers.*', \DB::raw('MAX('.\DB::getTablePrefix().'emails.email)')])
-            ->groupby('customers.id')
-            ->leftJoin('emails', function ($join) {
-                $join->on('customers.id', '=', 'emails.customer_id');
-            });
-        // Every word somewhere (like is case insensitive).
-        foreach (preg_split('/\s+/u', $q) ?: [''] as $word) {
-            $like = '%'.mb_strtolower($word).'%';
-            $query_customers->where(function ($query) use ($like, $word) {
-                $like_op = 'like';
-                if (\Helper::isPgSql()) {
-                    $like_op = 'ilike';
-                }
-
-                $query->where('customers.first_name', $like_op, $like)
-                    ->orWhere('customers.last_name', $like_op, $like)
-                    ->orWhere(!\Helper::isMySql() ? \DB::raw('('.\DB::getTablePrefix().'customers.first_name || \' \' || '.\DB::getTablePrefix().'customers.last_name)') : \DB::raw('CONCAT('.\DB::getTablePrefix().'customers.first_name, " ", '.\DB::getTablePrefix().'customers.last_name)'), $like_op, $like)
-                    ->orWhere('customers.company', $like_op, $like)
-                    ->orWhere('customers.job_title', $like_op, $like)
-                    ->orWhere('customers.websites', $like_op, $like)
-                    ->orWhere('customers.social_profiles', $like_op, $like)
-                    ->orWhere('customers.address', $like_op, $like)
-                    ->orWhere('customers.city', $like_op, $like)
-                    ->orWhere('customers.state', $like_op, $like)
-                    ->orWhere('customers.zip', $like_op, $like)
-                    ->orWhere('emails.email', $like_op, $like);
-
-                $phone_numeric = \Helper::phoneToNumeric($word);
-
-                if ($phone_numeric) {
-                    $query->orWhere('customers.phones', $like_op, '%"'.$phone_numeric.'"%');
-                }
-
-                // A Nostr key (npub).
-                if (str_starts_with(strtolower($word), 'npub1') && ($pubkey = \App\Nostr\Keys::toHex($word))) {
-                    $query->orWhereIn('customers.id', \App\Nostr\CustomerKey::where('pubkey', $pubkey)->select('customer_id'));
-                }
-            });
-        }
-
-        if (!empty($filters['mailbox']) && in_array($filters['mailbox'], $mailbox_ids)) {
-            $query_customers->join('conversations', function ($join) use ($filters) {
-                $join->on('conversations.customer_id', '=', 'customers.id');
-                //$join->on('conversations.mailbox_id', '=', $filters['mailbox']);
-            });
-            $query_customers->where('conversations.mailbox_id', '=', $filters['mailbox']);
-        } elseif ($limited_visibility) {
-            // Force only mailboxes the user has access to.
-            $query_customers->join('conversations', function ($join) use ($filters) {
-                $join->on('conversations.customer_id', '=', 'customers.id');
-            });
-            $query_customers->whereIn('conversations.mailbox_id', $mailbox_ids);
-        }
-
-        $query_customers = \Eventy::filter('search.customers.apply_filters', $query_customers, $filters, $q);
-
-        return $query_customers->paginate(50);
-    }
-
-    /**
-     * Get dummy folder for search.
-     */
-    public function getSearchFolder($conversations)
-    {
-        $folder = new Folder();
-        $folder->type = Folder::TYPE_ASSIGNED;
-        // todo: use select([\DB::raw('SQL_CALC_FOUND_ROWS *')]) to count records
-        //$folder->total_count = $conversations->count();
-
-        return $folder;
     }
 
     /**

@@ -723,22 +723,6 @@
     },
     {
         "type": "action",
-        "name": "customer.card.link",
-        "arguments": 1,
-        "files": [
-            "resources/views/customers/partials/customers_table.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "customer.card.url",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/partials/customers_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "customer.created",
         "arguments": 1,
         "files": [
@@ -764,50 +748,10 @@
     },
     {
         "type": "action",
-        "name": "customer.edit.after_fields",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/partials/edit_form.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "customer.edit.before_form",
-        "arguments": 1,
-        "files": [
-            "resources/views/customers/partials/edit_form.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "customer.merged",
         "arguments": 3,
         "files": [
             "app/Customer.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "customer.profile.extra",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/profile_snippet.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "customer.profile_data",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/profile_snippet.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "customer.profile_menu",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/profile_menu.blade.php"
         ]
     },
     {
@@ -828,26 +772,11 @@
     },
     {
         "type": "action",
-        "name": "customer.tags",
-        "arguments": 2,
-        "files": [
-            "resources/views/customers/profile_snippet.blade.php"
-        ]
-    },
-    {
-        "type": "action",
         "name": "customer.updated",
         "arguments": 1,
         "files": [
-            "app/Http/Controllers/CustomersController.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "customers.profile_tabs.append",
-        "arguments": 0,
-        "files": [
-            "resources/views/customers/profile_tabs.blade.php"
+            "app/Http/Controllers/CustomersController.php",
+            "app/Jmap/Types/Customers.php"
         ]
     },
     {
@@ -1997,14 +1926,6 @@
     },
     {
         "type": "filter",
-        "name": "search.assignees",
-        "arguments": 3,
-        "files": [
-            "app/Http/Controllers/ConversationsController.php"
-        ]
-    },
-    {
-        "type": "filter",
         "name": "search.conversations.apply_filters",
         "arguments": 3,
         "files": [
@@ -2030,27 +1951,11 @@
         ]
     },
     {
-        "type": "action",
-        "name": "search.conversations_tab_append",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/search.blade.php"
-        ]
-    },
-    {
         "type": "filter",
         "name": "search.customers.apply_filters",
         "arguments": 3,
         "files": [
-            "app/Http/Controllers/ConversationsController.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "search.display_filters",
-        "arguments": 3,
-        "files": [
-            "resources/views/conversations/search.blade.php"
+            "app/Jmap/Types/Customers.php"
         ]
     },
     {
@@ -2059,46 +1964,6 @@
         "arguments": 3,
         "files": [
             "app/Misc/ConversationListQuery.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.filters_list",
-        "arguments": 4,
-        "files": [
-            "app/Http/Controllers/ConversationsController.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.filters_list_customers",
-        "arguments": 4,
-        "files": [
-            "app/Http/Controllers/ConversationsController.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.is_needed",
-        "arguments": 2,
-        "files": [
-            "app/Http/Controllers/ConversationsController.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.is_tab_visible",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/search.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.title",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/search.blade.php"
         ]
     },
     {

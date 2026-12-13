@@ -118,51 +118,6 @@ label.disabled {
     color: var(--f-tertiary);
 }
 
-/**
- * Cards
- */
-.card {
-    border: 1px solid var(--f-border);
-    box-sizing: border-box;
-    display: block;
-    position: relative;
-    margin: 0 18px 18px 0;
-    padding: 14px;
-    width: 270px;
-    height: 82px;
-    float: left;
-    -webkit-box-shadow:0 0 5px rgba(0,0,0,.2);
-    box-shadow:0 0 5px rgba(0,0,0,.2);
-}
-a.card:active,
-a.card:focus,
-a.card:hover {
-    text-decoration: none;
-}
-a h4 {
-    color: var(--f-text);
-}
-.card > h4 {
-    font-size: 1.125rem;
-    font-weight: 400;
-    margin: 2px 0 4px 66px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.card > p {
-    color: var(--f-tertiary);
-    font-size: 0.875rem;
-    margin: 0 0 0 66px;
-}
-.card > img {
-    border: 1px solid #fff;
-    border-radius: 50%;
-    display: block;
-    float: left;
-    max-height: 50px;
-    max-width: 50px;
-}
 .person-photo-auto {
     float: left;
     line-height: 11px;
@@ -731,7 +686,7 @@ a h4 {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 12px 16px;
 }
-#search-filters:has(.search-filter:not([hidden]), .form-group.active) {
+#search-filters:has(.search-filter) {
     margin-top: 16px;
 }
 .search-filter {
@@ -747,6 +702,22 @@ a h4 {
 }
 .search-tabs {
     margin: 0 20px 8px;
+}
+/* Customers found: a list of links to their profiles. */
+.search-customers {
+    margin: 0 20px 20px;
+}
+/* A customer's page: the footer's buttons are the page footer's own; a list of values (emails,
+   phones…) a row each. */
+.customer-footer {
+    display: contents;
+}
+.customer-multi__item {
+    margin-bottom: 6px;
+}
+.customer-multi__item > :first-child {
+    flex: 1;
+    min-width: 0;
 }
 .branding-image {
     display: inline-block;
@@ -965,39 +936,6 @@ a h4 {
     line-height: 2;
 }
 
-#search-filters .form-group {
-    display: none;
-}
-#search-filters .form-group.active {
-    display: block;
-}
-.customers-pager {
-    margin: 0 13px 20px 13px;
-    padding: 4px 0 0 10px;
-    font-size: 1.25rem;
-    background-color: var(--f-surface-secondary);
-}
-.customers-pager a.disabled {
-    color: var(--f-tertiary);
-    opacity: 0.3;
-}
-.customers-pager a {
-    color: var(--f-tertiary);
-    padding-right: 8px;
-    text-decoration: none !important;
-}
-.customers-pager a.disabled:hover {
-    color: var(--f-tertiary);
-}
-.customers-pager a:hover {
-    color: var(--f-text);
-}
-/*.customers-pager a:hover,
-.customers-pager a:active
-.customers-pager a:focus, {
-    text-decoration: none !important;
-    border-bottom: 0;
-}*/
 
 /**
  * Sortable

@@ -17,6 +17,7 @@ use App\Nostr\OutgoingMessageSender;
 use App\SendLog;
 use App\Thread;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -26,6 +27,8 @@ use Tests\FeatureTestCase;
  */
 class NostrTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     const UNREACHABLE = 'ws://127.0.0.1:1';
 
     protected $admin;
@@ -235,19 +238,18 @@ class NostrTest extends FeatureTestCase
         CustomerKey::link($customer, Keys::pubkeyFromPrivate($second), CustomerKey::SOURCE_MANUAL, 'Android app');
         $this->assertSame($customer->id, $this->receive($cfg, 'From my phone', [], 14, $second)->conversation->customer_id);
 
-        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/nostr')->assertStatus(200)->assertSee('Android app');
+        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/nostr')->assertStatus(200);
+        $keys = $this->result('NostrKey/get', ['ids' => $this->result('NostrKey/query', ['filter' => ['customerId' => (string) $customer->id]])['ids']])['list'];
+        $this->assertContains('Android app', array_column($keys, 'label'));
 
         // The customer panel lists devices by name (the unnamed first key isn't), not keys' addresses.
-        $panel = view('customers/profile_snippet', ['customer' => $customer->fresh()])->render();
-        $this->assertSame(1, substr_count($panel, 'nostr-device-label'));
-        $this->assertStringContainsString('Android app</a>', $panel);
-        $this->assertStringNotContainsString(Keys::shortNpub(Keys::pubkeyFromPrivate($second)), $panel);
-        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')->assertSee('customers/'.$customer->id.'/nostr');
+        $devices = $this->result('Customer/get', ['ids' => [(string) $customer->id], 'properties' => ['nostrDevices']])['list'][0]['nostrDevices'];
+        $this->assertSame([['pubkey' => Keys::pubkeyFromPrivate($second), 'label' => 'Android app']], $devices);
 
         $new = Keys::pubkeyFromPrivate(Keys::generatePrivateKey());
-        $this->postForm($this->agent, '/customers/'.$customer->id.'/nostr', ['action' => 'add', 'pubkey' => Keys::npub($new), 'label' => 'Laptop']);
+        $this->result('NostrKey/set', ['create' => ['k' => ['customerId' => (string) $customer->id, 'pubkey' => Keys::npub($new), 'label' => 'Laptop']]]);
         $this->assertSame('Laptop', CustomerKey::byPubkey($new)->label);
-        $this->postForm($this->agent, '/customers/'.$customer->id.'/nostr', ['action' => 'remove', 'key_id' => CustomerKey::byPubkey($new)->id]);
+        $this->result('NostrKey/set', ['destroy' => [(string) CustomerKey::byPubkey($new)->id]]);
         $this->assertNull(CustomerKey::byPubkey($new));
 
         $duplicate = Customer::createWithoutEmail(['first_name' => 'Dup']);

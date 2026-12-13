@@ -12,6 +12,7 @@ use App\Events\RealtimeConvTranslating;
 use App\MailboxAutoReply;
 use App\Option;
 use App\Thread;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -21,6 +22,8 @@ use Tests\FeatureTestCase;
  */
 class LanguagesTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -166,23 +169,21 @@ class LanguagesTest extends FeatureTestCase
         $customer = $this->receive()->customer;
         $customer->language = null;
         $customer->save();
-        \Session::start();
-        $save = fn (array $data) => $this->actingAs($this->agent)->post('/customers/'.$customer->id.'/edit', [
-            '_token' => csrf_token(), 'first_name' => 'Casey', 'emails' => ['casey@customer.example.org'],
-        ] + $data);
+        $save = fn (array $patch) => $this->result('Customer/set', ['update' => [(string) $customer->id => $patch]]);
 
-        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')
-            ->assertSee('Detect Automatically')->assertSee('No Translation Needed')->assertSee('name="languages[]"', false);
+        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')->assertOk();
+        $this->assertSame([null, []], array_values(array_intersect_key($this->result('Customer/get', ['ids' => [(string) $customer->id]])['list'][0], array_flip(['language', 'languages']))));
 
-        $save(['language' => 'fr', 'languages' => ['en', 'de']])->assertSessionHasNoErrors();
+        $this->assertNull($save(['language' => 'fr', 'languages' => ['en', 'de']])['notUpdated']);
         $customer->refresh();
         $this->assertSame('fr', $customer->language);
         $this->assertSame(['en', 'de'], $customer->languages);
 
-        $save(['language' => 'xx', 'languages' => ['yy']])->assertSessionHasErrors(['language', 'languages.0']);
+        $this->assertSame(['language'], $save(['language' => 'xx'])['notUpdated'][(string) $customer->id]['properties']);
+        $this->assertSame(['languages'], $save(['languages' => ['yy']])['notUpdated'][(string) $customer->id]['properties']);
         $this->assertSame('fr', $customer->fresh()->language);
 
-        $save(['language' => ''])->assertSessionHasNoErrors();
+        $save(['language' => null, 'languages' => []]);
         $customer->refresh();
         $this->assertNull($customer->language);
         $this->assertNull($customer->languages);

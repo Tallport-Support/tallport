@@ -9,6 +9,7 @@ use App\Search\ConversationSearch;
 use App\Search\Indexer;
 use App\Thread;
 use Livewire\Livewire;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -19,6 +20,8 @@ use Tests\FeatureTestCase;
  */
 class SearchTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -80,6 +83,14 @@ class SearchTest extends FeatureTestCase
         request()->merge(['sorting' => ['sort_by' => 'relevance', 'order' => 'desc']]);
 
         return collect(ConversationSearch::paginate($q, $filters, $user)->items())->pluck('id')->all();
+    }
+
+    /**
+     * IDs of the conversations the API finds (Conversation/query with text), in order.
+     */
+    protected function found($text, array $more = [], $user = null)
+    {
+        return $this->result('Conversation/query', array_merge(['filter' => ['text' => $text]], $more), $user)['ids'];
     }
 
     protected function ready()
@@ -172,15 +183,16 @@ class SearchTest extends FeatureTestCase
         $sent_late = $this->conversation('Refund two', 'A refund please.');
         \DB::table('conversations')->where('id', $sent_early->id)->update(['last_sent_at' => now()->subDays(3), 'last_activity_at' => now()->subDays(2)]);
         \DB::table('conversations')->where('id', $sent_late->id)->update(['last_sent_at' => now()->subHour(), 'last_activity_at' => now()]);
-        $list = fn () => Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationList::class, ['filter' => ['q' => 'refund', 'f' => []]]);
+        $sorted = fn ($property, $ascending) => $this->found('refund', ['sort' => [['property' => $property, 'isAscending' => $ascending]]]);
+        $late_first = [(string) $sent_late->id, (string) $sent_early->id];
 
         foreach ([false, true] as $indexed) {
             if ($indexed) {
                 $this->ready();
             }
-            $list()->call('sort', 'sent')->assertSeeInOrder(['Refund two', 'Refund one'])
-                ->call('sort', 'sent')->assertSeeInOrder(['Refund one', 'Refund two'])
-                ->call('sort', 'activity')->assertSeeInOrder(['Refund two', 'Refund one']);
+            $this->assertSame($late_first, $sorted('lastSentAt', false));
+            $this->assertSame(array_reverse($late_first), $sorted('lastSentAt', true));
+            $this->assertSame($late_first, $sorted('lastActivityAt', false));
         }
     }
 
@@ -231,61 +243,51 @@ class SearchTest extends FeatureTestCase
         $this->assertCount(1, $this->search('secret', [], $this->createAdmin()));
     }
 
-    public function testSearchPageShowsExcerpts()
+    public function testExcerpts()
     {
         $conversation = $this->conversation('Broken zipper', 'Long ago I bought a coat. The zipper of my winter jacket broke yesterday & now it is cold.');
         $this->ready();
 
-        $this->actingAs($this->agent)->get('/search?q=jacket+broke')
-            ->assertOk()
-            ->assertSee('<span class="conv-number">#'.$conversation->number.'</span>', false)
-            ->assertSee('winter <mark>jacket</mark> <mark>broke</mark> yesterday &amp; now', false)
-            ->assertSee('Search Tips');
-        $this->actingAs($this->agent)->get('/search?q=%23'.$conversation->number)->assertRedirect();
+        $ids = $this->found('jacket broke');
+        $this->assertSame([(string) $conversation->id], $ids);
+        $snippets = $this->result('SearchSnippet/get', ['filter' => ['text' => 'jacket broke'], 'conversationIds' => array_merge($ids, ['999999'])]);
+        $this->assertStringContainsString('winter <mark>jacket</mark> <mark>broke</mark> yesterday &amp; now', $snippets['list'][0]['preview']);
+        $this->assertSame(['999999'], $snippets['notFound']);
+        $this->assertNull($this->result('SearchSnippet/get', ['filter' => ['text' => 'from:casey'], 'conversationIds' => $ids])['list'][0]['preview'], 'No words to show.');
+        $this->assertSame('invalidArguments', $this->failure('SearchSnippet/get', ['filter' => [], 'conversationIds' => $ids]));
+        $this->assertSame('invalidArguments', $this->failure('SearchSnippet/get', ['filter' => ['text' => 'jacket'], 'conversationIds' => 'all']));
+        $this->assertSame([], $this->result('SearchSnippet/get', ['filter' => ['text' => 'jacket'], 'conversationIds' => $ids], $this->createUser())['list'], 'Only theirs.');
+
+        // A conversation's number: that conversation.
+        $this->assertSame([(string) $conversation->id], $this->found('#'.$conversation->number));
     }
 
     /**
-     * A deleted conversation among the results says so, in words, before its subject.
+     * Deleted conversations are among the results (the list says so before their subject).
      */
-    public function testDeletedConversationsAreMarked()
+    public function testDeletedConversationsAreFound()
     {
         $conversation = $this->conversation('Broken zipper', 'The zipper of my winter jacket broke.');
         $conversation->state = \App\Conversation::STATE_DELETED;
         $conversation->save();
         $this->ready();
 
-        $this->actingAs($this->agent)->get('/search?q=zipper')
-            ->assertOk()
-            ->assertSee('f-badge conv-deleted', false);
-    }
-
-    public function testNextPagesKeepTheExcerpts()
-    {
-        $this->conversation('Hello', 'Something about a refund.');
-        $this->ready();
-
-        $this->assertStringContainsString('<mark>refund</mark>', $this->nextPage('refund'));
+        $this->assertSame([(string) $conversation->id], $this->found('zipper'));
+        $this->assertSame([], $this->found('zipper', ['filter' => ['text' => 'zipper', 'states' => [Conversation::STATE_PUBLISHED]]]));
     }
 
     public function testNextPagesKeepTheOrder()
     {
         $body_only = $this->conversation('Hello', 'Something about a refund.');
-        $this->conversation('Refund request', 'Please help with a refund.');
+        $subject = $this->conversation('Refund request', 'Please help with a refund.');
         $body_only->last_reply_at = now()->addHour();
         $body_only->save();
         $this->ready();
 
-        $html = $this->nextPage('refund');
-        $this->assertLessThan(strpos($html, 'Hello'), strpos($html, 'Refund request'));
-    }
-
-    /**
-     * The search page's list (App\Livewire\ConversationList), on another page.
-     */
-    protected function nextPage($q)
-    {
-        return Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationList::class, ['filter' => ['q' => $q, 'f' => []]])
-            ->call('gotoPage', 1)->html();
+        $page = $this->result('Conversation/query', ['filter' => ['text' => 'refund'], 'position' => 1, 'limit' => 1, 'calculateTotal' => true]);
+        $this->assertSame([(string) $body_only->id], $page['ids']);
+        $this->assertSame(2, $page['total']);
+        $this->assertSame([(string) $subject->id], $this->found('refund', ['limit' => 1]));
     }
 
     public function testIndexFollowsChanges()
@@ -316,8 +318,9 @@ class SearchTest extends FeatureTestCase
         $conversation = $this->conversation('Broken zipper', 'My jacket broke.');
         $this->assertFalse(ConversationSearch::available(), 'Not until every conversation is indexed.');
 
-        // Before: the search without the index.
-        $this->actingAs($this->agent)->get('/search?q=jacket')->assertOk()->assertSee('My jacket broke.')->assertDontSee('Search Tips');
+        // Before: the search without the index (and no Search Tips: the page's indexed).
+        $this->assertSame([(string) $conversation->id], $this->found('jacket'));
+        $this->assertFalse($this->pageData($this->actingAs($this->agent)->get('/search?q=jacket')->assertOk())['indexed']);
 
         \DB::table(Indexer::TABLE)->delete();
         $this->artisan('tallport:search-index')->expectsOutputToContain('in the index: 1 of 1')->assertExitCode(0);
@@ -337,10 +340,100 @@ class SearchTest extends FeatureTestCase
 
     public function testCustomerSearchMatchesEveryWord()
     {
-        $this->conversation('Hello', 'Hi.', 'Casey Customer <casey@customer.example.org>');
+        $casey = $this->conversation('Hello', 'Hi.', 'Casey Customer <casey@customer.example.org>');
         $this->conversation('Hello', 'Hi.', 'Casey Other <other@elsewhere.example.org>');
 
-        $this->actingAs($this->agent)->get('/search?mode=customers&q=casey+customer')
-            ->assertOk()->assertSee('casey@customer.example.org')->assertDontSee('other@elsewhere.example.org');
+        $data = $this->pageData($this->actingAs($this->agent)->get('/search?mode=customers&q=casey+customer')->assertOk());
+        $this->assertSame('customers', $data['mode']);
+        $this->assertSame([(string) $casey->customer_id], $this->response($data, 'customerQuery')['ids']);
+        $this->assertSame('casey@customer.example.org', $this->response($data, 'customers')['list'][0]['emails'][0]['email']);
+    }
+
+    /**
+     * The page: drawn by the browser from the API's answers given with it, its filters (f[]) as
+     * Conversation/query's conditions; a conversation's number opens it.
+     */
+    public function testSearchPage()
+    {
+        $casey = $this->conversation('Broken zipper', 'My jacket broke.');
+        $robin = $this->conversation('Jacket', 'Another jacket.', 'Robin Buyer <robin@buyer.example.org>');
+        $robin->setStatus(Conversation::STATUS_CLOSED);
+        $robin->save();
+        $this->ready();
+
+        $response = $this->actingAs($this->agent)->get('/search?q=jacket&f[status][]=3&f[status][]=99&f[assigned]=-1&f[mailbox]='.$this->mailbox->id.'&f[subject]=&f[attachments]=no&f[after]=2020-01-31&f[custom]=x');
+        $response->assertOk()->assertSee('<title>jacket - ', false);
+        $data = $this->pageData($response);
+        $this->assertEquals(['statuses' => [3], 'assigneeId' => null, 'mailboxId' => (string) $this->mailbox->id, 'hasAttachment' => false, 'after' => '2020-01-31'], $data['filter']);
+        $this->assertSame([(string) $robin->id], $this->response($data, 'query')['ids']);
+        $this->assertStringContainsString('<mark>jacket</mark>', $this->response($data, 'snippets')['list'][0]['preview']);
+        $this->assertTrue($data['indexed']);
+
+        // A number: that conversation (the number alone when it's the only one found).
+        $this->actingAs($this->agent)->get('/search?q=%23'.$casey->number)->assertRedirect($casey->url($casey->folder_id));
+        $this->actingAs($this->agent)->get('/search?q='.$robin->number)->assertRedirect();
+        $this->actingAs($this->agent)->get('/search?q=%23'.$casey->number.'&f[status][]=1')->assertOk();
+        $this->actingAs($this->createUser())->get('/search?q=%23'.$casey->number)->assertOk();
+    }
+
+    /**
+     * Conversation/query with text: the search page's conditions, and those refused.
+     */
+    public function testSearchConditions()
+    {
+        $casey = $this->conversation('Order help', 'Where is my order?');
+        $robin = $this->conversation('Order status', 'My order is late.', 'Robin Buyer <robin@buyer.example.org>');
+        $robin->user_id = $this->agent->id;
+        $robin->has_attachments = true;
+        $robin->save();
+        $follower = new \App\Follower();
+        $follower->conversation_id = $casey->id;
+        $follower->user_id = $this->agent->id;
+        $follower->save();
+        $both = [(string) $robin->id, (string) $casey->id];
+
+        foreach ([false, true] as $indexed) {
+            if ($indexed) {
+                $this->ready();
+            }
+            $found = fn ($conditions) => $this->found('order', ['filter' => ['text' => 'order'] + $conditions, 'sort' => [['property' => 'createdAt', 'isAscending' => false]]]);
+            $this->assertSame($both, $found([]));
+            $this->assertSame([(string) $robin->id], $found(['assigneeId' => (string) $this->agent->id]));
+            $this->assertSame([(string) $casey->id], $found(['assigneeId' => null]));
+            $this->assertSame([(string) $robin->id], $found(['customerId' => (string) $robin->customer_id]));
+            $this->assertSame([(string) $robin->id], $found(['hasAttachment' => true]));
+            $this->assertSame([(string) $casey->id], $found(['isFollowing' => true]));
+            $this->assertSame([(string) $casey->id], $found(['subject' => 'help']));
+            $this->assertSame([(string) $robin->id], $found(['number' => $robin->number]));
+            $this->assertSame([(string) $casey->id], $found(['id' => (string) $casey->id]));
+            $this->assertSame($both, $found(['statuses' => [Conversation::STATUS_ACTIVE], 'mailboxId' => (string) $this->mailbox->id]));
+            $this->assertSame([], $found(['mailboxId' => (string) $this->createMailbox()->id]), 'Not theirs: none.');
+            $this->assertSame([], $found(['before' => '2000-01-01']));
+        }
+        $this->assertSame('unsupportedFilter', $this->failure('Conversation/query', ['filter' => ['text' => 'order', 'nonsense' => 1]]));
+        $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 'order', 'statuses' => [99]]]));
+        $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 'order', 'after' => 'never']]));
+        $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 7]]));
+    }
+
+    /**
+     * The page's data (BrowserApp::searchData()).
+     */
+    protected function pageData($response)
+    {
+        $this->assertSame(1, preg_match('#<script type="application/json" class="app-search-data">(.*?)</script>#s', $response->getContent(), $match));
+
+        return json_decode($match[1], true);
+    }
+
+    /**
+     * One of the page's API answers.
+     */
+    protected function response(array $data, $id)
+    {
+        $found = collect($data['methodResponses'])->firstWhere(2, $id);
+        $this->assertNotNull($found, $id);
+
+        return $found[1];
     }
 }

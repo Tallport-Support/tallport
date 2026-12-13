@@ -3,6 +3,7 @@
 namespace App\Misc;
 
 use App\Conversation;
+use App\Customer;
 use App\Folder;
 use App\Jmap\Api;
 use App\Jmap\Session;
@@ -126,6 +127,10 @@ class BrowserApp
                 'mailboxes_ajax'         => route('mailboxes.ajax'),
                 'mailbox_settings'       => route('mailboxes.update', ['id' => ':id']),
                 'workflows_ajax'         => route('workflows.ajax'),
+                // The search and customer pages (js/app/search.js, customer.js).
+                'search'                 => route('conversations.search'),
+                'customer_merge'         => route('customers.merge', ['id' => ':id']),
+                'customer_photo'         => route('customers.photo', ['id' => ':id']),
             ],
             'labels'    => self::labels(),
         ];
@@ -227,6 +232,27 @@ class BrowserApp
         'type' => 'Type', 'mailbox_field' => 'Mailbox', 'customer_name' => 'Customer Name', 'optional' => '(optional)', 'create' => 'Create',
         'number_pending' => 'Pending', 'author' => 'Author', 'send_separately' => 'Send emails separately to each recipient',
         'deleted_draft' => 'Deleted draft',
+        // The search page (js/app/search.js) and a customer's pages (customer.js).
+        'filters' => 'Filters', 'remove_filter' => 'Remove Filter', 'search_tips' => 'Search Tips', 'recent' => 'Recent',
+        'customers' => 'Customers', 'no_customers' => 'No customers found', 'assigned_filter' => 'Assigned', 'state' => 'State',
+        'attachment_name' => 'Attachment Name', 'body' => 'Body', 'id' => 'ID', 'after' => 'After', 'before' => 'Before', 'yes' => 'Yes', 'no' => 'No',
+        'tip_words' => 'all words, anywhere in the conversation', 'tip_phrase' => 'words in this order', 'tip_without' => 'without this word',
+        'tip_sender' => 'sender', 'tip_recipient' => 'recipient', 'tip_number' => 'conversation number',
+        'no_matches' => 'No matches', 'choose_date' => 'Choose Date', 'previous_month' => 'Previous Month', 'next_month' => 'Next Month',
+        'customer_profile' => 'Customer Profile', 'profile' => 'Profile', 'first_name' => 'First Name', 'last_name' => 'Last Name',
+        'company' => 'Company', 'job_title' => 'Job Title', 'photo' => 'Photo', 'languages' => 'Languages',
+        'no_translation_needed' => 'No Translation Needed', 'sent_as_written' => 'Replies in these languages are sent as written.',
+        'retention' => 'Retention', 'hold_since' => 'Since :date, by :user.', 'hold_never_delete' => 'Never delete this customer or their conversations.',
+        'contact' => 'Contact', 'add_email' => 'Add an email address', 'add_phone' => 'Add a phone number', 'add_website' => 'Add a website',
+        'add_social_profile' => 'Add a social profile', 'country' => 'Country', 'city' => 'City', 'zip' => 'ZIP', 'save_profile' => 'Save Profile',
+        'customer_saved' => 'Customer saved successfully.',
+        'email_moved' => 'Email :tag_email_begin:email:tag_email_end has been moved from another customer:  :a_begin:customer:a_end.',
+        'merge_with' => 'Merge With', 'search_customer' => 'Search for a customer by name or email', 'customers_merged' => 'Customers merged successfully',
+        'nostr' => 'Nostr', 'nostr_footer' => 'Messages from any of these public keys are added to this customer\'s Nostr conversations. Replies go to the key that wrote last.',
+        'label' => 'Label', 'public_key' => 'Public Key', 'source' => 'Source', 'last_message' => 'Last message', 'label_placeholder' => 'e.g. iPhone app',
+        'save_label' => 'Save label', 'remove_key_confirm' => 'Remove this key from the customer?', 'no_keys' => 'No Nostr public keys are linked to this customer yet.',
+        'link_key' => 'Link a Public Key', 'key_help' => 'npub, nprofile or 64 character hex key.', 'key_label_placeholder' => 'e.g. Personal, Android app',
+        'add_key' => 'Add Key', 'key_added' => 'Public key added', 'key_removed' => 'Public key removed', 'label_updated' => 'Label updated',
     ];
 
     protected static function labels()
@@ -315,6 +341,161 @@ class BrowserApp
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
             'prefill'         => $prefill ?: null,
             'back'            => $back ?? Sidebar::folderUrl($draft ? $draft->folder : null, $mailbox->id),
+        ];
+    }
+
+    /**
+     * A search page's results to draw at once (js/app/search.js): the conversations found (a page,
+     * with their excerpts) and the customers, counted for the tabs, as the API gives them; the
+     * search (text, mode: conversations or customers, and the conditions its filters (f[]) give,
+     * searchFilter()) and what the filters offer.
+     */
+    const SEARCH_PAGE = 50;
+
+    public static function searchData(User $user, $q, array $f, $mode)
+    {
+        $account = ['accountId' => Session::ACCOUNT_ID];
+        $filter = ['text' => (string) $q] + self::searchFilter($f);
+        $customers = ['text' => (string) $q] + (isset($filter['mailboxId']) ? ['mailboxId' => $filter['mailboxId']] : []);
+        $conversation_ids = ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids'];
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Mailbox/get', $account + ['ids' => null], 'mailboxes'],
+                ['User/get', $account + ['ids' => null], 'users'],
+                ['Conversation/query', $account + ['filter' => $filter, 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'query'],
+                ['Conversation/get', $account + ['#ids' => $conversation_ids], 'conversations'],
+                ['SearchSnippet/get', $account + ['filter' => $filter, '#conversationIds' => $conversation_ids], 'snippets'],
+                ['Customer/query', $account + ['filter' => $customers, 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'customerQuery'],
+                ['Customer/get', $account + ['#ids' => ['resultOf' => 'customerQuery', 'name' => 'Customer/query', 'path' => '/ids'], 'properties' => ['id', 'name', 'initials', 'photoUrl', 'emails', 'phones']], 'customers'],
+                // The customer filtered by, named.
+                ...(isset($filter['customerId']) ? [['Customer/get', $account + ['ids' => [$filter['customerId']], 'properties' => ['id', 'name', 'emails']], 'filterCustomer']] : []),
+            ],
+        ]));
+        $names = fn ($codes, $name) => array_map(fn ($code) => [$code, $name($code)], array_keys($codes));
+
+        return [
+            'text'            => (string) $q,
+            'mode'            => $mode == Conversation::SEARCH_MODE_CUSTOMERS ? 'customers' : 'conversations',
+            'filter'          => (object) array_diff_key($filter, ['text' => true]),
+            'indexed'         => \App\Search\ConversationSearch::available(),
+            'page'            => self::SEARCH_PAGE,
+            'states'          => $names(Conversation::$states, fn ($code) => Conversation::stateCodeToName($code)),
+            'types'           => $names(Conversation::$types, fn ($code) => Conversation::typeToName($code)),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * The search page's filters as its address has them (f[assigned], f[customer], f[mailbox],
+     * f[status][], f[state][], f[subject], f[body], f[attachments], f[attachment name], f[type],
+     * f[number], f[id], f[following], f[after], f[before]): Conversation/query's conditions. Those
+     * left empty or not understood are left out.
+     */
+    public static function searchFilter(array $f)
+    {
+        $id = fn ($value) => is_scalar($value) && ctype_digit((string) $value) ? (string) (int) $value : null;
+        $codes = fn ($value, $known) => is_array($value) ? array_values(array_unique(array_map('intval', array_filter($value, fn ($code) => is_scalar($code) && array_key_exists((int) $code, $known))))) : [];
+        $conditions = [];
+        foreach ($f as $name => $value) {
+            switch ($name) {
+                case 'assigned':
+                    if ((string) $value === (string) Conversation::USER_UNASSIGNED) {
+                        $conditions['assigneeId'] = null;
+                    } elseif ($id($value)) {
+                        $conditions['assigneeId'] = $id($value);
+                    }
+                    break;
+                case 'customer':
+                case 'mailbox':
+                    if ($id($value)) {
+                        $conditions[$name.'Id'] = $id($value);
+                    }
+                    break;
+                case 'status':
+                case 'state':
+                    if ($codes($value, $name == 'status' ? Conversation::$statuses : Conversation::$states)) {
+                        $conditions[$name == 'status' ? 'statuses' : 'states'] = $codes($value, $name == 'status' ? Conversation::$statuses : Conversation::$states);
+                    }
+                    break;
+                case 'subject':
+                case 'body':
+                case 'attachment name':
+                    if (is_string($value) && trim($value) !== '') {
+                        $conditions[$name == 'attachment name' ? 'attachmentName' : $name] = trim($value);
+                    }
+                    break;
+                case 'attachments':
+                    if (in_array($value, ['yes', 'no'], true)) {
+                        $conditions['hasAttachment'] = $value == 'yes';
+                    }
+                    break;
+                case 'type':
+                    if (is_scalar($value) && ctype_digit((string) $value) && array_key_exists((int) $value, Conversation::$types)) {
+                        $conditions['type'] = (int) $value;
+                    }
+                    break;
+                case 'number':
+                case 'id':
+                    if ($id(is_string($value) ? trim($value) : $value)) {
+                        $conditions[$name] = (int) trim((string) $value);
+                    }
+                    break;
+                case 'following':
+                    if ($value === 'yes') {
+                        $conditions['isFollowing'] = true;
+                    }
+                    break;
+                case 'after':
+                case 'before':
+                    if (is_string($value) && strtotime($value)) {
+                        $conditions[$name] = date('Y-m-d', strtotime($value));
+                    }
+                    break;
+            }
+        }
+
+        return $conditions;
+    }
+
+    /**
+     * A customer's page to draw at once (js/app/customer.js): the customer and their Nostr keys as
+     * the API gives them; on Conversations their conversations (newest first, a page), on Edit
+     * Profile what its lists offer (countries, phone and profile types).
+     */
+    public static function customerData(User $user, Customer $customer, $tab)
+    {
+        $account = ['accountId' => Session::ACCOUNT_ID];
+        $id = (string) $customer->id;
+        $conversations = $tab == 'conversations' ? [
+            ['Mailbox/get', $account + ['ids' => null], 'mailboxes'],
+            ['User/get', $account + ['ids' => null], 'users'],
+            ['Conversation/query', $account + ['filter' => ['customerId' => $id], 'sort' => [['property' => 'createdAt', 'isAscending' => false]], 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'query'],
+            ['Conversation/get', $account + ['#ids' => ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids']], 'conversations'],
+        ] : [];
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [
+                ['Customer/get', $account + ['ids' => [$id]], 'customer'],
+                ['NostrKey/query', $account + ['filter' => ['customerId' => $id]], 'keyQuery'],
+                ['NostrKey/get', $account + ['#ids' => ['resultOf' => 'keyQuery', 'name' => 'NostrKey/query', 'path' => '/ids']], 'keys'],
+                ...$conversations,
+            ],
+        ]));
+        $options = fn ($list) => array_map(fn ($value, $name) => [$value, $name], array_keys($list), array_values($list));
+
+        return [
+            'tab'             => $tab,
+            'customerId'      => $id,
+            // Its Nostr page: with keys, or Nostr in a mailbox.
+            'nostr'           => \App\Nostr\NostrMailbox::anyActive(),
+            'page'            => self::SEARCH_PAGE,
+            'options'         => $tab == 'edit' ? [
+                'countries'      => $options(array_map(fn ($name) => __($name), Customer::$countries)),
+                'phoneTypes'     => $options(array_map(fn ($code) => Customer::getPhoneTypeName($code), array_combine(array_keys(Customer::$phone_types), array_keys(Customer::$phone_types)))),
+                'socialProfiles' => $options(array_map(fn ($name) => __($name), Customer::$social_type_names)),
+            ] : null,
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
 }

@@ -57,9 +57,12 @@ class ConversationInspectorTest extends FeatureTestCase
         $this->assertSame(['Casey Customer', 'CC', 'Buyer', 'Acme', 'Utrecht', 'Prefers email.'], [$shown['name'], $shown['initials'], $shown['jobTitle'], $shown['company'], $shown['location'], $shown['notes']]);
         $this->assertSame([['id' => (string) $customer->emails->first()->id, 'email' => 'casey@customer.example.org', 'deliveryProblem' => null]], $shown['emails']);
         // The default type of phone goes unsaid.
-        $this->assertSame([['value' => '+31 30 123 4567', 'type' => null], ['value' => '+31 6 1234 5678', 'type' => Customer::getPhoneTypeName(Customer::PHONE_TYPE_MOBILE)]], $shown['phones']);
+        $this->assertSame([
+            ['value' => '+31 30 123 4567', 'type' => null, 'typeId' => Customer::PHONE_TYPE_WORK],
+            ['value' => '+31 6 1234 5678', 'type' => Customer::getPhoneTypeName(Customer::PHONE_TYPE_MOBILE), 'typeId' => Customer::PHONE_TYPE_MOBILE],
+        ], $shown['phones']);
         $this->assertSame(['https://acme.example.org'], $shown['websites']);
-        $this->assertSame([['name' => Customer::$social_type_names[Customer::SOCIAL_TYPE_LINKEDIN], 'url' => 'http://linkedin.com/in/casey']], $shown['socialProfiles']);
+        $this->assertSame([['name' => Customer::$social_type_names[Customer::SOCIAL_TYPE_LINKEDIN], 'url' => 'http://linkedin.com/in/casey', 'typeId' => Customer::SOCIAL_TYPE_LINKEDIN, 'value' => 'linkedin.com/in/casey']], $shown['socialProfiles']);
         // Devices by name: an unnamed key isn't one.
         $this->assertSame([['pubkey' => str_repeat('a', 64), 'label' => 'Phone']], $shown['nostrDevices']);
         $this->assertFalse($shown['showsExternalImages']);

@@ -379,16 +379,36 @@ class ConversationSearch
      */
     public static function addSnippets($conversations, SearchQuery $search)
     {
+        if (!count($conversations)) {
+            return;
+        }
+        $snippets = self::snippets(collect($conversations->items())->pluck('id')->all(), $search);
+        foreach ($conversations as $conversation) {
+            if (array_key_exists($conversation->id, $snippets)) {
+                $conversation->search_snippet = $snippets[$conversation->id];
+            }
+        }
+    }
+
+    /**
+     * The conversations' excerpts (snippet()): [ID => HTML or null]; none when the search has no
+     * words to show.
+     */
+    public static function snippets(array $ids, SearchQuery $search)
+    {
         $terms = array_filter($search->terms, function ($term) {
             return !$term['exclude'] && !$term['field'];
         });
-        if (!$terms || !count($conversations)) {
-            return;
+        if (!$terms || !$ids) {
+            return [];
         }
-        $contents = \DB::table(Indexer::TABLE)->whereIn('conversation_id', collect($conversations->items())->pluck('id'))->pluck('content', 'conversation_id');
-        foreach ($conversations as $conversation) {
-            $conversation->search_snippet = self::snippet((string) ($contents[$conversation->id] ?? ''), $terms);
+        $contents = \DB::table(Indexer::TABLE)->whereIn('conversation_id', $ids)->pluck('content', 'conversation_id');
+        $snippets = [];
+        foreach ($ids as $id) {
+            $snippets[$id] = self::snippet((string) ($contents[$id] ?? ''), $terms);
         }
+
+        return $snippets;
     }
 
     /**

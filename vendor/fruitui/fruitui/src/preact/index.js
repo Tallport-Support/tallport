@@ -3,7 +3,8 @@ import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
 import { fruitListSelection } from '../js/list-selection.js';
 import { fruitContextMenu, fruitFloatingDisclosure, fruitMenu } from '../js/navigation.js';
-import { fruitTokenField } from '../js/selection.js';
+import { fruitCombobox, fruitTokenField } from '../js/selection.js';
+import { fruitDatePicker } from '../js/pickers.js';
 import { fruitHistory } from '../js/history.js';
 import { fruitMore } from '../js/more.js';
 
@@ -718,6 +719,105 @@ export function Select({ controlSize = 'regular', class: extra, children, ...res
   return html`<select class=${classes('f-input', controlSize === 'small' && 'f-input--small', extra)} ...${rest}>
     ${children}
   </select>`;
+}
+
+/**
+ * One choice from a list to search (fruitCombobox): its options (children, option elements) in a
+ * native select, which keeps the value and says when it changes. With `search="server"` the host
+ * answers each fruit-suggest event (its detail's query) with new options, shown as given;
+ * `noMatches` is what an empty list says.
+ */
+export function Combobox({
+  search = 'local',
+  noMatches = 'No matches',
+  wrapper = {},
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('Combobox', 'search', search, ['local', 'server']);
+  const ref = useRef();
+  useBehaviour(ref, fruitCombobox);
+  const { class: wrapperClass, ...wrapperRest } = wrapper;
+  return html`<div
+    ref=${ref}
+    class=${classes('f-combobox', wrapperClass)}
+    data-fruit-no-matches=${noMatches}
+    data-fruit-search=${search === 'server' ? 'server' : undefined}
+    ...${wrapperRest}
+  >
+    <select data-fruit-control class=${classes('f-input', extra)} ...${rest}>
+      ${children}
+    </select>
+    <div data-fruit-ui></div>
+  </div>`;
+}
+
+const DATE_LABELS = { choose: 'Choose Date', previous: 'Previous Month', next: 'Next Month' };
+
+/**
+ * A date (fruitDatePicker): the native input keeps the value and the typing, a calendar replaces
+ * the browser's picker. `type` is date or datetime-local; `labels`: the calendar's words
+ * (choose, previous, next).
+ */
+export function DateField({ type = 'date', labels = {}, wrapper = {}, class: extra, ...rest }) {
+  check('DateField', 'type', type, ['date', 'datetime-local']);
+  const ref = useRef();
+  useBehaviour(ref, fruitDatePicker);
+  const words = { ...DATE_LABELS, ...labels };
+  const { class: wrapperClass, ...wrapperRest } = wrapper;
+  return html`<div
+    ref=${ref}
+    class=${classes('f-date-picker', wrapperClass)}
+    data-fruit-label=${words.choose}
+    data-fruit-previous-label=${words.previous}
+    data-fruit-next-label=${words.next}
+    ...${wrapperRest}
+  >
+    <input type=${type} aria-haspopup="dialog" class=${classes('f-input', extra)} ...${rest} />
+    <div data-fruit-ui></div>
+  </div>`;
+}
+
+const slug = text =>
+  String(text)
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+
+/**
+ * A group of settings (f-form-section): its `title` (a heading of `level` 2, 3 or 4, which names
+ * the section), its rows (children, separated in a rounded box) and a `footer` note.
+ */
+export function FormSection({ title = null, level = 2, footer = null, id, class: extra, children, ...rest }) {
+  check('FormSection', 'level', level, [2, 3, 4]);
+  const titleId = title != null && title !== '' ? `${id ?? `f-section-${slug(title)}`}-title` : undefined;
+  const Heading = `h${level}`;
+  return html`<section id=${id} class=${classes('f-form-section', extra)} aria-labelledby=${titleId} ...${rest}>
+    ${titleId && html`<${Heading} class="f-form-section__title" id=${titleId}>${title}<//>`}
+    <div class="f-form-section__rows">${children}</div>
+    ${footer != null && footer !== '' && html`<p class="f-form-section__footer">${footer}</p>`}
+  </section>`;
+}
+
+/**
+ * An on/off setting: a checkbox with the switch role, its label the children. A `description`
+ * sits outside the label, describing the control without joining its name (give it an `id`).
+ */
+export function Switch({ description = null, id, children, ...rest }) {
+  const descriptionId =
+    description != null && description !== '' ? `${id ?? 'f-choice'}-choice-description` : undefined;
+  const control = html`<label class="f-switch">
+    <input type="checkbox" role="switch" id=${id} aria-describedby=${descriptionId} ...${rest} />
+    <span>${children}</span>
+  </label>`;
+  return descriptionId
+    ? html`<div class="f-choice">
+        ${control}
+        <p class="f-help f-choice__description" id=${descriptionId}>${description}</p>
+      </div>`
+    : control;
 }
 
 const TOKEN_MESSAGES = {

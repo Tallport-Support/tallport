@@ -173,6 +173,12 @@ export function patchDetails(id, properties) {
     };
 }
 
+/** A customer as the API gives it, kept (the customer pages', customer.js). */
+export function putCustomer(customer) {
+    customers.set(customer.id, customer);
+    changed();
+}
+
 /** A customer fetched again (changed here: their language). */
 export async function refreshCustomer(id) {
     const customer = result(await api([['Customer/get', { ids: [String(id)] }, 'cu']]), 'cu').list[0];

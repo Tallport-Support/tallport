@@ -139,17 +139,13 @@ class RemainingAjaxActionsTest extends FeatureTestCase
 
     // Customers.
 
-    public function testCustomersPaginationAndSearchVariants()
+    public function testCustomerSearchVariants()
     {
         $this->createCustomer('robin@customer.example.org', [
             'first_name' => 'Robin',
             'last_name'  => 'Buyer',
             'phones'     => [['value' => '+31 20 555 0101', 'type' => \App\Customer::PHONE_TYPE_WORK]],
         ]);
-
-        $page = $this->postAjax($this->agent, '/customers/ajax', ['action' => 'customers_pagination', 'q' => 'Robin', 'page' => 1])->json();
-        $this->assertSame('success', $page['status']);
-        $this->assertStringContainsString('Robin', $page['html']);
 
         $by_name = $this->actingAs($this->agent)->get('/customers/ajax-search?search_by=name&show_fields=name&q=Robin')->json();
         $this->assertSame(['Robin Buyer'], array_column($by_name['results'], 'text'));

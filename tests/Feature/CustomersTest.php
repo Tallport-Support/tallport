@@ -5,13 +5,17 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\Customer;
 use App\Email;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
- * Customer profiles: creating, viewing, editing, merging and searching.
+ * Customer profiles: creating, viewing, editing, merging and searching. Their pages are drawn by the
+ * browser (js/app/customer.js) from the API's answers given with them (BrowserApp::customerData()).
  */
 class CustomersTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     protected $agent;
     protected $mailbox;
 
@@ -67,16 +71,18 @@ class CustomersTest extends FeatureTestCase
 
     public function testProfileListsTheirConversations()
     {
-        $this->receiveFrom('Robin Buyer <robin@customer.example.org>', 'Robin\'s question');
+        $robins = $this->receiveFrom('Robin Buyer <robin@customer.example.org>', 'Robin\'s question');
         $this->receiveFrom('Sam Other <sam@customer.example.org>', 'Sam\'s question');
         $customer = Customer::getByEmail('robin@customer.example.org');
 
         $response = $this->actingAs($this->agent)->get('/customers/'.$customer->id);
 
-        $response->assertStatus(200);
-        $response->assertSee('Robin Buyer');
-        $response->assertSee('Robin&#039;s question');
-        $response->assertDontSee('Sam&#039;s question');
+        $response->assertStatus(200)->assertSee('Robin Buyer - ', false)->assertSee('data-app-customer-card', false);
+        $data = $this->pageData($response);
+        $this->assertSame('conversations', $data['tab']);
+        $this->assertSame([(string) $robins->id], $this->response($data, 'query')['ids']);
+        $this->assertSame('Robin Buyer', $this->response($data, 'customer')['list'][0]['name']);
+        $this->assertSame([(string) $robins->id], $this->result('Conversation/query', ['filter' => ['customerId' => (string) $customer->id], 'sort' => [['property' => 'createdAt', 'isAscending' => false]]])['ids']);
     }
 
     public function testProfileHidesConversationsFromInaccessibleMailboxes()
@@ -85,28 +91,39 @@ class CustomersTest extends FeatureTestCase
         $customer = Customer::getByEmail('robin@customer.example.org');
         $outsider = $this->createUser();
 
-        $response = $this->actingAs($outsider)->get('/customers/'.$customer->id);
+        $response = $this->actingAs($outsider)->get('/customers/'.$customer->id)->assertStatus(200);
 
-        $response->assertStatus(200);
-        $response->assertDontSee('Robin&#039;s question');
+        $this->assertSame([], $this->response($this->pageData($response), 'query')['ids']);
+    }
+
+    /**
+     * Each of a customer's pages: its tab, with what it shows.
+     */
+    public function testProfilePages()
+    {
+        $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
+
+        foreach (['edit' => '/edit', 'merge' => '/merge', 'nostr' => '/nostr', 'conversations' => ''] as $tab => $path) {
+            $data = $this->pageData($this->actingAs($this->agent)->get('/customers/'.$customer->id.$path)->assertOk());
+            $this->assertSame($tab, $data['tab']);
+            $this->assertSame([], $this->response($data, 'keys')['list']);
+            $this->assertSame($tab == 'edit', !empty($data['options']['countries']), $tab);
+        }
+        $this->actingAs($this->agent)->get('/customers/999999/edit')->assertNotFound();
     }
 
     public function testEditCustomer()
     {
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
 
-        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')->assertStatus(200)->assertSee('robin@customer.example.org');
+        $result = $this->result('Customer/set', ['update' => [(string) $customer->id => [
+            'firstName' => 'Robin',
+            'lastName'  => 'Buyer',
+            'jobTitle'  => 'Purchaser',
+            'emails'    => ['robin@customer.example.org', 'robin@work.example.org'],
+        ]]]);
 
-        \Session::start();
-        $response = $this->actingAs($this->agent)->post('/customers/'.$customer->id.'/edit', [
-            '_token'     => csrf_token(),
-            'first_name' => 'Robin',
-            'last_name'  => 'Buyer',
-            'job_title'  => 'Purchaser',
-            'emails'     => ['robin@customer.example.org', 'robin@work.example.org'],
-        ]);
-
-        $response->assertRedirect(route('customers.update', ['id' => $customer->id]));
+        $this->assertSame([(string) $customer->id => null], $result['updated']);
         $customer->refresh();
         $this->assertSame('Buyer', $customer->last_name);
         $this->assertSame('Purchaser', $customer->job_title);
@@ -128,13 +145,8 @@ class CustomersTest extends FeatureTestCase
         $duplicate = Customer::find($second->customer_id);
         $this->assertNotEquals($robin->id, $duplicate->id);
 
-        \Session::start();
-        $response = $this->actingAs($this->agent)->post('/customers/'.$robin->id.'/merge', [
-            '_token'       => csrf_token(),
-            'customer2_id' => $duplicate->id,
-        ]);
+        $this->assertSame((string) $robin->id, $this->result('Customer/merge', ['id' => (string) $robin->id, 'otherId' => (string) $duplicate->id])['id']);
 
-        $response->assertRedirect(route('customers.update', ['id' => $robin->id]));
         $this->assertEquals($robin->id, $second->fresh()->customer_id);
         $this->assertEquals($robin->id, $second->threads()->first()->customer_id);
         $this->assertEquals(
@@ -142,6 +154,27 @@ class CustomersTest extends FeatureTestCase
             $robin->emails()->orderBy('email')->pluck('email')->all()
         );
         $this->assertNull(Customer::find($duplicate->id), 'The merged customer should be deleted.');
+    }
+
+    /**
+     * The page's data (BrowserApp::customerData()).
+     */
+    protected function pageData($response)
+    {
+        $this->assertSame(1, preg_match('#<script type="application/json" class="app-customer-data">(.*?)</script>#s', $response->getContent(), $match));
+
+        return json_decode($match[1], true);
+    }
+
+    /**
+     * One of the page's API answers.
+     */
+    protected function response(array $data, $id)
+    {
+        $found = collect($data['methodResponses'])->firstWhere(2, $id);
+        $this->assertNotNull($found, $id);
+
+        return $found[1];
     }
 
     public function testSearchByNameAndEmail()

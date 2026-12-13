@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Conversation;
 use App\Customer;
 use App\Email;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Validator;
 
 class CustomersController extends Controller
@@ -22,226 +20,55 @@ class CustomersController extends Controller
     }
 
     /**
-     * Edit customer.
+     * A customer's Edit Profile page (drawn by the browser, js/app/customer.js).
      */
     public function update(Request $request, $id)
     {
-        $customer = Customer::findOrFail($id);
-
-        $this->checkLimitVisibility($customer);
-
-        $customer_emails = $customer->emails;
-        if (count($customer_emails)) {
-            foreach ($customer_emails as $row) {
-                $emails[] = $row->email;
-            }
-        } else {
-            $emails = [''];
-        }
-
-        return view('customers/update', ['customer' => $customer, 'emails' => $emails]);
+        return $this->profile($id, 'edit');
     }
 
     /**
-     * Save customer.
-     *
-     * @param \Illuminate\Http\Request $request
-     *
-     * @return \Illuminate\Http\Response
+     * A customer's page, drawn by the browser (js/app/customer.js) from the API's answers given
+     * with it (App\Misc\BrowserApp::customerData()): conversations, edit, merge or nostr.
      */
-    public function updateSave($id, Request $request)
+    public function profile($id, $tab)
     {
-        // A closure: a named function here can't be declared twice in one process.
-        $mb_ucfirst = function ($string) {
-            return mb_strtoupper(mb_substr($string, 0, 1)).mb_strtolower(mb_substr($string, 1));
-        };
-
         $customer = Customer::findOrFail($id);
-        $flash_message = '';
 
         $this->checkLimitVisibility($customer);
 
-        // First name or email must be specified
+        return view('customers/profile', ['customer' => $customer, 'tab' => $tab]);
+    }
+
+    /**
+     * Their photo, sent from Edit Profile (the rest is saved with Customer/set): resized and kept
+     * as their own (not replaced by one looked up online).
+     */
+    public function photo($id, Request $request)
+    {
+        $customer = Customer::findOrFail($id);
+
+        $this->checkLimitVisibility($customer);
+
         $validator = Validator::make($request->all(), [
-            'first_name' => 'nullable|string|max:255|required_without:emails.0',
-            'last_name'  => 'nullable|string|max:255',
-            'city'       => 'nullable|string|max:255',
-            'state'      => 'nullable|string|max:255',
-            'zip'        => 'nullable|string|max:12',
-            'country'    => 'nullable|string|max:2',
-            //'emails'     => 'array|required_without:first_name',
-            //'emails.1'   => 'nullable|email|required_without:first_name',
-            'emails.*'   => 'nullable|email|distinct|required_without:first_name',
-            'photo_url'   => 'nullable|image|mimes:jpeg,png,jpg,gif',
-            'language'    => ['nullable', Rule::in(array_keys(\App\Ai\Settings::LANGUAGES))],
-            'languages'   => 'nullable|array',
-            'languages.*' => [Rule::in(array_keys(\App\Ai\Settings::LANGUAGES))],
+            'photo' => 'required|image|mimes:jpeg,png,jpg,gif',
+        ], [], [
+            'photo' => __('Photo'),
         ]);
-        $validator->setAttributeNames([
-            'photo_url'   => __('Photo'),
-            'emails.*'   => __('Email'),
-        ]);
-
-        // Photo
-        $validator->after(function ($validator) use ($customer, $request) {
-            if ($request->hasFile('photo_url')) {
-                $path_url = $customer->savePhoto($request->file('photo_url')->getRealPath() ?: $request->file('photo_url')->getPathname(), $request->file('photo_url')->getMimeType());
-
-                if ($path_url) {
-                    $customer->photo_url = $path_url;
-                    // Their own: not replaced or removed with photos looked up online.
-                    $customer->photo_type = Customer::PHOTO_TYPE_UKNOWN;
-                } else {
-                    $validator->errors()->add('photo_url', __('Error occurred processing the image. Make sure that PHP GD extension is enabled.'));
-                }
-            }
-        });
-
         if ($validator->fails()) {
-            return redirect()->route('customers.update', ['id' => $id])
-                        ->withErrors($validator)
-                        ->withInput();
+            return \Response::json(['status' => 'error', 'msg' => $validator->errors()->first()]);
         }
-
-        // Legal hold (administrators): retention never deletes them or their conversations.
-        if (auth()->user()->isAdmin()) {
-            if ($request->boolean('retention_hold') && !$customer->retention_hold_at) {
-                $customer->retention_hold_at = now();
-                $customer->retention_hold_by = auth()->id();
-            } elseif (!$request->boolean('retention_hold')) {
-                $customer->retention_hold_at = null;
-                $customer->retention_hold_by = null;
-            }
+        $file = $request->file('photo');
+        $path_url = $customer->savePhoto($file->getRealPath() ?: $file->getPathname(), $file->getMimeType());
+        if (!$path_url) {
+            return \Response::json(['status' => 'error', 'msg' => __('Error occurred processing the image. Make sure that PHP GD extension is enabled.')]);
         }
-
-        $new_emails = [];
-        $new_emails_change_customer = [];
-        $removed_emails = [];
-
-        // Detect new emails added
-        $customer_emails = $customer->emails()->pluck('email')->toArray();
-        foreach ($request->emails as $email) {
-            if (!in_array($email, $customer_emails)) {
-                $new_emails[] = $email;
-            }
-        }
-
-        // If new email belongs to another customer, let user know about it in the flash message
-        foreach ($new_emails as $new_email) {
-            $email = Email::where('email', $new_email)->first();
-            if ($email && $email->customer) {
-                // Prevent pulling in an out-of-scope customer by attaching one
-                // of that customer's emails to the current profile.
-                if ($email->customer_id !== $customer->id) {
-                    if (!$this->checkLimitVisibility($email->customer, true)) {
-                        $validator->errors()->add('email', __('The specified email belongs to a customer from an inaccessible mailbox.'));
-                        return redirect()->route('customers.update', ['id' => $id])
-                                    ->withErrors($validator)
-                                    ->withInput();
-                    }
-                }
-
-                // If customer whose email is removed does not have first name and other emails
-                // we have to create first name for this customer
-                if (!$email->customer->first_name && count($email->customer->emails) == 1) {
-                    if ($request->first_name) {
-                        $email->customer->first_name = $request->first_name;
-                    } elseif ($customer->first_name) {
-                        $email->customer->first_name = $customer->first_name;
-                    } else {
-                        $email->customer->first_name = $mb_ucfirst($email->getNameFromEmail());
-                    }
-                    $email->customer->save();
-                }
-
-                $flash_message .= __('Email :tag_email_begin:email:tag_email_end has been moved from another customer:  :a_begin:customer:a_end.', [
-                    'email'           => $email->email,
-                    'tag_email_begin' => '<strong>',
-                    'tag_email_end'   => '</strong>',
-                    'customer'        => htmlspecialchars($email->customer->getFullName()),
-                    'a_begin'         => '<strong><a href="'.$email->customer->url().'" target="_blank">',
-                    'a_end'           => '</a></strong>',
-                ]).' ';
-
-                $new_emails_change_customer[] = $email;
-            }
-        }
-
-        // Detect removed emails
-        foreach ($customer_emails as $email) {
-            if (!in_array($email, $request->emails)) {
-                $removed_emails[] = $email;
-            }
-        }
-
-        $request_data = $request->all();
-
-        if (isset($request_data['photo_url'])) {
-            unset($request_data['photo_url']);
-        }
-        $nonfillable_fields = [
-            'channel',
-            'channel_id',
-        ];
-        foreach ($nonfillable_fields as $field) {
-            if (isset($request_data[$field])) {
-                unset($request_data[$field]);
-            }
-        }
-
-        $customer->setData($request_data);
-        // Their languages (the form's Language section; a module's form may leave them out).
-        if ($request->exists('language')) {
-            $customer->language = $request->language ?: null;
-            $customer->languages = array_values(array_unique((array) $request->languages)) ?: null;
-        }
-        // Websites
-        // if (!empty($request->websites)) {
-        //     $customer->setWebsites($request->websites);
-        // }
+        $customer->photo_url = $path_url;
+        $customer->photo_type = Customer::PHOTO_TYPE_UKNOWN;
         $customer->save();
-
-        $customer->syncEmails($request->emails);
-
-        // Update customer_id in all conversations added to the current customer.
-        foreach ($new_emails_change_customer as $new_email) {
-            if ($new_email->customer_id && !Email::where('customer_id', $new_email->customer_id)->exists()) {
-                // The other customer's only address: all their conversations (phone ones too).
-                $conversations_to_change_customer = Conversation::where('customer_id', $new_email->customer_id)->get();
-            } elseif ($new_email->customer_id) {
-                // They keep other addresses: only this one's conversations.
-                $conversations_to_change_customer = Conversation::where('customer_id', $new_email->customer_id)
-                    ->where('customer_email', $new_email->email)->get();
-            } else {
-                // This does not work for phone conversations.
-                $conversations_to_change_customer = Conversation::where('customer_email', $new_email->email)->get();
-            }
-            foreach ($conversations_to_change_customer as $conversation) {
-                // We have to pass user to create line item and let others know that customer has changed.
-                // Conversation may be even in other mailbox where user does not have an access.
-                $conversation->changeCustomer($new_email->email, $customer, auth()->user());
-            }
-        }
-
-        // Update customer in conversations for emails removed from current customer.
-        foreach ($removed_emails as $removed_email) {
-            $email = Email::where('email', $removed_email)->first();
-            if ($email) {
-                $conversations = Conversation::where('customer_email', $email->email)->get();
-                foreach ($conversations as $conversation) {
-                    $conversation->changeCustomer($email->email, $email->customer, auth()->user());
-                }
-            }
-        }
-
         \Eventy::action('customer.updated', $customer);
 
-        $flash_message = __('Customer saved successfully.').' '.$flash_message;
-        \Session::flash('flash_success_unescaped', $flash_message);
-        
-        \Session::flash('customer.updated', 1);
-
-        return redirect()->route('customers.update', ['id' => $id]);
+        return \Response::json(['status' => 'success', 'photoUrl' => $customer->getPhotoUrl()]);
     }
 
     public function checkLimitVisibility($customer, $return_result = false)
@@ -260,33 +87,11 @@ class CustomersController extends Controller
     }
 
     /**
-     * View customer conversations.
-     *
-     * @param intg $id
+     * A customer's conversations (drawn by the browser, js/app/customer.js).
      */
     public function conversations($id)
     {
-        $customer = Customer::findOrFail($id);
-
-        $this->checkLimitVisibility($customer);
-
-        $query = $customer->conversations()
-            ->where('customer_id', $customer->id)
-            ->whereIn('mailbox_id', auth()->user()->mailboxesIdsCanView())
-            ->orderBy('created_at', 'desc')->orderBy('id', 'desc');
-
-        $user = auth()->user();
-
-        if ($user->canSeeOnlyAssignedConversations()) {
-            $query->where('user_id', '=', $user->id);
-        }
-
-        $conversations = $query->paginate(Conversation::DEFAULT_LIST_SIZE);
-
-        return view('customers/conversations', [
-            'customer'      => $customer,
-            'conversations' => $conversations,
-        ]);
+        return $this->profile($id, 'conversations');
     }
 
     /**
@@ -509,18 +314,6 @@ class CustomersController extends Controller
                 $response['status'] = 'success';
                 break;
 
-            // Conversations navigation
-            case 'customers_pagination':
-            
-                $customers = app('App\Http\Controllers\ConversationsController')->searchCustomers($request, $user);
-
-                $response['status'] = 'success';
-
-                $response['html'] = view('customers/partials/customers_table', [
-                    'customers' => $customers,
-                ])->render();
-                break;
-
             default:
                 $response['msg'] = 'Unknown action';
                 break;
@@ -533,47 +326,12 @@ class CustomersController extends Controller
         return \Response::json($response);
     }
 
+    /**
+     * Another customer merged into this one (drawn by the browser, js/app/customer.js; merged with
+     * Customer/merge).
+     */
     public function merge(Request $request, $id)
     {
-        $customer = Customer::findOrFail($id);
-
-        $this->checkLimitVisibility($customer);
-
-        // $customers = Customer::where('id', '!=', $id)
-        //     ->orderBy('first_name')
-        //     ->orderBy('last_name')
-        //     ->get();
-
-        return view('customers/merge', ['customer' => $customer]);
-    }
-
-    /**
-     * Merge handling function.
-     */
-    public function mergeSave(Request $request, $id)
-    {
-        $request->validate([
-            'customer2_id' => 'required|exists:customers,id|not_in:'.$id,
-            //'keep_attributes' => 'array'
-        ], [], [
-            'customer2_id' => __('Merge With'),
-        ]);
-
-        $customer = Customer::findOrFail($id);
-        $customer2 = Customer::findOrFail($request->customer2_id);
-
-        $this->checkLimitVisibility($customer);
-        $this->checkLimitVisibility($customer2);
-
-        // Ensure customers are different
-        if ($id === $customer2->id) {
-            return redirect()->back()->with('error', __('Cannot merge the same customer'));
-        }
-
-        $customer->mergeWith($customer2/*, $request->keep_attributes ?? []*/);
-
-        \Session::flash('flash_success_floating', __('Customers merged successfully'));
-
-        return redirect()->route('customers.update', ['id' => $id]);
+        return $this->profile($id, 'merge');
     }
 }

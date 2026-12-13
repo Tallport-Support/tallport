@@ -282,9 +282,7 @@ class RetentionTest extends FeatureTestCase
         $this->assertNotNull($conversation->fresh()->retention_hold_at);
 
         $customer = $conversation->customer;
-        $this->actingAs($this->admin)->post(route('customers.update', ['id' => $customer->id]), [
-            '_token' => csrf_token(), 'first_name' => 'Casey', 'emails' => ['casey@customer.example.org'], 'retention_hold' => 1,
-        ]);
+        $this->result('Customer/set', ['update' => [(string) $customer->id => ['legalHold' => true]]], $this->admin);
         $this->assertSame($this->admin->id, (int) $customer->fresh()->retention_hold_by);
 
         $this->actingAs($this->admin)->get(route('system'))->assertOk();

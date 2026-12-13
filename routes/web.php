@@ -72,7 +72,6 @@ Route::post('/app-settings/{section?}', ['uses' => 'SettingsController@save', 'm
 
 // Nostr
 Route::get('/customers/{id}/nostr', ['uses' => 'NostrController@customerKeys', 'middleware' => ['auth']])->name('customers.nostr');
-Route::post('/customers/{id}/nostr', ['uses' => 'NostrController@customerKeysSave', 'middleware' => ['auth']])->name('customers.nostr.save');
 
 // AI Assistant
 Route::post('/ai-assistant/customer-context/test', ['uses' => 'AiDraftsController@testCustomerContext', 'middleware' => ['auth', 'roles'], 'roles' => ['admin'], 'laroute' => true])->name('ai.customer_context.test');
@@ -239,12 +238,11 @@ Route::post('/mailbox/oauth-disconnect/{id}/{in_out}/{provider}', ['uses' => 'Ma
 
 // Customers
 Route::get('/customers/{id}/edit', 'CustomersController@update')->name('customers.update');
-Route::post('/customers/{id}/edit', 'CustomersController@updateSave');
+Route::post('/customers/{id}/photo', 'CustomersController@photo')->name('customers.photo');
 Route::get('/customers/{id}/', 'CustomersController@conversations')->name('customers.conversations');
 Route::get('/customers/ajax-search', ['uses' => 'CustomersController@ajaxSearch', 'laroute' => true])->name('customers.ajax_search');
 Route::post('/customers/ajax', ['uses' => 'CustomersController@ajax', 'laroute' => true])->name('customers.ajax');
 Route::get('/customers/{id}/merge', 'CustomersController@merge')->name('customers.merge');
-Route::post('/customers/{id}/merge', 'CustomersController@mergeSave');
 
 // Modules
 // There is a /public/modules folder, so route must have a different name

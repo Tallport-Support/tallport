@@ -2,12 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Customer;
 use App\Http\Controllers\Controller;
 use App\Mailbox;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use App\Nostr\CustomerKey;
 use App\Nostr\MailboxKey;
 use App\Nostr\NostrEvent;
 use App\Nostr\NostrMailbox;
@@ -264,62 +262,11 @@ class NostrController extends Controller
     }
 
     /**
-     * Customer profile » Nostr tab: the customer's public keys.
+     * A customer's Nostr keys (drawn by the browser, js/app/customer.js; changed with NostrKey/set).
      */
     public function customerKeys($id)
     {
-        $customer = Customer::findOrFail($id);
-        $this->authorize('view', $customer);
-
-        return view('nostr/customer_keys', [
-            'customer' => $customer,
-            'keys' => CustomerKey::forCustomer($customer->id),
-        ]);
-    }
-
-    public function customerKeysSave($id, Request $request)
-    {
-        $customer = Customer::findOrFail($id);
-        $this->authorize('view', $customer);
-        $action = $request->input('action');
-
-        if ($action === 'add') {
-            $hex = Keys::toHex($request->input('pubkey'));
-            $label = mb_substr(trim((string) $request->input('label', '')), 0, 255);
-
-            if (!$hex) {
-                \Session::flash('flash_error_floating', __('This is not a valid public key. Use an npub, nprofile or hex key.'));
-            } else {
-                $existing = CustomerKey::byPubkey($hex);
-                if ($existing && $existing->customer_id != $customer->id) {
-                    $other = $existing->customer;
-                    $name = $other ? $other->getFullName(true) : '#'.$existing->customer_id;
-                    $url = $other ? $other->url() : '';
-                    \Session::flash('flash_error_floating', __('This key already belongs to :customer. Merge the two customers if they are the same person.', [
-                        'customer' => $url ? '<a href="'.$url.'">'.e($name).'</a>' : e($name),
-                    ]));
-                } else {
-                    CustomerKey::link($customer, $hex, CustomerKey::SOURCE_MANUAL, $label);
-                    \Session::flash('flash_success_floating', __('Public key added'));
-                }
-            }
-        } elseif ($action === 'remove') {
-            $key = CustomerKey::where('customer_id', $customer->id)->where('id', (int) $request->input('key_id'))->first();
-            if ($key) {
-                $key->delete();
-                CustomerKey::syncPrimary($customer);
-                \Session::flash('flash_success_floating', __('Public key removed'));
-            }
-        } elseif ($action === 'label') {
-            $key = CustomerKey::where('customer_id', $customer->id)->where('id', (int) $request->input('key_id'))->first();
-            if ($key) {
-                $key->label = mb_substr(trim((string) $request->input('label', '')), 0, 255) ?: null;
-                $key->save();
-                \Session::flash('flash_success_floating', __('Label updated'));
-            }
-        }
-
-        return redirect()->route('customers.nostr', ['id' => $customer->id]);
+        return app(\App\Http\Controllers\CustomersController::class)->profile($id, 'nostr');
     }
 
     /**

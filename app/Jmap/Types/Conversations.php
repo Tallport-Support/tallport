@@ -10,6 +10,8 @@ use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
 use App\Misc\AllMailboxes;
+use App\Search\ConversationSearch;
+use App\Search\SearchQuery;
 
 /**
  * Conversations as the user sees them: their folders (the lists that show them), read and
@@ -109,7 +111,9 @@ class Conversations extends Type
 
     /**
      * Conversations by a filter (FilterCondition, or FilterOperator AND/OR/NOT), sorted. Only a
-     * folder, unsorted: as its list shows it.
+     * folder, unsorted: as its list shows it. With text (what the user searches for, its operators
+     * included, App\Search\SearchQuery), as the search finds them (search()): best match first
+     * unless sorted.
      */
     public function query(array $arguments)
     {
@@ -124,9 +128,12 @@ class Conversations extends Type
             throw new MethodError('invalidArguments', 'anchor is not supported.');
         }
         $state = $this->state();
+        $searching = is_array($filter) && array_key_exists('text', $filter) && !array_key_exists('operator', $filter);
         // A folder's list (with other conditions, its filters), unsorted: in the folder's own order.
-        $folder_only = is_array($filter) && isset($filter['folderId']) && !array_key_exists('operator', $filter) && !$sort;
-        if ($folder_only) {
+        $folder_only = !$searching && is_array($filter) && isset($filter['folderId']) && !array_key_exists('operator', $filter) && !$sort;
+        if ($searching) {
+            $query = $this->search($filter, $sort);
+        } elseif ($folder_only) {
             $folder = $this->folder($filter['folderId']);
             $query = $folder ? $folder->queryAddOrderBy($this->visible($this->folderQuery($folder))) : Conversation::whereRaw('0 = 1');
             $conditions = array_diff_key($filter, ['folderId' => true]);
@@ -142,7 +149,8 @@ class Conversations extends Type
         }
         $total = null;
         if (!empty($arguments['calculateTotal']) || $position < 0) {
-            $total = $folder_only ? $this->total($query) : (clone $query)->count();
+            // A search's query may be grouped (without the index).
+            $total = $folder_only ? $this->total($query) : ($searching ? (clone $query)->reorder()->toBase()->getCountForPagination() : (clone $query)->count());
         }
         if ($position < 0) {
             $position = max(0, $total + $position);
@@ -537,6 +545,118 @@ class Conversations extends Type
                     throw new MethodError('unsupportedFilter', 'Unknown filter: '.$name);
             }
         }
+    }
+
+    /**
+     * A search (Conversation/query with text): the search page's conditions besides the text
+     * (mailboxId, assigneeId, customerId, statuses, states, subject, body, hasAttachment,
+     * attachmentName, type, number, isFollowing, id, after, before) as its filters, the index's
+     * search (App\Search\ConversationSearch) or, without it, Conversation::search(). A
+     * conversation's number (#123) is that conversation.
+     */
+    protected function search(array $filter, $sort)
+    {
+        if (!is_string($filter['text'])) {
+            throw new MethodError('invalidArguments', 'text is text.');
+        }
+        $q = trim($filter['text']);
+        $text = function ($value, $name) {
+            if (!is_string($value)) {
+                throw new MethodError('invalidArguments', $name.' is text.');
+            }
+
+            return trim($value);
+        };
+        $codes = function ($value, $known, $name) {
+            if (!is_array($value) || !array_is_list($value) || array_filter($value, fn ($code) => !is_int($code) || !array_key_exists($code, $known))) {
+                throw new MethodError('invalidArguments', $name.' is a list of codes.');
+            }
+
+            return $value;
+        };
+        $filters = [];
+        foreach ($filter as $name => $value) {
+            switch ($name) {
+                case 'text':
+                    break;
+                case 'mailboxId':
+                    $filters['mailbox'] = is_string($value) && ctype_digit($value) ? (int) $value : 0;
+                    break;
+                case 'assigneeId':
+                    $filters['assigned'] = $value === null ? Conversation::USER_UNASSIGNED : (is_string($value) && ctype_digit($value) ? (int) $value : 0);
+                    break;
+                case 'customerId':
+                    $filters['customer'] = is_string($value) && ctype_digit($value) ? (int) $value : 0;
+                    break;
+                case 'statuses':
+                    $filters['status'] = $codes($value, Conversation::$statuses, $name);
+                    break;
+                case 'states':
+                    $filters['state'] = $codes($value, Conversation::$states, $name);
+                    break;
+                case 'subject':
+                case 'body':
+                    $filters[$name] = $text($value, $name);
+                    break;
+                case 'attachmentName':
+                    $filters['attachment name'] = $text($value, $name);
+                    break;
+                case 'hasAttachment':
+                    $filters['attachments'] = $this->boolean($value) ? 'yes' : 'no';
+                    break;
+                case 'type':
+                    $filters['type'] = $codes([$value], Conversation::$types, $name)[0];
+                    break;
+                case 'number':
+                case 'id':
+                    if (!is_int($value) && !(is_string($value) && ctype_digit(trim($value)))) {
+                        throw new MethodError('invalidArguments', $name.' is a number.');
+                    }
+                    $filters[$name] = (int) $value;
+                    break;
+                case 'isFollowing':
+                    if ($this->boolean($value)) {
+                        $filters['following'] = 'yes';
+                    }
+                    break;
+                case 'after':
+                case 'before':
+                    if (!is_string($value) || !strtotime($value)) {
+                        throw new MethodError('invalidArguments', $name.' is a date.');
+                    }
+                    $filters[$name] = date('Y-m-d', strtotime($value));
+                    break;
+                default:
+                    throw new MethodError('unsupportedFilter', 'Unknown filter: '.$name);
+            }
+        }
+        // Only what they may see (their own when they only see those assigned to them).
+        if ($this->user->canSeeOnlyAssignedConversations()) {
+            $filters['assigned'] = $this->user->id;
+        }
+
+        $query = null;
+        if (preg_match('/^#(\d+)$/', $q, $m)) {
+            $query = $this->visible(Conversation::where('conversations.'.Conversation::numberFieldName(), (int) $m[1]));
+            $query = (clone $query)->exists() ? $query->orderBy('conversations.id') : null;
+        }
+        if (!$query) {
+            $request = new \Illuminate\Http\Request(['sorting' => ['sort_by' => SearchQuery::parse($q)->hasTerms() ? 'relevance' : 'date', 'order' => 'desc']]);
+            $query = ConversationSearch::available()
+                ? ConversationSearch::query($q, $filters, $this->user, null, $request)
+                : Conversation::search($q, $filters, $this->user, null, [], $request);
+            $this->visible($query);
+            // A mailbox they can't see: none (the search would look in all of theirs).
+            if (array_key_exists('mailbox', $filters)) {
+                $query->where('conversations.mailbox_id', $filters['mailbox']);
+            }
+        }
+        if ($sort) {
+            $query->reorder();
+            $this->sort($query, $sort);
+        }
+
+        return $query;
     }
 
     protected function boolean($value)

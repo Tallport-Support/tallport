@@ -993,41 +993,11 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "customers/{id}/edit",
-        "name": null,
-        "action": "CustomersController@updateSave",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "customers/{id}/merge",
         "name": "customers.merge",
         "action": "CustomersController@merge",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "customers/{id}/merge",
-        "name": null,
-        "action": "CustomersController@mergeSave",
         "middleware": [
             "web",
             "auth"
@@ -1055,9 +1025,9 @@
         "methods": [
             "POST"
         ],
-        "uri": "customers/{id}/nostr",
-        "name": "customers.nostr.save",
-        "action": "NostrController@customerKeysSave",
+        "uri": "customers/{id}/photo",
+        "name": "customers.photo",
+        "action": "CustomersController@photo",
         "middleware": [
             "web",
             "auth"

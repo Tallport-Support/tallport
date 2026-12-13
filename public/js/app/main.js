@@ -11,12 +11,14 @@ import * as composer from './composer.js';
 import * as details from './details.js';
 import * as navigate from './navigate.js';
 import { NewConversation, NewCustomer } from './new.js';
+import { Search } from './search.js';
+import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * new conversation (new.js).
+ * new conversation (new.js), the search page (search.js) and a customer's pages (customer.js).
  */
 
 let mounted = null;
@@ -169,6 +171,14 @@ function mountAll() {
     mountPart('[data-app-inspector]', Inspector);
     mountPart('[data-app-new]', NewConversation, false);
     mountPart('[data-app-new-customer]', NewCustomer, false);
+    mountPart('[data-app-search]', Search, false);
+    if (document.querySelector('.app-customer-data')) {
+        seedCustomerPage();
+    }
+    mountPart('[data-app-customer-tabs]', CustomerTabs, false);
+    mountPart('[data-app-customer-card]', CustomerCard, false);
+    mountPart('[data-app-customer]', CustomerPage, false);
+    mountPart('[data-app-customer-footer]', CustomerFooter, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

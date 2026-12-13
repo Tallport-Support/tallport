@@ -127,7 +127,7 @@ class NewConversationTest extends FeatureTestCase
     {
         $existing = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin', 'last_name' => 'Buyer']);
         $this->assertSame([(string) $existing->id], $this->result('Customer/query', ['filter' => ['text' => 'Robin']])['ids']);
-        $this->assertSame([], $this->result('Customer/query', ['filter' => ['text' => 'R']])['ids']);
+        $this->assertSame([(string) $existing->id], $this->result('Customer/query', ['filter' => ['text' => 'buyer robin']])['ids'], 'Every word, anywhere.');
         $this->assertSame('unsupportedFilter', $this->failure('Customer/query', ['filter' => ['name' => 'Robin']]));
 
         $phone = ['type' => 'phone', 'to' => null, 'name' => 'Kim Caller', 'phone' => '+31 20 555 0199', 'subject' => 'Called about a refund', 'bodyHtml' => '<p>Wants a refund.</p>'];

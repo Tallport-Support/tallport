@@ -16,7 +16,6 @@
     "CustomersController@ajax": [
         "clear_delivery_problem",
         "create",
-        "customers_pagination",
         "set_language"
     ],
     "CustomersController@ajaxSearch": [
