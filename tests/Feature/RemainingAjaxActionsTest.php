@@ -325,29 +325,25 @@ class RemainingAjaxActionsTest extends FeatureTestCase
             \Module::clearCache();
             \App\Module::$modules = null;
 
-            $response = $this->postAjax($this->admin, '/modules/ajax', ['action' => 'delete', 'alias' => 'tallporttestfixture'])->json();
+            $response = $this->moduleApi($this->admin, 'Module/set', ['destroy' => ['tallporttestfixture']]);
         } finally {
             if (is_dir($dir)) {
                 exec('rm -rf '.escapeshellarg($dir));
             }
         }
 
-        $this->assertSame('success', $response['status'], json_encode($response));
+        $this->assertSame(['tallporttestfixture'], $response['destroyed'], json_encode($response));
         $this->assertDirectoryDoesNotExist($dir);
         $this->assertFalse(\App\Module::isActive('tallporttestfixture'), 'Deleted modules must not stay active.');
     }
 
     public function testModuleActionsWithoutModule()
     {
-        $ajax = function ($data) {
-            return $this->postAjax($this->admin, '/modules/ajax', $data)->json();
-        };
+        $delete_missing = $this->moduleApi($this->admin, 'Module/set', ['destroy' => ['nosuchmodule']]);
+        $this->assertSame(['type' => 'notFound', 'description' => 'Module not found: nosuchmodule'], $delete_missing['notDestroyed']['nosuchmodule']);
+        $this->assertNull($delete_missing['destroyed'], 'Deleting a missing module is not a success (S5).');
 
-        $delete_missing = $ajax(['action' => 'delete', 'alias' => 'nosuchmodule']);
-        $this->assertSame('Module not found: nosuchmodule', $delete_missing['msg']);
-        $this->assertSame('error', $delete_missing['status'], 'Deleting a missing module is not a success (S5).');
-
-        $this->assertSame('success', $ajax(['action' => 'deactivate', 'alias' => 'nosuchmodule'])['status']);
-        $this->assertCommandCalled('tallport:clear-cache');
+        $deactivate_missing = $this->moduleApi($this->admin, 'Module/set', ['update' => ['nosuchmodule' => ['active' => false]]]);
+        $this->assertSame('notFound', $deactivate_missing['notUpdated']['nosuchmodule']['type']);
     }
 }

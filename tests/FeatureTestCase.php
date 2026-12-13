@@ -276,6 +276,32 @@ abstract class FeatureTestCase extends TestCase
         return $this->systemCall($user, $name, $arguments);
     }
 
+    /**
+     * A Module/* call as the user: its result, or ['error' => its type].
+     */
+    protected function moduleApi($user, $name, array $arguments = [])
+    {
+        return $this->systemCall($user, $name, $arguments);
+    }
+
+    /**
+     * The Modules page's data (modules/columns/modules): the module open beside the list, and the
+     * Module/get answer it brings, which js/app/modules.js draws.
+     */
+    protected function modulesPage($response)
+    {
+        $response->assertOk();
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-modules-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has the modules.'
+        );
+        $data = json_decode($match[1], true);
+        [$name, $answer] = $data['methodResponses'][0];
+        $this->assertSame('Module/get', $name, json_encode($answer));
+
+        return ['alias' => $data['alias'], 'answer' => $answer];
+    }
+
     private function systemCall($user, $name, array $arguments)
     {
         [$answer, $result] = $this->actingAs($user)->postJson(route('jmap.api'), [

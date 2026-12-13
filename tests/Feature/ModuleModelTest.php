@@ -292,7 +292,7 @@ class ModuleModelTest extends FeatureTestCase
     }
 
     /**
-     * A failed download says where to get the module and where to extract it.
+     * A failed download says where to get the module (Module/upgrade adds where to extract it).
      */
     public function testUpdateModuleDownloadError()
     {
@@ -302,8 +302,7 @@ class ModuleModelTest extends FeatureTestCase
 
         $this->assertSame('error', $result['status']);
         $this->assertTrue($result['download_error']);
-        $this->assertStringContainsString('<a href="http://127.0.0.1/archive/refs/heads/master.zip" target="_blank">', $result['download_msg']);
-        $this->assertStringContainsString('<strong>'.$this->modules_dir.'</strong>', $result['download_msg']);
+        $this->assertSame('http://127.0.0.1/archive/refs/heads/master.zip', $result['download_url']);
         $this->assertSame([], \Tests\Support\StubCommand::$calls);
     }
 
@@ -398,7 +397,7 @@ class ModuleModelTest extends FeatureTestCase
         $result = Module::updateModule('tpmodule');
 
         $this->assertTrue($result['download_error']);
-        $this->assertStringContainsString('Error occurred downloading the module.', $result['download_msg']);
+        $this->assertNotSame('', $result['download_url']);
         $this->assertSame([], \Tests\Support\StubCommand::$calls);
     }
 }

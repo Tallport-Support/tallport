@@ -73,48 +73,4 @@ document.addEventListener('alpine:init', function () {
 			}
 		};
 	});
-
-	// Modules: activating, updating and deleting modules.
-	window.Alpine.data('tallportModules', function () {
-		// A modules.ajax request; the page reloads when it is done.
-		var request = function (button, data, reload_on, then_url) {
-			Tallport.busy(button, true);
-			Tallport.post(laroute.route('modules.ajax'), data).then(function (response) {
-				if (Tallport.isSuccess(response) || (reload_on && reload_on(response))) {
-					window.location.href = then_url || '';
-				} else {
-					Tallport.result(response);
-					Tallport.busy(button, false);
-				}
-			});
-		};
-		// The module's level (modules/columns/module).
-		var alias = function (button) {
-			return button.closest('[data-alias]').getAttribute('data-alias');
-		};
-
-		return {
-			// activate, deactivate, update
-			action: function (event, action) {
-				request(event.currentTarget, {action: action, alias: alias(event.currentTarget)}, function (response) {
-					return response.reload;
-				});
-			},
-			remove: function (event) {
-				var button = event.currentTarget;
-				Tallport.confirm({message: Lang.get('messages.confirm_delete_module'), confirm: Lang.get('messages.delete'), tone: 'danger'}).then(function (ok) {
-					if (ok) {
-						// Gone: back to the Modules.
-						request(button, {action: 'delete', alias: alias(button)}, null, button.closest('[data-modules-url]').getAttribute('data-modules-url'));
-					}
-				});
-			},
-			updateAll: function (event) {
-				var aliases = Array.from(document.querySelectorAll('#new_versions_list a[data-module-alias]')).map(function (link) {
-					return link.getAttribute('data-module-alias');
-				});
-				request(event.currentTarget, {action: 'update_all', aliases: aliases});
-			},
-		};
-	});
 });

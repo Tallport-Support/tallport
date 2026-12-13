@@ -249,7 +249,6 @@ Route::get('/customers/{id}/merge', 'CustomersController@merge')->name('customer
 // The operator's (HOSTING.md): the Gate "operate" lets every admin through when there's no operator.
 Route::get('/modules/list', ['uses' => 'ModulesController@modules', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('modules');
 Route::get('/modules/list/{alias}', ['uses' => 'ModulesController@modules', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('modules.module');
-Route::post('/modules/ajax', ['uses' => 'ModulesController@ajax', 'laroute' => true, 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('modules.ajax');
 
 // System
 Route::get('/system/status', ['uses' => 'SystemController@status', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system');

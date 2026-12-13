@@ -43,7 +43,6 @@ var LangMessages = {
             "download": "{{ __("Download") }}",
             "email_sent": "{{ __("Email passed for delivery. If you don't receive a test email, check your mail server logs.") }}",
             "connection_established": "{{ __("Connection established!") }}",
-            "confirm_delete_module": "{{ __("Delete this module?") }}",
             "confirm_update": "{{ __("Please backup application files and database before you continue.") }}",
             "passkey_failed": "{{ __("The passkey could not be used. Please try again.") }}",
             "passkeys_unsupported": "{{ __("This browser does not support passkeys.") }}",

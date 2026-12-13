@@ -368,8 +368,8 @@ class Module extends Model
             'msg' => '',
             'msg_success' => '',
             'download_error' => false,
-            // Error message with the link for downloading the module.
-            'download_msg' => '',
+            // Where to download the module by hand after a failed download.
+            'download_url' => '',
             'output' => '',
             'module_name' => '',
         ];
@@ -499,11 +499,7 @@ class Module extends Model
         }
 
         if ($result['download_error']) {
-            $result['download_msg'] = __('Error occurred downloading the module. Please :%a_being%download:%a_end% module manually and extract into :folder', [
-                '%a_being%' => '<a href="' . $url . '" target="_blank">',
-                '%a_end%'   => '</a>',
-                'folder'    => '<strong>' . \Module::getPath() . '</strong>',
-            ]);
+            $result['download_url'] = $url;
         }
 
         return $result;

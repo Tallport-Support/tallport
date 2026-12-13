@@ -7,8 +7,9 @@ use Illuminate\Filesystem\Filesystem;
 use Tests\FeatureTestCase;
 
 /**
- * Activating, deactivating and updating modules (ModulesController) on a module in a
- * temporary folder; updates download from a local web server.
+ * Settings › Modules (ModulesController) and activating, deactivating and updating modules
+ * (App\Jmap\Types\Modules) on a module in a temporary folder; updates download from a local
+ * web server.
  */
 class ModulesControllerTest extends FeatureTestCase
 {
@@ -69,9 +70,23 @@ class ModulesControllerTest extends FeatureTestCase
         \App\Module::$modules = null;
     }
 
-    protected function modulesAjax(array $data)
+    /**
+     * Module/set with the module's active state: the module's part of the answer.
+     */
+    protected function setActive($alias, $active)
     {
-        return $this->postAjax($this->admin, route('modules.ajax'), $data)->json();
+        $answer = $this->moduleApi($this->admin, 'Module/set', ['update' => [$alias => ['active' => $active]]]);
+
+        return [
+            'updated'    => array_key_exists($alias, $answer['updated'] ?? []),
+            'notUpdated' => $answer['notUpdated'][$alias] ?? null,
+            'report'     => $answer['reports'][$alias] ?? null,
+        ];
+    }
+
+    protected function upgrade(array $aliases)
+    {
+        return $this->moduleApi($this->admin, 'Module/upgrade', ['ids' => $aliases])['reports'];
     }
 
     /**
@@ -150,43 +165,60 @@ class ModulesControllerTest extends FeatureTestCase
     // The page.
 
     /**
-     * What the last action reported is shown once on the Modules page: one message, or
-     * one per module after updating them all.
-     */
-    /**
-     * Settings › Modules: a row per module with its state; a module opens beside them, with what it
-     * is and its actions; one that isn't there is a 404.
+     * Settings › Modules: the installed modules with their state, brought with the page; a module
+     * opens beside them; one that isn't there is a 404.
      */
     public function testModulesAndAModuleAsLevels()
     {
-        $this->makeModule();
+        $this->makeModule('TpModule', ['author' => 'Someone', 'authorUrl' => 'https://example.org', 'img' => 'https://example.org/logo.png']);
 
-        $html = $this->actingAs($this->admin)->get(route('modules'))->assertOk()
-            ->assertSee('>Modules</h2>', false)->assertSee('Inactive')->assertDontSee('module-card', false)->getContent();
-        $this->assertStringContainsString('href="'.route('modules.module', ['alias' => 'tpmodule']).'"', $html);
+        $page = $this->modulesPage($this->actingAs($this->admin)->get(route('modules'))->assertSee('>Modules</h2>', false));
+        $this->assertNull($page['alias']);
+        $this->assertSame([[
+            'id' => 'tpmodule', 'name' => 'TpModule', 'description' => 'Test module', 'version' => '1.0.0', 'author' => 'Someone',
+            'authorUrl' => 'https://example.org', 'detailsUrl' => null, 'img' => 'https://example.org/logo.png', 'active' => false,
+            'runs' => true, 'needs' => [],
+        ]], $page['answer']['list']);
 
-        $html = $this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule']))->assertOk()
-            ->assertSeeInOrder(['>Modules</h2>', '>TpModule</h2>', 'Test module', '1.0.0', 'Activate', 'Danger Zone', 'Delete'], false)
-            ->assertSee('data-alias="tpmodule"', false)->getContent();
-        $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('modules.module', ['alias' => 'tpmodule']), '#').'")[^>]*aria-current="page"#', $html);
+        $page = $this->modulesPage($this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule']))
+            ->assertSeeInOrder(['>Modules</h2>', '>TpModule</h2>'], false));
+        $this->assertSame('tpmodule', $page['alias']);
 
         $this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'nothing']))->assertNotFound();
         $this->actingAs($this->createUser())->get(route('modules.module', ['alias' => 'tpmodule']))->assertStatus(403);
     }
 
-    public function testActionResultsAreShownOnce()
+    /**
+     * What a module needs that's missing; a newer Tallport or a PHP extension stops it from running.
+     */
+    public function testWhatAModuleNeeds()
     {
-        \Cache::forever('modules_flash', ['text' => '<strong>Activated it</strong>', 'unescaped' => true, 'type' => 'success']);
-        $this->actingAs($this->admin)->get(route('modules'))->assertOk()->assertSee('<strong>Activated it</strong>', false);
-        $this->assertNull(\Cache::get('modules_flash'));
-        $this->actingAs($this->admin)->get(route('modules'))->assertDontSee('Activated it');
+        $this->makeModule('TpModule', ['requiredAppVersion' => '99.0.0', 'requiredPhpExtensions' => 'json, nosuchextension', 'requiredModules' => ['othermodule' => '1.2.0']]);
 
-        \Cache::forever('modules_flash', [
-            ['text' => 'First module updated', 'type' => 'success'],
-            ['text' => 'Second module failed', 'type' => 'danger'],
-        ]);
-        $this->actingAs($this->admin)->get(route('modules'))->assertOk()
-            ->assertSeeInOrder(['First module updated', 'Second module failed']);
+        $module = $this->moduleApi($this->admin, 'Module/get', ['ids' => ['tpmodule', 'nothing']]);
+
+        $this->assertSame(['nothing'], $module['notFound']);
+        $this->assertFalse($module['list'][0]['runs']);
+        $this->assertSame([
+            ['Required '.config('app.name').' version', '99.0.0'],
+            ['Required PHP extensions', 'nosuchextension'],
+            ['Required Modules', 'othermodule (1.2.0)'],
+        ], $module['list'][0]['needs']);
+    }
+
+    /**
+     * With no modules, the list is empty (CI has none; installations usually have some); the page
+     * says so (js/app/modules.js).
+     */
+    public function testNoModulesInstalled()
+    {
+        $this->useModules();
+
+        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules')))['answer'];
+        $this->assertSame([], $answer['list']);
+        $this->assertSame([], $answer['brokenLinks']);
+        // For links Tallport couldn't make: the command that does, not FreeScout's wiki.
+        $this->assertSame('sudo -u www-data php '.base_path().'/artisan tallport:module-install', $answer['installCommand']);
     }
 
     // Activating.
@@ -202,40 +234,34 @@ class ModulesControllerTest extends FeatureTestCase
         $this->makeModule('tpmodule-main');
         $this->commandPrinting('tallport:module-install', 'Configuration cached successfully.');
 
-        $response = $this->modulesAjax(['action' => 'activate', 'alias' => 'tpmodule']);
+        $result = $this->setActive('tpmodule', true);
 
-        $this->assertSame('success', $response['status'], json_encode($response));
+        $this->assertTrue($result['updated'], json_encode($result));
+        $this->assertSame(['ok' => true, 'message' => '"TpModule" module successfully activated!', 'output' => 'Configuration cached successfully.'], $result['report']);
         $this->assertDirectoryDoesNotExist($this->dir.'/tpmodule-main');
         $this->assertFileExists($this->dir.'/TpModule/module.json');
         $this->assertFileExists($this->dir.'/Other/module.json', 'Other modules stay where they are.');
         $this->assertTrue($this->isActive('tpmodule'));
         $this->assertContains('migrate', $this->calledCommands());
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('success', $flash['type']);
-        $this->assertStringContainsString('"TpModule" module successfully activated!', $flash['text']);
-        $this->assertStringContainsString('Configuration cached successfully.', $flash['text']);
     }
 
     /**
-     * An install that didn't finish leaves the module inactive, with an error, and the
-     * page reloads to show it (S6). (A module without providers keeps its folder name.)
+     * An install that didn't finish leaves the module inactive, with an error (S6). (A module
+     * without providers keeps its folder name.)
      */
     public function testActivateThatFailsDeactivatesAgain()
     {
         $this->makeModule('tpmodule-main', ['providers' => []]);
 
-        $response = $this->modulesAjax(['action' => 'activate', 'alias' => 'tpmodule']);
+        $result = $this->setActive('tpmodule', true);
 
-        $this->assertSame('error', $response['status']);
-        $this->assertTrue($response['reload']);
-
+        $this->assertFalse($result['updated']);
+        $this->assertSame(['type' => 'serverFail', 'description' => 'Error occurred activating "TpModule" module'], $result['notUpdated']);
+        $this->assertFalse($result['report']['ok']);
         $this->assertFileExists($this->dir.'/tpmodule-main/module.json');
         $this->assertFalse($this->isActive('tpmodule'));
         $this->assertContains('tallport:clear-cache', $this->calledCommands());
         $this->assertNotContains('migrate', $this->calledCommands());
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('danger', $flash['type']);
-        $this->assertStringContainsString('Error occurred activating "TpModule" module', $flash['text']);
     }
 
     /**
@@ -247,11 +273,10 @@ class ModulesControllerTest extends FeatureTestCase
         $this->commandPrinting('tallport:module-install', 'Configuration cached successfully.');
         session(['flashes_floating' => [['text' => 'Needs the Telegram module.'], ['text' => 'Run composer.']]]);
 
-        $this->modulesAjax(['action' => 'activate', 'alias' => 'tpmodule']);
+        $result = $this->setActive('tpmodule', true);
 
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('danger', $flash['type']);
-        $this->assertStringStartsWith('<strong>Needs the Telegram module. Run composer. </strong>', $flash['text']);
+        $this->assertSame(['ok' => false, 'message' => 'Needs the Telegram module. Run composer.', 'output' => 'Configuration cached successfully.'], $result['report']);
+        $this->assertNotContains('migrate', $this->calledCommands());
     }
 
     /**
@@ -264,11 +289,10 @@ class ModulesControllerTest extends FeatureTestCase
         mkdir($this->dir.'/TpModule/Public');
         $this->commandPrinting('tallport:module-install', 'Configuration cached successfully.');
 
-        $this->assertSame('error', $this->modulesAjax(['action' => 'activate', 'alias' => 'tpmodule'])['status']);
+        $result = $this->setActive('tpmodule', true);
 
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('danger', $flash['type']);
-        $this->assertStringContainsString('Error occurred creating a module symlink ('.public_path().'/modules/tpmodule)', $flash['text']);
+        $this->assertFalse($result['updated']);
+        $this->assertSame('Error occurred creating a module symlink ('.public_path().'/modules/tpmodule). Please check folder permissions.', $result['report']['message']);
         $this->assertFalse($this->isActive('tpmodule'));
         $this->assertNotContains('migrate', $this->calledCommands());
     }
@@ -281,11 +305,11 @@ class ModulesControllerTest extends FeatureTestCase
         $this->makeModule('tpmodule-main');
         chmod($this->dir, 0555);
 
-        $response = $this->modulesAjax(['action' => 'activate', 'alias' => 'tpmodule']);
+        $result = $this->setActive('tpmodule', true);
 
-        $this->assertSame('error', $response['status']);
-        $this->assertSame('Rename "/Modules/tpmodule-main" into "/Modules/TpModule"', $response['msg']);
+        $this->assertSame('Rename "/Modules/tpmodule-main" into "/Modules/TpModule"', $result['notUpdated']['description']);
         $this->assertFalse($this->isActive('tpmodule'));
+        $this->assertSame([], $this->calledCommands());
     }
 
     /**
@@ -297,12 +321,23 @@ class ModulesControllerTest extends FeatureTestCase
         \App\Module::setActive('tpmodule', true);
         $this->commandPrinting('tallport:clear-cache', 'Configuration cached successfully.');
 
-        $this->assertSame('success', $this->modulesAjax(['action' => 'deactivate', 'alias' => 'tpmodule'])['status']);
+        $result = $this->setActive('tpmodule', false);
 
+        $this->assertTrue($result['updated']);
+        $this->assertSame('"TpModule" module successfully Deactivated!', $result['report']['message']);
+        $this->assertTrue($result['report']['ok']);
         $this->assertFalse($this->isActive('tpmodule'));
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('success', $flash['type']);
-        $this->assertStringContainsString('"TpModule" module successfully Deactivated!', $flash['text']);
+    }
+
+    /**
+     * Module/set takes an active state and IDs to delete, nothing else.
+     */
+    public function testSetTakesActiveOnly()
+    {
+        foreach ([['update' => ['tpmodule' => ['active' => 'yes']]], ['update' => ['tpmodule' => ['version' => '2.0.0']]], ['update' => [['active' => true]]], ['destroy' => 'tpmodule']] as $arguments) {
+            $this->assertSame(['error' => 'invalidArguments'], $this->moduleApi($this->admin, 'Module/set', $arguments), json_encode($arguments));
+        }
+        $this->assertSame(['error' => 'requestTooLarge'], $this->moduleApi($this->admin, 'Module/upgrade'));
     }
 
     // Updating.
@@ -314,37 +349,29 @@ class ModulesControllerTest extends FeatureTestCase
     {
         $this->makeModule();
 
-        $this->assertSame('success', $this->modulesAjax(['action' => 'update', 'alias' => 'tpmodule'])['status']);
+        $report = $this->upgrade(['tpmodule'])['tpmodule'];
 
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('danger', $flash['type']);
-        $this->assertStringContainsString('Error occurred: module not available for download', $flash['text']);
+        $this->assertFalse($report['ok']);
+        $this->assertSame([['text' => 'Error occurred: module not available for download']], $report['message']);
     }
 
     /**
-     * A download that fails: the page reloads with a link to download it by hand.
+     * A download that fails: where to download it by hand and where to extract it, no empty message.
      */
     public function testUpdateWhoseDownloadFails()
     {
         $this->makeModule('TpModule', ['latestVersionZipUrl' => 'http://127.0.0.1:1/tpmodule.zip']);
 
-        $response = $this->modulesAjax(['action' => 'update', 'alias' => 'tpmodule']);
+        $report = $this->upgrade(['tpmodule'])['tpmodule'];
 
-        $this->assertTrue($response['reload']);
-        $this->assertStringContainsString('Error occurred downloading the module. Please <a href="http://127.0.0.1:1/tpmodule.zip" target="_blank">download</a>', session('flash_error_unescaped'));
+        $this->assertFalse($report['ok']);
+        $this->assertSame([
+            ['text' => 'Error occurred downloading the module. Please', 'break' => false],
+            ['text' => 'download', 'url' => 'http://127.0.0.1:1/tpmodule.zip', 'newTab' => true],
+            ['text' => 'module manually and extract into '.$this->dir],
+        ], array_slice($report['message'], -3));
+        $this->assertNotContains('', array_column($report['message'], 'text'));
         $this->assertFileExists($this->dir.'/TpModule/module.json', 'The installed version is kept.');
-    }
-
-    /**
-     * After a failed download the page shows that error only, not also an empty message.
-     */
-    public function testFailedDownloadLeavesNoEmptyMessage()
-    {
-        $this->makeModule('TpModule', ['latestVersionZipUrl' => 'http://127.0.0.1:1/tpmodule.zip']);
-
-        $this->modulesAjax(['action' => 'update', 'alias' => 'tpmodule']);
-
-        $this->assertNull(\Cache::get('modules_flash'));
     }
 
     /**
@@ -356,12 +383,10 @@ class ModulesControllerTest extends FeatureTestCase
         $this->makeModule('TpModule', ['latestVersionZipUrl' => $url.'/tpmodule.zip']);
         $this->commandPrinting('tallport:module-install', 'Configuration cached successfully.');
 
-        $this->assertSame('success', $this->modulesAjax(['action' => 'update', 'alias' => 'tpmodule'])['status']);
+        $report = $this->upgrade(['tpmodule'])['tpmodule'];
 
+        $this->assertSame(['ok' => true, 'name' => 'TpModule', 'message' => [['text' => '"TpModule" module successfully updated!']], 'output' => 'Configuration cached successfully.'], $report);
         $this->assertSame('2.0.0', json_decode(file_get_contents($this->dir.'/TpModule/module.json'), true)['version']);
-        $flash = \Cache::get('modules_flash');
-        $this->assertSame('success', $flash['type']);
-        $this->assertStringContainsString('"TpModule" module successfully updated!', $flash['text']);
     }
 
     /**
@@ -379,26 +404,10 @@ class ModulesControllerTest extends FeatureTestCase
         $this->useModules();
         $this->commandPrinting('tallport:module-install', 'Configuration cached successfully.');
 
-        $this->assertSame('success', $this->modulesAjax(['action' => 'update_all', 'aliases' => ['tpmodule', 'other']])['status']);
+        $reports = $this->upgrade(['tpmodule', 'other']);
 
-        $flashes = \Cache::get('modules_flash');
-        $this->assertSame(['success', 'danger'], array_column($flashes, 'type'));
-        $this->assertStringStartsWith('<strong>TpModule:</strong> "TpModule" module successfully updated!<pre class="margin-top">Configuration cached successfully.', $flashes[0]['text']);
-        $this->assertStringStartsWith('<strong>Other:</strong> <br/>Error occurred downloading the module.', $flashes[1]['text']);
-    }
-
-    public function testUnknownAction()
-    {
-        $this->assertSame('Unknown action', $this->modulesAjax(['action' => 'no_such_action'])['msg']);
-    }
-
-    /**
-     * With no modules, the list says so (CI has none; installations usually have some).
-     */
-    public function testNoModulesInstalled()
-    {
-        $html = view('modules/columns/modules', ['installed_modules' => [], 'invalid_symlinks' => [], 'module' => null])->render();
-
-        $this->assertStringContainsString('No modules are installed.', $html);
+        $this->assertSame([true, false], array_column($reports, 'ok'));
+        $this->assertSame(['TpModule', 'Other'], array_column($reports, 'name'));
+        $this->assertStringStartsWith('Error occurred downloading the module.', $reports['other']['message'][0]['text'] ?? '');
     }
 }

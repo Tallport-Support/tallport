@@ -254,14 +254,14 @@ class SettingsAndSystemTest extends FeatureTestCase
 
     public function testModuleActionsWithoutNetwork()
     {
-        $unknown = $this->postAjax($this->admin, '/modules/ajax', ['action' => 'activate', 'alias' => 'nosuchmodule'])->json();
-        $this->assertSame('Module not found: nosuchmodule', $unknown['msg']);
+        $unknown = $this->moduleApi($this->admin, 'Module/set', ['update' => ['nosuchmodule' => ['active' => true]]]);
+        $this->assertSame(['type' => 'notFound', 'description' => 'Module not found: nosuchmodule'], $unknown['notUpdated']['nosuchmodule']);
 
         // No licences: FreeScout's install and license actions are gone.
-        $this->assertSame('error', $this->postAjax($this->admin, '/modules/ajax', ['action' => 'install', 'alias' => 'nosuchmodule', 'license' => 'x'])->json()['status']);
+        $this->assertSame(['error' => 'invalidArguments'], $this->moduleApi($this->admin, 'Module/set', ['update' => ['nosuchmodule' => ['license' => 'x']]]));
         $this->actingAs($this->admin)->get(route('modules'))->assertOk()->assertDontSee('License');
 
-        $this->assertSame(403, $this->postAjax($this->createUser(), '/modules/ajax', ['action' => 'activate', 'alias' => 'x'])->status());
+        $this->assertSame(['error' => 'forbidden'], $this->moduleApi($this->createUser(), 'Module/set', ['update' => ['x' => ['active' => true]]]));
     }
 
     /**

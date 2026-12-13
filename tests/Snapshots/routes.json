@@ -2673,23 +2673,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "modules/ajax",
-        "name": "modules.ajax",
-        "action": "ModulesController@ajax",
-        "middleware": [
-            "web",
-            "auth",
-            "roles",
-            "can:operate"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "modules/list",

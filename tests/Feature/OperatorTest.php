@@ -58,8 +58,9 @@ class OperatorTest extends FeatureTestCase
         foreach ([route('modules'), route('modules.module', ['alias' => 'none']), route('system'), route('system.tools'), route('logs.app')] as $url) {
             $this->actingAs($this->admin)->get($url)->assertForbidden();
         }
-        foreach ([route('modules.ajax'), route('system.ajax')] as $url) {
-            $this->postForm($this->admin, $url, ['action' => 'clear_cache'])->assertForbidden();
+        $this->postForm($this->admin, route('system.ajax'), ['action' => 'clear_cache'])->assertForbidden();
+        foreach (['Module/get' => [], 'Module/checkUpdates' => [], 'Module/set' => ['destroy' => ['none']], 'Module/upgrade' => ['ids' => ['none']]] as $method => $arguments) {
+            $this->assertSame(['error' => 'forbidden'], $this->moduleApi($this->admin, $method, $arguments), $method);
         }
         $this->assertSame(['error' => 'forbidden'], $this->systemStatus($this->admin));
         foreach (array_keys(\App\Jmap\Types\SystemStatus::RUNS) as $action) {

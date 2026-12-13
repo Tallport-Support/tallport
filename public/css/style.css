@@ -542,17 +542,14 @@ label.disabled {
 
 
 /**
- * Modules
+ * Modules (js/app/modules.js): their hosts stay out of the layout, so the page spaces the sections.
  */
-.modules-updates {
-    margin-bottom: 14px;
+.modules-host {
+    display: contents;
 }
-/* A module's logo in its row (modules/columns): a rounded square, as app icons are. */
+/* A module's logo in its row: a rounded square, as app icons are. */
 .module-row__img {
     border-radius: 8px;
-}
-.alert-module-update {
-    margin-top: 12px;
 }
 
 /**

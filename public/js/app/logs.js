@@ -52,7 +52,7 @@ function fromAddress() {
 const given = filter => Object.fromEntries(Object.entries(filter).filter(([, value]) => value));
 
 /** A cell: a text, or parts (a link, muted text, a badge, a block of text). */
-function Cell({ cell }) {
+export function Cell({ cell }) {
     if (typeof cell === 'string') {
         return cell;
     }

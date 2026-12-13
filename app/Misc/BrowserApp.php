@@ -349,6 +349,15 @@ class BrowserApp
             'too_large' => 'This log file is larger than 50 MB. Download it to read it.',
             'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'previous' => 'Previous', 'next' => 'Next', 'page_number' => 'Page :page',
         ],
+        'modules' => [
+            'no_modules' => 'No modules are installed.', 'installed_modules' => 'Installed Modules', 'version' => 'Version',
+            'module_active' => 'Active', 'module_inactive' => 'Inactive', 'author' => 'Author', 'view_details' => 'View details',
+            'updates_available' => 'There are updates available', 'new_version' => 'A new version is available', 'update_now' => 'Update Now',
+            'activate' => 'Activate', 'deactivate' => 'Deactivate', 'danger_zone' => 'Danger Zone',
+            'confirm_delete' => 'Delete this module?', 'module_deleted' => 'Module deleted',
+            'broken_links' => 'Invalid or missing modules symlinks', 'links_help' => 'Tallport couldn\'t create them itself. Run this as the web server\'s user:',
+            'copied' => 'Copied', 'copy_failed' => 'Could not copy', 'output' => 'Details',
+        ],
     ];
 
     /**
@@ -363,6 +372,7 @@ class BrowserApp
             'Sign Out Everyone', 'Files', 'Check Files',
         ],
         'logs' => ['Outgoing Emails', 'Send Errors', 'Fetch Errors', 'Users', 'System', 'App Logs', 'AI'],
+        'modules' => ['Installed Modules', 'Activate', 'Deactivate', 'Update Now'],
     ];
 
     /**
@@ -427,6 +437,26 @@ class BrowserApp
         return [
             'name'            => $name,
             'labels'          => self::pageLabels('logs'),
+            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
+        ];
+    }
+
+    /**
+     * Settings › Modules (js/app/modules.js): the installed modules, and the one open beside them
+     * ($alias); their new versions follow (Module/checkUpdates).
+     */
+    public static function modulesData(User $user, $alias)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode([
+            'using'       => [Session::CORE, Session::TALLPORT],
+            'methodCalls' => [['Module/get', ['accountId' => Session::ACCOUNT_ID], 'modules']],
+        ]));
+
+        return [
+            'alias'           => $alias,
+            'url'             => route('modules'),
+            'moduleUrl'       => route('modules.module', ['alias' => ':alias']),
+            'labels'          => self::pageLabels('modules'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

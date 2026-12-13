@@ -18,6 +18,7 @@ import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
 import { Report } from './reports.js';
 import { SystemStatus } from './system.js';
 import { Log } from './logs.js';
+import { ModuleDetails, ModuleList } from './modules.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -192,6 +193,8 @@ function mountAll() {
     mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-system-status]', SystemStatus, false);
     mountPart('[data-app-log]', Log, false);
+    mountPart('[data-app-modules]', ModuleList, false);
+    mountPart('[data-app-module]', ModuleDetails, false);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

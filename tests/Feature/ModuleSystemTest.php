@@ -112,16 +112,14 @@ class ModuleSystemTest extends FeatureTestCase
         $this->actingAs($admin)->get('/modules/list')
             ->assertStatus(200)
             ->assertSee('TpModule')
-            ->assertSee('module-updates')
-            ->assertDontSee('There are updates available')
+            ->assertDontSee('2.0.0')
             ->assertDontSee('Modules Directory')
             ->assertDontSee('Marketplace')
             ->assertDontSee('Other Official Module');
 
-        \Livewire\Livewire::actingAs($admin)->withoutLazyLoading()->test(\App\Livewire\ModuleUpdates::class)
-            ->assertSee('There are updates available')->assertSee('TpModule (2.0.0)')->assertDontSee('Other Official Module')
-            ->assertDispatched('module-updates', versions: ['tpmodule' => '2.0.0']);
-        \Livewire\Livewire::actingAs($this->createUser())->withoutLazyLoading()->test(\App\Livewire\ModuleUpdates::class)->assertForbidden();
+        $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'list' => [['id' => 'tpmodule', 'name' => 'TpModule', 'version' => '2.0.0']], 'errors' => []],
+            $this->moduleApi($admin, 'Module/checkUpdates'));
+        $this->assertSame(['error' => 'forbidden'], $this->moduleApi($this->createUser(), 'Module/checkUpdates'));
     }
 
     /**
@@ -135,9 +133,10 @@ class ModuleSystemTest extends FeatureTestCase
         file_put_contents($this->dir.'/TpModule/module.json', json_encode($json + ['authorUrl' => 'https://example.org', 'latestVersionUrl' => 'http://127.0.0.1:1/version']));
         $this->app->instance('modules', new Repository($this->app, $this->dir));
 
-        \Livewire\Livewire::actingAs($this->createAdmin())->withoutLazyLoading()->test(\App\Livewire\ModuleUpdates::class)
-            ->assertSee("TpModule couldn't be checked for updates:")
-            ->assertDontSee('There are updates available');
+        $check = $this->moduleApi($this->createAdmin(), 'Module/checkUpdates');
+        $this->assertSame([], $check['list']);
+        $this->assertCount(1, $check['errors']);
+        $this->assertStringStartsWith("TpModule couldn't be checked for updates:", $check['errors'][0]);
     }
 
     /**

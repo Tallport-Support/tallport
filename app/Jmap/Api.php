@@ -60,6 +60,10 @@ class Api
         'Log/clear'            => [Types\Logs::class, 'clear', Session::TALLPORT],
         'System/status'        => [Types\SystemStatus::class, 'status', Session::TALLPORT],
         'System/run'           => [Types\SystemStatus::class, 'run', Session::TALLPORT],
+        'Module/get'           => [Types\Modules::class, 'get', Session::TALLPORT],
+        'Module/checkUpdates'  => [Types\Modules::class, 'checkUpdates', Session::TALLPORT],
+        'Module/set'           => [Types\Modules::class, 'set', Session::TALLPORT],
+        'Module/upgrade'       => [Types\Modules::class, 'upgrade', Session::TALLPORT],
     ];
 
     protected $user;

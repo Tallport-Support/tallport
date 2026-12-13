@@ -24,7 +24,7 @@
         "name": "users.ajax"
     },
     {
-        "uri": "conversation\/{id}",
+        "uri": "conversation\/{id}\/{thread_id?}",
         "name": "conversations.view"
     },
     {
@@ -74,10 +74,6 @@
     {
         "uri": "customers\/ajax",
         "name": "customers.ajax"
-    },
-    {
-        "uri": "modules\/ajax",
-        "name": "modules.ajax"
     },
     {
         "uri": "system\/ajax",

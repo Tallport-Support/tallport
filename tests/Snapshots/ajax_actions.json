@@ -39,13 +39,6 @@
         "regenerate_webhook",
         "send_test"
     ],
-    "ModulesController@ajax": [
-        "activate",
-        "deactivate",
-        "delete",
-        "update",
-        "update_all"
-    ],
     "SavedRepliesController@ajax": [
         "get",
         "save_from_reply",
