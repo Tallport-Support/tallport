@@ -23,7 +23,7 @@ class ModulesController extends Controller
      */
     public function modules(Request $request, $alias = null)
     {
-        $data = BrowserApp::modulesData(auth()->user(), $alias);
+        $data = BrowserApp::modulesData(auth()->user());
 
         // One that isn't there is a 404.
         $module = null;

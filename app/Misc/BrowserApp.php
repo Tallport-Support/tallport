@@ -147,6 +147,13 @@ class BrowserApp
                 'own_security'           => route('own.security'),
                 'own_api_keys'           => route('own.api_keys'),
                 'enable_push'            => asset('img/enable-push.png'),
+                'logs'                   => route('logs'),
+                'log'                    => route('logs', ['name' => ':name']),
+                'modules'                => route('modules'),
+                'module'                 => route('modules.module', ['alias' => ':alias']),
+                'system'                 => route('system'),
+                // Updating Tallport (SystemController::ajax(), js/app/system.js).
+                'system_ajax'            => route('system.ajax'),
             ],
         ];
     }
@@ -397,14 +404,14 @@ class BrowserApp
             'done' => 'Done', 'fetch' => 'Fetch',
         ],
         'logs' => [
-            'clear_log' => 'Clear Log…', 'clear_title' => 'Clear :log?', 'clear_message' => 'Its entries are deleted for good.', 'clear_button' => 'Clear Log',
+            'logs' => 'Logs', 'clear_log' => 'Clear Log…', 'clear_title' => 'Clear :log?', 'clear_message' => 'Its entries are deleted for good.', 'clear_button' => 'Clear Log',
             'log_empty' => 'This log is empty.', 'log_details' => 'Details', 'done' => 'Done', 'download' => 'Download',
             'delete_log_file' => 'Delete this log file?', 'delete_files' => 'Delete all log files?',
             'too_large' => 'This log file is larger than 50 MB. Download it to read it.',
             'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'previous' => 'Previous', 'next' => 'Next', 'page_number' => 'Page :page',
         ],
         'modules' => [
-            'no_modules' => 'No modules are installed.', 'installed_modules' => 'Installed Modules', 'version' => 'Version',
+            'modules' => 'Modules', 'no_modules' => 'No modules are installed.', 'installed_modules' => 'Installed Modules', 'version' => 'Version',
             'module_active' => 'Active', 'module_inactive' => 'Inactive', 'author' => 'Author', 'view_details' => 'View details',
             'updates_available' => 'There are updates available', 'new_version' => 'A new version is available', 'update_now' => 'Update Now',
             'activate' => 'Activate', 'deactivate' => 'Deactivate', 'danger_zone' => 'Danger Zone',
@@ -944,9 +951,9 @@ class BrowserApp
     }
 
     /**
-     * A log's page (js/app/logs.js): its first page as Log/query answers it, to draw at once. The
-     * address keeps the old forms' names (page, feature, outcome, model, mailbox_id, level, q,
-     * file, thread_id).
+     * The first data of Manage › Logs and a log beside them (js/app/logs.js): the logs (Log/get) and
+     * the log's page for the address (Log/query). The address keeps the old forms' names (page,
+     * feature, outcome, model, mailbox_id, level, q, file, thread_id).
      */
     public static function logData(User $user, $name, array $query)
     {
@@ -956,36 +963,20 @@ class BrowserApp
             'file' => $query['file'] ?? null, 'threadId' => $query['thread_id'] ?? null,
         ], fn ($value) => is_string($value) && $value !== '');
         $page = max(1, (int) ($query['page'] ?? 1));
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Log/query', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'position' => ($page - 1) * \App\Jmap\Types\Logs::limit($name)], 'log'],
-            ],
-        ]));
 
-        return [
-            'name'            => $name,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [
+            ['Log/get', ['accountId' => Session::ACCOUNT_ID], 'logs'],
+            ['Log/query', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'position' => ($page - 1) * \App\Jmap\Types\Logs::limit($name)], 'log'],
+        ]);
     }
 
     /**
-     * Settings › Modules (js/app/modules.js): the installed modules, and the one open beside them
-     * ($alias); their new versions follow (Module/checkUpdates).
+     * The first data of Settings › Modules and a module beside them (js/app/modules.js): the
+     * installed modules (Module/get); their new versions follow (Module/checkUpdates).
      */
-    public static function modulesData(User $user, $alias)
+    public static function modulesData(User $user)
     {
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [['Module/get', ['accountId' => Session::ACCOUNT_ID], 'modules']],
-        ]));
-
-        return [
-            'alias'           => $alias,
-            'url'             => route('modules'),
-            'moduleUrl'       => route('modules.module', ['alias' => ':alias']),
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [['Module/get', ['accountId' => Session::ACCOUNT_ID], 'modules']]);
     }
 
     /**
@@ -1347,15 +1338,6 @@ class BrowserApp
         }
 
         return ['languages' => $languages, 'signatureHeaders' => \App\Ai\CustomerContext::HEADERS, 'setUpUrl' => route('settings', ['section' => 'ai'])];
-    }
-
-    /**
-     * System Status (js/app/system.js): where updates are asked for; the status follows
-     * (System/status: some checks take a while).
-     */
-    public static function systemData()
-    {
-        return ['ajax' => route('system.ajax')];
     }
 
     /**

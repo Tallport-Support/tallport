@@ -47,6 +47,8 @@ class SecureController extends Controller
      */
     public function logs(Request $request)
     {
-        return view('secure/log', ['log' => BrowserApp::logData(auth()->user(), $request->name ?: ActivityLog::NAME_OUT_EMAILS, $request->query())]);
+        $name = $request->name ?: ActivityLog::NAME_OUT_EMAILS;
+
+        return view('secure/log', ['log_name' => $name, 'log' => BrowserApp::logData(auth()->user(), $name, $request->query())]);
     }
 }

@@ -137,17 +137,19 @@ class ActivityLog extends Activity
     }
 
     /**
-     * The logs in the Logs page's bar. Chat channels are visible even before their first message.
+     * The logs in Manage › Logs, for the user (the signed-in one by default). Chat channels are
+     * visible even before their first message.
      */
-    public static function menuNames()
+    public static function menuNames($user = null)
     {
+        $user = $user ?? auth()->user();
         $channels = ['telegram', 'nostr', 'matrix', 'chat_telegram', 'chat_nostr', 'chat_matrix'];
 
         return array_merge(
             [self::NAME_OUT_EMAILS, self::NAME_OUT_TELEGRAM, self::NAME_OUT_NOSTR, self::NAME_OUT_MATRIX],
             array_values(array_diff(self::getLogNames(), $channels)),
             // The application log is the operator's (HOSTING.md).
-            auth()->user()?->can('operate') ? [self::NAME_APP_LOGS, self::NAME_AI] : [self::NAME_AI]
+            $user?->can('operate') ? [self::NAME_APP_LOGS, self::NAME_AI] : [self::NAME_AI]
         );
     }
 

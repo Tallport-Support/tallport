@@ -87,6 +87,26 @@ class SecureControllerTest extends FeatureTestCase
         $this->assertSame(1, ActivityLog::where('log_name', ActivityLog::NAME_USER)->count());
     }
 
+    /**
+     * Log/get: the logs in Manage › Logs, in its order, each with its title and entries on a page;
+     * administrators' only. A log's page brings them, drawn in the browser (js/app/logs.js).
+     */
+    public function testTheLogs()
+    {
+        activity()->causedBy($this->admin)->useLog(ActivityLog::NAME_USER)->log(ActivityLog::DESCRIPTION_USER_LOGIN);
+
+        $logs = $this->logApi($this->admin, 'Log/get', []);
+        $this->assertSame(['out_emails', 'out_telegram', 'out_nostr', 'out_matrix', 'users', 'app', 'ai'], array_column($logs['list'], 'id'));
+        $this->assertSame(['id' => 'users', 'title' => 'Users', 'limit' => 20], $logs['list'][4]);
+        $this->assertSame(['id' => 'app', 'title' => 'App Logs', 'limit' => 50], $logs['list'][5]);
+        $some = $this->logApi($this->admin, 'Log/get', ['ids' => ['users', 'nothing']]);
+        $this->assertSame([['users'], ['nothing']], [array_column($some['list'], 'id'), $some['notFound']]);
+        $this->assertSame(['error' => 'forbidden'], $this->logApi($this->createUser(), 'Log/get', []));
+
+        $response = $this->actingAs($this->admin)->get('/app-logs/users')->assertOk()->assertSee('<title>Logs - Users', false)->assertSee('data-app-routes', false);
+        $this->assertSame('users', $this->logAnswer($response)['name']);
+    }
+
     public function testClearALog()
     {
         activity()->causedBy($this->admin)->useLog(ActivityLog::NAME_USER)->log(ActivityLog::DESCRIPTION_USER_LOGIN);

@@ -17,6 +17,7 @@ use Rap2hpoutre\LaravelLogViewer\LaravelLogViewer;
 
 /**
  * Manage › Logs (js/app/logs.js), for administrators; the application's log files for operators.
+ * Log/get gives the logs there are, in their order: each its title and its entries on a page.
  * Log/query answers a page of a log (ActivityLog's names: an activity log, out_emails, ai, app or a
  * channel's out_telegram, out_nostr, out_matrix) for its filter: its columns, its entries as cells,
  * each a list of parts ({text, url, newTab, title, muted, badge, outline, pre, break}) or a text, their
@@ -35,6 +36,19 @@ class Logs extends Type
     const LIMITS = ['activity' => 20, 'other' => 50];
 
     const LEVEL_TONES = ['emergency' => 'danger', 'alert' => 'danger', 'critical' => 'danger', 'error' => 'danger', 'failed' => 'danger', 'warning' => 'warning', 'processed' => 'success'];
+
+    public function get(array $arguments)
+    {
+        if (!$this->user->isAdmin()) {
+            throw new MethodError('forbidden', 'Logs are for administrators.');
+        }
+        $logs = [];
+        foreach (ActivityLog::menuNames($this->user) as $name) {
+            $logs[$name] = ['id' => $name, 'title' => ActivityLog::getLogTitle($name), 'limit' => self::limit($name)];
+        }
+
+        return $this->found($logs, $this->ids($arguments, true), null, substr(sha1(json_encode($logs)), 0, 16));
+    }
 
     public function query(array $arguments)
     {

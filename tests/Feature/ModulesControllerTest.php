@@ -172,17 +172,14 @@ class ModulesControllerTest extends FeatureTestCase
     {
         $this->makeModule('TpModule', ['author' => 'Someone', 'authorUrl' => 'https://example.org', 'img' => 'https://example.org/logo.png']);
 
-        $page = $this->modulesPage($this->actingAs($this->admin)->get(route('modules'))->assertSee('>Modules</h2>', false));
-        $this->assertNull($page['alias']);
+        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules'))->assertSee('<title>Modules', false)->assertSee('data-app-routes', false));
         $this->assertSame([[
             'id' => 'tpmodule', 'name' => 'TpModule', 'description' => 'Test module', 'version' => '1.0.0', 'author' => 'Someone',
             'authorUrl' => 'https://example.org', 'detailsUrl' => null, 'img' => 'https://example.org/logo.png', 'active' => false,
             'runs' => true, 'needs' => [],
-        ]], $page['answer']['list']);
+        ]], $answer['list']);
 
-        $page = $this->modulesPage($this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule']))
-            ->assertSeeInOrder(['>Modules</h2>', '>TpModule</h2>'], false));
-        $this->assertSame('tpmodule', $page['alias']);
+        $this->modulesPage($this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule']))->assertSee('<title>TpModule', false));
 
         $this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'nothing']))->assertNotFound();
         $this->actingAs($this->createUser())->get(route('modules.module', ['alias' => 'tpmodule']))->assertStatus(403);
@@ -214,7 +211,7 @@ class ModulesControllerTest extends FeatureTestCase
     {
         $this->useModules();
 
-        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules')))['answer'];
+        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules')));
         $this->assertSame([], $answer['list']);
         $this->assertSame([], $answer['brokenLinks']);
         // For links Tallport couldn't make: the command that does, not FreeScout's wiki.

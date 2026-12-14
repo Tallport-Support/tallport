@@ -193,7 +193,7 @@ class SettingsAndSystemTest extends FeatureTestCase
     {
         // The page starts the browser's app (its words a module: BrowserApp::words()); the checks (running commands and more) come from System/status after it.
         $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('data-app-system-status', false)->assertDontSee('tallport:fetch-emails')
+            ->assertSee('<title>Status', false)->assertSee('data-app-routes', false)->assertDontSee('tallport:fetch-emails')
             // Settings' search finds it by its sections and rows.
             ->assertSee('data-search="'.e(\App\Misc\Sidebar::pageKeywords('system')).'"', false);
         $this->assertContains('Background Tasks', $this->words('system'));

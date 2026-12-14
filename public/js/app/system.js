@@ -1,24 +1,31 @@
 import { html } from 'htm/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Alert, Badge, Button, CopyButton, Dialog, Disclosure, Field, FormSection, Segment, Segmented, Select, Skeleton, Switch, confirm, dialog } from 'fruitui/preact';
 import { Icon } from './icons.js';
-import { addLabels, choice, label } from './config.js';
+import { addLabels, appConfig, choice, label } from './config.js';
 import { api, result } from './api.js';
+import { route } from './router.js';
 
 /*
- * System Status (system/status, App\Jmap\Types\SystemStatus): what needs attention, the facts, the
+ * System Status (system/status, App\Jmap\Types\SystemStatus), drawn by router.js: what needs attention, the facts, the
  * background tasks and jobs, Maintenance and Files, from System/status after the page (some checks
  * take a while); its actions through System/run, then the status anew. Updating Tallport goes
  * through SystemController::ajax(), which keeps answering a page opened before the update.
  */
 
-function pageData() {
-    const element = document.querySelector('.app-system-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
+/** Settings › Status, or null when it isn't the user's. */
+function statusPage() {
+    const config = appConfig();
+    if (!config.is_admin || !config.is_operator) {
         return null;
     }
+    addLabels('system');
+    return { title: label('status'), current: [config.urls.system, 'page'], levels: [{ key: 'system', title: label('status'), width: 'narrow', content: html`<${SystemStatus} />` }] };
+}
+
+/** The address drawn here. */
+export function routes() {
+    route(appConfig().urls.system, async () => statusPage());
 }
 
 async function call(name, args) {
@@ -344,12 +351,8 @@ function useUpdates(ajax, refresh) {
     return { update, checkUpdates };
 }
 
-export function SystemStatus() {
-    const data = useRef(pageData()).current;
-    const [status, setStatus] = useState(() => {
-        addLabels('system');
-        return null;
-    });
+function SystemStatus() {
+    const [status, setStatus] = useState(null);
     const [output, setOutput] = useState(null);
     const [fetchOpen, setFetchOpen] = useState(false);
     const refresh = async () => {
@@ -359,12 +362,10 @@ export function SystemStatus() {
             toast(label('error'), 'danger');
         }
     };
-    const { update, checkUpdates } = useUpdates(data ? data.ajax : null, refresh);
+    const { update, checkUpdates } = useUpdates(appConfig().urls.system_ajax, refresh);
 
     useEffect(() => {
-        if (data) {
-            refresh();
-        }
+        refresh();
     }, []);
 
     /** An action, then the status anew: its message, or its output under Maintenance. */
@@ -382,9 +383,6 @@ export function SystemStatus() {
         await refresh();
     };
 
-    if (!data) {
-        return null;
-    }
     if (!status) {
         return html`<${Skeleton} lines=${12} />`;
     }

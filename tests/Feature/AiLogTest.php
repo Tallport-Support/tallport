@@ -351,7 +351,7 @@ class AiLogTest extends FeatureTestCase
         $this->logCall(['provider' => 'anthropic', 'model' => 'claude-y', 'backup' => true, 'status' => Usage::STATUS_FAILED_THEN_BACKUP, 'error' => 'Overloaded '.str_repeat('detail ', 30).'END']);
 
         $this->actingAs($this->createUser())->get(route('logs.ai'))->assertStatus(403);
-        $page = $this->actingAs($this->admin)->get(route('logs.ai'))->assertSee('href="'.route('logs.ai').'"', false);
+        $page = $this->actingAs($this->admin)->get(route('logs.ai'))->assertSee('<title>Logs - AI', false);
         $this->logPage($page)
             ->assertSeeInOrder(['Translations', 'claude-y', 'Backup', 'Failed, Backup Tried', 'Summaries', 'OpenAI', 'gpt-x', '1.2 s', '1,200 / 34', 'Succeeded'])
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
@@ -366,8 +366,9 @@ class AiLogTest extends FeatureTestCase
         $this->logPage($this->get(route('logs.ai', ['model' => 'claude-y'])))->assertSee('Overloaded')->assertDontSee('1,200 / 34');
         $this->assertSame([], $this->logAnswer($this->get(route('logs.ai', ['model' => 'none'])))['entries']);
 
-        // The other logs offer it too.
-        $this->get(route('logs'))->assertOk()->assertSee('href="'.route('logs.ai').'"', false);
+        // Among the logs (Log/get), with its own address (js/app/logs.js).
+        $this->assertContains(\App\ActivityLog::NAME_AI, array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
+        $this->assertSame(route('logs.ai'), str_replace(':name', \App\ActivityLog::NAME_AI, \App\Misc\BrowserApp::config($this->admin)['urls']['log']));
     }
 
     /**

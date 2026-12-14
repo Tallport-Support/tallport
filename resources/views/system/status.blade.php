@@ -1,11 +1,9 @@
-@extends('layouts/level')
-
-@section('page_width', 'narrow')
+@extends('layouts.app')
 
 @section('title', __('Status'))
 
-@section('content')
-{{-- Drawn in the browser (js/app/system.js) from System/status, which follows the page. --}}
-<div data-app-system-status></div>
-<script type="application/json" class="app-system-data">{!! json_encode(App\Misc\BrowserApp::systemData(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+{{-- Settings › Status, drawn in the browser (js/app/system.js), which asks for the checks
+     (System/status) after the page: some take a while. Nothing comes with the page. --}}
+@section('drilldown')
+    <!-- Status -->
 @endsection

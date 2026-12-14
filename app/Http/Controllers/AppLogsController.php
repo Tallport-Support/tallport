@@ -25,7 +25,9 @@ class AppLogsController extends Controller
             return response()->download($this->logPath($viewer, $viewer->getFiles(true), $request->input('dl')));
         }
 
-        return view('secure/log', ['log' => BrowserApp::logData(auth()->user(), \App\ActivityLog::NAME_APP_LOGS, $request->query())]);
+        $name = \App\ActivityLog::NAME_APP_LOGS;
+
+        return view('secure/log', ['log_name' => $name, 'log' => BrowserApp::logData(auth()->user(), $name, $request->query())]);
     }
 
     /**

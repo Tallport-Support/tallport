@@ -75,10 +75,12 @@ class OperatorTest extends FeatureTestCase
         $this->actingAs($operator)->get(route('system'))->assertOk();
         $this->actingAs($operator)->get(route('modules'))->assertOk();
 
-        // Not in their sidebar or the Logs list.
+        // Not in their sidebar or the logs (Log/get).
         $this->actingAs($this->admin)->get(route('logs'))->assertOk()
-            ->assertDontSee(route('modules'))->assertDontSee(route('system'))->assertDontSee(route('logs.app'));
-        $this->actingAs($operator)->get(route('logs'))->assertOk()->assertSee(route('modules'))->assertSee(route('logs.app'));
+            ->assertDontSee('href="'.route('modules').'"', false)->assertDontSee('href="'.route('system').'"', false);
+        $this->assertNotContains('app', array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
+        $this->actingAs($operator)->get(route('logs'))->assertOk()->assertSee('href="'.route('modules').'"', false);
+        $this->assertContains('app', array_column($this->logApi($operator, 'Log/get', [])['list'], 'id'));
     }
 
     /**

@@ -76,11 +76,10 @@ class ChannelLogsTest extends FeatureTestCase
 
     public function testOutgoingTelegramLog()
     {
-        $this->actingAs($this->admin)->get(route('logs'))->assertOk()->assertSee(route('logs.telegram'));
-        // The Logs, then the open log beside them, its row current.
-        $html = $this->get(route('logs.telegram'))->assertOk()
-            ->assertSeeInOrder(['>Logs</h2>', '>'.e(\App\ActivityLog::getLogTitle(\App\ActivityLog::NAME_OUT_TELEGRAM)).'</h2>'], false)->getContent();
-        $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('logs.telegram'), '#').'")[^>]*aria-current="page"#', $html);
+        $this->assertContains(\App\ActivityLog::NAME_OUT_TELEGRAM, array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
+        // The Logs, then the open log beside them (drawn in the browser).
+        $html = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()
+            ->assertSee('<title>Logs - '.e(\App\ActivityLog::getLogTitle(\App\ActivityLog::NAME_OUT_TELEGRAM)), false)->getContent();
         $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('logs'), '#').'")[^>]*aria-current="true"#', $html, 'The sidebar leads there.');
 
         $conversation = $this->conversation($this->mailbox);
@@ -92,7 +91,7 @@ class ChannelLogsTest extends FeatureTestCase
         $this->telegramSend($other, ['status' => TelegramSend::STATUS_RETRYING, 'error' => 'Bad Gateway']);
 
         $this->actingAs($this->createUser())->get(route('logs.telegram'))->assertStatus(403);
-        $page = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertSee('href="'.route('logs.telegram').'"', false);
+        $page = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk();
         $this->logPage($page)
             ->assertSeeInOrder(['Other Desk', 'Failed, Will Retry', 'Bad Gateway', 'Bot Desk', 'Casey Lee', '@casey_lee', 'Failed', 'END', 'Bot Desk', 'Succeeded', '71, 72'])
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)
@@ -102,14 +101,13 @@ class ChannelLogsTest extends FeatureTestCase
         $this->logPage($this->get(route('logs.telegram', ['mailbox_id' => $this->other_mailbox->id])))->assertSee('Bad Gateway')->assertDontSee('bot was blocked');
         $this->assertSame([], $this->logAnswer($this->get(route('logs.telegram', ['mailbox_id' => 999999])))['entries']);
 
-        // In the Log menu of the other logs, under Outgoing Emails.
-        $this->get(route('logs'))->assertOk()->assertSeeInOrder(['Outgoing Emails', 'href="'.route('logs.telegram').'"'], false);
-        $this->assertSame(['out_emails', 'out_telegram'], array_slice(ActivityLog::menuNames(), 0, 2));
+        // Among the logs, under Outgoing Emails.
+        $this->assertSame(['out_emails', 'out_telegram'], array_slice(array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'), 0, 2));
     }
 
     public function testOutgoingNostrLog()
     {
-        $this->actingAs($this->admin)->get(route('logs.ai'))->assertOk()->assertSee(route('logs.nostr'));
+        $this->assertContains(\App\ActivityLog::NAME_OUT_NOSTR, array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
 
         $conversation = $this->conversation($this->mailbox);
         $sent = $this->nostrEvent($conversation, ['relays' => json_encode([
@@ -132,8 +130,6 @@ class ChannelLogsTest extends FeatureTestCase
 
         $this->logPage($this->get(route('logs.nostr', ['outcome' => 'failed'])))->assertSee('no relays')->assertDontSee('1 of 2');
         $this->logPage($this->get(route('logs.nostr', ['mailbox_id' => $this->mailbox->id])))->assertSee('1 of 2')->assertDontSee('no Nostr public key');
-
-        $this->get(route('logs.ai'))->assertOk()->assertSee('href="'.route('logs.nostr').'"', false);
     }
 
     /**

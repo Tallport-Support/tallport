@@ -17,9 +17,9 @@ import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerP
 import { Notifications } from './notifications.js';
 import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
 import { Report } from './reports.js';
-import { SystemStatus } from './system.js';
-import { Log } from './logs.js';
-import { ModuleDetails, ModuleList } from './modules.js';
+import * as system from './system.js';
+import * as logs from './logs.js';
+import * as modules from './modules.js';
 import * as accounts from './accounts.js';
 import * as preferences from './preferences.js';
 import * as security from './security.js';
@@ -208,10 +208,6 @@ function mountAll() {
     mountPart('[data-app-team-room]', TeamRoom, false);
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
-    mountPart('[data-app-system-status]', SystemStatus, false);
-    mountPart('[data-app-log]', Log, false);
-    mountPart('[data-app-modules]', ModuleList, false);
-    mountPart('[data-app-module]', ModuleDetails, false);
     mountPart('[data-app-mailboxes]', MailboxList, false);
     mountPart('[data-app-mailbox-new]', NewMailbox, false);
     mountPart('[data-app-mailbox-menu]', SettingsMenu, false);
@@ -239,6 +235,9 @@ if (appConfig()) {
     preferences.routes();
     security.routes();
     appSettings.routes();
+    logs.routes();
+    modules.routes();
+    system.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

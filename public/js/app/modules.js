@@ -1,14 +1,16 @@
 import { html } from 'htm/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Avatar, Button, CopyButton, Disclosure, EmptyState, FormSection, confirm } from 'fruitui/preact';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { Cell } from './logs.js';
+import { route, seed } from './router.js';
 
 /*
- * Settings › Modules (App\Misc\BrowserApp::modulesData(), App\Jmap\Types\Modules): the installed
- * modules come with the page, their new versions are asked for once it's open (Module/checkUpdates)
+ * Settings › Modules (App\Misc\BrowserApp::modulesData(), App\Jmap\Types\Modules), drawn by
+ * router.js: the installed modules (with the page, else Module/get), their new versions asked
+ * for once it's open (Module/checkUpdates)
  * and shared by the list and the module beside it. An action that changed what runs (activating,
  * deactivating, a new version) reloads the page, its reports kept for the reloaded page to show;
  * one that didn't shows them in place.
@@ -19,25 +21,11 @@ const KEPT = 'tallport.moduleReports';
 /** The modules' new versions once checked: { list: [{ id, name, version }], errors }. */
 const updates = signal(null);
 
-function pageData() {
-    const element = document.querySelector('.app-modules-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
-        return null;
-    }
-}
+/** The modules shown, and the one open beside them: { alias, answer (Module/get's) }. */
+const shown = signal(null);
 
-function modules(data) {
-    try {
-        return data ? result(byId(data.methodResponses), 'modules') : null;
-    } catch (error) {
-        return null;
-    }
-}
-
-function moduleUrl(data, id) {
-    return data.moduleUrl.replace(':alias', encodeURIComponent(id));
+function moduleUrl(id) {
+    return appConfig().urls.module.replace(':alias', encodeURIComponent(id));
 }
 
 async function call(name, args) {
@@ -55,14 +43,32 @@ function toast(message, tone = 'success') {
     }
 }
 
-/** Opened in place, as wire:navigate does; with a modifier key, where the browser opens it. */
-function go(event) {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
+/** Settings › Modules with the module open beside them (alias), or null when it isn't there or the user's. */
+async function modulesPage(alias) {
+    const config = appConfig();
+    if (!config.is_admin || !config.is_operator) {
+        return null;
     }
-    event.preventDefault();
-    const href = event.currentTarget.href;
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(href) : (window.location.href = href);
+    addLabels('modules');
+    const seeded = seed('.app-modules-data');
+    const answer = result(seeded ? byId(seeded.methodResponses) : await api([['Module/get', {}, 'modules']]), 'modules');
+    const module = alias ? answer.list.find(item => item.id === alias) : null;
+    if (alias && !module) {
+        return null;
+    }
+    shown.value = { alias, answer };
+    const levels = [{ key: 'modules', title: label('modules'), width: 'narrow', back: { href: config.urls.settings, text: label('settings') }, content: html`<${ModuleList} />` }];
+    if (module) {
+        levels.push({ key: 'module-' + module.id, title: module.name, width: 'narrow', back: { href: config.urls.modules, text: label('modules') }, content: html`<${ModuleDetails} />` });
+    }
+    return { title: module ? module.name : label('modules'), current: [config.urls.modules, module ? 'true' : 'page'], levels };
+}
+
+/** The addresses drawn here. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.modules, () => modulesPage(null));
+    route(urls.module, ({ alias }) => modulesPage(alias));
 }
 
 /** Reports kept over a reload, for the column they belong to: a module's ID, or '' for the list. */
@@ -129,7 +135,7 @@ async function upgrade(ids, where, show) {
     show(reports);
 }
 
-function Updates({ data, show }) {
+function Updates({ show }) {
     const checked = updates.value;
     if (!checked) {
         return null;
@@ -139,7 +145,7 @@ function Updates({ data, show }) {
         ${checked.list.length > 0 && html`<${Alert} tone="warning" class="modules-updates"
             actions=${html`<${ActionButton} size="small" run=${all}>${label('update_now')} (${checked.list.length})<//>`}>
             ${label('updates_available')}:
-            <ul>${checked.list.map(update => html`<li key=${update.id}><a href=${moduleUrl(data, update.id)} onClick=${go}>${update.name} (${update.version})</a></li>`)}</ul>
+            <ul>${checked.list.map(update => html`<li key=${update.id}><a href=${moduleUrl(update.id)}>${update.name} (${update.version})</a></li>`)}</ul>
         <//>`}
         ${checked.errors.map((error, index) => html`<p class="f-help module-update-error" key=${index}>${error}</p>`)}`;
 }
@@ -156,17 +162,13 @@ function BrokenLinks({ links, command }) {
 }
 
 /** Settings › Modules: what an action reported, new versions, then a row per module with its state. */
-export function ModuleList() {
-    const data = useRef(pageData()).current;
-    const [answer] = useState(() => {
-        addLabels('modules');
-        return modules(data);
-    });
-    const [shown] = useState(() => kept(''));
-    const [reports, setReports] = useState(shown && shown.reports);
+function ModuleList() {
+    const { alias, answer } = shown.value;
+    const [stored] = useState(() => kept(''));
+    const [reports, setReports] = useState(stored && stored.reports);
     useEffect(() => {
-        if (shown && shown.message) {
-            toast(shown.message);
+        if (stored && stored.message) {
+            toast(stored.message);
         }
         if (answer && answer.list.length && !updates.value) {
             call('Module/checkUpdates', {}).then(checked => {
@@ -174,17 +176,14 @@ export function ModuleList() {
             });
         }
     }, []);
-    if (!answer) {
-        return html`<${Alert} tone="danger">${label('error')}<//>`;
-    }
     return html`
         ${(reports || []).map((report, index) => html`<${Report} report=${report} named=${true} key=${index} />`)}
         ${!answer.list.length ? html`<${EmptyState} title=${label('no_modules')} />` : html`
-            <${Updates} data=${data} show=${setReports} />
+            <${Updates} show=${setReports} />
             ${answer.brokenLinks.length > 0 && html`<${BrokenLinks} links=${answer.brokenLinks} command=${answer.installCommand} />`}
             <${FormSection} title=${label('installed_modules')} level=${3}>
-                ${answer.list.map(module => html`<a key=${module.id} class="f-form-row f-form-row--link" href=${moduleUrl(data, module.id)} onClick=${go}
-                    aria-current=${module.id === data.alias ? 'page' : undefined}>
+                ${answer.list.map(module => html`<a key=${module.id} class="f-form-row f-form-row--link" href=${moduleUrl(module.id)}
+                    aria-current=${module.id === alias ? 'page' : undefined}>
                     <span class="users-row__person">
                         <${Avatar} src=${module.img} class="module-row__img" />
                         <span class="users-row__name"><span>${module.name}</span><small class="f-help">${label('version')} ${module.version}</small></span>
@@ -195,16 +194,12 @@ export function ModuleList() {
 }
 
 /** A module beside the list: what it is and needs, its new version, activating, deactivating, deleting. */
-export function ModuleDetails() {
-    const data = useRef(pageData()).current;
-    const [answer] = useState(() => {
-        addLabels('modules');
-        return modules(data);
-    });
-    const module = answer && answer.list.find(item => item.id === data.alias);
+function ModuleDetails() {
+    const { alias, answer } = shown.value;
+    const module = answer.list.find(item => item.id === alias);
     const [reports, setReports] = useState(() => {
-        const shown = kept(data ? data.alias : null);
-        return shown && shown.reports;
+        const stored = kept(alias);
+        return stored && stored.reports;
     });
     if (!module) {
         return null;
@@ -230,7 +225,7 @@ export function ModuleDetails() {
         const answer = await call('Module/set', { destroy: [module.id] });
         if (answer && answer.destroyed && answer.destroyed.includes(module.id)) {
             keep('', null, label('module_deleted'));
-            return reload(data.url);
+            return reload(appConfig().urls.modules);
         }
         if (answer) {
             toast(answer.notDestroyed[module.id].description, 'danger');

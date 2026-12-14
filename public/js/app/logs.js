@@ -1,28 +1,25 @@
 import { html } from 'htm/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { Badge, Button, DescriptionList, Dialog, EmptyState, Pagination, Search, Select, Table, Alert, confirm } from 'fruitui/preact';
+import { useEffect, useState } from 'preact/hooks';
+import { signal } from '@preact/signals';
+import { Badge, Button, DescriptionList, Dialog, EmptyState, FormSection, Pagination, Search, Select, Table, Alert, confirm } from 'fruitui/preact';
 import { Icon } from './icons.js';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
+import { route, seed } from './router.js';
 
 /*
- * A log (Manage › Logs, App\Misc\BrowserApp::logData()): its first page comes with the page;
- * a filter or another page asks Log/query again. The address keeps the filter and page (as the
- * old forms named them), so Back and reloading show the same entries. Clear Log… and the log
- * files' Delete go through Log/clear.
+ * Manage › Logs and a log beside them (App\Misc\BrowserApp::logData(), drawn by router.js): the
+ * logs (Log/get) and the log's page for the address (Log/query), the first with the page. A filter
+ * or another page asks Log/query again; the address keeps them (as the old forms named them), so
+ * Back and reloading show the same entries. Clear Log… and the log files' Delete go through
+ * Log/clear.
  */
 
 /** The filter's address names. */
 const PARAMS = { feature: 'feature', outcome: 'outcome', model: 'model', mailboxId: 'mailbox_id', level: 'level', search: 'q', file: 'file', threadId: 'thread_id' };
 
-function pageData() {
-    const element = document.querySelector('.app-log-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
-        return null;
-    }
-}
+/** The log Manage › Logs opens with (SecureController::logs()). */
+const FIRST_LOG = 'out_emails';
 
 function address(filter, page) {
     const params = new URLSearchParams();
@@ -38,18 +35,86 @@ function address(filter, page) {
     return window.location.pathname + (query ? '?' + query : '');
 }
 
-function fromAddress() {
-    const params = new URLSearchParams(window.location.search);
+/** The filter an address asks for (its query's params). */
+function filterOf(params) {
     const filter = {};
     for (const [key, name] of Object.entries(PARAMS)) {
-        if (params.get(name)) {
-            filter[key] = params.get(name);
+        if (typeof params[name] === 'string' && params[name] !== '') {
+            filter[key] = params[name];
         }
     }
-    return { filter, page: Math.max(1, parseInt(params.get('page'), 10) || 1) };
+    return filter;
 }
 
 const given = filter => Object.fromEntries(Object.entries(filter).filter(([, value]) => value));
+
+/** The logs and the log shown: { name, logs (Log/get's), log (Log/query's), wanted (a filter being asked for), busy }. */
+const shown = signal(null);
+/** Entries on a page of each log, as Log/get gave them. */
+const limits = {};
+/** The latest ask for a log's page: an older answer is dropped. */
+let asked = 0;
+
+const logUrl = name => appConfig().urls.log.replace(':name', encodeURIComponent(name));
+
+function remember(logs) {
+    logs.list.forEach(item => {
+        limits[item.id] = item.limit;
+    });
+}
+
+/** Manage › Logs with a log beside them (name; params: the address's filter and page), or null when it isn't the user's. */
+async function logPage(name, params) {
+    const config = appConfig();
+    if (!config.is_admin || (name === 'app' && !config.is_operator)) {
+        return null;
+    }
+    addLabels('logs');
+    ++asked;
+    const seeded = seed('.app-log-data');
+    let answers;
+    if (seeded) {
+        answers = byId(seeded.methodResponses);
+    } else {
+        const page = Math.max(1, parseInt(params.page, 10) || 1);
+        if (page > 1 && !limits[name]) {
+            remember(result(await api([['Log/get', {}, 'logs']]), 'logs'));
+        }
+        answers = await api([
+            ['Log/get', {}, 'logs'],
+            ['Log/query', { name, filter: filterOf(params), position: (page - 1) * (limits[name] || 0) }, 'log'],
+        ]);
+    }
+    const logs = result(answers, 'logs');
+    const log = result(answers, 'log');
+    remember(logs);
+    shown.value = { name, logs: logs.list, log, wanted: null, busy: false };
+    return {
+        title: label('logs'),
+        fullTitle: label('logs') + ' - ' + log.title,
+        current: [config.urls.logs, 'true'],
+        levels: [
+            { key: 'logs', title: label('logs'), width: 'narrow', back: { href: config.urls.settings, text: label('settings') }, content: html`<${LogList} />` },
+            { key: 'log-' + name, title: log.title, width: 'wide', back: { href: config.urls.logs, text: label('logs') }, content: html`<${LogView} />` },
+        ],
+    };
+}
+
+/** The addresses drawn here. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.logs, params => logPage(FIRST_LOG, params));
+    route(urls.log, params => logPage(params.name, params), ({ name }) => /^[a-z0-9_]{1,64}$/.test(name));
+}
+
+/** The logs, the open one current. */
+function LogList() {
+    const { name, logs } = shown.value;
+    return html`<${FormSection} aria-label=${label('logs')}>
+        ${logs.map(item => html`<a key=${item.id} class="f-form-row f-form-row--link" href=${logUrl(item.id)}
+            aria-current=${item.id === name ? 'page' : undefined}><span>${item.title}</span></a>`)}
+    <//>`;
+}
 
 /** A cell: a text, or parts (a link, muted text, a badge, a block of text). */
 export function Cell({ cell }) {
@@ -130,70 +195,38 @@ function Bar({ log, filter, change, clear }) {
     </form>`;
 }
 
-export function Log() {
-    const data = useRef(pageData()).current;
-    const [state, setState] = useState(() => {
-        addLabels('logs');
-        let first = null;
-        try {
-            first = data ? result(byId(data.methodResponses), 'log') : null;
-        } catch (error) {
-            first = null;
-        }
-        return { log: first, filter: first ? given(first.filter || {}) : {} };
-    });
-    const [busy, setBusy] = useState(false);
+/** A log: its filters, its entries a page at a time, and its file's actions (App Logs). */
+function LogView() {
+    const { name, log, wanted, busy } = shown.value;
     const [details, setDetails] = useState(null);
-    const asked = useRef(0);
+    const filter = wanted || given(log.filter || {});
 
     /** The log's page for this filter; the address follows (push: a new entry). */
-    async function load(filter, page, push) {
-        const ask = ++asked.current;
+    async function load(next, page, push) {
+        const ask = ++asked;
         if (push) {
-            history.pushState(null, '', address(filter, page));
+            history.pushState({ tallport_route: true }, '', address(next, page));
         }
-        setState(was => ({ ...was, filter }));
-        setBusy(true);
+        const path = window.location.pathname;
+        shown.value = { ...shown.value, wanted: next, busy: true };
         try {
-            const limit = state.log ? state.log.limit : 20;
-            const answer = await api([['Log/query', { name: data.name, filter: given(filter), position: (page - 1) * limit }, 'log']]);
-            if (ask !== asked.current) {
+            const answer = await api([['Log/query', { name, filter: given(next), position: (page - 1) * log.limit }, 'log']]);
+            if (ask !== asked) {
                 return;
             }
-            const log = result(answer, 'log');
-            const applied = given(log.filter || {});
-            setState({ log, filter: applied });
-            history.replaceState(history.state, '', address(applied, log.position / log.limit + 1));
+            const got = result(answer, 'log');
+            shown.value = { ...shown.value, log: got, wanted: null, busy: false };
+            if (window.location.pathname === path) {
+                history.replaceState(history.state, '', address(given(got.filter || {}), got.position / got.limit + 1));
+            }
         } catch (error) {
-            if (ask === asked.current) {
+            if (ask === asked) {
+                shown.value = { ...shown.value, wanted: null, busy: false };
                 window.Tallport.toast(label('error'), 'danger');
             }
-        } finally {
-            if (ask === asked.current) {
-                setBusy(false);
-            }
         }
     }
 
-    useEffect(() => {
-        if (!data) {
-            return undefined;
-        }
-        const back = () => {
-            const wanted = fromAddress();
-            load(wanted.filter, wanted.page, false);
-        };
-        window.addEventListener('popstate', back);
-        return () => window.removeEventListener('popstate', back);
-    }, []);
-
-    if (!data) {
-        return null;
-    }
-    const { log, filter } = state;
-    if (!log) {
-        return html`<${EmptyState} icon=${html`<${Icon} name="file-text" />`}>${label('log_empty')}<//>`;
-    }
     const page = log.position / log.limit + 1;
     // A filter changed: its first page; another file: its own levels.
     const change = values => load({ ...filter, ...values, ...(values.file ? { level: '' } : {}) }, 1, true);
@@ -205,13 +238,13 @@ export function Log() {
     const clearLog = async () => {
         const ok = await confirm({ title: label('clear_title', { log: log.title }), message: label('clear_message'), confirm: label('clear_button'), tone: 'danger' });
         if (ok) {
-            await clearing({ name: data.name }, filter);
+            await clearing({ name }, filter);
         }
     };
     const deleteFile = async all => {
         const ok = await confirm({ title: label(all ? 'delete_files' : 'delete_log_file'), confirm: label(all ? 'delete_all' : 'delete'), tone: 'danger' });
         if (ok) {
-            await clearing(all ? { name: data.name, all: true } : { name: data.name, file: log.file.name }, { ...filter, file: '', level: '' });
+            await clearing(all ? { name, all: true } : { name, file: log.file.name }, { ...filter, file: '', level: '' });
         }
     };
     async function clearing(args, then) {
@@ -236,7 +269,7 @@ export function Log() {
                     : html`<${EmptyState} icon=${html`<${Icon} name="file-text" />`}>${label('log_empty')}<//>`}
         </div>
         ${log.file && html`<div class="f-row logs-file-actions">
-            <a class="f-button f-button--small" href=${log.file.download}><${Icon} name="download" /> ${label('download')}</a>
+            <a class="f-button f-button--small" href=${log.file.download} download><${Icon} name="download" /> ${label('download')}</a>
             <span class="f-toolbar__spacer"></span>
             <${Button} variant="ghost" size="small" onClick=${() => deleteFile(false)}>${label('delete')}<//>
             ${log.file.others && html`<${Button} variant="danger" size="small" onClick=${() => deleteFile(true)}>${label('delete_all')}<//>`}
