@@ -3,32 +3,25 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, EmptyState, Field, FormSection, ItemLink, ItemList, Search, Select, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
 import { api, byId, ref, result } from './api.js';
+import { route, seed } from './router.js';
 import { Icon } from './icons.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown } from './mailboxmessages.js';
 import { described, go, navigate, toast, why } from './mailboxsettings.js';
 
 /*
- * The knowledge base (App\Misc\BrowserApp::kbData(), KbArticle/*): the articles, found as you type
- * (the address keeps the search, q, beside the category the list beside it chose); an article; an
- * article written or changed, saved with its button. What a page shows first comes with it.
+ * The knowledge base (App\Misc\BrowserApp::kbData(), KbArticle/*), drawn by router.js (routes()):
+ * the articles, found as you type (the address keeps the search, q, beside the category its tab
+ * chose); an article; an article written or changed, saved with its button. The first page shown
+ * comes with its data; the others ask for theirs.
  */
 
 const LIST_PROPERTIES = ['title', 'category', 'mailboxName', 'updatedAt'];
 
-function pageData() {
-    const element = document.querySelector('.app-kb-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
-        return null;
-    }
-}
-
-/** A response brought with the page, or null. */
+/** A page's answer, or null. */
 function brought(data, id) {
     try {
-        return result(byId(data.methodResponses), id);
+        return result(data.answers, id);
     } catch (error) {
         return null;
     }
@@ -42,19 +35,65 @@ function day(date) {
     return date ? new Intl.DateTimeFormat(config.locale, { timeZone: config.timezone, month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Date.parse(date))) : '';
 }
 
-export function KnowledgeBase() {
-    const data = useRef(null);
-    if (data.current === null) {
-        data.current = pageData() || false;
-        addLabels('kb');
+/** What a page asks for (as App\Misc\BrowserApp::kbData() brings it): the articles found, or one. */
+function calls(data) {
+    if (data.page !== 'index') {
+        return [['KbArticle/get', { ids: data.id ? [data.id] : [] }, 'article']];
     }
-    if (!data.current) {
+    const filter = { ...(data.q ? { text: data.q } : {}), ...(data.category ? { category: data.category === '-' ? null : data.category } : {}) };
+    return [
+        ['KbArticle/query', { filter }, 'query'],
+        ['KbArticle/get', { '#ids': ref('query', 'KbArticle/query', '/ids'), properties: LIST_PROPERTIES }, 'articles'],
+    ];
+}
+
+/**
+ * A knowledge base page (index, article, new or edit) for its address: its title, the categories
+ * as tabs, New Article or Edit when the user may. Null (the server's page) for one not found or
+ * not theirs to write.
+ */
+async function kbPage(page, params) {
+    addLabels('kb');
+    const data = {
+        page,
+        id: params.id || null,
+        q: page === 'index' ? (params.q || '').trim() : '',
+        category: page === 'index' || page === 'new' ? params.category || '' : '',
+    };
+    const seeded = seed('.app-kb-data');
+    data.answers = seeded && ['page', 'id', 'q', 'category'].every(key => seeded[key] === data[key])
+        ? byId(seeded.methodResponses) : await api(calls(data));
+    const answer = brought(data, page === 'index' ? 'articles' : 'article');
+    const article = answer && ['article', 'edit'].includes(page) ? answer.list[0] || null : null;
+    if (!answer || (['article', 'edit'].includes(page) && !article) || (['new', 'edit'].includes(page) && !answer.choices.canManage)
+        || (page === 'edit' && !article.canEdit)) {
         return null;
     }
-    const page = data.current.page;
-    return page === 'index' ? html`<${Articles} data=${data.current} />`
-        : page === 'article' ? html`<${Article} data=${data.current} />`
-            : html`<${ArticleForm} data=${data.current} />`;
+    const urls = appConfig().urls;
+    const current = page === 'index' ? data.category : article ? article.category || '' : null;
+    const tabs = [{ href: urls.kb, text: label('all_articles'), current: page === 'index' && current === '' }]
+        .concat(answer.choices.categories.map(name => ({ href: urls.kb + '?' + new URLSearchParams({ category: name }), text: name, current: name === current })));
+    const actions = page === 'index' && answer.choices.canManage
+        ? html`<a class="f-button" href=${urls.kb_new + (data.category && data.category !== '-' ? '?' + new URLSearchParams({ category: data.category }) : '')}>${label('new_article')}</a>`
+        : page === 'article' && article.canEdit ? html`<a class="f-button" href=${address(urls.kb_edit, article.id)}>${label('edit')}</a>` : null;
+    const Page = page === 'index' ? Articles : page === 'article' ? Article : ArticleForm;
+    return {
+        title: page === 'index' ? label('knowledge_base') : page === 'new' ? label('new_article') : article.title,
+        pane: {
+            key: ['kb', page, data.id, data.category, data.q].join(':'), title: label('knowledge_base'), width: 'medium', tabs, tabsLabel: label('knowledge_base'), actions,
+            content: html`<div class="page-content kb"><${Page} data=${data} /></div>`,
+        },
+    };
+}
+
+/** The addresses drawn here: the knowledge base's pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    const place = () => 'kb';
+    route(urls.kb, params => kbPage('index', params), null, place);
+    route(urls.kb_new, params => kbPage('new', params), null, place);
+    route(urls.kb_article, params => kbPage('article', params), null, place);
+    route(urls.kb_edit, params => kbPage('edit', params), null, place);
 }
 
 /** The articles (of the category chosen beside them), by category, found again as the search changes. */
@@ -96,15 +135,7 @@ function Articles({ data }) {
             }
         }
     };
-    useEffect(() => {
-        // Back to a search changed after the page came: that one.
-        const wanted = new URLSearchParams(window.location.search).get('q') || '';
-        if (wanted !== data.q) {
-            setSearch(wanted);
-            find(wanted);
-        }
-        return () => clearTimeout(timer.current);
-    }, []);
+    useEffect(() => () => clearTimeout(timer.current), []);
 
     if (!found) {
         return null;
@@ -140,7 +171,7 @@ function Articles({ data }) {
                     ${!data.category && html`<h2 class="f-title-3 kb-group__title">${group.key || label('no_category')}</h2>`}
                     <${ItemList}>
                         ${group.articles.map(article => html`<li key=${article.id}>
-                            <${ItemLink} href=${address(data.urls.article, article.id)} onClick=${go} title=${article.title}
+                            <${ItemLink} href=${address(appConfig().urls.kb_article, article.id)} onClick=${go} title=${article.title}
                                 trailing=${day(article.updatedAt)} subtitle=${article.mailboxName || label('all_mailboxes')} />
                         </li>`)}
                     <//>
@@ -188,7 +219,8 @@ function ArticleForm({ data }) {
     if (!choices || (data.page === 'edit' && !current)) {
         return null;
     }
-    const back = current ? address(data.urls.article, current.id) : data.urls.index;
+    const urls = appConfig().urls;
+    const back = current ? address(urls.kb_article, current.id) : urls.kb;
     const bodyId = 'kb_body';
     const toMarkdown = () => {
         const value = switchToMarkdown(bodyId);
@@ -221,7 +253,7 @@ function ArticleForm({ data }) {
         setBusy(null);
         setErrors(refused && refused.messages ? refused.messages : {});
         if (!refused) {
-            navigate(address(data.urls.article, id), label('article_saved'));
+            navigate(address(urls.kb_article, id), label('article_saved'));
             return;
         }
         const field = refused.messages && Object.keys(FIELDS).find(name => refused.messages[name]);
@@ -246,7 +278,7 @@ function ArticleForm({ data }) {
             toast(label('error_occurred'), 'danger');
             return;
         }
-        navigate(data.urls.index, label('article_deleted'));
+        navigate(urls.kb, label('article_deleted'));
     };
 
     const field = (name, id, text, control, description = null) => html`<${Field} label=${text} for=${id} layout="row" description=${description} error=${errors[name] || null}>

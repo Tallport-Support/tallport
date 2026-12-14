@@ -180,6 +180,10 @@ class BrowserApp
                 'workflow'               => route('workflows.update', ['id' => ':workflow']),
                 'report_conversations'   => route('reports.conversations'),
                 'report_productivity'    => route('reports.productivity'),
+                'kb'                     => route('kb'),
+                'kb_new'                 => route('kb.create'),
+                'kb_article'             => route('kb.article', ['id' => ':id']),
+                'kb_edit'                => route('kb.edit', ['id' => ':id']),
                 'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
@@ -764,7 +768,7 @@ class BrowserApp
         ],
         // The knowledge base (js/app/kb.js).
         'kb' => [
-            'knowledge_base' => 'Knowledge Base', 'kb_search' => 'Search', 'no_articles' => 'No articles found.',
+            'knowledge_base' => 'Knowledge Base', 'all_articles' => 'All Articles', 'edit' => 'Edit', 'kb_search' => 'Search', 'no_articles' => 'No articles found.',
             'kb_empty' => 'Articles for your team: how things work, answers to common questions. Insert them in replies from the editor; the AI drafts replies with them.',
             'no_category' => 'No category', 'all_mailboxes' => 'All Mailboxes', 'updated_by' => 'Updated :date by :person',
             'new_article' => 'New Article', 'article_title' => 'Title', 'category' => 'Category', 'category_pick' => 'Pick one or type a new one.',
@@ -1124,11 +1128,6 @@ class BrowserApp
             'id'              => $id ? (string) $id : null,
             'q'               => $q,
             'category'        => $category,
-            'urls'            => [
-                'index'   => route('kb'),
-                'article' => route('kb.article', ['id' => ':id']),
-                'edit'    => route('kb.edit', ['id' => ':id']),
-            ],
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

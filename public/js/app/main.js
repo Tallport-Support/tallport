@@ -33,7 +33,7 @@ import * as mailboxAi from './mailboxai.js';
 import * as savedReplies from './savedreplies.js';
 import * as workflows from './workflows.js';
 import * as appSettings from './appsettings.js';
-import { KnowledgeBase } from './kb.js';
+import * as kb from './kb.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
@@ -208,7 +208,6 @@ function mountAll() {
     mountPart('[data-app-team-room]', TeamRoom, false);
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
-    mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 
 // The pages drawn here (router.js), by area.
@@ -228,6 +227,7 @@ if (appConfig()) {
     savedReplies.routes();
     workflows.routes();
     reports.routes();
+    kb.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

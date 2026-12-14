@@ -34,9 +34,8 @@ let passing = false;
  * window's, else the title's), then for Settings current: [the sidebar row's address, 'page' or
  * 'true'] and levels: [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text },
  * actions, content }], or for a page (beside a list): pane: { key, title, width, back, navClass,
- * tabs: [{ href, text, current }] with tabsLabel, listFirst (the list shows first in a narrow
- * window), content } }. params has the address's parts
- * and its query; where(params), when given, says which addresses of the pattern are drawn here (the
+ * actions, tabs: [{ href, text, current }] with tabsLabel, listFirst (the list shows first in a
+ * narrow window), content } }. params has the address's parts and its query; where(params), when given, says which addresses of the pattern are drawn here (the
  * others are the server's); place(params) where it's drawn (one of root()'s data-app-routes; none:
  * Settings'), as only a page of the same place opens in place of another.
  */
@@ -198,12 +197,13 @@ function Level({ level, titleId }) {
         <div class="f-pane__scroll"><div class=${'f-page' + width}><div class="f-page__body">${level.content}</div></div></div>`;
 }
 
-/** A page (x-page-nav's markup): its way back, title and tabs above its content. */
+/** A page (x-page-nav's markup): its way back, title, actions and tabs above its content. */
 function Pane({ pane }) {
     return html`<div class="f-page__nav"><div class=${'fruit-ui page-nav' + (pane.navClass ? ' ' + pane.navClass : '')}>
             <div class="page-nav__header">
                 ${pane.back && html`<div class="page-nav__back"><a class="f-button f-button--ghost f-back" href=${pane.back.href}>${BACK_ICON}<span>${pane.back.text}</span></a></div>`}
                 <div class="page-nav__title"><h1 class="app-pane-title" tabindex="-1">${pane.title}</h1></div>
+                ${pane.actions && html`<div class="page-nav__actions">${pane.actions}</div>`}
             </div>
             ${pane.tabs && html`<nav class="f-section-nav" aria-label=${pane.tabsLabel || pane.title}>
                 ${pane.tabs.map(tab => html`<a key=${tab.href} href=${tab.href} aria-current=${tab.current ? 'page' : undefined}>${tab.text}</a>`)}

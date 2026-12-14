@@ -4,12 +4,16 @@
 
 @section('main_class', 'fruit-ui')
 
+@section('page_width', 'medium')
+
+{{-- The knowledge base's pages open in place of one another (js/app/router.js). --}}
+@section('app_routes', 'kb')
+
 @section('sidebar')
     @include('kb/sidebar_menu', ['kb_action' => $can_manage ? ['url' => route('kb.create', $category !== '' && $category != '-' ? ['category' => $category] : []), 'label' => __('New Article')] : null])
 @endsection
 
 {{-- The articles, found as you type: drawn in the browser (js/app/kb.js), the first ones brought with the page. --}}
 @section('content')
-    <div class="page-content kb" data-app-kb></div>
     <script type="application/json" class="app-kb-data">{!! json_encode($kb, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

@@ -49,7 +49,11 @@ class KnowledgeBaseTest extends FeatureTestCase
     {
         $page = $this->kbPage($this->actingAs($this->admin)->get(route('kb')));
         $this->assertSame([[], true, true], [$page['articles']['list'], $page['articles']['choices']['canManage'], $page['articles']['choices']['allMailboxes']]);
-        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false);
+        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false)->assertSee('data-app-routes="kb"', false);
+        // Its pages open in place of one another (js/app/kb.js).
+        $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
+        $this->assertSame([route('kb'), route('kb.create'), route('kb.article', ['id' => 7]), route('kb.edit', ['id' => 7])],
+            [$urls['kb'], $urls['kb_new'], str_replace(':id', '7', $urls['kb_article']), str_replace(':id', '7', $urls['kb_edit'])]);
         $page = $this->kbPage($this->get(route('kb.create', ['category' => 'Billing'])));
         $this->assertSame(['new', 'Billing', ['Sales', 'Support']], [$page['page'], $page['category'], array_column($page['article']['choices']['mailboxes'], 'name')]);
 
