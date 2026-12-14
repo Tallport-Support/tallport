@@ -60,7 +60,8 @@ class SavedRepliesTest extends FeatureTestCase
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id])));
         $this->assertSame(['list', []], [$page['savedReplyPage'], $page['savedReplies']['list']]);
         $this->assertSame('New Saved Reply', $this->words('mailboxes')['new_saved_reply']);
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-saved-reply', false);
+        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-routes="mailbox:'.$this->mailbox->id.' ', false)
+            ->assertSee('<title>New Saved Reply - ', false);
 
         $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => ' Shipping ', 'text' => '<p>Shipping</p>']));
         $category = SavedReply::where('name', 'Shipping')->first();
@@ -98,6 +99,11 @@ class SavedRepliesTest extends FeatureTestCase
         $this->assertSame([['Shipping', 0, true], ['Where is my order', 1, false]], array_map(fn ($row) => [$row['name'], $row['depth'], $row['isCategory']], $page['savedReplies']['list']));
         $this->assertArrayNotHasKey('text', $page['savedReplies']['list'][0]);
         $this->assertNotEmpty($page['savedReplyChoices']['editorVars']);
+        // Drawn in the browser at the same addresses (js/app/savedreplies.js).
+        $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
+        $slug = $this->mailbox->getSlug();
+        $this->assertSame(route('mailboxes.saved_replies.edit', ['id' => $slug, 'saved_reply_id' => $reply->id]), str_replace([':id', ':reply'], [$slug, $reply->id], $urls['mailbox_saved_reply']));
+        $this->assertSame(route('mailboxes.saved_replies.create', ['id' => $slug]), str_replace(':id', $slug, $urls['mailbox_saved_reply_new']));
         $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => 999999]))->assertNotFound();
 
         // Order of a level.

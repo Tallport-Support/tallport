@@ -7,6 +7,7 @@ use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
 use App\Mailbox;
+use App\Misc\EditorVars;
 use App\Misc\Markdown;
 use App\User;
 use App\Workflow;
@@ -24,7 +25,8 @@ use Illuminate\Support\Facades\Validator;
  * rows: {type, operator, value}) and actions (groups of one row; an email's value an object), and
  * on how many conversations it ran (ranOn). set creates, changes and deletes them; one saved on
  * and for existing conversations runs on those in the background. sort puts them in a new order.
- * run runs a manual one on a conversation, for whoever sees it.
+ * run runs a manual one on a conversation, for whoever sees it. A mailbox's /get says how many of
+ * all mailboxes' run before them (globalCount); editor gives what the editor offers.
  */
 class Workflows extends Type
 {
@@ -53,7 +55,28 @@ class Workflows extends Type
             $objects[$workflow->id] = $this->object($workflow, (int) ($counts[$workflow->id] ?? 0));
         }
 
-        return $this->found($objects, $ids, $properties, $this->state($mailbox));
+        // All mailboxes' run first.
+        $global_count = $mailbox ? Workflow::whereNull('mailbox_id')->where('active', true)->count() : 0;
+
+        return $this->found($objects, $ids, $properties, $this->state($mailbox)) + ['globalCount' => $global_count];
+    }
+
+    /**
+     * What the editor offers for a mailbox's workflows (mailboxId; null: all mailboxes'): the
+     * conditions and actions there are, and the variables of its emails.
+     */
+    public function editor(array $arguments)
+    {
+        $mailbox = $this->mailbox($arguments);
+        $mailbox_id = $mailbox ? $mailbox->id : null;
+
+        return [
+            'accountId'  => Session::ACCOUNT_ID,
+            'mailboxId'  => $mailbox ? (string) $mailbox->id : null,
+            'conditions' => self::editorConfig(Conditions::config($mailbox_id)),
+            'actions'    => self::editorConfig(Actions::config($mailbox_id)),
+            'editorVars' => EditorVars::menu(),
+        ];
     }
 
     public function set(array $arguments)

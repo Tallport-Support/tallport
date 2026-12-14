@@ -2,29 +2,30 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Attachment, Badge, Button, EmptyState, Field, FormSection, Menu, MenuItem, Select, Spinner, confirm } from 'fruitui/preact';
-import { label } from './config.js';
+import { appConfig, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
 import { Icon } from './icons.js';
 import { editorMessages, size, useEditorModule } from './composer.js';
 import { switchToMarkdown, varsMenu } from './mailboxmessages.js';
-import { described, go, loadSettings, navigate, settings, toast, why } from './mailboxsettings.js';
+import { described, go, loadSettings, mailboxRoute, navigate, settings, toast, why } from './mailboxsettings.js';
 import { useOrder } from './order.js';
 
 /*
- * A mailbox's Saved Replies (App\Misc\BrowserApp::mailboxSettingsData(): which page as
- * savedReplyPage, the list as 'savedReplies', the one open as 'savedReply', the editor's choices
- * as savedReplyChoices), with SavedReply/*. The list is put in order by dragging a row by its
+ * A mailbox's Saved Replies (which page as savedReplyPage, the list as 'savedReplies' with what a
+ * saved reply's page offers, the one open as 'savedReply'), drawn by router.js (routes()), with
+ * SavedReply/*. The list is put in order by dragging a row by its
  * handle, or with Move Up and Move Down in its menu, within its level; a saved reply is saved with
  * its button, its files uploaded as they're attached.
  */
 
-/** The page's: the mailbox's saved replies (SavedReply/get, no texts), the one open (all of it). */
+/** The page's: the mailbox's saved replies (SavedReply/get, no texts), the one open (all of it), what its page offers. */
 const savedReplies = signal(null);
 const savedReply = signal(null);
+let choices = null;
 let loadedFrom = null;
 
 function load() {
-    const data = loadSettings();
+    const data = loadSettings('mailboxes.saved_replies');
     if (data && data !== loadedFrom) {
         loadedFrom = data;
         const responses = byId(data.methodResponses);
@@ -37,6 +38,7 @@ function load() {
         };
         savedReplies.value = list('savedReplies');
         savedReply.value = (list('savedReply') || [])[0] || null;
+        choices = savedReplies.value ? result(responses, 'savedReplies').choices : null;
     }
     return data;
 }
@@ -51,10 +53,38 @@ const newUrl = () => listUrl() + '/new';
 
 const LIST_PROPERTIES = ['name', 'parentId', 'depth', 'isCategory', 'isGlobal', 'isDefault', 'files'];
 
+/** The list, a new saved reply or one (id), as mailboxPage() opens it: one there is. */
+function savedRepliesPage(kind, id = null) {
+    return {
+        current: 'mailboxes.saved_replies',
+        key: 'saved_replies:' + kind + ':' + id,
+        data: { savedReplyPage: kind, savedReplyId: id },
+        calls: mailbox => [
+            ['SavedReply/get', { mailboxId: mailbox, properties: LIST_PROPERTIES }, 'savedReplies'],
+            ...(id ? [['SavedReply/get', { mailboxId: mailbox, ids: [id] }, 'savedReply']] : []),
+        ],
+        allowed: () => {
+            load();
+            return Boolean(savedReplies.value && (kind !== 'edit' || savedReply.value));
+        },
+        fullTitle: (mailbox, item) => ({ list: item.label, new: label('new_saved_reply') }[kind] ?? savedReply.value.name) + ' - ' + mailbox.name,
+        content: () => html`<div class="mailbox-settings-host"><${kind === 'list' ? MailboxSavedReplies : MailboxSavedReply} /></div>`,
+    };
+}
+
+/** The addresses drawn here: the list, a new saved reply and one, in place of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_saved_replies, savedRepliesPage('list'));
+    mailboxRoute(urls.mailbox_saved_reply_new, savedRepliesPage('new'));
+    mailboxRoute(urls.mailbox_saved_reply, ({ reply }) => savedRepliesPage('edit', reply), () => false, ({ reply }) => /^\d+$/.test(reply));
+}
+
 /** Saved Replies: the list, in order, those under a category after it. */
-export function MailboxSavedReplies() {
+function MailboxSavedReplies() {
     const data = load();
-    return data && savedReplies.value ? html`<${SavedRepliesList} mailboxId=${data.mailboxId} />` : null;
+    // The list's own (a saved reply's page shares its place in the mailbox's pages).
+    return data && data.savedReplyPage === 'list' && savedReplies.value ? html`<${SavedRepliesList} mailboxId=${data.mailboxId} />` : null;
 }
 
 function SavedRepliesList({ mailboxId }) {
@@ -109,13 +139,13 @@ function SavedRepliesList({ mailboxId }) {
 }
 
 /** A saved reply, or a new one: saved with its button, then the list. */
-export function MailboxSavedReply() {
+function MailboxSavedReply() {
     const data = load();
-    if (!data || !savedReplies.value || (data.savedReplyPage === 'edit' && !savedReply.value)) {
+    if (!data || data.savedReplyPage === 'list' || !savedReplies.value || (data.savedReplyPage === 'edit' && !savedReply.value)) {
         return null;
     }
     return html`<${SavedReplyForm} key=${savedReply.value ? savedReply.value.id : 'new'} mailboxId=${data.mailboxId}
-        current=${data.savedReplyPage === 'edit' ? savedReply.value : null} choices=${data.savedReplyChoices} />`;
+        current=${data.savedReplyPage === 'edit' ? savedReply.value : null} choices=${choices} />`;
 }
 
 let fileKey = 0;

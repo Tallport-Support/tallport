@@ -250,6 +250,7 @@ class MailboxesTest extends FeatureTestCase
         $routed = [
             'General' => 'mailbox_general', 'Permissions' => 'mailbox_permissions', 'Website Chat' => 'mailbox_web_chat', 'Telegram' => 'mailbox_telegram', 'Matrix' => 'mailbox_matrix',
             'Nostr' => 'mailbox_nostr', 'Greeting' => 'mailbox_greeting', 'Auto Reply' => 'mailbox_auto_reply', 'AI' => 'mailbox_ai', 'Documentation' => 'mailbox_documentation',
+            'Workflows' => 'mailbox_workflows', 'Saved Replies' => 'mailbox_saved_replies',
         ];
         foreach ($routed as $label => $name) {
             $this->assertSame($pages[$label]['url'], str_replace(':id', 'support', $urls[$name]), $label);

@@ -7,5 +7,4 @@
 {{-- A mailbox's saved replies, in their order (dragged, or moved up and down), a category's under
      it; drawn in the browser (js/app/savedreplies.js). --}}
 @section('content')
-    <div class="mailbox-settings-host" data-app-saved-replies></div>
 @endsection

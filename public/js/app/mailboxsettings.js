@@ -108,7 +108,7 @@ async function listPage(params) {
  * another of the same mailbox's: page.current (its ID in the list of its pages), its own
  * MailboxSettings properties and other calls (calls(id)), what else its page's data says (data),
  * whether the user may open it (allowed(), once its answers are in), its width (narrow unless it
- * says), full title (fullTitle(mailbox, its row)) and content. Its settings as the page came with them, else asked for. One the
+ * says), full title (fullTitle(mailbox, its row)), key (its own: page.current) and content. Its settings as the page came with them, else asked for. One the
  * user may not open is the server's.
  */
 export async function mailboxPage(slug, page, listFirst = false) {
@@ -144,7 +144,7 @@ export async function mailboxPage(slug, page, listFirst = false) {
         title: item.label + ' - ' + mailbox.name,
         fullTitle: page.fullTitle ? page.fullTitle(mailbox, item) : null,
         pane: {
-            key: page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, content: page.content(),
+            key: page.key || page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, content: page.content(),
             back: { href: url('settings', mailbox), text: label('settings') },
         },
     };
@@ -152,10 +152,12 @@ export async function mailboxPage(slug, page, listFirst = false) {
 
 /**
  * A page of a mailbox's settings at an address (':id': the mailbox's ID or short name), drawn in
- * place of the same mailbox's pages (mailboxes/layout_page), the list first where listFirst() says.
+ * place of the same mailbox's pages (mailboxes/layout_page), the list first where listFirst() says:
+ * page, or page(params) for an address with more parts, where(params) saying which are drawn here.
  */
-export function mailboxRoute(pattern, page, listFirst = () => false) {
-    route(pattern, ({ id }) => mailboxPage(id, page, listFirst()), null, ({ id }) => 'mailbox:' + id);
+export function mailboxRoute(pattern, page, listFirst = () => false, where = null) {
+    const open = params => mailboxPage(params.id, typeof page === 'function' ? page(params) : page, listFirst());
+    route(pattern, open, where, ({ id }) => 'mailbox:' + id);
 }
 
 /** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */

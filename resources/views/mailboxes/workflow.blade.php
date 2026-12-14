@@ -7,5 +7,4 @@
 {{-- A workflow of the mailbox, or a new one: its type, conditions and actions; drawn in the browser
      (js/app/workflows.js), saved with its button. --}}
 @section('content')
-    <div class="mailbox-settings-host" data-app-workflow></div>
 @endsection

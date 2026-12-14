@@ -30,8 +30,8 @@ import * as mailboxEmail from './mailboxemail.js';
 import * as mailboxChannels from './mailboxchannels.js';
 import * as mailboxMessages from './mailboxmessages.js';
 import * as mailboxAi from './mailboxai.js';
-import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
-import { WorkflowForm, WorkflowList } from './workflows.js';
+import * as savedReplies from './savedreplies.js';
+import * as workflows from './workflows.js';
 import * as appSettings from './appsettings.js';
 import { KnowledgeBase } from './kb.js';
 
@@ -209,10 +209,9 @@ function mountAll() {
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
-    mountPart('[data-app-saved-replies]', MailboxSavedReplies, false);
-    mountPart('[data-app-saved-reply]', MailboxSavedReply, false);
-    mountPart('[data-app-workflows]', WorkflowList, false);
-    mountPart('[data-app-workflow]', WorkflowForm, false);
+    // All mailboxes' workflows (a mailbox's are drawn by the router).
+    mountPart('[data-app-workflows]', workflows.WorkflowList, false);
+    mountPart('[data-app-workflow]', workflows.WorkflowForm, false);
     mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 
@@ -230,6 +229,8 @@ if (appConfig()) {
     mailboxChannels.routes();
     mailboxMessages.routes();
     mailboxAi.routes();
+    savedReplies.routes();
+    workflows.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

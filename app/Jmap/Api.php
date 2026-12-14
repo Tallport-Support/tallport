@@ -102,6 +102,7 @@ class Api
         'Workflow/set'                => [Types\Workflows::class, 'set', Session::TALLPORT],
         'Workflow/sort'               => [Types\Workflows::class, 'sort', Session::TALLPORT],
         'Workflow/run'                => [Types\Workflows::class, 'run', Session::TALLPORT],
+        'Workflow/editor'             => [Types\Workflows::class, 'editor', Session::TALLPORT],
         'Composer/get'         => [Types\Composers::class, 'get', Session::TALLPORT],
         'Details/get'          => [Types\Details::class, 'get', Session::TALLPORT],
         'Details/set'          => [Types\Details::class, 'set', Session::TALLPORT],

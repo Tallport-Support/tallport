@@ -169,6 +169,13 @@ class BrowserApp
                 'mailbox_auto_reply'     => route('mailboxes.auto_reply', ['id' => ':id']),
                 'mailbox_ai'             => route('mailboxes.ai', ['id' => ':id']),
                 'mailbox_documentation'  => route('mailboxes.documentation', ['id' => ':id']),
+                'mailbox_saved_replies'  => route('mailboxes.saved_replies', ['id' => ':id']),
+                'mailbox_saved_reply_new' => route('mailboxes.saved_replies.create', ['id' => ':id']),
+                'mailbox_saved_reply'    => route('mailboxes.saved_replies.edit', ['id' => ':id', 'saved_reply_id' => ':reply']),
+                'mailbox_workflows'      => route('mailboxes.workflows', ['mailbox_id' => ':id']),
+                'mailbox_workflow_new'   => route('mailboxes.workflows.create', ['mailbox_id' => ':id']),
+                'mailbox_workflow'       => route('mailboxes.workflows.update', ['mailbox_id' => ':id', 'id' => ':workflow']),
+                'workflows'              => route('workflows'),
                 'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
@@ -1184,8 +1191,9 @@ class BrowserApp
         }
         // Workflows: the list, and the one open.
         $workflow_page = $current == 'mailboxes.workflows' ? (['mailboxes.workflows' => 'list', 'mailboxes.workflows.create' => 'new'][$route] ?? 'edit') : null;
+        $workflow_id = $workflow_page == 'edit' ? (string) request()->route('id') : null;
         if ($workflow_page) {
-            $calls = array_merge($calls, self::workflowCalls($mailbox, $workflow_page == 'edit' ? request()->route('id') : null));
+            $calls = array_merge($calls, self::workflowCalls($mailbox, $workflow_page, $workflow_id));
         }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
 
@@ -1196,22 +1204,11 @@ class BrowserApp
             'currentModule'   => $module['url'] ?? null,
             'emailTab'        => $tab,
             'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
-            'savedReplyChoices' => $current == 'mailboxes.saved_replies' && $route != 'mailboxes.saved_replies' ? self::savedReplyChoices() : null,
+            'savedReplyId'    => $saved_reply_id,
             'workflowPage'    => $workflow_page,
-            'workflowChoices' => $workflow_page ? self::workflowChoices($user, $mailbox, $workflow_page) : null,
-            'workflowsUrl'    => $workflow_page ? route('mailboxes.workflows', ['mailbox_id' => $mailbox->getSlug()]) : null,
+            'workflowId'      => $workflow_id,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
-    }
-
-    /**
-     * A saved reply's page's choices: the editor's variables (all of them: a saved reply is put in
-     * by someone) and the largest file.
-     */
-    protected static function savedReplyChoices()
-    {
-
-        return ['editorVars' => EditorVars::menu(), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
     }
 
     /**
@@ -1221,55 +1218,37 @@ class BrowserApp
     public static function workflowsData(User $user, $route)
     {
         $page = ['workflows' => 'list', 'workflows.create' => 'new'][$route] ?? 'edit';
+        $id = $page == 'edit' ? (string) request()->route('id') : null;
         [$status, $response] = (new Api($user))->handle(json_encode([
             'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => self::workflowCalls(null, $page == 'edit' ? request()->route('id') : null),
+            'methodCalls' => self::workflowCalls(null, $page, $id),
         ]));
 
         return [
             'page'            => 'workflows',
             'mailboxId'       => null,
             'workflowPage'    => $page,
-            'workflowChoices' => self::workflowChoices($user, null, $page),
-            'workflowsUrl'    => route('workflows'),
+            'workflowId'      => $id,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
 
     /**
-     * The workflows' calls (a mailbox's; null: all mailboxes'): the list, and the one open ($id).
+     * The workflows' calls (a mailbox's; null: all mailboxes') for a page: the list, the one open
+     * ($id), and on a workflow's page what the editor offers.
      */
-    protected static function workflowCalls(?Mailbox $mailbox, $id)
+    protected static function workflowCalls(?Mailbox $mailbox, $page, $id)
     {
         $arguments = ['accountId' => Session::ACCOUNT_ID, 'mailboxId' => $mailbox ? (string) $mailbox->id : null];
         $calls = [['Workflow/get', $arguments + ['properties' => ['name', 'type', 'isActive', 'isComplete', 'ranOn']], 'workflows']];
         if ($id !== null) {
             $calls[] = ['Workflow/get', $arguments + ['ids' => [(string) $id]], 'workflow'];
         }
+        if ($page != 'list') {
+            $calls[] = ['Workflow/editor', $arguments, 'editor'];
+        }
 
         return $calls;
-    }
-
-    /**
-     * What a workflows page offers: the list, how many of all mailboxes' run first (and where they
-     * are, for admins); the editor, the conditions and actions there are and the variables of its
-     * emails.
-     */
-    protected static function workflowChoices(User $user, ?Mailbox $mailbox, $page)
-    {
-        if ($page == 'list') {
-            return [
-                'globalCount' => $mailbox ? \App\Workflow::whereNull('mailbox_id')->where('active', true)->count() : 0,
-                'globalUrl'   => $mailbox && $user->isAdmin() ? route('workflows') : null,
-            ];
-        }
-        $mailbox_id = $mailbox ? $mailbox->id : null;
-
-        return [
-            'conditions' => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Conditions::config($mailbox_id)),
-            'actions'    => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Actions::config($mailbox_id)),
-            'editorVars' => EditorVars::menu(),
-        ];
     }
 
     /**

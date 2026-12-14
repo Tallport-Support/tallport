@@ -9,6 +9,7 @@ use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
 use App\Mailbox;
+use App\Misc\EditorVars;
 use App\Misc\Markdown;
 use App\SavedReply;
 use Illuminate\Support\Facades\Validator;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Validator;
  * sent as written (asWritten), its text (HTML; in Markdown, textMarkdown) and files. set creates,
  * changes and deletes them: a deleted one's files go too, and what's under it moves up. sort puts
  * one level in a new order. render gives one as it's put in a reply, to whoever may use it.
+ * /get comes with what a saved reply's page offers (choices()).
  */
 class SavedReplies extends Type
 {
@@ -40,7 +42,16 @@ class SavedReplies extends Type
             $objects[$saved_reply->id] = $this->object($saved_reply, $depth, $has_children);
         }
 
-        return $this->found($objects, $ids, $properties, $this->state($mailbox));
+        return $this->found($objects, $ids, $properties, $this->state($mailbox)) + ['choices' => self::choices()];
+    }
+
+    /**
+     * What a saved reply's page offers: the editor's variables (all of them: a saved reply is put
+     * in by someone) and the largest file.
+     */
+    public static function choices()
+    {
+        return ['editorVars' => EditorVars::menu(), 'maxFileSize' => Blobs::maxSize()];
     }
 
     public function set(array $arguments)

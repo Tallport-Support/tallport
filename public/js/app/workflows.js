@@ -2,18 +2,19 @@ import { html } from 'htm/preact';
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Badge, Button, EmptyState, Field, FormSection, Menu, MenuItem, Select, Switch, confirm } from 'fruitui/preact';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { Icon } from './icons.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown, varsMenu } from './mailboxmessages.js';
-import { described, go, loadSettings, navigate, toast, why } from './mailboxsettings.js';
+import { described, go, loadSettings, mailboxRoute, navigate, settings, toast, why } from './mailboxsettings.js';
 import { useOrder } from './order.js';
 
 /*
  * Workflows, all mailboxes' (App\Misc\BrowserApp::workflowsData()) or a mailbox's, a page of its
- * settings (mailboxSettingsData()): which page as workflowPage, the list as 'workflows', the one
- * open as 'workflow', what the editor offers as workflowChoices, with Workflow/*. The list is put
+ * settings drawn by router.js (routes()): which page as workflowPage, the list as 'workflows'
+ * (with how many of all mailboxes' run first), the one open as 'workflow', what the editor offers
+ * as 'editor' (Workflow/editor), with Workflow/*. The list is put
  * in order by dragging a row by its handle, or with Move Up and Move Down in its menu, automatic
  * and manual ones apart; a workflow is saved with its button.
  */
@@ -21,6 +22,9 @@ import { useOrder } from './order.js';
 /** The page's: the workflows (Workflow/get, without conditions and actions), the one open (all of it). */
 const workflows = signal(null);
 const workflow = signal(null);
+/** How many of all mailboxes' run first (a mailbox's list), and what the editor offers (a workflow's page). */
+let globalCount = 0;
+let editor = null;
 let globalFrom = null;
 let globalPage = null;
 let loadedFrom = null;
@@ -41,7 +45,7 @@ function load() {
         }
         data = globalPage;
     } else {
-        data = loadSettings();
+        data = loadSettings('mailboxes.workflows');
     }
     if (data && data !== loadedFrom) {
         loadedFrom = data;
@@ -55,17 +59,60 @@ function load() {
         };
         workflows.value = list('workflows');
         workflow.value = (list('workflow') || [])[0] || null;
+        globalCount = workflows.value ? result(responses, 'workflows').globalCount || 0 : 0;
+        try {
+            editor = result(responses, 'editor');
+        } catch (error) {
+            editor = null;
+        }
     }
     return data && data.workflowPage ? data : null;
+}
+
+/** The list's address: the mailbox's Workflows page, or all mailboxes'. */
+function listUrl(data) {
+    const page = data.mailboxId && settings.value && settings.value.pages.find(item => item.id === 'mailboxes.workflows');
+    return page ? page.url : appConfig().urls.workflows;
 }
 
 const LIST_PROPERTIES = ['name', 'type', 'isActive', 'isComplete', 'ranOn'];
 const TYPES = ['automatic', 'manual'];
 
+/** A mailbox's list, a new workflow or one (id), as mailboxPage() opens it: one there is. */
+function workflowsPage(kind, id = null) {
+    return {
+        current: 'mailboxes.workflows',
+        key: 'workflows:' + kind + ':' + id,
+        width: kind === 'list' ? 'narrow' : 'medium',
+        data: { workflowPage: kind, workflowId: id },
+        calls: mailbox => [
+            ['Workflow/get', { mailboxId: mailbox, properties: LIST_PROPERTIES }, 'workflows'],
+            ...(id ? [['Workflow/get', { mailboxId: mailbox, ids: [id] }, 'workflow']] : []),
+            ...(kind !== 'list' ? [['Workflow/editor', { mailboxId: mailbox }, 'editor']] : []),
+        ],
+        allowed: () => {
+            addLabels('workflows');
+            load();
+            return Boolean(workflows.value && (kind === 'list' || editor) && (kind !== 'edit' || workflow.value));
+        },
+        fullTitle: (mailbox, item) => ({ list: item.label, new: label('new_workflow') }[kind] ?? workflow.value.name) + ' - ' + mailbox.name,
+        content: () => html`<div class="mailbox-settings-host"><${kind === 'list' ? WorkflowList : WorkflowForm} /></div>`,
+    };
+}
+
+/** The addresses drawn here: a mailbox's list, a new workflow and one, in place of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_workflows, workflowsPage('list'));
+    mailboxRoute(urls.mailbox_workflow_new, workflowsPage('new'));
+    mailboxRoute(urls.mailbox_workflow, ({ workflow: id }) => workflowsPage('edit', id), () => false, ({ workflow: id }) => /^\d+$/.test(id));
+}
+
 /** Workflows: automatic ones, then manual ones, each in their order. */
 export function WorkflowList() {
     const data = load();
-    return data && workflows.value ? html`<${List} data=${data} />` : null;
+    // The list's own (a workflow's page shares its place in the mailbox's pages).
+    return data && data.workflowPage === 'list' && workflows.value ? html`<${List} data=${data} />` : null;
 }
 
 function List({ data }) {
@@ -87,10 +134,10 @@ function List({ data }) {
     };
     const { move, handle, rowClass, rowProps } = useOrder({ level, sort, row: id => '.order-row[data-workflow_id="' + id + '"]' });
 
-    const choices = data.workflowChoices || {};
-    const global = choices.globalCount ? html`<p class="f-help workflows-global">${label('global_first', { count: choices.globalCount })}
-        ${choices.globalUrl && html` <a href=${choices.globalUrl}>${label('all_mailboxes')}</a>`}</p>` : null;
-    const newButton = html`<a class="f-button" id="workflows-new" href=${data.workflowsUrl + '/new'} onClick=${go}>${label('new_workflow')}</a>`;
+    // All mailboxes' run first: where they are, for admins.
+    const global = globalCount ? html`<p class="f-help workflows-global">${label('global_first', { count: globalCount })}
+        ${appConfig().is_admin && html` <a href=${appConfig().urls.workflows}>${label('all_mailboxes')}</a>`}</p>` : null;
+    const newButton = html`<a class="f-button" id="workflows-new" href=${listUrl(data) + '/new'} onClick=${go}>${label('new_workflow')}</a>`;
     if (!all.length) {
         return html`<div class="settings-form">
             ${global}
@@ -107,7 +154,7 @@ function List({ data }) {
                 ${items.map((item, at) => html`<div key=${item.id} class=${'f-form-row order-row' + rowClass(item)} data-workflow_id=${item.id} ...${rowProps(item)}>
                     <span class="order-row__main">
                         <span class="order-row__handle" title=${label('drag_order')} aria-hidden="true" ...${handle}><${Icon} name="menu" /></span>
-                        <a class="order-row__link" href=${data.workflowsUrl + '/' + item.id} onClick=${go} draggable="false">
+                        <a class="order-row__link" href=${listUrl(data) + '/' + item.id} onClick=${go} draggable="false">
                             <span class="order-row__name">${item.name}</span>
                         </a>
                     </span>
@@ -127,7 +174,7 @@ function List({ data }) {
 /** A workflow, or a new one: saved with its button, then the list. */
 export function WorkflowForm() {
     const data = load();
-    if (!data || !workflows.value || (data.workflowPage === 'edit' && !workflow.value)) {
+    if (!data || data.workflowPage === 'list' || !workflows.value || !editor || (data.workflowPage === 'edit' && !workflow.value)) {
         return null;
     }
     return html`<${Form} key=${workflow.value ? workflow.value.id : 'new'} data=${data} current=${data.workflowPage === 'edit' ? workflow.value : null} />`;
@@ -249,9 +296,9 @@ function stored(config, groups) {
 }
 
 function Form({ data, current }) {
-    const choices = data.workflowChoices;
+    const choices = editor;
     const mailboxId = data.mailboxId;
-    const listUrl = data.workflowsUrl;
+    const list = listUrl(data);
     const [name, setName] = useState(current ? current.name : '');
     const [type, setType] = useState(current ? current.type : 'automatic');
     const [isActive, setActive] = useState(current ? current.isActive : true);
@@ -291,7 +338,7 @@ function Form({ data, current }) {
         setBusy(null);
         setErrors(refused && refused.messages ? refused.messages : {});
         if (!refused) {
-            navigate(listUrl, label(automatic && isActive && applyToPrevious ? 'workflow_saved_existing' : 'workflow_saved'));
+            navigate(list, label(automatic && isActive && applyToPrevious ? 'workflow_saved_existing' : 'workflow_saved'));
             return;
         }
         if (!refused.messages) {
@@ -317,7 +364,7 @@ function Form({ data, current }) {
             toast(label('error_occurred'), 'danger');
             return;
         }
-        navigate(listUrl, label('workflow_deleted'));
+        navigate(list, label('workflow_deleted'));
     };
 
     return html`<form id="page-form" class="settings-form workflow-form" onSubmit=${submit}>
@@ -363,7 +410,7 @@ function Form({ data, current }) {
             </div>
         <//>`}
         <footer class="f-form-row settings-form__actions">
-            <a class="f-button f-button--ghost" href=${listUrl} onClick=${go}>${label('cancel')}</a>
+            <a class="f-button f-button--ghost" href=${list} onClick=${go}>${label('cancel')}</a>
             <${Button} type="submit" variant="primary" aria-busy=${busy === 'save' ? 'true' : undefined}>${label('save')}<//>
         </footer>
     </form>`;

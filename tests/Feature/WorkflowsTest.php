@@ -173,9 +173,11 @@ class WorkflowsTest extends FeatureTestCase
         $page = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
         $this->assertSame(['list', [], 'New Workflow'], [$page['workflowPage'], $page['workflows']['list'], $this->words('workflows')['new_workflow']]);
         $page = $this->mailboxesPage($this->get(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id])));
+        // What the editor offers (Workflow/editor): the mailbox's people to assign.
         $this->assertSame('new', $page['workflowPage']);
-        $this->assertArrayHasKey('subject', $page['workflowChoices']['conditions']['conversation']['items']);
-        $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['workflowChoices']['actions']['dummy']['items']['assign']['values']);
+        $this->assertArrayHasKey('subject', $page['editor']['conditions']['conversation']['items']);
+        $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['editor']['actions']['dummy']['items']['assign']['values']);
+        $this->assertNotEmpty($page['editor']['editorVars']);
         $page = $this->mailboxesPage($this->get(route('workflows')), 'app-workflows-data');
         $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $this->words('workflows')['all_mailboxes']]);
         $this->assertSame('new', $this->mailboxesPage($this->get(route('workflows.create')), 'app-workflows-data')['workflowPage']);
@@ -192,6 +194,10 @@ class WorkflowsTest extends FeatureTestCase
         $this->assertSame($this->mailbox->id, $workflow->mailbox_id);
         $this->assertTrue($workflow->active && $workflow->complete);
         $page = $this->mailboxesPage($this->get($workflow->url()));
+        // Drawn in the browser at the same addresses (js/app/workflows.js).
+        $urls = \App\Misc\BrowserApp::config($admin)['urls'];
+        $this->assertSame($workflow->url(), str_replace([':id', ':workflow'], [$this->mailbox->id, $workflow->id], $urls['mailbox_workflow']));
+        $this->assertSame(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id]), str_replace(':id', $this->mailbox->id, $urls['mailbox_workflow_new']));
         $this->assertSame(['edit', 'VIP', [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]], [$page['workflowPage'], $page['workflow']['list'][0]['name'], $page['workflow']['list'][0]['conditions']]);
         $this->assertSame($this->agent->id, $this->conversation('VIP order')->user_id);
 
@@ -201,7 +207,9 @@ class WorkflowsTest extends FeatureTestCase
         $this->assertSame('Everywhere', $this->mailboxesPage($this->get($everywhere->url()), 'app-workflows-data')['workflow']['list'][0]['name']);
         // The mailbox's list says how many of all mailboxes' run first.
         $page = $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
-        $this->assertSame(['globalCount' => 1, 'globalUrl' => route('workflows')], $page['workflowChoices']);
+        $this->assertSame(1, $page['workflows']['globalCount']);
+        // Where they are, for admins (js/app/workflows.js).
+        $this->assertSame(route('workflows'), \App\Misc\BrowserApp::config($admin)['urls']['workflows']);
         $this->assertSame([['id' => (string) $workflow->id, 'name' => 'VIP', 'type' => 'automatic', 'isActive' => true, 'isComplete' => true, 'ranOn' => 1]], $page['workflows']['list']);
 
         // Also on existing conversations: in the background.
@@ -235,9 +243,12 @@ class WorkflowsTest extends FeatureTestCase
         $this->agent->permissions = [User::PERM_EDIT_WORKFLOWS => true];
         $this->agent->save();
         $this->actingAs($this->agent->fresh())->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id]))->assertOk();
-        $this->assertSame(['globalCount' => 1, 'globalUrl' => null], $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])))['workflowChoices']);
+        $this->assertSame(1, $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])))['workflows']['globalCount']);
+        $this->assertFalse(\App\Misc\BrowserApp::config($this->agent->fresh())['is_admin']);
+        $this->assertArrayHasKey('conditions', $this->workflows($this->agent->fresh(), $this->mailbox, 'editor'));
         $this->get(route('workflows'))->assertForbidden();
         $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), null, 'get'));
+        $this->assertSame(['error' => 'forbidden'], $this->workflows($this->agent->fresh(), null, 'editor'));
     }
 
     public function testDeletedMailboxOrUser()
