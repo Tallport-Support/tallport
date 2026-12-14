@@ -43,8 +43,7 @@ export function remembered(folderId, id = null) {
 
 /** Offline, what isn't kept here: the page says it can't show it. */
 export function unavailable() {
-    const notice = document.querySelector('.app-offline');
-    toast(notice ? notice.getAttribute('data-unavailable') : label('error'), { tone: 'danger' });
+    toast(label('offline_unavailable'), { tone: 'danger' });
 }
 
 /** Another conversation beside the list ({ folderId, history: 'push' or 'replace' }). */

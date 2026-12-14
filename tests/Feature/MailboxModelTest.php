@@ -70,9 +70,13 @@ class MailboxModelTest extends FeatureTestCase
         $this->assertSame([Folder::TYPE_UNASSIGNED, Folder::TYPE_MINE, Folder::TYPE_STARRED, Folder::TYPE_DRAFTS, Folder::TYPE_ASSIGNED], $folders->pluck('type')->all());
         $this->assertSame([$user->id, $user->id], $folders->whereIn('type', Folder::$personal_types)->pluck('user_id')->values()->all(), 'Only the user\'s own Mine and Starred.');
 
-        $response = $this->actingAs($user)->get('/')->assertStatus(200);
-        $response->assertSeeInOrder(['Support', 'Unassigned', 'Mine', 'Starred', 'Drafts', 'Assigned']);
-        $response->assertSee('<span class="waiting-since">3 hours ago</span>', false);
+        // The dashboard (drawn in the browser from Dashboard/get).
+        $this->actingAs($user)->get('/')->assertStatus(200)->assertSee('app-dashboard-data', false);
+        $dashboard = collect(\App\Misc\BrowserApp::dashboardData($user)['methodResponses'])->firstWhere(2, 'd')[1];
+        $this->assertSame(['Support'], array_column($dashboard['mailboxes'], 'name'));
+        $folders = $dashboard['mailboxes'][0]['folders'];
+        $this->assertSame(['Unassigned', 'Mine', 'Starred', 'Drafts', 'Assigned'], array_column($folders, 'name'));
+        $this->assertSame('3 hours ago', $folders[0]['waitingSince']);
     }
 
     public function testModulesCanChooseTheMainFolders()

@@ -33,12 +33,8 @@ class SecureController extends Controller
             return redirect()->route('mailboxes.all');
         }
 
-        $mailboxes = $user->mailboxesCanViewWithSettings();
-
-        // Sort by name.
-        $mailboxes = \Eventy::filter('dashboard.mailboxes', $mailboxes->sortBy('name'));
-
-        return view('secure/dashboard', ['mailboxes' => $mailboxes]);
+        // Drawn in the browser (js/app/dashboard.js, App\Jmap\Types\Dashboards).
+        return view('secure/dashboard');
     }
 
     /**

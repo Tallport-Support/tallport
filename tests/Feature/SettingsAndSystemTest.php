@@ -192,10 +192,10 @@ class SettingsAndSystemTest extends FeatureTestCase
     public function testSystemStatusChecksLoadAfterThePage()
     {
         // The page starts the browser's app (its words a module: BrowserApp::words()); the checks (running commands and more) come from System/status after it.
-        $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('<title>Status', false)->assertSee('data-app-routes', false)->assertDontSee('tallport:fetch-emails')
-            // Settings' search finds it by its sections and rows.
-            ->assertSee('data-search="'.e(\App\Misc\Sidebar::pageKeywords('system')).'"', false);
+        $page = $this->actingAs($this->admin)->get(route('system'))->assertOk()
+            ->assertSee('<title>Status', false)->assertSee('data-app-routes', false)->assertDontSee('tallport:fetch-emails');
+        // Settings' search finds it by its sections and rows.
+        $this->assertSame(\App\Misc\Sidebar::pageKeywords('system'), $this->settingsSidebarRows($this->settingsSidebarData($page))[route('system')]['search']);
         $this->assertContains('Background Tasks', $this->words('system'));
         $this->assertStringContainsString('clear cache', \App\Misc\Sidebar::pageKeywords('system'));
 
@@ -266,9 +266,9 @@ class SettingsAndSystemTest extends FeatureTestCase
         $this->assertNotContains('extension', array_column(\App\Http\Controllers\SystemController::problems($data), 0));
         $this->assertGreaterThanOrEqual(1, $count);
 
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('aria-label="'.trans_choice('Status, 1 needs attention|Status, :count need attention', $count).'"', false)
-            ->assertSee('f-badge--warning', false)->assertSee(route('logs'), false);
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()));
+        $this->assertSame([$count, trans_choice('Status, 1 needs attention|Status, :count need attention', $count)], [$rows[route('system')]['badge'], $rows[route('system')]['label']]);
+        $this->assertArrayHasKey(route('logs'), $rows);
 
         // Retry All: the failed jobs again.
         $this->systemRun($this->admin, 'retryAllFailedJobs');

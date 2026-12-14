@@ -110,7 +110,7 @@ async function usersPage(userId, section) {
         levels.push({ key: 'user-create', title: label('create_new_user'), back: { href: urls.users, text: label('users') }, content: html`<${NewUser} />` });
         title = label('new_user');
     } else if (account) {
-        levels.push({ key: 'user-' + userId, title: html`<${Name} id=${userId} />`, back: { href: urls.users, text: label('users') }, content: html`<${UserDetails} />` });
+        levels.push({ key: 'user-' + userId, title: () => Name({ id: userId }) || account.name, back: { href: urls.users, text: label('users') }, content: html`<${UserDetails} />` });
         title = account.name;
         fullTitle = label('edit_user') + ' - ' + account.name;
         const back = { href: url('profile', userId), text: html`<${Name} id=${userId} />` };

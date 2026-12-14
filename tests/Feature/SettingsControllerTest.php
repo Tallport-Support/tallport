@@ -144,8 +144,8 @@ class SettingsControllerTest extends FeatureTestCase
         $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
         $this->addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings);
         // Its page is the server's, in the sidebar beside Tallport's own (drawn in the browser).
-        $this->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('href="'.route('settings', ['section' => 'demo']).'"', false);
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->get(route('settings', ['section' => 'general']))->assertOk()));
+        $this->assertArrayHasKey(route('settings', ['section' => 'demo']), $rows);
         \Session::start();
         $this->postAjax($this->admin, '/app-settings/demo', ['settings' => ['demo.note' => 'Hello']])
             ->assertOk()->assertJson(['status' => 'success', 'reload' => false]);

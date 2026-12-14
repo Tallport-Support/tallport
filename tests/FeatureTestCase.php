@@ -57,7 +57,8 @@ abstract class FeatureTestCase extends TestCase
         \App\Conversation::$starred_conversation_ids = [];
         \App\Misc\Helper::$memory_cache = [];
         foreach ([[\App\Misc\ExternalImages::class, 'blocked'], [\App\Nostr\NostrEvent::class, 'senders'],
-            [\App\AutoReply\AutoReplies::class, 'chosen'], [\App\Workflows\Runner::class, 'last_threads'], [\App\Search\Indexer::class, 'pending']] as [$class, $property]) {
+            [\App\AutoReply\AutoReplies::class, 'chosen'], [\App\Workflows\Runner::class, 'last_threads'], [\App\Search\Indexer::class, 'pending'],
+        ] as [$class, $property]) {
             (new \ReflectionProperty($class, $property))->setValue(null, []);
         }
         (new \ReflectionProperty(\App\Workflows\Runner::class, 'robot'))->setValue(null, null);
@@ -201,6 +202,34 @@ abstract class FeatureTestCase extends TestCase
         );
 
         return json_decode($match[1], true);
+    }
+
+    /**
+     * What a Settings page's sidebar is drawn from (App\Misc\BrowserApp::settingsSidebarData()).
+     */
+    protected function settingsSidebarData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-settings-sidebar-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has Settings\' sidebar.'
+        );
+
+        return json_decode($match[1], true);
+    }
+
+    /**
+     * Settings' sidebar's rows (with what modules print: html), by their addresses.
+     */
+    protected function settingsSidebarRows(array $sidebar)
+    {
+        $rows = [];
+        foreach ($sidebar['groups'] as $group) {
+            foreach ($group['rows'] as $row) {
+                $rows[$row['url'] ?? 'html'.count($rows)] = $row + ['heading' => $group['heading']];
+            }
+        }
+
+        return $rows;
     }
 
     /**

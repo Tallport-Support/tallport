@@ -241,38 +241,38 @@ class AllMailboxesTest extends FeatureTestCase
         $admin = $this->createAdmin();
         $this->support->users()->attach($admin->id);
 
-        // Settings: back to the inbox, the account, the app's settings and Manage; no mailboxes.
-        $html = $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk()->getContent();
-        $sidebar = substr($html, strpos($html, 'id="app-sidebar"'));
-        $this->assertStringContainsString('app-sidebar__back', $html);
-        $this->assertMatchesRegularExpression('#<a aria-current="page" class="f-sidebar__item" data-search="[^"]*" href="'.preg_quote(route('settings', ['section' => 'emails']), '#').'">#', $sidebar);
-        $this->assertStringContainsString('app-sidebar__account-card', $sidebar);
-        $this->assertStringContainsString(route('own.preferences'), substr($sidebar, 0, strpos($sidebar, 'app-sidebar__footer')));
-        $this->assertStringNotContainsString('app-sidebar__mailbox', $sidebar);
+        // Settings: the account, the app's settings and Manage, the open section current; no mailboxes.
+        $response = $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk();
+        $sidebar = $this->settingsSidebarData($response);
+        $rows = $this->settingsSidebarRows($sidebar);
+        $this->assertSame([route('settings', ['section' => 'emails']), 'page'], $sidebar['current']);
+        $this->assertSame(route('own.profile'), $sidebar['account']['url']);
+        $this->assertSame($admin->getFullName(), $sidebar['account']['name']);
+        $this->assertSame([null, 'Settings', 'Manage'], array_column($sidebar['groups'], 'heading'));
+        $this->assertSame('Settings', $rows[route('settings', ['section' => 'emails'])]['heading']);
+        $this->assertNull($rows[route('own.preferences')]['heading']);
+        $this->assertStringNotContainsString('class="app-sidebar-data"', $response->getContent());
 
         // A mailbox's settings are in the mailbox, beside its folders (its pages in the list, not in the
         // sidebar); an agent sees only the account.
-        $html = $this->get(route('mailboxes.update', ['id' => $this->support->id]))->getContent();
-        $this->assertStringNotContainsString('app-sidebar__back', $html);
+        $this->sidebarData($this->get(route('mailboxes.update', ['id' => $this->support->id])));
         $this->assertContains(route('mailboxes.permissions', ['id' => $this->support->getSlug()]), array_column($this->mailboxesPage($this->get(route('mailboxes.update', ['id' => $this->support->id])))['settings']['pages'], 'url'));
-        $this->assertStringNotContainsString('<a class="f-sidebar__item" wire:navigate href="'.route('mailboxes.permissions', ['id' => $this->support->id]).'"', $html);
-        $html = $this->actingAs($this->agent)->get(route('own.preferences'))->assertOk()->getContent();
-        $this->assertStringContainsString('app-sidebar__back', $html);
-        $this->assertStringNotContainsString(route('settings', ['section' => 'general']), $html);
+        $agent_sidebar = $this->settingsSidebarData($this->actingAs($this->agent)->get(route('own.preferences'))->assertOk());
+        $this->assertSame([null], array_column($agent_sidebar['groups'], 'heading'));
+        $this->assertArrayNotHasKey(route('settings', ['section' => 'general']), $this->settingsSidebarRows($agent_sidebar));
 
         // Workflows and Saved Replies aren't settings: they're in the account menu. Logs is under Manage.
-        $this->assertStringNotContainsString(route('workflows'), substr($sidebar, 0, strpos($sidebar, 'app-sidebar__footer')));
-        $this->assertStringContainsString(route('logs'), $sidebar);
+        $this->assertArrayNotHasKey(route('workflows'), $rows);
+        $this->assertSame('Manage', $rows[route('logs')]['heading']);
         $links = array_column($this->accountData($this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id])))['app'], 'url', 'label');
         $this->assertSame(route('workflows'), $links['Workflows']);
         $this->assertMatchesRegularExpression('#^'.preg_quote(url('/mailbox'), '#').'/[a-z0-9-]+/settings/saved-replies$#', $links['Saved Replies']);
-        $this->assertStringNotContainsString('app-sidebar__back', $this->get(route('workflows'))->getContent());
-        $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('logs'), '#').'")[^>]*aria-current="true"#', $this->get(route('logs'))->getContent());
+        $this->sidebarData($this->get(route('workflows')));
         // An agent without the permission sees neither.
         $this->assertNotContains(route('workflows'), array_column($this->accountData($this->actingAs($this->agent)->get(route('mailboxes.view', ['id' => $this->support->id])))['app'], 'url'));
 
         // Elsewhere the mailboxes, as ever.
-        $this->assertStringNotContainsString('app-sidebar__back', $this->get(route('mailboxes.view', ['id' => $this->support->id]))->getContent());
+        $this->assertStringNotContainsString('app-settings-sidebar-data', $this->get(route('mailboxes.view', ['id' => $this->support->id]))->getContent());
     }
 
     /**
@@ -339,13 +339,12 @@ class AllMailboxesTest extends FeatureTestCase
         $this->support->users()->attach($admin->id);
 
         // In Settings, the sidebar's search is for settings: pages carry what's on them.
-        $html = $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk()->getContent();
-        $this->assertStringContainsString('app-settings-search', $html);
-        $this->assertStringNotContainsString('action="'.route('conversations.search').'"', substr($html, strpos($html, 'id="app-sidebar"'), 4000));
-        $this->assertMatchesRegularExpression('#data-search="[^"]*accent color[^"]*" href="'.preg_quote(route('own.preferences'), '#').'"#', $html);
-        $this->assertStringContainsString(e(\App\Misc\Sidebar::settingsKeywords('settings/retention')), $html);
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk()));
+        $this->assertStringContainsString('accent color', $rows[route('own.preferences')]['search']);
+        $this->assertSame(\App\Misc\Sidebar::pageKeywords('settings_retention'), $rows[route('settings', ['section' => 'retention'])]['search']);
+        $this->assertSame('Account', $this->settingsSidebarData($this->get(route('own.profile')))['account']['search']);
 
-        // Elsewhere it searches conversations.
-        $this->assertStringNotContainsString('app-settings-search', $this->get(route('reports.conversations'))->getContent());
+        // Elsewhere the sidebar is the app's.
+        $this->assertStringNotContainsString('app-settings-sidebar-data', $this->get(route('reports.conversations'))->getContent());
     }
 }

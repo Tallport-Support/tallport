@@ -19,7 +19,7 @@ import { Notifications } from './notifications.js';
  * Kept while pages are drawn in place; its scroll kept when another page loads.
  */
 
-/** What the page said (BrowserApp::sidebarData()); null on a page without it (Settings). */
+/** What the page said or the API (BrowserApp::sidebarData()); null until either did. */
 const data = signal(null);
 const counts = signal({});
 const teamUnread = signal(null);
@@ -30,11 +30,11 @@ const openGroups = signal(new Set());
 /** The mailbox whose row's context menu is open. */
 const menuFor = signal(null);
 let host = null;
-let footerHost = null;
+let asked = null;
 /** The sidebar's scroll, kept for the next page (loaded in full) with the same sidebar. */
 const SCROLL_KEY = 'tallport:sidebar-scroll';
-/** Which sidebar the page has: the app's (drawn here), or Settings' (partials/app_sidebar_settings). */
-const sidebarKind = nav => (nav && nav === host ? 'app' : 'settings');
+/** Which sidebar the page has: Settings' (settingssidebar.js), or the app's. */
+const sidebarKind = nav => (nav && nav.querySelector('.app-settings-search') ? 'settings' : 'app');
 
 const urls = () => appConfig().urls;
 const pathOf = url => new URL(url, window.location.href).pathname;
@@ -84,7 +84,7 @@ function Count({ count, dot, class: extra }) {
 }
 
 /** Modules' HTML (their hooks' output) as it is. */
-function Raw({ html: content, as = 'span', ...rest }) {
+export function Raw({ html: content, as = 'span', ...rest }) {
     return content ? h(as, { ...rest, dangerouslySetInnerHTML: { __html: content } }) : null;
 }
 
@@ -282,20 +282,59 @@ async function catchUp() {
     }
 }
 
+/** The sidebar's data as the page or the API gives it: its counts too, its mailbox open. */
+function use(fresh) {
+    data.value = fresh;
+    counts.value = fresh.counts || {};
+    teamUnread.value = fresh.teamUnread;
+    muted.value = {};
+    if (fresh.open && !openGroups.value.has(fresh.open)) {
+        setOpen(fresh.open, true);
+    }
+    // One mailbox alone: open.
+    if (!fresh.all && fresh.mailboxes.length === 1) {
+        setOpen(fresh.mailboxes[0].id, true);
+    }
+}
+
+/** The sidebar's data anew (shown as it was meanwhile). */
+function refresh() {
+    asked = asked || api([['Sidebar/get', { kind: 'app' }, 's']])
+        .then(answers => use({ ...result(answers, 's').sidebar, open: null, current: null }))
+        .catch(() => {})
+        .finally(() => {
+            asked = null;
+        });
+    return asked;
+}
+
+/** The app's sidebar's data, asked for once when there's none yet (Settings loaded first: the inbox's folders known before it opens). */
+export function ensure() {
+    if (!data.value) {
+        refresh();
+    }
+}
+
+/** The app's sidebar as the browser draws it with its frame (shell.js): as it was, then anew. */
+export function AppSidebar() {
+    useEffect(() => {
+        refresh();
+    }, []);
+    return html`<${Sidebar} />`;
+}
+
 /**
- * The sidebar of the page shown (main.js, on each page): drawn from its data when it has new
- * (a page loaded), with the scroll the page before left; its footer in Settings.
+ * The sidebar of the server's page (main.js, on each page): drawn from its data when it has new
+ * (a page loaded), with the scroll the page before left. One the browser drew with its frame
+ * (shell.js) draws itself.
  */
 export function mount() {
     const nav = document.getElementById('app-sidebar');
-    const seeded = nav && nav.querySelector(':scope > .app-sidebar-data');
+    const framed = !!(nav && nav.closest('[data-app-frame]'));
+    const seeded = nav && !framed && nav.querySelector(':scope > .app-sidebar-data');
     if (host && host !== nav) {
         render(null, host);
         host = null;
-    }
-    if (footerHost && !footerHost.isConnected) {
-        render(null, footerHost);
-        footerHost = null;
     }
     if (seeded) {
         let fresh = null;
@@ -306,30 +345,13 @@ export function mount() {
         }
         seeded.remove();
         if (fresh) {
-            data.value = fresh;
-            counts.value = fresh.counts || {};
-            teamUnread.value = fresh.teamUnread;
-            muted.value = {};
-            if (fresh.open && !openGroups.value.has(fresh.open)) {
-                setOpen(fresh.open, true);
-            }
-            // One mailbox alone: open.
-            if (!fresh.all && fresh.mailboxes.length === 1) {
-                setOpen(fresh.mailboxes[0].id, true);
-            }
+            use(fresh);
             // The page's own row until the router draws one.
             sidebarRow.value = null;
             nav.textContent = '';
             render(html`<${Sidebar} />`, nav);
             host = nav;
         }
-    } else if (nav && nav !== host) {
-        data.value = null;
-    }
-    const footer = document.querySelector('[data-app-sidebar-footer]');
-    if (footer && footer !== footerHost) {
-        render(html`<${SidebarFooter} />`, footer);
-        footerHost = footer;
     }
     let scroll = null;
     try {

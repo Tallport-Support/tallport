@@ -95,7 +95,7 @@ async function customerPage(tab, { id }) {
 export function routes() {
     const where = params => /^\d+$/.test(params.id);
     Object.entries(TABS).forEach(([tab, name]) => {
-        route(urls()[name].replace(/\/$/, ''), params => customerPage(tab, params), where, () => 'app');
+        route(urls()[name].replace(/\/$/, ''), params => customerPage(tab, params), where);
     });
 }
 

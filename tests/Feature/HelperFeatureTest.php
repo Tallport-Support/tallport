@@ -40,25 +40,26 @@ class HelperFeatureTest extends FeatureTestCase
     }
 
     /**
-     * Settings pages show the settings sidebar with their own item current. (Workflows and Saved
-     * Replies aren't settings pages: the main sidebar leads there too.)
+     * Settings pages show the settings sidebar, with the row leading there (made current by the
+     * browser's router, from what the page says it is). (Workflows and Saved Replies aren't
+     * settings pages: the main sidebar leads there too.)
      */
     public function testSettingsPagesKeepTheSettingsSidebar()
     {
         $admin = $this->createAdmin();
         $mailbox = $this->createMailbox([$admin]);
         $agent = $this->createUser();
-        // The current item's link, its attributes in any order.
-        $current = fn ($href, $value = 'page') => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="'.$value.'"#';
 
         // A mailbox's settings aren't: they're in the mailbox, beside its folders.
-        $this->assertStringNotContainsString('app-sidebar__back', $this->actingAs($admin)->get(route('mailboxes.matrix', ['id' => $mailbox->id]))->assertOk()->getContent());
-        // A log beside the Logs: Logs leads there, current but not the page.
-        $html = $this->actingAs($admin)->get(route('logs.telegram'))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression($current(route('logs'), 'true'), $html);
-        // A person's page (Users, then the person): Users leads there, current but not the page.
-        $html = $this->actingAs($admin)->get(route('users.security', ['id' => $agent->id]))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression($current(route('users'), 'true'), $html);
+        $html = $this->actingAs($admin)->get(route('mailboxes.matrix', ['id' => $mailbox->id]))->assertOk()->getContent();
+        $this->assertStringNotContainsString('app-settings-sidebar-data', $html);
+        $this->assertStringContainsString('app-sidebar-data', $html);
+        // A log beside the Logs: Logs leads there.
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($admin)->get(route('logs.telegram'))->assertOk()));
+        $this->assertArrayHasKey(route('logs'), $rows);
+        // A person's page (Users, then the person): Users leads there.
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($admin)->get(route('users.security', ['id' => $agent->id]))->assertOk()));
+        $this->assertArrayHasKey(route('users'), $rows);
     }
 
     /**

@@ -90,6 +90,13 @@ class BrowserApp
             // Push (js/app/push.js): its address, and the events since the page was made.
             'push'      => ['url' => str_replace(['{types}', '{closeafter}', '{ping}'], ['*', 'no', '15'], Session::eventSourceUrl()), 'since' => \App\Push\Broadcaster::latest()],
             'app_name'  => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
+            // Around the pages the browser draws (js/app/shell.js): the brand atop the sidebar, the footer,
+            // and a splitter's width read aloud (FruitUI's words).
+            'frame'     => [
+                'brand'  => view('partials/app_sidebar_brand')->render(),
+                'footer' => self::footer($user),
+                'pixels' => __('{count} pixels'),
+            ],
             // A conversation's address to share: its ID in place of 0.
             'share_url' => route('conversations.view', ['id' => 0]),
             'may_delete' => $user->can('delete', new Conversation()),
@@ -158,6 +165,9 @@ class BrowserApp
                 'chat'                   => route('team_chat'),
                 'own_notifications'      => route('own.notifications'),
                 // The pages drawn in the browser (js/app/router.js) and those they lead to.
+                // Where the app starts: All Mailboxes where there is one, else the dashboard.
+                'start'                  => AllMailboxes::isAvailable($user) ? route('mailboxes.all') : route('dashboard'),
+                'dashboard'              => route('dashboard'),
                 'settings'               => route('settings'),
                 'settings_section'       => route('settings', ['section' => ':section']),
                 'webhook'                => route('settings.api.webhook', ['id' => ':id']),
@@ -230,6 +240,9 @@ class BrowserApp
         'mailbox' => ':name mailbox', 'phone' => 'Phone', 'attachments' => 'Attachments',
         // The sidebar (js/app/sidebar.js): its headings, and its rows' names for screen readers.
         'mailboxes' => 'Mailboxes', 'mailbox_heading' => 'Mailbox', 'navigation' => 'Navigation', 'account' => 'Account',
+        'toggle_navigation' => 'Toggle Navigation', 'inbox_back' => 'Inbox', 'search_settings' => 'Search Settings',
+        'no_settings_found' => 'No Settings Found', 'offline_copy' => 'Offline: showing the copy saved in this browser.',
+        'offline_unavailable' => 'Not available offline.',
         'row_unread' => ':mailbox, :count unread', 'row_read' => ':mailbox, conversations for you, all read',
         'row_muted' => ':label, notifications muted', 'for_you_read' => 'Conversations for you, all read',
         'team_chat_unread' => 'Team Chat, :count unread', 'keyboard_shortcuts' => 'Keyboard Shortcuts', 'log_out' => 'Log Out',
@@ -410,6 +423,11 @@ class BrowserApp
      * Words only some pages show (key => English), by page (words()).
      */
     const PAGE_LABELS = [
+        'dashboard' => [
+            'dashboard' => 'Dashboard', 'archived' => 'Archived', 'view_conversations' => 'View conversations',
+            'not_configured' => 'Administrator has not configured mailbox connection settings yet.', 'configure' => 'Configure',
+            'open_mailbox' => 'Open Mailbox', 'manage_mailboxes' => 'Manage Mailboxes', 'welcome_home' => 'Welcome home!',
+        ],
         'report' => [
             'reports' => 'Reports', 'tab_conversations' => 'Conversations', 'tab_productivity' => 'Productivity',
             'conversations_report' => 'Conversations Report', 'productivity_report' => 'Productivity Report',
@@ -1100,6 +1118,14 @@ class BrowserApp
     }
 
     /**
+     * The dashboard's first data (js/app/dashboard.js): Dashboard/get.
+     */
+    public static function dashboardData(User $user)
+    {
+        return self::answers($user, [['Dashboard/get', ['accountId' => Session::ACCOUNT_ID], 'd']]);
+    }
+
+    /**
      * The first data of Settings › General, Mail Settings, Alerts, Retention and Appearance
      * (js/app/appsettings.js), AI and AI Provided by the Host (js/app/aisettings.js), and API &
      * Webhooks (js/app/apisettings.js): the section's settings (AppSettings/get or AiSettings/get
@@ -1361,6 +1387,101 @@ class BrowserApp
     }
 
     /**
+     * Settings' sidebar (js/app/settingssidebar.js): the user's account and its pages, the app's settings
+     * and Manage, each where the user may go; each row with what Settings' search finds it by (search),
+     * and where modules add theirs, what they print (html). current: the row of the page shown, for the
+     * server's pages (the browser's say their own).
+     */
+    public static function settingsSidebarData(User $user, $current = null)
+    {
+        $row = fn ($url, $text, $icon, $search, $extra = []) => ['url' => $url, 'text' => $text, 'icon' => $icon, 'search' => $search] + $extra;
+        $own = [
+            $row(route('own.profile'), __('Profile'), 'circle-user', Sidebar::pageKeywords('profile')),
+            $row(route('own.security'), __('Security'), 'lock', Sidebar::pageKeywords('security')),
+            $row(route('own.preferences'), __('Preferences'), 'sliders-horizontal', Sidebar::pageKeywords('preferences')),
+            $row(route('own.notifications'), __('Notifications'), 'bell', Sidebar::pageKeywords('notifications')),
+            $row(route('own.api_keys'), __('API Keys'), 'key-round', Sidebar::pageKeywords('api_keys')),
+        ];
+        $groups = [['heading' => null, 'label' => __('Account'), 'rows' => $own]];
+        if ($user->isAdmin()) {
+            $icons = ['general' => 'settings', 'emails' => 'mail', 'alerts' => 'bell-ring', 'ai' => 'sparkles', 'ai_host' => 'server', 'api' => 'webhook', 'retention' => 'archive', 'branding' => 'palette'];
+            $sections = [];
+            foreach (app(\App\Http\Controllers\SettingsController::class)->getSections() as $name => $section) {
+                $sections[] = $row(route('settings', ['section' => $name]), (string) $section['title'], $icons[$name] ?? 'settings', Sidebar::sectionKeywords($name));
+            }
+            $groups[] = ['heading' => __('Settings'), 'rows' => $sections];
+        }
+        $may_edit_users = $user->isAdmin() || $user->hasPermission(User::PERM_EDIT_USERS);
+        if ($may_edit_users || \Eventy::filter('menu.manage.can_view', false)) {
+            $manage = [];
+            // Admins': creating and deleting mailboxes. A mailbox's settings are in the mailbox (found there).
+            if ($user->isAdmin()) {
+                $manage[] = $row(route('mailboxes'), __('Mailboxes'), 'inbox', Sidebar::pageKeywords('mailboxes'));
+            }
+            $manage[] = ['html' => self::printed(fn () => \Eventy::action('menu.manage.after_mailboxes'))];
+            if ($may_edit_users) {
+                $manage[] = $row(route('users'), __('Users'), 'users', Sidebar::pageKeywords('users'));
+            }
+            // Modules and Status: the operator's (HOSTING.md); Status says what needs attention, as
+            // System Status found it last.
+            if ($user->can('operate')) {
+                $manage[] = $row(route('modules'), __('Modules'), 'puzzle', Sidebar::pageKeywords('modules'));
+                $problems = (int) \Cache::get(\App\Http\Controllers\SystemController::PROBLEM_COUNT_CACHE);
+                $manage[] = $row(route('system'), __('Status'), 'server', Sidebar::pageKeywords('system'), $problems ? [
+                    'badge' => $problems,
+                    'label' => trans_choice('Status, 1 needs attention|Status, :count need attention', $problems),
+                ] : []);
+            }
+            if ($user->isAdmin()) {
+                $manage[] = $row(route('logs'), __('Logs'), 'file-text', Sidebar::pageKeywords('logs'));
+            }
+            $manage[] = ['html' => self::printed(fn () => \Eventy::action('menu.manage.append'))];
+            $groups[] = ['heading' => __('Manage'), 'rows' => array_values(array_filter($manage, fn ($item) => !isset($item['html']) || $item['html'] !== ''))];
+        }
+
+        return [
+            'account' => [
+                'url'      => route('own.profile'),
+                'name'     => (string) $user->getFullName(),
+                'email'    => (string) $user->email,
+                'photo'    => $user->photo_url ? $user->getPhotoUrl() : null,
+                'initials' => mb_strtoupper(mb_substr((string) $user->first_name, 0, 1).mb_substr((string) $user->last_name, 0, 1)),
+                'search'   => __('Account'),
+            ],
+            'groups'  => $groups,
+            'current' => $current,
+        ];
+    }
+
+    /**
+     * The row of a server's settings page in Settings' sidebar ([its address, 'page' or 'true' for
+     * a page under it]): a module's section of Settings; modules' own pages mark their rows.
+     */
+    public static function settingsSidebarCurrent()
+    {
+        $route = request()->route();
+        if ($route && $route->getName() == 'settings') {
+            return [route('settings', ['section' => $route->parameter('section') ?: 'general']), 'page'];
+        }
+
+        return null;
+    }
+
+    /**
+     * The app's footer (partials/app_footer): Tallport and its licence, or what modules say
+     * (footer.text); for admins its version.
+     */
+    public static function footer(?User $user)
+    {
+        $footer = \Eventy::filter('footer.text', '') ?: '&copy; 2018-'.date('Y').' '.\Helper::productCreditHtml().' — '.e(__('Free open source help desk & shared mailbox'));
+        if ($user && $user->isAdmin()) {
+            $footer .= '<br/>'.($user->can('operate') ? '<a href="'.e(route('system')).'">'.e(config('app.version')).'</a>' : e(config('app.version')));
+        }
+
+        return $footer;
+    }
+
+    /**
      * A mailbox's folders in the sidebar (or All Mailboxes'): their names, addresses (with modules'
      * folder.url) and icons; under More (Spam, Deleted); shown only with something in them (Drafts,
      * Deleted: total, until the inbox's syncs give theirs).
@@ -1424,7 +1545,7 @@ class BrowserApp
     /**
      * What a hook's listeners print (modules' HTML in the sidebar), for the browser to show as it is.
      */
-    protected static function printed(\Closure $hook)
+    public static function printed(\Closure $hook)
     {
         ob_start();
         $hook();

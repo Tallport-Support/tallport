@@ -152,10 +152,9 @@ export function routes() {
     mailboxRoute(urls.mailbox_workflows, workflowsPage('list'));
     mailboxRoute(urls.mailbox_workflow_new, workflowsPage('new'));
     mailboxRoute(urls.mailbox_workflow, ({ workflow: id }) => workflowsPage('edit', id), () => false, ({ workflow: id }) => numeric(id));
-    const place = () => 'app';
-    route(urls.workflows, () => allPage('list'), null, place);
-    route(urls.workflow_new, () => allPage('new'), null, place);
-    route(urls.workflow, ({ workflow: id }) => allPage('edit', id), ({ workflow: id }) => numeric(id), place);
+    route(urls.workflows, () => allPage('list'));
+    route(urls.workflow_new, () => allPage('new'));
+    route(urls.workflow, ({ workflow: id }) => allPage('edit', id), ({ workflow: id }) => numeric(id));
 }
 
 /** Workflows: automatic ones, then manual ones, each in their order. */

@@ -144,6 +144,8 @@ class Api
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
         'Presence/report'      => [Types\Presence::class, 'report', Session::TALLPORT],
         'Report/run'           => [Types\Reports::class, 'run', Session::TALLPORT],
+        'Sidebar/get'          => [Types\Sidebars::class, 'get', Session::TALLPORT],
+        'Dashboard/get'        => [Types\Dashboards::class, 'get', Session::TALLPORT],
         'Log/get'              => [Types\Logs::class, 'get', Session::TALLPORT],
         'Log/query'            => [Types\Logs::class, 'query', Session::TALLPORT],
         'Log/clear'            => [Types\Logs::class, 'clear', Session::TALLPORT],

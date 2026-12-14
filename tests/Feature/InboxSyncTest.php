@@ -192,7 +192,7 @@ class InboxSyncTest extends FeatureTestCase
         $this->assertStringContainsString('data-inbox=', $page);
         // Offline (public/js/app/navigate.js): its notice, hidden until then, and what it says.
         $this->assertMatchesRegularExpression('/class="f-alert f-alert--warning app-offline"[^>]*hidden/', $page);
-        $this->assertStringContainsString('data-unavailable="Not available offline."', $page);
+        $this->assertSame('Not available offline.', \App\Misc\BrowserApp::words()['app']['offline_unavailable']);
         $config = Sync::config($this->agent);
         $this->assertSame(route('jmap.api'), $config['url']);
         // Times as the lists write them (User::dateDiffForHumans()), for the app (BrowserApp::config()).

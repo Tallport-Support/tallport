@@ -76,10 +76,12 @@ class OperatorTest extends FeatureTestCase
         $this->actingAs($operator)->get(route('modules'))->assertOk();
 
         // Not in their sidebar or the logs (Log/get).
-        $this->actingAs($this->admin)->get(route('logs'))->assertOk()
-            ->assertDontSee('href="'.route('modules').'"', false)->assertDontSee('href="'.route('system').'"', false);
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($this->admin)->get(route('logs'))->assertOk()));
+        $this->assertArrayNotHasKey(route('modules'), $rows);
+        $this->assertArrayNotHasKey(route('system'), $rows);
         $this->assertNotContains('app', array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
-        $this->actingAs($operator)->get(route('logs'))->assertOk()->assertSee('href="'.route('modules').'"', false);
+        $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($operator)->get(route('logs'))->assertOk()));
+        $this->assertArrayHasKey(route('modules'), $rows);
         $this->assertContains('app', array_column($this->logApi($operator, 'Log/get', [])['list'], 'id'));
     }
 

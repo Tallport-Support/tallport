@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Misc\BrowserApp;
 use App\User;
+use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
@@ -12,6 +13,8 @@ use Tests\FeatureTestCase;
  */
 class BrowserAppTest extends FeatureTestCase
 {
+    use CallsJmap;
+
     public function testThePageStartsTheApp()
     {
         $agent = $this->createUser();
@@ -100,9 +103,106 @@ class BrowserAppTest extends FeatureTestCase
         $this->assertSame(['<i>name</i>', '<li>profile</li>'], [$account['nameAppend'], $account['afterProfile']]);
         $this->assertStringNotContainsString('<b>before</b>', $page->getContent(), 'Printed into the data only.');
 
-        // Settings: its own pages, the footer drawn by the browser.
-        $settings = $this->get(route('own.preferences'))->assertOk()->assertSee('data-app-sidebar-footer', false)->getContent();
-        $this->assertStringNotContainsString('app-sidebar-data', $settings);
+        // Settings: its own sidebar, from its own data.
+        $settings = $this->get(route('own.preferences'))->assertOk();
+        $this->settingsSidebarData($settings);
+        $this->assertStringNotContainsString('app-sidebar-data', $settings->getContent());
+    }
+
+    /**
+     * Settings' sidebar: Manage carries what modules add, where they add it; the operator's rows
+     * (Modules, Status) and admins' (the app's settings, Mailboxes, Logs) only for them.
+     */
+    public function testSettingsSidebarCarriesWhatModulesAdd()
+    {
+        $admin = $this->createAdmin();
+        foreach (['menu.manage.after_mailboxes' => '<li>after</li>', 'menu.manage.append' => '<li>appended</li>'] as $hook => $html) {
+            \Eventy::addAction($hook, function () use ($html) {
+                echo $html;
+            });
+        }
+        \Cache::put(\App\Http\Controllers\SystemController::PROBLEM_COUNT_CACHE, 2, 60);
+
+        $sidebar = $this->settingsSidebarData($this->actingAs($admin)->get(route('own.preferences'))->assertOk());
+        $manage = end($sidebar['groups']);
+        $this->assertSame('Manage', $manage['heading']);
+        $this->assertSame(
+            [route('mailboxes'), '<li>after</li>', route('users'), route('modules'), route('system'), route('logs'), '<li>appended</li>'],
+            array_map(fn ($row) => $row['url'] ?? $row['html'], $manage['rows'])
+        );
+        $status = $manage['rows'][4];
+        $this->assertSame([2, 'Status, 2 need attention'], [$status['badge'], $status['label']]);
+        $this->assertNull($sidebar['current'], 'A page drawn in the browser says its own row.');
+
+        // An agent who may edit users: Manage with Users and what modules add; no settings of the app's.
+        $agent = $this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]);
+        $sidebar = $this->settingsSidebarData($this->actingAs($agent)->get(route('own.preferences'))->assertOk());
+        $this->assertSame([null, 'Manage'], array_column($sidebar['groups'], 'heading'));
+        $this->assertSame(['<li>after</li>', route('users'), '<li>appended</li>'], array_map(fn ($row) => $row['url'] ?? $row['html'], end($sidebar['groups'])['rows']));
+    }
+
+    /**
+     * Sidebar/get: the app's sidebar or Settings', for a page drawn without the server's.
+     */
+    public function testSidebarsForPagesDrawnInTheBrowser()
+    {
+        $agent = $this->createUser();
+        $mailbox = $this->createMailbox([$agent], ['name' => 'Support']);
+
+        $app = $this->result('Sidebar/get', ['kind' => 'app'], $agent);
+        $this->assertSame('app', $app['kind']);
+        $this->assertSame([(string) $mailbox->id], array_column($app['sidebar']['mailboxes'], 'id'));
+        $this->assertNotNull($this->sidebarFolder($app['sidebar'], 'Unassigned', $mailbox->id));
+        $this->assertArrayHasKey('counts', $app['sidebar']);
+
+        $settings = $this->result('Sidebar/get', ['kind' => 'settings'], $agent);
+        $this->assertSame($agent->getFullName(), $settings['sidebar']['account']['name']);
+        $this->assertSame([route('own.profile'), route('own.security'), route('own.preferences'), route('own.notifications'), route('own.api_keys')],
+        array_column($settings['sidebar']['groups'][0]['rows'], 'url'));
+
+        $this->assertSame('invalidArguments', $this->failure('Sidebar/get', ['kind' => 'mailboxes'], $agent));
+        $this->assertSame('invalidArguments', $this->failure('Sidebar/get', [], $agent));
+    }
+
+    /**
+     * The dashboard, drawn in the browser (js/app/dashboard.js): its page brings Dashboard/get's answer;
+     * a card per mailbox with its main folders, one not ready with the way to set it up, and what
+     * modules add.
+     */
+    public function testTheDashboard()
+    {
+        $admin = $this->createAdmin();
+        $ready = $this->createMailbox([$admin], ['name' => 'Bravo']);
+        // Ready: its email delivered by the mail server; Alpha's not received yet.
+        $ready->in_protocol = \App\Mailbox::IN_PROTOCOL_MAIL_SERVER;
+        $ready->save();
+        $unready = $this->createMailbox([$admin], ['name' => 'Alpha']);
+        $this->receiveEmail($ready, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $ready->email, 'subject' => 'Waiting']));
+        \Eventy::addAction('dash_card.before_mailbox_name', function ($mailbox) {
+            echo '<i>'.$mailbox->id.'</i>';
+        });
+        \Eventy::addFilter('dashboard.after', fn () => '<p>after</p>');
+
+        $page = $this->actingAs($admin)->get(route('dashboard', ['dashboard' => 1]))->assertOk()->getContent();
+        $this->assertTrue((bool) preg_match('#<script type="application/json" class="app-dashboard-data">(.*?)</script>#s', $page, $match));
+        $dashboard = collect(json_decode($match[1], true)['methodResponses'])->firstWhere(2, 'd')[1];
+        $this->assertEquals($dashboard, $this->result('Dashboard/get', [], $admin));
+        $this->assertSame(['Alpha', 'Bravo'], array_column($dashboard['mailboxes'], 'name'), 'By name.');
+        $this->assertSame('<p>after</p>', $dashboard['after']);
+        [$alpha, $bravo] = $dashboard['mailboxes'];
+        $this->assertFalse($alpha['isReady']);
+        $this->assertSame([], $alpha['folders']);
+        $this->assertSame(route('mailboxes.connection.incoming', ['id' => $unready->getSlug()]), $alpha['configureUrl']);
+        $this->assertSame('<i>'.$unready->id.'</i>', $alpha['beforeName']);
+        $this->assertTrue($bravo['isReady']);
+        $unassigned = collect($bravo['folders'])->firstWhere('name', 'Unassigned');
+        $this->assertSame(1, $unassigned['count']);
+        $this->assertNotNull($unassigned['waitingSince']);
+        $this->assertSame(route('mailboxes.update', ['id' => $ready->getSlug()]), $bravo['settingsUrl']);
+
+        // An agent without mailboxes: welcomed; an admin without them: Manage Mailboxes.
+        $agent = $this->createUser();
+        $this->assertSame([[], false], array_values(array_intersect_key($this->result('Dashboard/get', [], $agent), ['mailboxes' => 1, 'mayManage' => 1])));
     }
 
     /**

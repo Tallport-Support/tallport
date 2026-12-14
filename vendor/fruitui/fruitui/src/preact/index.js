@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
 import { fruitListSelection } from '../js/list-selection.js';
@@ -9,6 +9,8 @@ import { fruitHistory } from '../js/history.js';
 import { fruitMore } from '../js/more.js';
 import { fruitAutocomplete } from '../js/autocomplete.js';
 import { fruitCopy } from '../js/copy.js';
+import { fruitSplitter } from '../js/splitter.js';
+import { fruitDrilldown } from '../js/drilldown.js';
 
 /*
  * FruitUI's components for Preact: the markup, classes and behaviours of the Blade components, for
@@ -1374,4 +1376,115 @@ export function Suggestion({
       </div>`
     }
   </section>`;
+}
+
+/** An app's window: panes and toolbars side by side (`frame` card: framed within a page; fill: the whole window). */
+export function Workspace({ frame = 'card', class: extra, children, ...rest }) {
+  check('Workspace', 'frame', frame, ['card', 'fill']);
+  return html`<section class=${classes('f-workspace', frame === 'fill' && 'f-workspace--fill', extra)} ...${rest}>
+    ${children}
+  </section>`;
+}
+
+/**
+ * A pane's width, dragged or set with the keyboard (fruitSplitter): `pane` (the pane's id) and
+ * `flexible` (the id of the pane that gives way), both in its Workspace, drawn before it; `variable`
+ * (the --f- width token), `min`, `max` and `reserve` in pixels; `edge` (end or start). `valueText`
+ * is its value read aloud ({count}: the pixels). Named by aria-label or aria-labelledby.
+ */
+export function Splitter({
+  pane,
+  flexible,
+  variable,
+  min = 160,
+  max = 420,
+  reserve = 280,
+  edge = 'end',
+  valueText = '{count} pixels',
+  class: extra,
+  ...rest
+}) {
+  if (!rest['aria-label'] && !rest['aria-labelledby'])
+    throw new Error('FruitUI Splitter needs aria-label or aria-labelledby.');
+  const ref = useRef();
+  // Refused as it's drawn, as the Blade component refuses it.
+  const behaviour = useMemo(() => {
+    const config = { pane, flexible, variable, min, max, reserve, edge };
+    fruitSplitter(config);
+    return () => fruitSplitter(config);
+  }, [pane, flexible, variable, min, max, reserve, edge]);
+  useBehaviour(ref, behaviour);
+  return html`<div
+    ref=${ref}
+    class=${classes('f-splitter', extra)}
+    data-fruit-value-text=${valueText}
+    ...${rest}
+    role="separator"
+    tabindex="0"
+    aria-orientation="vertical"
+    aria-controls=${pane}
+    data-edge=${edge}
+  ></div>`;
+}
+
+/**
+ * Levels side by side (DrilldownColumn children, the first may be a Sidebar with the
+ * f-drilldown__column class), each opened from a row of the one before; the deepest that fit show.
+ * Focus and each level's current row stay in view as they change (fruitDrilldown).
+ */
+export function Drilldown({ class: extra, children, ...rest }) {
+  const ref = useRef();
+  useBehaviour(ref, fruitDrilldown);
+  return html`<div ref=${ref} class=${classes('f-drilldown', extra)} ...${rest}>${children}</div>`;
+}
+
+/**
+ * One level of a Drilldown: its title row (`back`, a BackLink shown while the level before is
+ * hidden; the `title`; `actions`) above its own scrolling content. The title's id is `{id}-title`,
+ * else made from the title.
+ */
+export function DrilldownColumn({
+  title,
+  optional = false,
+  back = null,
+  actions = null,
+  id,
+  class: extra,
+  children,
+  ...rest
+}) {
+  check('DrilldownColumn', 'optional', optional, [true, false]);
+  const text = typeof title === 'string' ? title.trim() : '';
+  if (text === '') throw new Error('FruitUI DrilldownColumn requires a title that names its level.');
+  const titleId =
+    (id ??
+      'f-level-' +
+        text
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')) + '-title';
+  return html`<section
+    id=${id}
+    class=${classes('f-drilldown__column', optional && 'f-drilldown__column--optional', extra)}
+    ...${rest}
+    aria-labelledby=${titleId}
+  >
+    <header class="f-drilldown__header">
+      ${back}
+      <h2 class="f-drilldown__title" id=${titleId} tabindex="-1">${title}</h2>
+      ${actions != null && html`<div class="f-drilldown__actions">${actions}</div>`}
+    </header>
+    <div class="f-pane__scroll">${children}</div>
+  </section>`;
+}
+
+/** The way back to the page or level before (`href`), named by its text (children). */
+export function BackLink({ href, class: extra, children, ...rest }) {
+  if (typeof href !== 'string' || href === '') throw new Error('FruitUI BackLink needs an href.');
+  return html`<a href=${href} class=${classes('f-button', 'f-button--ghost', 'f-back', extra)} ...${rest}
+    ><svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg
+    ><span>${children}</span></a
+  >`;
 }

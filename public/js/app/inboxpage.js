@@ -407,24 +407,23 @@ export function routes(start) {
     const plain = params => !params.print && !params.x_embed;
     const number = params => !params.number || /^\d+$/.test(params.number);
     const thread = params => !params.thread || /^\d+$/.test(params.thread);
-    const place = () => 'app';
     const known = prefix => params => plain(params) && number(params) && thread(params)
         && !!(document.querySelector('.app-inbox-data') || folderAt(prefix(params) + '/' + params.folder));
     const allPrefix = () => path(all);
     const mailboxPrefix = params => path(mailbox.replace(':id', encodeURIComponent(params.mailbox)));
     route(all, (params, url) => inboxPage({ ...params, mailbox: 'all' }, url), params => plain(params)
-        && !!(document.querySelector('.app-inbox-data') || unassignedOf('all')), place);
+        && !!(document.querySelector('.app-inbox-data') || unassignedOf('all')));
     for (const tail of ['/:folder', '/:folder/:number', '/:folder/:number/:thread']) {
-        route(all + tail, inboxPage, known(allPrefix), place);
+        route(all + tail, inboxPage, known(allPrefix));
     }
     const bare = mailbox.replace(':id', ':mailbox');
     route(bare, inboxPage, params => plain(params) && params.mailbox !== 'all'
-        && !!(document.querySelector('.app-inbox-data') || unassignedOf(params.mailbox)), place);
+        && !!(document.querySelector('.app-inbox-data') || unassignedOf(params.mailbox)));
     for (const tail of ['/:folder', '/:folder/:number', '/:folder/:number/:thread']) {
-        route(bare + tail, inboxPage, params => params.mailbox !== 'all' && known(mailboxPrefix)(params), place);
+        route(bare + tail, inboxPage, params => params.mailbox !== 'all' && known(mailboxPrefix)(params));
     }
     const share = urls().conversation;
     const shareWhere = params => plain(params) && /^\d+$/.test(params.id) && thread(params);
-    route(share, inboxPage, shareWhere, place);
-    route(share + '/:thread', inboxPage, shareWhere, place);
+    route(share, inboxPage, shareWhere);
+    route(share + '/:thread', inboxPage, shareWhere);
 }

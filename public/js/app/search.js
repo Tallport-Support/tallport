@@ -348,7 +348,7 @@ async function searchPage(params, url) {
 
 /** The address drawn here: the search. */
 export function routes() {
-    route(appConfig().urls.search, searchPage, null, () => 'app');
+    route(appConfig().urls.search, searchPage);
 }
 
 /** The search for its address's query: searched anew when another search's address is drawn. */

@@ -14,6 +14,8 @@ import * as newConversation from './new.js';
 import * as search from './search.js';
 import * as customer from './customer.js';
 import * as sidebar from './sidebar.js';
+import * as settingsSidebar from './settingssidebar.js';
+import * as shell from './shell.js';
 import * as teamChat from './teamchat.js';
 import * as reports from './reports.js';
 import * as system from './system.js';
@@ -33,6 +35,7 @@ import * as savedReplies from './savedreplies.js';
 import * as workflows from './workflows.js';
 import * as appSettings from './appsettings.js';
 import * as kb from './kb.js';
+import * as dashboard from './dashboard.js';
 import * as inbox from './inboxpage.js';
 import * as push from './push.js';
 
@@ -40,8 +43,8 @@ import * as push from './push.js';
  * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
  * the open conversation beside it, inboxpage.js), Settings, the search, a customer's pages, a new
  * conversation, a team chat and the app's other pages, drawn area by area (router.js) beside the
- * sidebar (sidebar.js); and the server's pages that aren't yet: a conversation printed or embedded,
- * a draft continued (new.js).
+ * sidebar (sidebar.js, Settings' settingssidebar.js) in the window that fits them (shell.js); and
+ * the server's pages that aren't yet: a conversation printed or embedded, a draft continued (new.js).
  */
 
 let paneMounted = null;
@@ -135,6 +138,7 @@ function mountPart(selector, component, start = true) {
 
 function mountAll() {
     sidebar.mount();
+    settingsSidebar.mount();
     mountPane();
     mountPart('[data-app-toolbar]', Toolbar);
     mountPart('[data-app-inspector]', Inspector);
@@ -161,6 +165,7 @@ if (appConfig()) {
     workflows.routes();
     reports.routes();
     kb.routes();
+    dashboard.routes();
     search.routes();
     customer.routes();
     newConversation.routes();
@@ -171,6 +176,7 @@ if (appConfig()) {
 navigate.listen();
 uploads.listen();
 sidebar.listen();
+router.useFrames(shell);
 router.listen();
 mountAll();
 router.start();

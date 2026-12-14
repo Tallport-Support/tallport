@@ -96,7 +96,7 @@ async function newPage({ mailbox }) {
  */
 export function routes() {
     route(urls().new_conversation, newPage, params => /^\d+$/.test(params.mailbox)
-        && (Object.keys(params).length === 1 || !!document.querySelector('.app-new-data')), () => 'app');
+        && (Object.keys(params).length === 1 || !!document.querySelector('.app-new-data')));
 }
 
 /** Another page, the toast for what happened shown there. */

@@ -303,11 +303,6 @@ class UsersTest extends FeatureTestCase
         // Oneself in Users: like anyone, marked, with what would lock one out turned off.
         $me = collect($this->usersPage($this->actingAs($this->admin)->get(route('users')))['accounts']['list'])->firstWhere('id', (string) $this->admin->id);
         $this->assertTrue($me['isYou']);
-        $current = fn ($href, $value) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="'.$value.'"#';
-        $this->assertMatchesRegularExpression($current(route('users'), 'true'), $this->actingAs($this->admin)->get(route('users.profile', ['id' => $this->admin->id]))->getContent());
-        // Profile › Change Your Password: Profile leads there.
-        $this->assertMatchesRegularExpression($current(route('own.profile'), 'true'), $this->actingAs($this->admin)->get(route('own.password'))->getContent());
-        $this->assertMatchesRegularExpression($current(route('own.profile'), 'page'), $this->actingAs($this->admin)->get(route('own.profile'))->getContent());
         $labels = $this->words('users');
         $this->assertSame(["You can't change your own role.", "You can't turn off your own sign-in.", "You can't remove yourself."], [$labels['own_role'], $labels['own_sign_in'], $labels['not_yourself']]);
     }
@@ -530,16 +525,14 @@ class UsersTest extends FeatureTestCase
 
     /**
      * The page: drawn in the browser from the accounts it comes with (Users, the person and
-     * Permissions as levels), Users current.
+     * Permissions as levels; Users current, js/app/accounts.js).
      */
     public function testPermissionsLevels()
     {
         $agent = $this->createUser(['first_name' => 'Robin', 'last_name' => 'Ray']);
-        $current = fn ($href, $value) => '#<a (?=[^>]*href="'.preg_quote($href, '#').'")[^>]*aria-current="'.$value.'"#';
 
         $response = $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertOk()
             ->assertSee('data-app-routes', false)->assertSee('<title>'.__('User Permissions').' - Robin Ray', false);
-        $this->assertMatchesRegularExpression($current(route('users'), 'true'), $response->getContent());
         $page = $this->usersPage($response);
         $this->assertSame([], collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id)['mailboxIds']);
         $this->assertSame([(string) $this->mailbox->id], array_column($page['mailboxes']['list'], 'id'));

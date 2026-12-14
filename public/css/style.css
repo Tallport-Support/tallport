@@ -1595,6 +1595,10 @@ a.disabled:focus {
     flex-direction: column;
     gap: 10px;
 }
+/* The brand as the browser draws it (js/app/shell.js): its link straight in the row or toolbar. */
+.app-sidebar__brand-host {
+    display: contents;
+}
 .app-sidebar__brand img,
 .app-sidebar__logo {
     height: 28px;

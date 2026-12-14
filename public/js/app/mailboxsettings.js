@@ -103,13 +103,23 @@ async function listPage(params) {
     };
 }
 
+/** A mailbox's ID from its address's part (its ID or short name); null when the user sees no such mailbox. */
+async function mailboxId(slug) {
+    if (settings.value && (settings.value.slug === slug || settings.value.id === slug)) {
+        return settings.value.id;
+    }
+    const found = result(await api([['Mailbox/get', { ids: null, properties: ['id', 'slug'] }, 'm']]), 'm').list
+        .find(mailbox => mailbox.slug === slug || mailbox.id === slug);
+    return found ? found.id : null;
+}
+
 /**
  * A page of a mailbox's settings beside the list of its pages (slug: the address's), in place of
- * another of the same mailbox's: page.current (its ID in the list of its pages), its own
- * MailboxSettings properties and other calls (calls(id)), what else its page's data says (data),
- * whether the user may open it (allowed(), once its answers are in), its width (narrow unless it
- * says), full title (fullTitle(mailbox, its row)), key (its own: page.current) and content. Its settings as the page came with them, else asked for. One the
- * user may not open is the server's.
+ * any other: page.current (its ID in the list of its pages), its own MailboxSettings properties and
+ * other calls (calls(id)), what else its page's data says (data), whether the user may open it
+ * (allowed(), once its answers are in), its width (narrow unless it says), full title
+ * (fullTitle(mailbox, its row)), key (its own: page.current) and content. Its settings as the page
+ * came with them, else asked for. One the user may not open is the server's.
  */
 export async function mailboxPage(slug, page, listFirst = false) {
     const mine = ++asked;
@@ -120,8 +130,8 @@ export async function mailboxPage(slug, page, listFirst = false) {
         settingsFrom = null;
         useSettings(seeded);
     }
-    const open = settings.value && (settings.value.slug === slug || settings.value.id === slug) ? settings.value.id : null;
-    if (!open) {
+    const open = await mailboxId(slug);
+    if (!open || mine !== asked) {
         return null;
     }
     const data = page.data || {};
@@ -143,21 +153,31 @@ export async function mailboxPage(slug, page, listFirst = false) {
     return {
         title: item.label + ' - ' + mailbox.name,
         fullTitle: page.fullTitle ? page.fullTitle(mailbox, item) : null,
+        // The list of its pages in the list's place, under the mailbox's name.
+        list: {
+            label: label('mailbox_settings'),
+            toolbar: html`<div class="app-list-title"><h1>${label('settings')}</h1><p>${mailbox.name}</p></div>`,
+            content: html`<nav class="mailbox-settings f-pane__scroll" aria-label=${label('mailbox_settings')}>
+                <div class="f-page f-page--start" style="--f-page-background: var(--f-grouped-background)">
+                    <div class="f-page__body"><div class="mailbox-settings-host"><${SettingsMenu} /></div></div>
+                </div>
+            </nav>`,
+        },
         pane: {
-            key: page.key || page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, content: page.content(),
-            back: { href: url('settings', mailbox), text: label('settings') },
+            key: page.key || page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, align: 'start',
+            content: page.content(), back: { href: url('settings', mailbox), text: label('settings') },
         },
     };
 }
 
 /**
  * A page of a mailbox's settings at an address (':id': the mailbox's ID or short name), drawn in
- * place of the same mailbox's pages (mailboxes/layout_page), the list first where listFirst() says:
+ * place of any other (mailboxes/layout_page), the list first where listFirst() says:
  * page, or page(params) for an address with more parts, where(params) saying which are drawn here.
  */
 export function mailboxRoute(pattern, page, listFirst = () => false, where = null) {
     const open = params => mailboxPage(params.id, typeof page === 'function' ? page(params) : page, listFirst());
-    route(pattern, open, where, ({ id }) => 'mailbox:' + id);
+    route(pattern, open, where);
 }
 
 /** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */

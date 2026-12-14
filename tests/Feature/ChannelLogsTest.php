@@ -78,9 +78,9 @@ class ChannelLogsTest extends FeatureTestCase
     {
         $this->assertContains(\App\ActivityLog::NAME_OUT_TELEGRAM, array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
         // The Logs, then the open log beside them (drawn in the browser).
-        $html = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()
-            ->assertSee('<title>Logs - '.e(\App\ActivityLog::getLogTitle(\App\ActivityLog::NAME_OUT_TELEGRAM)), false)->getContent();
-        $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('logs'), '#').'")[^>]*aria-current="true"#', $html, 'The sidebar leads there.');
+        $response = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()
+            ->assertSee('<title>Logs - '.e(\App\ActivityLog::getLogTitle(\App\ActivityLog::NAME_OUT_TELEGRAM)), false);
+        $this->assertArrayHasKey(route('logs'), $this->settingsSidebarRows($this->settingsSidebarData($response)), 'The sidebar leads there.');
 
         $conversation = $this->conversation($this->mailbox);
         $conversation->customer->setSocialProfiles([['type' => Customer::SOCIAL_TYPE_TELEGRAM, 'value' => 'casey_lee']]);

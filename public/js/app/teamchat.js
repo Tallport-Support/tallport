@@ -121,11 +121,11 @@ async function teamPage({ id }) {
 
 /** The addresses drawn here: a room, and Team Chat (the room the user opened last). */
 export function routes() {
-    route(urls().team_chat, teamPage, params => /^\d+$/.test(params.id), () => 'app');
+    route(urls().team_chat, teamPage, params => /^\d+$/.test(params.id));
     route(urls().chat, async () => {
         const current = result(await api([['TeamRoom/get', { ids: null, properties: ['isCurrent'] }, 'rooms']]), 'rooms').list.find(other => other.isCurrent);
         return current ? { redirect: urls().team_chat.replace(':id', encodeURIComponent(current.id)) } : null;
-    }, null, () => 'app');
+    });
 }
 
 function put(list) {

@@ -1,17 +1,17 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import { signal } from '@preact/signals';
+import { BackLink } from 'fruitui/preact';
 import { appUpdated } from './api.js';
 import { appConfig, label } from './config.js';
 
 /*
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
- * the settings sidebar, a column per level, as a mailbox's settings page beside the list of its
- * pages, or as a page beside the app's sidebar (a page column, or the search's plain content); its
- * data from the API (the server's page brings only its first data, seed()). From a page drawn here
- * the others of the same place (Settings, a mailbox's settings, or the app's) open in place, Back
- * and Forward too; other pages load in full. A page that can't be drawn here (not theirs to see)
- * loads from the server, which says why.
+ * the settings sidebar, a column per level, or beside the app's sidebar (a page column, or plain
+ * content such as the search's); its data from the API (the server's page brings only its first
+ * data, seed()). The window around them (shell.js) is drawn as the page needs it, so from a page
+ * drawn here every other one opens in place, Back and Forward too; the server's pages load in full.
+ * A page that can't be drawn here (not theirs to see) loads from the server, which says why.
  */
 
 const routes = [];
@@ -29,8 +29,8 @@ const TOAST_KEY = 'tallport:toast';
 /**
  * An address the app draws (its path, :name for each part, as the app's urls give it) and how:
  * open(params) gives the page, or null to load it from the server: { title, fullTitle (the
- * window's, else the title's), then for Settings current: [the sidebar row's address, 'page' or
- * 'true'] and levels: [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text },
+ * window's, else the title's), current: [the sidebar row's address, 'page' or 'true'; none: no
+ * row], then for Settings levels: [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text },
  * actions, content }], or for a page (beside a list): pane: { key, title, width, back, navClass,
  * actions, tabs: [{ href, text, current }] with tabsLabel, listFirst (the list shows first in a
  * narrow window), align ('start' or 'center'), content }, or for plain content: main: { key,
@@ -38,18 +38,15 @@ const TOAST_KEY = 'tallport:toast';
  * whole URL is open's second argument). A page may bring its own nav in place of the way back, title
  * and tabs (nav), and a save bar (footer: it says there are unsaved changes once something in the page
  * changed, until saved()); plain content may have a card beside it (aside: a customer's). A page
- * of the app's may bring the workspace's list (list: { label, toolbar, content }), toolbar
- * (toolbar) and inspector (inspector: { label, toolbar, content }), hide the footer (noFooter; it's
- * hidden beside a list) and name the sidebar's current row (current: [its address, 'page']; none:
- * no row); what's to be done as it's drawn (it is the page now), enter(), and once it shows and has
- * its address, shown(); that it's the page shown already (same: its entry stays). Or it says where to go
- * instead (redirect: an address), or that nothing changes (stay: it said why).
- * where(params), when given, says which addresses of the
- * pattern are drawn here (the others are the server's); place(params) where it's drawn (one of
- * root()'s data-app-routes; none: Settings'), as only a page of the same place opens in place of
- * another.
+ * beside the app's sidebar may bring the workspace's list (list: { label, toolbar, content }), toolbar
+ * (toolbar) and inspector (inspector: { label, toolbar, content }), and hide the footer (noFooter; it's
+ * hidden beside a list); what's to be done as it's drawn (it is the page now), enter(), and once it
+ * shows and has its address, shown(); that it's the page shown already (same: its entry stays). Or
+ * it says where to go instead (redirect: an address), or that nothing changes (stay: it said why).
+ * where(params), when given, says which addresses of the pattern are drawn here (the others are the
+ * server's).
  */
-export function route(pattern, open, where = null, place = null) {
+export function route(pattern, open, where = null) {
     const keys = [];
     const path = new URL(pattern, window.location.href).pathname
         .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -57,7 +54,7 @@ export function route(pattern, open, where = null, place = null) {
             keys.push(key);
             return '([^/]+)';
         });
-    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open, where, place });
+    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open, where });
 }
 
 /** The route an address is drawn by, with its params; null when the server draws it. */
@@ -76,7 +73,7 @@ export function match(address) {
             if (candidate.where && !candidate.where(params)) {
                 continue;
             }
-            return { route: candidate, params, url, place: candidate.place ? candidate.place(params) : '' };
+            return { route: candidate, params, url };
         }
     }
     return null;
@@ -99,15 +96,24 @@ export function seed(selector) {
     }
 }
 
-/** Where pages are drawn (layouts/app): the settings' drill-down, a page column (a mailbox's settings, the app's pages) or plain content (Search). */
+/** Where pages are drawn (layouts/app, shell.js): Settings' drill-down, a page column or plain content. */
 function root() {
     return document.querySelector('[data-app-routes]');
 }
 
-/** Whether a page (match()) is of the place root() draws: '' Settings', 'mailbox:ID mailbox:slug' a mailbox's settings, and so on. */
+/** Whether a page (match()) is drawn here: one the app draws, from a window it draws in. */
 function fits(found) {
-    const target = root();
-    return !!found && !!target && (target.getAttribute('data-app-routes') || '').split(' ').includes(found.place);
+    return !!found && !!root();
+}
+
+/**
+ * The window around the pages (shell.js): current() says the frame it shows ('app', 'settings' or
+ * null: the server's), draw(kind) draws the one a page needs in its place.
+ */
+let frames = null;
+
+export function useFrames(given) {
+    frames = given;
 }
 
 /** Whether the page is one drawn here. */
@@ -162,7 +168,6 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     const found = match(address);
     let page = null;
     try {
-        // Another place's page (another mailbox's, Settings' from a mailbox): the server's.
         page = fits(found) ? await found.route.open(found.params, found.url) : null;
     } catch (error) {
         page = null;
@@ -196,14 +201,14 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     } else if (history === 'replace') {
         window.history.replaceState({ ...(window.history.state || {}), tallport_route: true }, '', path);
     }
-    show(page, found.place);
+    show(page);
     toast(message, tone);
     if (page.shown) {
         page.shown();
     }
 }
 
-/** Whether go() draws an address in place (from a page drawn here, one of the same place). */
+/** Whether go() draws an address in place (from a page drawn here, one the app draws). */
 export function inPlace(address) {
     return drawn() && !appUpdated() && fits(match(address));
 }
@@ -229,18 +234,9 @@ export function load(address, { message = null, tone = 'success' } = {}) {
     away(address, { message, tone });
 }
 
-const BACK_ICON = html`<svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
-
-/** A level: its title row (the way back, the title, its actions) above its own scrolling page. */
-function Level({ level, titleId }) {
-    const width = level.width === 'wide' ? ' f-page--wide' : level.width === 'medium' ? '' : ' f-page--narrow';
-    return html`<header class="f-drilldown__header">
-            ${level.back && html`<a class="f-button f-button--ghost f-back" href=${level.back.href}>${BACK_ICON}<span>${level.back.text}</span></a>`}
-            <h2 class="f-drilldown__title" id=${titleId} tabindex="-1">${level.title}</h2>
-            ${level.actions && html`<div class="f-drilldown__actions">${level.actions}</div>`}
-        </header>
-        <div class="f-pane__scroll"><div class=${'f-page' + width}><div class="f-page__body">${level.content}</div></div></div>`;
-}
+/** The levels Settings' drill-down shows (shell.js), and the window's heading there. */
+export const levelsShown = signal([]);
+export const pageHeading = signal('');
 
 /** Whether something in the page with a save bar changed since it showed or was saved. */
 const unsaved = signal(false);
@@ -273,7 +269,7 @@ function Pane({ pane }) {
 function PaneNav({ pane }) {
     return html`<div class="f-page__nav"><div class=${'fruit-ui page-nav' + (pane.navClass ? ' ' + pane.navClass : '')}>
             <div class="page-nav__header">
-                ${pane.back && html`<div class="page-nav__back"><a class="f-button f-button--ghost f-back" href=${pane.back.href}>${BACK_ICON}<span>${pane.back.text}</span></a></div>`}
+                ${pane.back && html`<div class="page-nav__back"><${BackLink} href=${pane.back.href}>${pane.back.text}<//></div>`}
                 <div class="page-nav__title"><h1 class="app-pane-title" tabindex="-1">${pane.title}</h1></div>
                 ${pane.actions && html`<div class="page-nav__actions">${pane.actions}</div>`}
             </div>
@@ -283,36 +279,10 @@ function PaneNav({ pane }) {
         </div></div>`;
 }
 
-/**
- * The page's levels after the sidebar's: a level the page had already stays as it is (its state
- * too), the others are drawn anew and what else was there goes (the server's levels).
- */
-function showLevels(target, levels) {
-    const drop = from => {
-        shown.slice(from).forEach(old => {
-            render(null, old.element);
-            old.element.remove();
-        });
-        shown = shown.slice(0, from);
-    };
-    levels.forEach((level, index) => {
-        if (shown[index] && shown[index].key !== level.key) {
-            drop(index);
-        }
-        if (!shown[index]) {
-            const element = document.createElement('section');
-            element.className = 'f-drilldown__column';
-            element.id = 'level-' + level.key;
-            element.setAttribute('data-app-level', level.key);
-            element.setAttribute('aria-labelledby', 'level-' + level.key + '-title');
-            target.appendChild(element);
-            shown.push({ key: level.key, element });
-        }
-        render(html`<${Level} level=${level} titleId=${'level-' + level.key + '-title'} />`, shown[index].element);
-    });
-    drop(levels.length);
-    const live = new Set(shown.map(level => level.element));
-    target.querySelectorAll(':scope > .f-drilldown__column:not(.f-sidebar)').forEach(element => live.has(element) || element.remove());
+/** The page's levels after the sidebar's (shell.js draws them: a level the page had already stays as it is, its state too). */
+function showLevels(levels) {
+    levelsShown.value = levels;
+    shown = levels.map(level => ({ key: level.key, element: null }));
 }
 
 /**
@@ -396,7 +366,7 @@ function shaped(target, kind, align) {
         element.className = kind === 'split' ? 'layout-2col' : 'content';
     }
     element.setAttribute('data-app-routes', target.getAttribute('data-app-routes'));
-    shown.forEach(old => render(null, old.element));
+    shown.forEach(old => old.element && render(null, old.element));
     shown = [];
     target.replaceWith(element);
     shownIn = element;
@@ -490,11 +460,17 @@ function showRegions(page) {
     if (footer) {
         footer.hidden = !!page.noFooter || !!listPane;
     }
-    sidebarRow.value = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
 }
 
-/** The page in its place (levels, a page column or plain content); the title and the sidebar's current row follow. */
-function show(page, place) {
+/**
+ * The page in its place (levels, a page column or plain content), in the frame it needs (Settings'
+ * for levels, else the app's); the title and the sidebar's current row follow.
+ */
+function show(page) {
+    const kind = page.levels ? 'settings' : 'app';
+    if (frames && frames.current() !== kind) {
+        frames.draw(kind);
+    }
     let target = root();
     forget(target);
     if (page.pane) {
@@ -504,32 +480,22 @@ function show(page, place) {
         target = shaped(target, page.main.aside ? 'split' : 'content');
         showMain(target, page.main);
     } else {
-        showLevels(target, page.levels);
+        showLevels(page.levels);
     }
-    if (place === 'app') {
+    if (kind === 'app') {
         showRegions(page);
     }
     at = { root: target, address: window.location.href };
     document.title = page.fullTitle || page.title + ' - ' + appConfig().app_name;
-    const heading = document.querySelector('.app-drilldown > h1');
-    if (heading) {
-        heading.textContent = page.title;
-    }
-    if (page.current) {
-        target.querySelectorAll('.f-sidebar a.f-sidebar__item[aria-current]').forEach(link => link.removeAttribute('aria-current'));
-        const row = [...target.querySelectorAll('.f-sidebar a.f-sidebar__item:not(.app-sidebar__account-card)')]
-            .find(link => link.getAttribute('href') === page.current[0]);
-        if (row) {
-            row.setAttribute('aria-current', page.current[1]);
-        }
-    }
+    pageHeading.value = page.title;
+    sidebarRow.value = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
     document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
 /** What was drawn in a page since replaced (target is the page's root() now), its regions too: unmounted. */
 function forget(target) {
     if (shownIn !== target) {
-        shown.forEach(old => render(null, old.element));
+        shown.forEach(old => old.element && render(null, old.element));
         shown = [];
         shownIn = target;
         regions.forEach(element => {
