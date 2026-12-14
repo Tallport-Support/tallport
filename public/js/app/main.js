@@ -1,11 +1,11 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import * as store from './store.js';
-import { List, view, current, refreshSoon, seedList, start, rowIds } from './list.js';
+import { current, refreshSoon, start, rowIds } from './list.js';
 import { Pane } from './pane.js';
 import { Toolbar } from './toolbar.js';
 import { Inspector } from './inspector.js';
-import { ListToolbar, setMuted } from './listbar.js';
+import { setMuted } from './listbar.js';
 import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
@@ -34,16 +34,15 @@ import * as savedReplies from './savedreplies.js';
 import * as workflows from './workflows.js';
 import * as appSettings from './appsettings.js';
 import * as kb from './kb.js';
+import * as inbox from './inboxpage.js';
 
 /*
- * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
- * list of conversations (conversations/partials/app_list) with its toolbar, and the open
- * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * draft conversation continued (new.js). Settings, the search, a customer's pages, a new
- * conversation, a team chat and the app's other pages it draws itself, area by area (router.js).
+ * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
+ * the open conversation beside it, inboxpage.js), Settings, the search, a customer's pages, a new
+ * conversation, a team chat and the app's other pages, drawn area by area (router.js); and the
+ * server's pages that aren't yet: a conversation printed or embedded, a draft continued (new.js).
  */
 
-let mounted = null;
 let paneMounted = null;
 const parts = new Map();
 let started = false;
@@ -88,7 +87,7 @@ function once() {
             }
         });
     };
-    // Opened in place (navigate.js): the ones after it fetched ahead.
+    // Opened (inboxpage.js): the ones after it fetched ahead.
     document.addEventListener('tallport:conversation-opened', aheadSoon);
     if (window.Livewire) {
         livewire();
@@ -97,37 +96,7 @@ function once() {
     }
 }
 
-/** The list on this page (each page wire:navigate shows has its own). */
-function mount() {
-    const host = document.querySelector('[data-app-list]');
-    if (mounted && mounted !== host) {
-        render(null, mounted);
-        mounted = null;
-    }
-    if (!host || host === mounted) {
-        return;
-    }
-    once();
-    const data = document.querySelector('.app-list-data');
-    let responses = [];
-    try {
-        responses = data ? JSON.parse(data.textContent) : [];
-    } catch (error) {
-        // The list comes from the copy or the API.
-    }
-    const query = store.seed(responses);
-    seedList(host.dataset.folderId, query);
-    view.value = { folderId: String(host.dataset.folderId), filter: view.value.folderId === String(host.dataset.folderId) ? view.value.filter : { unread: false, status: null, assigneeId: null } };
-    // The conversation beside it: the page's (kept current by conversations.js, also in a page
-    // Livewire restores on Back), else the one it was rendered with.
-    current.value = document.body.getAttribute('data-conversation_id') || host.dataset.currentId || null;
-    // A page restored from Livewire's history: drawn anew.
-    host.textContent = '';
-    render(html`<${List} />`, host);
-    mounted = host;
-}
-
-/** The open conversation on this page, from the page's answers (BrowserApp::paneData()) at once. */
+/** A conversation printed or embedded, from the page's answers (BrowserApp::paneData()) at once. */
 function mountPane() {
     const host = document.querySelector('[data-app-pane]');
     if (paneMounted && paneMounted !== host) {
@@ -147,10 +116,7 @@ function mountPane() {
     } catch (error) {
         // The messages come from the copy or the API.
     }
-    // Without a list (a narrow window), the page's conversation.
-    if (!mounted) {
-        current.value = document.body.getAttribute('data-conversation_id') || null;
-    }
+    current.value = document.body.getAttribute('data-conversation_id') || null;
     host.textContent = '';
     render(html`<${Pane} />`, host);
     paneMounted = host;
@@ -188,9 +154,7 @@ window.TallportApp = {
 };
 
 function mountAll() {
-    mount();
     mountPane();
-    mountPart('[data-app-list-toolbar]', ListToolbar);
     mountPart('[data-app-toolbar]', Toolbar);
     mountPart('[data-app-inspector]', Inspector);
     mountPart('[data-app-new]', newConversation.NewConversation, false);
@@ -221,6 +185,7 @@ if (appConfig()) {
     customer.routes();
     newConversation.routes();
     teamChat.routes();
+    inbox.routes(once);
 }
 
 // On every page: one opened later with wire:navigate may have the app.

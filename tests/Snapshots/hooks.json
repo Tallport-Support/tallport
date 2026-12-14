@@ -953,6 +953,7 @@
         "name": "flash_messages.flashes",
         "arguments": 1,
         "files": [
+            "app/Misc/BrowserApp.php",
             "resources/views/partials/flash_messages.blade.php"
         ]
     },

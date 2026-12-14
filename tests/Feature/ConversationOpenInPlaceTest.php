@@ -47,7 +47,10 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         $open = fn ($conversation, $folder_id = null) => $this->result('Conversation/open', ['id' => (string) $conversation->id, 'folderId' => $folder_id]);
 
         // It was unread: the browser's local inbox syncs (the list's dot goes).
-        $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'id' => (string) $second->id, 'wasUnread' => true], $open($second, (string) $first->folder_id));
+        $this->assertSame(
+            ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'id' => (string) $second->id, 'wasUnread' => true, 'folderId' => (string) $first->folder_id],
+            $open($second, (string) $first->folder_id)
+        );
         $this->assertSame([], \App\ConversationRead::unreadIds([$second], $this->agent));
         $this->assertFalse($open($second, (string) $first->folder_id)['wasUnread']);
         // Its notifications are read once the answer is sent (the request's end).
@@ -55,10 +58,11 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         // The folder it was opened from opens at it again.
         $this->assertSame($second->id, session('folder_conversation.'.$first->folder_id));
 
-        // Without a folder: its own, in the mailbox the user works in (Mine, when it's theirs).
+        // Without a folder (its link to share): its own, in the mailbox the user works in (Mine,
+        // when it's theirs), which it's shown beside.
         $first->changeUser($this->agent->id, $this->agent);
         $mine = $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->first();
-        $open($first);
+        $this->assertSame((string) $mine->id, $open($first)['folderId']);
         $this->assertSame($first->id, session('folder_conversation.'.$mine->id));
 
         // Someone else's conversation, or not an ID.
@@ -88,16 +92,19 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
     }
 
     /**
-     * An empty folder's page has the places the browser draws the conversation's parts in, so another
-     * folder or a conversation opens there in place.
+     * An empty folder's page is the inbox drawn by the browser (js/app/inboxpage.js): its list
+     * and the conversation's parts are there from the start, without a conversation.
      */
     public function testAnEmptyFoldersPageOpensInPlace()
     {
         $this->conversation('Broken zipper', 'casey@customer.example.org');
         $closed_folder = $this->mailbox->folders()->where('type', Folder::TYPE_CLOSED)->first();
 
-        $this->actingAs($this->agent)->get($closed_folder->url($this->mailbox->id))->assertOk()
-            ->assertSee('app-workspace--empty', false)->assertSee('data-app-list-toolbar', false)->assertSee('data-app-toolbar', false)
-            ->assertSee('data-app-inspector', false)->assertSee('data-app-pane', false);
+        $page = $this->actingAs($this->agent)->get($closed_folder->url($this->mailbox->id))->assertOk()
+            ->assertSee('app-workspace--empty', false)->assertSee('data-app-routes="app"', false)->assertSee('app-workspace__list-toolbar', false)
+            ->assertSee('app-workspace__toolbar', false)->assertSee('app-workspace__inspector', false);
+        $data = $this->inboxData($page);
+        $this->assertSame([(string) $closed_folder->id, null, $closed_folder->url($this->mailbox->id), null], [$data['folderId'], $data['conversationId'], $data['address'], $data['pane']]);
+        $this->assertSame([], $this->listData($page)['query']['ids']);
     }
 }

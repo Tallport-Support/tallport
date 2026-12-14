@@ -52,7 +52,7 @@ class AddressesTest extends FeatureTestCase
         $this->mailbox->save();
         $this->assertSame('customer-care', $this->mailbox->fresh()->slug);
         $this->assertSame($this->mailbox->id, \App\Misc\Addresses::findMailbox('support')->id);
-        $this->page('/mailbox/support/unassigned')->assertSee('data-page-url="'.url('/mailbox/customer-care/unassigned'), false);
+        $this->assertSame(url('/mailbox/customer-care/unassigned'), $this->inboxData($this->page('/mailbox/support/unassigned'))['address']);
     }
 
     /**
@@ -86,11 +86,14 @@ class AddressesTest extends FeatureTestCase
         $starred = $this->mailbox->folders()->where('type', Folder::TYPE_STARRED)->where('user_id', $this->agent->id)->first();
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
 
-        $this->page('/mailbox/support/starred')->assertSee('data-folder_id="'.$starred->id.'"', false);
+        $this->assertSame((string) $starred->id, $this->inboxData($this->page('/mailbox/support/starred'))['folderId']);
         $page = $this->page('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id);
-        $page->assertSee('Where is my order?')->assertSee('data-folder_id="'.$starred->id.'"', false)
-            ->assertSee('data-focus-thread="'.$thread->id.'"', false)
-            ->assertSee('data-page-url="'.url('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id).'"', false);
+        $page->assertSee('Where is my order?');
+        $data = $this->inboxData($page);
+        $this->assertSame(
+            [(string) $starred->id, (string) $conversation->id, (string) $thread->id, url('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id)],
+            [$data['folderId'], $data['conversationId'], $data['threadId'], $data['address']]
+        );
         // Its rows link to addresses beside the folder too (public/js/app/list.js: the folder's, then the number).
         $folder = collect($this->listData($page)['folders']['list'])->firstWhere('id', (string) $starred->id);
         $this->assertSame(url('/mailbox/support/starred'), $folder['url']);
@@ -123,8 +126,8 @@ class AddressesTest extends FeatureTestCase
         $conversation = $this->conversation('Broken zipper');
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
         $page = $this->page('/conversation/'.$conversation->id.'/'.$thread->id);
-        $page->assertSee('data-focus-thread="'.$thread->id.'"', false)
-            ->assertSee('data-page-url="'.url('/mailbox/support/unassigned/'.$conversation->number.'/'.$thread->id).'"', false);
+        $data = $this->inboxData($page);
+        $this->assertSame([(string) $thread->id, url('/mailbox/support/unassigned/'.$conversation->number.'/'.$thread->id)], [$data['threadId'], $data['address']]);
         $this->assertSame(1, preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page->getContent(), $match));
         $this->assertSame(url('/conversation/0'), json_decode($match[1], true)['share_url'], 'Copy Link: the ID in place of 0, then the message.');
     }
@@ -138,15 +141,14 @@ class AddressesTest extends FeatureTestCase
         $unassigned = $this->mailbox->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
 
         // Wide, a folder opens at its first conversation: at that address.
-        $this->page('/mailbox/'.$this->mailbox->id.'/'.$unassigned->id)->assertSee('data-page-url="'.url('/mailbox/support/unassigned/'.$conversation->number).'"', false);
-        $this->page('/mailbox/'.$this->mailbox->id)->assertSee('data-folder_id="'.$unassigned->id.'"', false);
+        $this->assertSame(url('/mailbox/support/unassigned/'.$conversation->number), $this->inboxData($this->page('/mailbox/'.$this->mailbox->id.'/'.$unassigned->id))['address']);
+        $this->assertSame((string) $unassigned->id, $this->inboxData($this->page('/mailbox/'.$this->mailbox->id))['folderId']);
         $this->assertSame(url('/mailbox/support/mine'), $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->first()->url($this->mailbox->id));
 
         $sales = $this->createMailbox([$this->agent], ['name' => 'Sales']);
-        $this->page('/mailbox/all/unassigned/'.$conversation->number)->assertSee('Question')
-            ->assertSee('data-folder_id="'.-Folder::TYPE_UNASSIGNED.'"', false)
-            ->assertSee('data-page-url="'.url('/mailbox/all/unassigned/'.$conversation->number).'"', false);
+        $data = $this->inboxData($this->page('/mailbox/all/unassigned/'.$conversation->number)->assertSee('Question'));
+        $this->assertSame([(string) -Folder::TYPE_UNASSIGNED, url('/mailbox/all/unassigned/'.$conversation->number)], [$data['folderId'], $data['address']]);
         $this->actingAs($this->agent)->get('/mailbox/all/closed/'.$conversation->number)->assertRedirect(url('/mailbox/all/unassigned/'.$conversation->number));
-        $this->page('/mailbox/all/'.-Folder::TYPE_UNASSIGNED)->assertSee('data-page-url="'.url('/mailbox/all/unassigned/'.$conversation->number).'"', false);
+        $this->assertSame(url('/mailbox/all/unassigned/'.$conversation->number), $this->inboxData($this->page('/mailbox/all/'.-Folder::TYPE_UNASSIGNED))['address']);
     }
 }

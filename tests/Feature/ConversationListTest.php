@@ -55,10 +55,10 @@ class ConversationListTest extends FeatureTestCase
         // the folder's URL (no redirect) with the conversation beside that folder for the page.
         $this->withUnencryptedCookie('tallport_narrow', '0');
         $first = $this->get($url)->assertOk();
-        $this->assertMatchesRegularExpression('#data-conversation_id="('.$older->id.'|'.$newer->id.')"#', $first->getContent());
-        $this->get($older->url($folder->id))->assertOk()->assertSee('data-page-url="'.e(\App\Misc\Addresses::conversationUrl($older->folder, $older)).'"', false);
-        $this->get($url)->assertOk()->assertSee('data-conversation_id="'.$older->id.'"', false)
-            ->assertSee('data-page-url="'.e(\App\Misc\Addresses::conversationUrl($folder, $older)).'"', false);
+        $this->assertContains($this->inboxData($first)['conversationId'], [(string) $older->id, (string) $newer->id]);
+        $this->assertSame(\App\Misc\Addresses::conversationUrl($older->folder, $older), $this->inboxData($this->get($older->url($folder->id))->assertOk())['address']);
+        $data = $this->inboxData($this->get($url)->assertOk());
+        $this->assertSame([(string) $older->id, \App\Misc\Addresses::conversationUrl($folder, $older)], [$data['conversationId'], $data['address']]);
 
         // An empty folder, and the All Mailboxes one.
         $this->get(route('mailboxes.view.folder', ['id' => $this->mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_CLOSED)->id]))->assertOk();

@@ -17,7 +17,7 @@ import * as actions from './actions.js';
  * A folder's conversations (the mailbox and conversation pages' list), drawn here from what the
  * app knows (store.js): from the browser's copy when it holds the whole folder (sorted and
  * filtered here), else a page at a time from the API (Conversation/query). Rows are links to the
- * conversation beside the list (conversations.js opens it in place); a change shows at once
+ * conversation beside the list (inboxpage.js opens it in place); a change shows at once
  * (actions.js), a row out of the folder leaves it.
  */
 
@@ -505,7 +505,7 @@ function memo(component, same) {
     return Memoed;
 }
 
-const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, viewers, beside }) {
+const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, viewers }) {
     const kind = types();
     const users = store.users.value;
     const mailbox = store.mailboxes.value[conversation.mailboxId];
@@ -541,7 +541,7 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
                 selected.value = on ? selected.value.concat([conversation.id]) : selected.value.filter(id => id !== conversation.id);
             }}><span class="f-sr-only">${label('select_conversation')}: ${conversation.subject}</span></${Checkbox}>
         <${ItemLink} href=${folder.url + '/' + conversation.number} data-conversation_id=${conversation.id} class="conv-row__link"
-            current=${beside && isCurrent} unread=${!conversation.keywords.$seen && !(beside && isCurrent)} unreadLabel=${label('unread')}
+            current=${isCurrent} unread=${!conversation.keywords.$seen && !isCurrent} unreadLabel=${label('unread')}
             mark=${allMailboxes ? ((mailbox && mailbox.accent) || 'blue') : null} markLabel=${allMailboxes ? label('mailbox', { name: mailbox ? mailbox.name : '' }) : null}
             title=${conversation.customer.name || conversation.customer.email}
             trailing=${ago(conversation[folder.timeProperty] || conversation.updatedAt)} slots=${{ trailing: { title: dated ? dateTitle(conversation) : undefined }, meta: { class: 'conv-row__meta' } }}
@@ -550,7 +550,7 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
             meta=${meta.length ? meta : null} />
     </li>`;
 }, (a, b) => a.conversation === b.conversation && a.folder === b.folder && a.isCurrent === b.isCurrent && a.isSelected === b.isSelected
-    && a.viewers === b.viewers && a.beside === b.beside && a.clock === b.clock && a.users === b.users && a.mailboxes === b.mailboxes);
+    && a.viewers === b.viewers && a.clock === b.clock && a.users === b.users && a.mailboxes === b.mailboxes);
 
 /** The rows' menu (one for all): a selected row's acts on the selection. */
 export function RowMenu() {
@@ -608,8 +608,6 @@ export function List() {
     const folder = folderOf(folderId);
     const { rows, known, total, more } = listed.value;
     const open = current.value;
-    // Where the conversation shows beside the list (not a narrow window's list page).
-    const beside = !!document.querySelector('[data-app-pane]');
     const presence = store.presence.value;
     useEffect(() => {
         const ids = rows.slice(0, shownCount.value).map(conversation => conversation.id).filter(id => !(id in presence));
@@ -639,7 +637,7 @@ export function List() {
             <${ItemList} class="conv-list__items" id="conversations" selection="multiple" aria-label=${label('conversations')}>
                 ${rows.slice(0, count).map(conversation => html`<${Row} key=${conversation.id} conversation=${conversation} folder=${folder}
                     isCurrent=${conversation.id === open} isSelected=${ids.includes(conversation.id)} viewers=${presence[conversation.id]}
-                    beside=${beside} clock=${clock.value} users=${store.users.value} mailboxes=${store.mailboxes.value} />`)}
+                    clock=${clock.value} users=${store.users.value} mailboxes=${store.mailboxes.value} />`)}
             </${ItemList}>
             ${(rows.length > count || more) && html`<${More} count=${count} total=${rows.length} more=${more} />`}
             <${RowMenu} />

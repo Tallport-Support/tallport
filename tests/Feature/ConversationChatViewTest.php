@@ -40,7 +40,7 @@ class ConversationChatViewTest extends FeatureTestCase
     public function testEmailShowsAsEmailAndChannelsAsChats()
     {
         // Email: the email view (the composer opens on request).
-        $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()->assertSee('data-app-pane', false);
+        $this->actingAs($this->agent)->get($this->conversation->url())->assertOk()->assertSee('app-inbox-data', false);
         $this->assertFalse($this->composer()['chat']);
 
         // Telegram: the chat view, its composer docked below the history (public/js/app/composer.js).

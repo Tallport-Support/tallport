@@ -14,7 +14,7 @@ use App\User;
 /**
  * The app the browser runs (public/js/app, ES modules with Preact): its import map, what it needs
  * to know (the user, their language), the words it shows (words()) and, for a page, the API's
- * answers it draws from at once (layouts/app, conversations/partials/app_list).
+ * answers it draws from at once (layouts/app, inboxData() and the like).
  */
 class BrowserApp
 {
@@ -110,6 +110,10 @@ class BrowserApp
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
                 'deleted' => Folder::TYPE_DELETED, 'spam' => Folder::TYPE_SPAM, 'known' => array_keys(Folder::$types),
             ],
+            // The inbox (js/app/inboxpage.js): the words of folders' addresses (App\Misc\Addresses), and
+            // what an admin should know above its list.
+            'folder_words' => array_values(Addresses::FOLDER_WORDS),
+            'alerts'       => self::alerts(),
             'is_admin'  => $user->isAdmin(),
             // Settings › Users (UsersController::users()); the own email, for password managers.
             'may_manage_users' => $user->can('create', User::class),
@@ -227,7 +231,7 @@ class BrowserApp
         'empty' => 'There are no conversations here', 'assignee_updated' => 'Assignee updated', 'status_updated' => 'Status updated',
         'starred' => 'Starred', 'unstarred' => 'Unstarred', 'deleted_toast' => 'Conversations deleted', 'undo' => 'Undo',
         'created_by' => 'Created by :person', 'last_reply_by' => 'Last reply by :person',
-        'customer' => 'Customer', 'user' => 'User', 'just_now' => 'Just now', 'count' => ':count conversation|:count conversations',
+        'customer' => 'Customer', 'search_conversations' => 'Search conversations', 'user' => 'User', 'just_now' => 'Just now', 'count' => ':count conversation|:count conversations',
         'error' => 'Error occurred. Please try again later.',
         // The open conversation (js/app/pane.js).
         'star_conversation' => 'Star Conversation', 'unstar_conversation' => 'Unstar Conversation', 'subject' => 'Subject', 'save' => 'Save',
@@ -1271,6 +1275,62 @@ class BrowserApp
         }
 
         return $calls;
+    }
+
+    /**
+     * The inbox's first data (js/app/inboxpage.js, which asks the API for it when it draws the inbox
+     * in place of another page): the folder, the conversation open beside its list (perhaps at a
+     * message) and its address (App\Misc\Addresses), whether it was seen already (a page loaded in
+     * full; one fetched by wire:navigate says so itself: ConversationsController::view()), the
+     * alerts above the list, the list (listData()) and the conversation (paneData()).
+     */
+    public static function inboxData(User $user, Folder $folder, ?Conversation $conversation = null, $thread_id = null)
+    {
+        return [
+            'folderId'       => (string) $folder->id,
+            'conversationId' => $conversation ? (string) $conversation->id : null,
+            'threadId'       => $thread_id ? (string) $thread_id : null,
+            'address'        => $conversation ? Addresses::conversationUrl($folder, $conversation, $thread_id) : Addresses::folderUrl($folder),
+            'opened'         => $conversation && !request()->header('X-Livewire-Navigate'),
+            'alerts'         => self::alerts(true),
+            'list'           => self::listData($user, $folder),
+            'pane'           => $conversation ? self::paneData($user, $conversation) : null,
+        ];
+    }
+
+    /**
+     * The alerts above the inbox's list (partials/flash_messages as data: {tone, html, action}):
+     * with session, what the last request said; what an admin should know (sending or receiving
+     * failing), and what modules add (flash_messages.flashes).
+     */
+    public static function alerts($session = false)
+    {
+        $alerts = [];
+        if ($session) {
+            if (session('flash_success') || session('flash_success_unescaped')) {
+                $alerts[] = ['tone' => 'success', 'html' => e(session('flash_success')).safe_raw_html(session('flash_success_unescaped'))];
+            }
+            if (session('flash_warning')) {
+                $alerts[] = ['tone' => 'warning', 'html' => e(session('flash_warning'))];
+            }
+            if (session('flash_error')) {
+                $alerts[] = ['tone' => 'danger', 'html' => e(session('flash_error'))];
+            }
+            if (session('flash_error_unescaped')) {
+                $alerts[] = ['tone' => 'danger', 'html' => safe_raw_html(session('flash_error_unescaped'))];
+            }
+        }
+        $flashes = \Eventy::filter('flash_messages.flashes', \Helper::maybeShowSendingProblemsAlert());
+        foreach (is_array($flashes) ? $flashes : [] as $flash) {
+            $html = !empty($flash['unescaped']) ? safe_raw_html($flash['text']) : e($flash['text']);
+            $alerts[] = [
+                'tone'   => in_array($flash['type'] ?? '', ['success', 'warning', 'danger']) ? $flash['type'] : 'info',
+                'html'   => !empty($flash['title']) ? '<p><strong>'.e($flash['title']).'</strong></p><p>'.$html.'</p>' : (string) $html,
+                'action' => !empty($flash['action']) ? ['url' => (string) $flash['action']['url'], 'label' => (string) $flash['action']['label']] : null,
+            ];
+        }
+
+        return $alerts;
     }
 
     /**

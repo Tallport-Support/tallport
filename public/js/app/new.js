@@ -8,7 +8,7 @@ import { api, byId, ref, result } from './api.js';
 import * as store from './store.js';
 import { go as goTo, inPlace, route, seed } from './router.js';
 import { customerCard, detailsRevision } from './details.js';
-import { CustomerCard } from './inspector.js';
+import { CustomerCard, InspectorBar } from './inspector.js';
 import {
     AddressField, AttachmentList, Footer, Pickers, confirmAttachments, editorMessages, embedImage, hasText, noreplyText, showToast,
     tokens, uploadFile, useEditorModule, uuid,
@@ -86,7 +86,7 @@ async function newPage({ mailbox }) {
     return {
         title: label('new_conversation'),
         main: { key: 'new-' + mailbox, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
-        inspector: { label: label('customer'), toolbar: html`<${CustomerBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
+        inspector: { label: label('customer'), toolbar: html`<${InspectorBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
     };
 }
 
@@ -97,17 +97,6 @@ async function newPage({ mailbox }) {
 export function routes() {
     route(urls().new_conversation, newPage, params => /^\d+$/.test(params.mailbox)
         && (Object.keys(params).length === 1 || !!document.querySelector('.app-new-data')), () => 'app');
-}
-
-/** The inspector's toolbar: back to the conversation (a narrow window shows one or the other), its title. */
-function CustomerBar() {
-    return [
-        html`<button type="button" class="f-button f-button--ghost f-button--icon app-inspector-back" aria-label=${label('back')} title=${label('back')}
-            onClick=${event => {
-                event.currentTarget.closest('.app-workspace').dataset.view = '';
-            }}><${Icon} name="chevron-left" /></button>`,
-        html`<h2 class="app-inspector-title">${label('customer')}</h2>`,
-    ];
 }
 
 /** Another page, the toast for what happened shown there. */

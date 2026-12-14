@@ -35,6 +35,17 @@ function localTime(offset) {
         .format(new Date(Date.now() + minutes * 60000));
 }
 
+/** The inspector's toolbar: back to the conversation (a narrow window shows one or the other), its title. */
+export function InspectorBar() {
+    return [
+        html`<button type="button" class="f-button f-button--ghost f-button--icon app-inspector-back" aria-label=${label('back')} title=${label('back')}
+            onClick=${event => {
+                event.currentTarget.closest('.app-workspace').dataset.view = '';
+            }}><${Icon} name="chevron-left" /></button>`,
+        html`<h2 class="app-inspector-title">${label('customer')}</h2>`,
+    ];
+}
+
 export function Inspector() {
     const id = current.value;
     store.revision.value;

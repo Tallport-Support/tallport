@@ -1379,7 +1379,9 @@ a.disabled:focus {
 .app-workspace--empty .app-workspace__splitter--inspector {
     display: none;
 }
-/* A page without an inspector keeps it and its splitter, hidden, for a page drawn in its place (js/app/router.js). */
+/* A page without a list or an inspector keeps it and its splitter, hidden, for a page drawn in its place (js/app/router.js). */
+.app-workspace:not([data-list]) > .app-workspace__list,
+.app-workspace:not([data-list]) > .app-workspace__splitter--list,
 .app-workspace:not([data-inspector]) > .app-workspace__inspector,
 .app-workspace:not([data-inspector]) > .app-workspace__splitter--inspector {
     display: none;

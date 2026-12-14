@@ -81,8 +81,7 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
         $conversation = $this->conversation($this->mailbox, 'Where is my order');
 
         $this->withUnencryptedCookie('tallport_narrow', '0');
-        $this->actingAs($this->agent)->get(route('mailboxes.all'))->assertOk()
-            ->assertSee('data-conversation_id="'.$conversation->id.'"', false);
+        $this->assertSame((string) $conversation->id, $this->inboxData($this->actingAs($this->agent)->get(route('mailboxes.all'))->assertOk())['conversationId']);
     }
 
     // Telegram.

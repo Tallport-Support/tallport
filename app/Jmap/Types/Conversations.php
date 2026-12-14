@@ -261,7 +261,8 @@ class Conversations extends Type
      * does: it's read, its notifications too (only notificationId's: opened from it), the folder opens
      * at it next time, and modules and the
      * AI hear of it (conversation.view.start, App\Ai\Summaries::opened()). wasUnread: it was
-     * unread (the lists and counts change).
+     * unread (the lists and counts change); folderId: the folder it's beside (without one asked for,
+     * its own for the user, as its link to share opens it).
      */
     public function open(array $arguments)
     {
@@ -294,7 +295,7 @@ class Conversations extends Type
         \Eventy::action('conversation.view.start', $conversation, request());
         \App\Ai\Summaries::opened($conversation, $user);
 
-        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id, 'wasUnread' => $unread];
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id, 'wasUnread' => $unread, 'folderId' => $folder ? (string) $folder->id : null];
     }
 
     /**

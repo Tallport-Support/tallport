@@ -10,7 +10,8 @@ import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
 import * as messages from './messages.js';
-import { openConversation, openFolder } from './navigate.js';
+import { openConversation } from './navigate.js';
+import { go } from './router.js';
 import { uploadForMessage } from './uploads.js';
 
 /*
@@ -927,15 +928,11 @@ function ComposerFor({ conversation, context, chat }) {
             return;
         }
         const conversationPath = new URL(urls().conversation.replace(':id', '0'), window.location.href).pathname.replace(/0$/, '');
-        const folder = Object.values(store.folders.value).find(item => new URL(item.url, window.location.href).pathname === path);
         if (path.indexOf(conversationPath) === 0 && /^\d+$/.test(path.slice(conversationPath.length))) {
+            // Beside the folder shown.
             openConversation(path.slice(conversationPath.length));
-        } else if (folder && document.querySelector('[data-app-list]')) {
-            openFolder(folder.id);
-        } else if (window.Livewire && window.Livewire.navigate) {
-            window.Livewire.navigate(address);
         } else {
-            window.location.href = address;
+            go(address);
         }
     };
 

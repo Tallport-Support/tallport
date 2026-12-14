@@ -42,9 +42,12 @@ let passing = false;
  * whole URL is open's second argument). A page may bring its own nav in place of the way back, title
  * and tabs (nav), and a save bar (footer: it says there are unsaved changes once something in the page
  * changed, until saved()); plain content may have a card beside it (aside: a customer's). A page
- * of the app's may bring the workspace's toolbar (toolbar) and inspector (inspector: { label,
- * toolbar, content }), hide the footer (noFooter) and name the sidebar's current row (current:
- * [its address, 'page']; none: no row). Or it says where to go instead (redirect: an address).
+ * of the app's may bring the workspace's list (list: { label, toolbar, content }), toolbar
+ * (toolbar) and inspector (inspector: { label, toolbar, content }), hide the footer (noFooter; it's
+ * hidden beside a list) and name the sidebar's current row (current: [its address, 'page']; none:
+ * no row); what's to be done as it's drawn (it is the page now), enter(), and once it shows and has
+ * its address, shown(); that it's the page shown already (same: its entry stays). Or it says where to go
+ * instead (redirect: an address), or that nothing changes (stay: it said why).
  * where(params), when given, says which addresses of the
  * pattern are drawn here (the others are the server's); place(params) where it's drawn (one of
  * root()'s data-app-routes; none: Settings'), as only a page of the same place opens in place of
@@ -169,6 +172,15 @@ async function draw(address, { history = 'push', message = null, tone = 'success
         // Back or Forward to the address: the entry becomes the one it goes to.
         return draw(page.redirect, { history: history || 'replace', message, tone, keep });
     }
+    if (page.stay) {
+        return;
+    }
+    if (page.same && history === 'push') {
+        history = 'replace';
+    }
+    if (page.enter) {
+        page.enter();
+    }
     const url = new URL(address, window.location.href);
     const path = url.pathname + url.search + url.hash;
     if (history === 'push') {
@@ -178,6 +190,9 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     }
     show(page, found.place);
     toast(message, tone);
+    if (page.shown) {
+        page.shown();
+    }
 }
 
 /** Whether go() draws an address in place (from a page drawn here, one of the same place). */
@@ -191,7 +206,9 @@ export function inPlace(address) {
  */
 export function go(address, { replace = false, message = null, tone = 'success' } = {}) {
     if (inPlace(address)) {
-        return draw(address, { history: replace ? 'replace' : 'push', message, tone });
+        // To where it is: this entry (as the browser does for a link to its page).
+        const here = new URL(address, window.location.href).href === window.location.href;
+        return draw(address, { history: replace || here ? 'replace' : 'push', message, tone });
     }
     ++seq;
     away(address, { message, tone });
@@ -412,8 +429,9 @@ function region(workspace, selector, make, content, key, keep = false) {
 }
 
 /**
- * The workspace as an app's page has it (layouts/app): its toolbar above the page, its inspector
- * (a toolbar and a pane) beside it, the footer, and the sidebar's current row. Settings' bar stays.
+ * The workspace as an app's page has it (layouts/app): its list (a toolbar and a pane) before it,
+ * its toolbar above it, its inspector (a toolbar and a pane) beside it, the footer, and the
+ * sidebar's current row. Settings' bar stays.
  */
 function showRegions(page) {
     const workspace = document.querySelector('.app-workspace');
@@ -428,6 +446,19 @@ function showRegions(page) {
         put(element);
         return element;
     };
+    // The list stays (hidden) without one, as its splitter needs it (layouts/app).
+    const list = page.list || {};
+    const listPane = region(workspace, 'section.app-workspace__list', make('section', 'f-pane f-pane--column f-pane--border-end app-workspace__list', element => {
+        element.id = 'app-list';
+        content.before(element);
+    }), list.content, key, true);
+    region(workspace, 'header.app-workspace__list-toolbar', make('header', 'f-toolbar app-workspace__list-toolbar', element => listPane.before(element)),
+        list.content && list.toolbar, key);
+    if (listPane) {
+        listPane.setAttribute('aria-label', list.label);
+        listPane.classList.toggle('app-workspace__pane--full', !list.toolbar);
+    }
+    workspace.toggleAttribute('data-list', !!listPane);
     const toolbar = region(workspace, 'header.app-workspace__toolbar', make('header', 'f-toolbar app-workspace__toolbar', element => content.before(element)), page.toolbar, key);
     content.classList.toggle('app-workspace__pane--full', !toolbar);
     const inspector = page.inspector || {};
@@ -447,7 +478,7 @@ function showRegions(page) {
     }
     const footer = content.querySelector('.footer');
     if (footer) {
-        footer.hidden = !!page.noFooter;
+        footer.hidden = !!page.noFooter || !!listPane;
     }
     const current = page.current ? new URL(page.current[0], window.location.href).pathname : null;
     document.querySelectorAll('#app-sidebar a.f-sidebar__item').forEach(link => {

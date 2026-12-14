@@ -125,17 +125,18 @@ class JmapMessageTest extends FeatureTestCase
 
     /**
      * The page draws the conversation at once from the history it carries
-     * (BrowserApp::paneData()), with its toolbar and customer.
+     * (BrowserApp::paneData()), with its toolbar and customer; printed, the conversation alone.
      */
     public function testTheConversationsPageCarriesItsHistory()
     {
         $conversation = $this->conversation();
         $page = $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()
+            ->assertSee('app-inbox-data', false)->assertDontSee('data-app-pane', false)->assertDontSee('id="conv-layout-main"', false);
+        $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, 'print' => 1]))->assertOk()
             ->assertSee('data-app-pane', false)->assertSee('data-app-toolbar', false)->assertSee('data-app-inspector', false)
-            ->assertDontSee('id="conv-layout-main"', false);
+            ->assertSee('app-pane-data', false)->assertDontSee('app-inbox-data', false);
 
-        $this->assertSame(1, preg_match('#<script type="application/json" class="app-pane-data">(.*?)</script>#s', $page->getContent(), $match));
-        $responses = array_column(json_decode($match[1], true), null, 2);
+        $responses = array_column($this->inboxData($page)['pane'], null, 2);
         $this->assertSame((string) $conversation->id, $responses['c'][1]['list'][0]['id']);
         $this->assertStringContainsString('Where is my order?', $responses['g0'][1]['list'][0]['bodyHtml']);
         $this->assertSame((string) $conversation->id, $responses['d'][1]['list'][0]['id']);

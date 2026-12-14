@@ -177,18 +177,30 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What a page's list is drawn from (conversations/partials/app_list: the API's answers the
-     * browser draws it from, App\Misc\BrowserApp::listData()): each call's result by its ID
-     * (folders, mailboxes, users, query, conversations, presence).
+     * What an inbox page is drawn from (App\Misc\BrowserApp::inboxData()): its folder, conversation
+     * and address, its alerts, and the API's answers for the list and the conversation.
+     */
+    protected function inboxData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-inbox-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page is the inbox.'
+        );
+
+        return json_decode($match[1], true);
+    }
+
+    /**
+     * What an inbox page's list is drawn from (App\Misc\BrowserApp::listData(): the API's answers the
+     * browser draws it from): each call's result by its ID (folders, mailboxes, users, query,
+     * conversations, presence).
      */
     protected function listData($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-list-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has a list.'
-        );
+        $list = $this->inboxData($response)['list'];
+        $this->assertNotEmpty($list, 'The page has a list.');
         $results = [];
-        foreach (json_decode($match[1], true) as [$name, $result, $id]) {
+        foreach ($list as [$name, $result, $id]) {
             $this->assertNotSame('error', $name, $id);
             $results[$id] = $result;
         }
@@ -703,12 +715,19 @@ abstract class FeatureTestCase extends TestCase
      */
     protected function paneData($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-pane-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has a conversation.'
-        );
+        if (preg_match('#<script type="application/json" class="app-inbox-data">(.*?)</script>#s', $response->getContent(), $match)) {
+            $pane = json_decode($match[1], true)['pane'];
+        } else {
+            // Printed or embedded: the conversation alone.
+            $this->assertTrue(
+                (bool) preg_match('#<script type="application/json" class="app-pane-data">(.*?)</script>#s', $response->getContent(), $match),
+                'The page has a conversation.'
+            );
+            $pane = json_decode($match[1], true);
+        }
+        $this->assertNotEmpty($pane, 'The page has a conversation.');
         $results = [];
-        foreach (json_decode($match[1], true) as [$name, $result, $id]) {
+        foreach ($pane as [$name, $result, $id]) {
             $this->assertNotSame('error', $name, $id.': '.json_encode($result));
             $results[$id] = $result;
         }

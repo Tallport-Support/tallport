@@ -96,14 +96,13 @@
                 </header>
                 @include('partials/app_sidebar')
 
-                @if ($has_list)
-                    @if ($has_list_toolbar)
-                        <header class="f-toolbar app-workspace__list-toolbar">@yield('list_toolbar')</header>
-                    @endif
-                    <section id="app-list" class="f-pane f-pane--column f-pane--border-end app-workspace__list @if (!$has_list_toolbar) app-workspace__pane--full @endif" aria-label="{{ __('Conversations') }}">
-                        @yield('list')
-                    </section>
+                @if ($has_list && $has_list_toolbar)
+                    <header class="f-toolbar app-workspace__list-toolbar">@yield('list_toolbar')</header>
                 @endif
+                {{-- Also on a page without one (hidden), for its splitter and a page drawn in its place that has one (js/app/router.js). --}}
+                <section id="app-list" class="f-pane f-pane--column f-pane--border-end app-workspace__list @if (!$has_list_toolbar) app-workspace__pane--full @endif" aria-label="{{ __('Conversations') }}">
+                    @yield('list')
+                </section>
 
                 @if ($is_settings)
                     <header class="f-toolbar app-workspace__toolbar settings-toolbar">
@@ -163,9 +162,7 @@
                             </div>
                         @endif
                         @endif
-                        @unless ($has_list)
-                            @include('partials/app_footer')
-                        @endunless
+                        @include('partials/app_footer', ['footer_hidden' => $has_list])
                     </div>
                 </main>
 
@@ -178,9 +175,7 @@
                 </aside>
 
                 <x-fruit::splitter pane="app-sidebar" flexible="app-content" variable="--f-sidebar-width" :min="200" :max="320" :reserve="360" :aria-label="__('Navigation')" class="app-workspace__splitter" style="--f-splitter-column: 1" />
-                @if ($has_list)
-                    <x-fruit::splitter pane="app-list" flexible="app-content" variable="--f-list-width" :min="280" :max="520" :reserve="360" :aria-label="__('Conversations')" class="app-workspace__splitter" style="--f-splitter-column: 2" />
-                @endif
+                <x-fruit::splitter pane="app-list" flexible="app-content" variable="--f-list-width" :min="280" :max="520" :reserve="360" :aria-label="__('Conversations')" class="app-workspace__splitter app-workspace__splitter--list" style="--f-splitter-column: 2" />
                 <x-fruit::splitter pane="app-inspector" flexible="app-content" variable="--f-inspector-width" :min="220" :max="380" :reserve="360" edge="start" :aria-label="__('Details')" class="app-workspace__splitter app-workspace__splitter--inspector" />
             </x-fruit::workspace>
             @endif

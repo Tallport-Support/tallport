@@ -109,6 +109,8 @@ class AllMailboxesTest extends FeatureTestCase
         // A conversation of a mailbox, opened from a link: All Mailboxes stays current.
         $html = $this->get($sales->url())->assertOk()->getContent();
         $current($html, $unassigned, -1);
+        // Its folders at their addresses by word, as the app's (js/app/inboxpage.js marks the one shown by it).
+        $this->assertMatchesRegularExpression('#href="'.preg_quote(url('/mailbox/all/unassigned'), '#').'" class="f-sidebar__item app-folder-link"#', $html);
         $this->assertDoesNotMatchRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open#', $html);
 
         // Assigned to the user: All Mailboxes' Mine.
@@ -283,7 +285,7 @@ class AllMailboxesTest extends FeatureTestCase
     {
         $admin = $this->createAdmin();
         $html = $this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
-        $this->assertStringContainsString('data-app-list-toolbar', $html);
+        $this->assertStringContainsString('app-workspace__list-toolbar', $html);
         foreach ([$this->support, $this->sales] as $mailbox) {
             $this->assertStringContainsString('details.app-sidebar__mailbox[data-mailbox_id=&#039;'.$mailbox->id.'&#039;] &gt; summary', $html);
             $this->assertStringContainsString(route('mailboxes.update', ['id' => $mailbox->getSlug()]), $html);

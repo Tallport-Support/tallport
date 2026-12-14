@@ -109,7 +109,8 @@ class ConversationPagesTest extends FeatureTestCase
         $response = $this->getPage($this->agent, '/conversation/'.$first->id);
 
         // The list beside it, drawn by the browser: the folder's conversations, this one marked.
-        $this->assertMatchesRegularExpression('/data-app-list data-folder-id="'.$first->folder_id.'"\s+data-current-id="'.$first->id.'"/', $response->getContent());
+        $data = $this->inboxData($response);
+        $this->assertSame([(string) $first->folder_id, (string) $first->id], [$data['folderId'], $data['conversationId']]);
         $this->assertEqualsCanonicalizing([$first->id, $second->id], $this->listedIds($response));
         $this->assertSame('Second question', $this->listed($response, $second->id)['subject']);
         $folder = collect($this->listData($response)['folders']['list'])->firstWhere('id', (string) $first->folder_id);

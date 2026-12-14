@@ -210,8 +210,9 @@ class AllMailboxes
             return self::isAllMailboxes($mailbox->id) ? route('mailboxes.all') : $url;
         }, 20, 2);
 
+        // Its own folders have their addresses by word already (App\Misc\Addresses), as the app's are.
         \Eventy::addFilter('folder.url', function ($url, $mailbox_id, $folder) {
-            return self::isAllMailboxes($mailbox_id) ? route('mailboxes.all', ['folder_id' => $folder->id]) : $url;
+            return self::isAllMailboxes($mailbox_id) && $folder->id >= 0 ? route('mailboxes.all', ['folder_id' => $folder->id]) : $url;
         }, 20, 3);
 
         \Eventy::addFilter('folder.type_name', function ($name, $folder) {
