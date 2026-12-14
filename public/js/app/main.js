@@ -209,9 +209,6 @@ function mountAll() {
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
-    // All mailboxes' workflows (a mailbox's are drawn by the router).
-    mountPart('[data-app-workflows]', workflows.WorkflowList, false);
-    mountPart('[data-app-workflow]', workflows.WorkflowForm, false);
     mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 

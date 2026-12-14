@@ -176,6 +176,8 @@ class BrowserApp
                 'mailbox_workflow_new'   => route('mailboxes.workflows.create', ['mailbox_id' => ':id']),
                 'mailbox_workflow'       => route('mailboxes.workflows.update', ['mailbox_id' => ':id', 'id' => ':workflow']),
                 'workflows'              => route('workflows'),
+                'workflow_new'           => route('workflows.create'),
+                'workflow'               => route('workflows.update', ['id' => ':workflow']),
                 'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
@@ -1213,15 +1215,18 @@ class BrowserApp
 
     /**
      * All mailboxes' workflows (js/app/workflows.js), on the page of the route: the list, a new one
-     * or one ('id'); a mailbox's are a page of its settings (mailboxSettingsData()).
+     * or one ('id'), with the mailboxes for its tabs; a mailbox's are a page of its settings
+     * (mailboxSettingsData()).
      */
     public static function workflowsData(User $user, $route)
     {
         $page = ['workflows' => 'list', 'workflows.create' => 'new'][$route] ?? 'edit';
         $id = $page == 'edit' ? (string) request()->route('id') : null;
+        // The mailboxes, for its tabs.
+        $mailboxes = ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => null, 'properties' => ['name', 'slug']], 'mailboxes'];
         [$status, $response] = (new Api($user))->handle(json_encode([
             'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => self::workflowCalls(null, $page, $id),
+            'methodCalls' => array_merge(self::workflowCalls(null, $page, $id), [$mailboxes]),
         ]));
 
         return [

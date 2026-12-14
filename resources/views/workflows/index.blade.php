@@ -4,6 +4,11 @@
 
 @section('main_class', 'fruit-ui')
 
+@section('page_width', 'narrow')
+
+{{-- Its pages open in place of one another (js/app/router.js). --}}
+@section('app_routes', 'workflows')
+
 @section('sidebar')
     @include('workflows/sidebar_menu')
 @endsection
@@ -11,6 +16,5 @@
 {{-- All mailboxes' workflows, automatic and manual, in their order; drawn in the browser
      (js/app/workflows.js). --}}
 @section('content')
-    <div class="page-content" data-app-workflows></div>
     <script type="application/json" class="app-workflows-data">{!! json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection
