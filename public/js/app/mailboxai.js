@@ -2,26 +2,27 @@ import { html } from 'htm/preact';
 import { useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Badge, Button, CopyButton, Field, FormSection, Search, Select, Switch, Table, confirm } from 'fruitui/preact';
-import { choice as plural, label } from './config.js';
+import { appConfig, choice as plural, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { Icon } from './icons.js';
-import { described, go, loadSettings, settings, toast, why } from './mailboxsettings.js';
+import { described, go, loadSettings, mailboxRoute, settings, toast, why } from './mailboxsettings.js';
 import { full } from './time.js';
 
 /*
- * A mailbox's AI and its Documentation (App\Misc\BrowserApp::mailboxSettingsData(): the AI as
- * 'ai' with its aiChoices, the documentation as 'documentation'), with MailboxAi/* and
- * MailboxDocumentation/*. The AI is saved as it changes; the documentation's pages, GitHub tokens
+ * A mailbox's AI and its Documentation (the AI as 'ai' with what it offers, the documentation as
+ * 'documentation'), drawn by router.js (routes()), with MailboxAi/* and MailboxDocumentation/*. The AI is saved as it changes; the documentation's pages, GitHub tokens
  * and API key change with their buttons.
  */
 
-/** The open page's: MailboxAi/get or MailboxDocumentation/get. */
+/** The open page's: MailboxAi/get (and what the page offers) or MailboxDocumentation/get. */
 const ai = signal(null);
+let aiChoices = null;
 const documentation = signal(null);
 let loadedFrom = null;
 
-function load() {
-    const data = loadSettings();
+/** The page's data and its settings: page, its ID (only its own). */
+function load(page) {
+    const data = loadSettings(page);
     if (data && data !== loadedFrom) {
         loadedFrom = data;
         const responses = byId(data.methodResponses);
@@ -33,9 +34,28 @@ function load() {
             }
         };
         ai.value = first('ai');
+        aiChoices = ai.value ? result(responses, 'ai').choices : null;
         documentation.value = first('documentation');
     }
     return data;
+}
+
+/** AI or Documentation, as mailboxPage() opens it: its settings (type/get as id) and its content. */
+function aiPage(current, type, id, Content, width = 'narrow') {
+    return {
+        current,
+        width,
+        calls: mailbox => [[type + '/get', { ids: [mailbox] }, id]],
+        fullTitle: (mailbox, item) => item.label + ' - ' + mailbox.name,
+        content: () => html`<div class="mailbox-settings-host"><${Content} /></div>`,
+    };
+}
+
+/** The addresses drawn here: AI and Documentation, in place of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_ai, aiPage('mailboxes.ai', 'MailboxAi', 'ai', MailboxAi));
+    mailboxRoute(urls.mailbox_documentation, aiPage('mailboxes.documentation', 'MailboxDocumentation', 'documentation', MailboxDocumentation, 'medium'));
 }
 
 const copyMessages = () => ({ copy: label('copy'), copied: label('copied'), failed: label('copy_failed') });
@@ -55,9 +75,9 @@ function showPages(answers) {
 }
 
 /** AI: its features, agent, language, translation and customer context, saved as they change. */
-export function MailboxAi() {
-    const data = load();
-    return data && ai.value ? html`<${AiForm} key=${ai.value.id} current=${ai.value} choices=${data.aiChoices} />` : null;
+function MailboxAi() {
+    const data = load('mailboxes.ai');
+    return data && ai.value ? html`<${AiForm} key=${ai.value.id} current=${ai.value} choices=${aiChoices} />` : null;
 }
 
 function AiForm({ current, choices }) {
@@ -255,8 +275,8 @@ function CustomerContext({ current, choices, context, setContext, save, error })
 }
 
 /** Documentation: pages to add, GitHub tokens, the pages with their state, and the API key. */
-export function MailboxDocumentation() {
-    const data = load();
+function MailboxDocumentation() {
+    const data = load('mailboxes.documentation');
     return data && documentation.value ? html`<${Documentation} current=${documentation.value} />` : null;
 }
 

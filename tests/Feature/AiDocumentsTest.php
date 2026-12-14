@@ -204,7 +204,7 @@ class AiDocumentsTest extends FeatureTestCase
     {
         // A page of the mailbox's settings, its row in the list; Settings › AI doesn't list pages.
         $this->actingAs($this->admin)->get($this->pageUrl())->assertStatus(200)
-            ->assertSeeInOrder(['>Settings</h1>', $this->mailbox->name, route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()]), '0 pages', '>Documentation</h1>', 'data-app-mailbox-documentation'], false);
+            ->assertSeeInOrder(['>Settings</h1>', $this->mailbox->name, route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()]), '0 pages', 'data-app-routes="mailbox:'.$this->mailbox->id.' ', '>Documentation</h1>'], false);
         $this->assertSame(['documents' => [], 'githubTokens' => [], 'apiKey' => null], array_intersect_key($this->documentationPage(), array_flip(['documents', 'githubTokens', 'apiKey'])));
         $user = $this->createUser();
         $this->actingAs($user)->get($this->pageUrl())->assertStatus(403);

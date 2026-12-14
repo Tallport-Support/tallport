@@ -165,6 +165,10 @@ class BrowserApp
                 'mailbox_telegram'       => route('mailboxes.telegram', ['id' => ':id']),
                 'mailbox_matrix'         => route('mailboxes.matrix', ['id' => ':id']),
                 'mailbox_nostr'          => route('mailboxes.nostr', ['id' => ':id']),
+                'mailbox_greeting'       => route('mailboxes.greeting', ['id' => ':id']),
+                'mailbox_auto_reply'     => route('mailboxes.auto_reply', ['id' => ':id']),
+                'mailbox_ai'             => route('mailboxes.ai', ['id' => ':id']),
+                'mailbox_documentation'  => route('mailboxes.documentation', ['id' => ':id']),
                 'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
@@ -1191,8 +1195,6 @@ class BrowserApp
             'current'         => $current,
             'currentModule'   => $module['url'] ?? null,
             'emailTab'        => $tab,
-            'messageChoices'  => $messages ? self::messageChoices() : null,
-            'aiChoices'       => $current == 'mailboxes.ai' ? self::aiChoices() : null,
             'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
             'savedReplyChoices' => $current == 'mailboxes.saved_replies' && $route != 'mailboxes.saved_replies' ? self::savedReplyChoices() : null,
             'workflowPage'    => $workflow_page,
@@ -1200,20 +1202,6 @@ class BrowserApp
             'workflowsUrl'    => $workflow_page ? route('mailboxes.workflows', ['mailbox_id' => $mailbox->getSlug()]) : null,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
-    }
-
-    /**
-     * What the Greeting and Auto Reply pages offer: the languages a version can be in (by their
-     * names in the user's language) and the editor's variables (no user's: no one writes them).
-     */
-    protected static function messageChoices()
-    {
-        $languages = [];
-        foreach (\App\Ai\Settings::displayNames() as $code => $name) {
-            $languages[] = ['code' => $code, 'name' => $name, 'option' => \App\Ai\Settings::optionName($code)];
-        }
-
-        return ['languages' => $languages, 'editorVars' => EditorVars::menu(['user.'])];
     }
 
     /**
@@ -1282,20 +1270,6 @@ class BrowserApp
             'actions'    => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Actions::config($mailbox_id)),
             'editorVars' => EditorVars::menu(),
         ];
-    }
-
-    /**
-     * The AI page's choices: the languages (by their names in the user's), the signature headers,
-     * and where the installation's AI is set up.
-     */
-    protected static function aiChoices()
-    {
-        $languages = [];
-        foreach (\App\Ai\Settings::displayNames() as $code => $name) {
-            $languages[] = ['code' => $code, 'option' => \App\Ai\Settings::optionName($code)];
-        }
-
-        return ['languages' => $languages, 'signatureHeaders' => \App\Ai\CustomerContext::HEADERS, 'setUpUrl' => route('settings', ['section' => 'ai'])];
     }
 
     /**

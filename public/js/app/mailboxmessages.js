@@ -5,11 +5,11 @@ import { Button, Field, FormSection, Menu, MenuGroup, MenuItem, Select, Switch, 
 import { appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { editorMessages, useEditorModule } from './composer.js';
-import { described, loadSettings, settings, toast, why } from './mailboxsettings.js';
+import { described, loadSettings, mailboxRoute, settings, toast, why } from './mailboxsettings.js';
 
 /*
- * A mailbox's Greeting and Auto Reply (App\Misc\BrowserApp::mailboxSettingsData(): the page's
- * messages as 'messages', its choices as messageChoices), each saved with its button with
+ * A mailbox's Greeting and Auto Reply (the page's messages as 'messages', with their choices),
+ * drawn by router.js (routes()), each saved with its button with
  * AutomaticMessages/set: the mailbox's message in languages, then a group per channel the mailbox
  * has (the mailbox's, its own in languages too, or none). Languages are added and removed on the
  * page, and saved with it; Translate from Default (AutomaticMessages/translate) fills them in.
@@ -18,21 +18,42 @@ import { described, loadSettings, settings, toast, why } from './mailboxsettings
 /** The channels whose greeting has a line on when it shows. */
 const GREETING_FOOTERS = ['webchat', 'telegram', 'matrix'];
 
-/** The page's messages (AutomaticMessages/get). */
+/** The page's messages (AutomaticMessages/get), and what the pages offer. */
 const messages = signal(null);
+let choices = null;
 let messagesFrom = null;
 
-function load() {
-    const data = loadSettings();
+/** The page's data and its messages: page, its ID (only its own). */
+function load(page) {
+    const data = loadSettings(page);
     if (data && data !== messagesFrom) {
         messagesFrom = data;
         try {
-            messages.value = result(byId(data.methodResponses), 'messages').list[0] || null;
+            const answer = result(byId(data.methodResponses), 'messages');
+            messages.value = answer.list[0] || null;
+            choices = answer.choices;
         } catch (error) {
             messages.value = null;
         }
     }
     return data;
+}
+
+/** Greeting or Auto Reply (kind: its property), as mailboxPage() opens it. */
+function messagesPage(current, kind, Content) {
+    return {
+        current,
+        calls: id => [['AutomaticMessages/get', { ids: [id], properties: [kind, 'canTranslate'] }, 'messages']],
+        fullTitle: (mailbox, item) => item.label + ' - ' + mailbox.name,
+        content: () => html`<div class="mailbox-settings-host"><${Content} /></div>`,
+    };
+}
+
+/** The addresses drawn here: Greeting and Auto Reply, in place of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_greeting, messagesPage('mailboxes.greeting', 'greeting', MailboxGreeting));
+    mailboxRoute(urls.mailbox_auto_reply, messagesPage('mailboxes.auto_reply', 'autoReply', MailboxAutoReply));
 }
 
 /** A text's first line, as a version's row shows it (HTML as its text). */
@@ -84,20 +105,19 @@ const isEmpty = (group, version) => {
 };
 
 /** Greeting: the mailbox's (built-in, its own or none) and each channel's that can greet. */
-export function MailboxGreeting() {
-    const data = load();
-    return data && messages.value && messages.value.greeting ? html`<${MessagesForm} kind="greeting" data=${data} saved=${messages.value} />` : null;
+function MailboxGreeting() {
+    const data = load('mailboxes.greeting');
+    return data && messages.value && messages.value.greeting ? html`<${MessagesForm} kind="greeting" saved=${messages.value} />` : null;
 }
 
 /** Auto Reply: the mailbox's (its switch for all channels) and each channel's. */
-export function MailboxAutoReply() {
-    const data = load();
-    return data && messages.value && messages.value.autoReply ? html`<${MessagesForm} kind="autoReply" data=${data} saved=${messages.value} />` : null;
+function MailboxAutoReply() {
+    const data = load('mailboxes.auto_reply');
+    return data && messages.value && messages.value.autoReply ? html`<${MessagesForm} kind="autoReply" saved=${messages.value} />` : null;
 }
 
-function MessagesForm({ kind, data, saved }) {
+function MessagesForm({ kind, saved }) {
     const greeting = kind === 'greeting';
-    const choices = data.messageChoices;
     const [groups, setGroups] = useState(() => groupsOf(kind, saved));
     const [enabled, setEnabled] = useState(() => (greeting ? true : saved.autoReply.isEnabled));
     const [errors, setErrors] = useState({});

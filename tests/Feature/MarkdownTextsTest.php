@@ -189,6 +189,6 @@ class MarkdownTextsTest extends FeatureTestCase
         $forms = '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s';
         $this->assertSame(3, preg_match_all($forms, file_get_contents(public_path('js/app/mailboxchannels.js'))));
         $this->assertSame(1, preg_match_all($forms, file_get_contents(public_path('js/app/mailboxmessages.js'))));
-        $this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-auto-reply', false);
+        $this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-routes="mailbox:'.$this->mailbox->id.' ', false);
     }
 }

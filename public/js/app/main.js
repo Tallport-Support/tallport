@@ -28,8 +28,8 @@ import { appConfig } from './config.js';
 import * as mailboxSettings from './mailboxsettings.js';
 import * as mailboxEmail from './mailboxemail.js';
 import * as mailboxChannels from './mailboxchannels.js';
-import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
-import { MailboxAi, MailboxDocumentation } from './mailboxai.js';
+import * as mailboxMessages from './mailboxmessages.js';
+import * as mailboxAi from './mailboxai.js';
 import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
 import { WorkflowForm, WorkflowList } from './workflows.js';
 import * as appSettings from './appsettings.js';
@@ -209,10 +209,6 @@ function mountAll() {
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
-    mountPart('[data-app-mailbox-greeting]', MailboxGreeting, false);
-    mountPart('[data-app-mailbox-auto-reply]', MailboxAutoReply, false);
-    mountPart('[data-app-mailbox-ai]', MailboxAi, false);
-    mountPart('[data-app-mailbox-documentation]', MailboxDocumentation, false);
     mountPart('[data-app-saved-replies]', MailboxSavedReplies, false);
     mountPart('[data-app-saved-reply]', MailboxSavedReply, false);
     mountPart('[data-app-workflows]', WorkflowList, false);
@@ -232,6 +228,8 @@ if (appConfig()) {
     mailboxSettings.routes();
     mailboxEmail.routes();
     mailboxChannels.routes();
+    mailboxMessages.routes();
+    mailboxAi.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

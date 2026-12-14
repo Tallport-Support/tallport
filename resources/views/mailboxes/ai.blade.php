@@ -9,5 +9,4 @@
 {{-- A mailbox's AI (the installation's providers, models and limits are in Settings › AI);
      drawn in the browser (js/app/mailboxai.js), saved as it changes. --}}
 @section('content')
-    <div class="mailbox-settings-host" data-app-mailbox-ai></div>
 @endsection

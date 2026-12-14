@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Validator;
  * defaultLanguage) and glossary, translating chats and emails (and marking translated replies),
  * and the customer context drafts use (its secret key shown as asterisks). Saved as it changes;
  * until the AI is set up nothing is. testContext asks a customer context URL about a customer.
+ * /get comes with what the page offers (choices()).
  */
 class MailboxAi extends Type
 {
@@ -49,7 +50,21 @@ class MailboxAi extends Type
             }
         }
 
-        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));
+        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16)) + ['choices' => self::choices()];
+    }
+
+    /**
+     * What the page offers: the languages (by their names in the user's), the signature headers,
+     * and where the installation's AI is set up.
+     */
+    public static function choices()
+    {
+        $languages = [];
+        foreach (Settings::displayNames() as $code => $name) {
+            $languages[] = ['code' => $code, 'option' => Settings::optionName($code)];
+        }
+
+        return ['languages' => $languages, 'signatureHeaders' => CustomerContext::HEADERS, 'setUpUrl' => route('settings', ['section' => 'ai'])];
     }
 
     public function set(array $arguments)

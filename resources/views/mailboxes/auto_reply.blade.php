@@ -9,5 +9,4 @@
 {{-- A mailbox's Auto Reply, the mailbox's and each channel's; drawn in the browser
      (js/app/mailboxmessages.js), saved with its button. --}}
 @section('content')
-    <div class="mailbox-settings-host" data-app-mailbox-auto-reply></div>
 @endsection

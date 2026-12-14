@@ -9,5 +9,4 @@
 {{-- A mailbox's Greeting, the mailbox's and each channel's that can greet; drawn in the browser
      (js/app/mailboxmessages.js), saved with its button. --}}
 @section('content')
-    <div class="mailbox-settings-host" data-app-mailbox-greeting></div>
 @endsection

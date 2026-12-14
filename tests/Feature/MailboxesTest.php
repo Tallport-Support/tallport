@@ -245,9 +245,13 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('On', $pages['Auto Reply']['value']);
         $this->assertSame('mailboxes.general', $data['current']);
         $this->assertSame(route('mailboxes.general', ['id' => 'support']), $pages['General']['url']);
-        // Those drawn in the browser, at their addresses in the list (js/app/mailboxsettings.js, mailboxchannels.js).
+        // Those drawn in the browser, at their addresses in the list (js/app/mailboxsettings.js and the others).
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
-        foreach (['General' => 'mailbox_general', 'Permissions' => 'mailbox_permissions', 'Website Chat' => 'mailbox_web_chat', 'Telegram' => 'mailbox_telegram', 'Matrix' => 'mailbox_matrix', 'Nostr' => 'mailbox_nostr'] as $label => $name) {
+        $routed = [
+            'General' => 'mailbox_general', 'Permissions' => 'mailbox_permissions', 'Website Chat' => 'mailbox_web_chat', 'Telegram' => 'mailbox_telegram', 'Matrix' => 'mailbox_matrix',
+            'Nostr' => 'mailbox_nostr', 'Greeting' => 'mailbox_greeting', 'Auto Reply' => 'mailbox_auto_reply', 'AI' => 'mailbox_ai', 'Documentation' => 'mailbox_documentation',
+        ];
+        foreach ($routed as $label => $name) {
             $this->assertSame($pages[$label]['url'], str_replace(':id', 'support', $urls[$name]), $label);
         }
         // Saved with its button: its name and image go to customers.

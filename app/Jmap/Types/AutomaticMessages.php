@@ -9,6 +9,7 @@ use App\Jmap\Session;
 use App\Jmap\SetError;
 use App\Mailbox;
 use App\MailboxAutoReply;
+use App\Misc\EditorVars;
 use App\Misc\Markdown;
 use Illuminate\Support\Facades\Validator;
 
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Validator;
  * it). set saves a page's as a whole (greeting or autoReply), saying which version of which
  * group it refused (messages: "greeting/<group>/<language>", "/subject" for a subject; the group
  * "mailbox" or a channel's key); translate turns a default into other languages for the page.
+ * /get comes with what the pages offer (choices()).
  */
 class AutomaticMessages extends Type
 {
@@ -44,7 +46,21 @@ class AutomaticMessages extends Type
             }
         }
 
-        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));
+        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16)) + ['choices' => self::choices()];
+    }
+
+    /**
+     * What the Greeting and Auto Reply pages offer: the languages a version can be in (by their
+     * names in the user's language) and the editor's variables (no user's: no one writes them).
+     */
+    public static function choices()
+    {
+        $languages = [];
+        foreach (Ai::displayNames() as $code => $name) {
+            $languages[] = ['code' => $code, 'name' => $name, 'option' => Ai::optionName($code)];
+        }
+
+        return ['languages' => $languages, 'editorVars' => EditorVars::menu(['user.'])];
     }
 
     public function set(array $arguments)
