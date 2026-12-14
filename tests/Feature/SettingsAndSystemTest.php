@@ -64,7 +64,6 @@ class SettingsAndSystemTest extends FeatureTestCase
         // Drawn in the browser from their AppSettings/get (js/app/appsettings.js).
         foreach (['general', 'emails', 'alerts'] as $section) {
             $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/'.$section), 'app-settings-data');
-            $this->assertSame($section, $data['page']);
             $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'], array_keys($data['settings']));
         }
         $this->actingAs($this->admin)->get('/app-settings/no-such-section')->assertStatus(404);

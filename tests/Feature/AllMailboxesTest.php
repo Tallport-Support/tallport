@@ -242,7 +242,7 @@ class AllMailboxesTest extends FeatureTestCase
         $html = $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk()->getContent();
         $sidebar = substr($html, strpos($html, 'id="app-sidebar"'));
         $this->assertStringContainsString('app-sidebar__back', $html);
-        $this->assertMatchesRegularExpression('#<a aria-current="page" class="f-sidebar__item" wire:navigate="" data-search="[^"]*" href="'.preg_quote(route('settings', ['section' => 'emails']), '#').'">#', $sidebar);
+        $this->assertMatchesRegularExpression('#<a aria-current="page" class="f-sidebar__item" data-search="[^"]*" href="'.preg_quote(route('settings', ['section' => 'emails']), '#').'">#', $sidebar);
         $this->assertStringContainsString('app-sidebar__account-card', $sidebar);
         $this->assertStringContainsString(route('own.preferences'), substr($sidebar, 0, strpos($sidebar, 'app-sidebar__footer')));
         $this->assertStringNotContainsString('app-sidebar__mailbox', $sidebar);

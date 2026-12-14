@@ -175,7 +175,7 @@ class MarkdownTextsTest extends FeatureTestCase
     public function testCustomerFacingTextsHaveASaveButton()
     {
         // Appearance and Retention: drawn in the browser, each saved with its button.
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->assertSee('data-app-settings', false);
+        $this->actingAs($this->admin)->get(route('settings', ['section' => 'branding']))->assertOk()->assertSee('data-app-routes', false)->assertSee('app-settings-data', false);
         $forms = '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s';
         $this->assertSame(2, preg_match_all($forms, file_get_contents(public_path('js/app/appsettings.js'))));
         // A mailbox's General (its name and image) is drawn in the browser: its form, saved with its button.

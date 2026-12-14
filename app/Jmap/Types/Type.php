@@ -67,6 +67,22 @@ abstract class Type
     }
 
     /**
+     * The arguments with "section" (a settings page's name, Tallport's) as the properties of that
+     * page ($sections), with $more; without it, as they are.
+     */
+    protected static function section(array $arguments, array $sections, array $more = [])
+    {
+        if (!isset($arguments['section'])) {
+            return $arguments;
+        }
+        if (!is_string($arguments['section']) || !isset($sections[$arguments['section']]) || isset($arguments['properties'])) {
+            throw new MethodError('invalidArguments', 'section is one of '.implode(', ', array_keys($sections)).', without properties.');
+        }
+
+        return ['properties' => [...$sections[$arguments['section']], ...$more]] + $arguments;
+    }
+
+    /**
      * A /get response: the objects asked for (all: null), in that order, and the IDs not found.
      */
     protected function found(array $objects, $ids, $properties, $state)

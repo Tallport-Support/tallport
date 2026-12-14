@@ -5,6 +5,7 @@ import { AccentPicker, Avatar, Badge, Button, Checkbox, Dialog, Field, FormSecti
 import { addLabels, choice, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
 import { Icon } from './icons.js';
+import { go as goTo } from './router.js';
 
 /*
  * Settings › Mailboxes and a mailbox's settings (App\Misc\BrowserApp::mailboxesData() and
@@ -89,12 +90,9 @@ export function go(event) {
     navigate(event.currentTarget.href);
 }
 
-/** Goes to a page, then says what happened there. */
+/** Goes to a page (in place where the app draws it, router.js), then says what happened there. */
 export function navigate(href, message = null) {
-    if (message) {
-        document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message)), { once: true });
-    }
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(href) : (window.location.href = href);
+    goTo(href, { message });
 }
 
 /** Why a property was refused. */

@@ -100,6 +100,8 @@ class BrowserApp
             'is_admin'  => $user->isAdmin(),
             // Settings › Users (UsersController::users()); the own email, for password managers.
             'may_manage_users' => $user->can('create', User::class),
+            // The operator's settings (HOSTING.md).
+            'is_operator' => $user->can('operate'),
             'email'     => (string) $user->email,
             // After changing a conversation's status or assignee: stay in it, else on to the next.
             'stay_in_conversation' => (bool) $user->stay_in_conversation,
@@ -132,6 +134,8 @@ class BrowserApp
                 'own_notifications'      => route('own.notifications'),
                 // The pages drawn in the browser (js/app/router.js) and those they lead to.
                 'settings'               => route('settings'),
+                'settings_section'       => route('settings', ['section' => ':section']),
+                'webhook'                => route('settings.api.webhook', ['id' => ':id']),
                 'users'                  => route('users'),
                 'user_create'            => route('users.create'),
                 'user_profile'           => route('users.profile', ['id' => ':id']),
@@ -830,7 +834,11 @@ class BrowserApp
             'webhook_failed' => 'Failed deliveries', 'webhook_date' => 'Date', 'webhook_event' => 'Event', 'webhook_error' => 'Error',
             'webhook_attempts' => 'Attempts', 'webhook_danger' => 'Danger Zone', 'delete_webhook' => 'Delete Webhook',
             'delete_webhook_confirm' => 'Delete this webhook?', 'webhook_delete' => 'Delete', 'webhook_saved' => 'Webhook saved',
-            'webhook_deleted' => 'Webhook deleted',
+            'webhook_deleted' => 'Webhook deleted', 'webhook' => 'Webhook',
+            // The sections' titles (SettingsController::getSections()).
+            'section_general' => 'General', 'section_emails' => 'Mail Settings', 'section_alerts' => 'Alerts', 'section_ai' => 'AI',
+            'section_ai_host' => 'AI Provided by the Host', 'section_api' => 'API & Webhooks', 'section_retention' => 'Retention',
+            'section_branding' => 'Appearance',
         ],
     ];
 
@@ -1037,54 +1045,31 @@ class BrowserApp
     }
 
     /**
-     * Settings › General, Mail Settings, Alerts, Retention and Appearance (js/app/appsettings.js), AI and AI
-     * Provided by the Host (js/app/aisettings.js), and API & Webhooks (js/app/apisettings.js): the section's
-     * settings (AppSettings/get, AiSettings/get or ApiSettings/get, with the webhooks) and their choices.
+     * The first data of Settings › General, Mail Settings, Alerts, Retention and Appearance
+     * (js/app/appsettings.js), AI and AI Provided by the Host (js/app/aisettings.js), and API &
+     * Webhooks (js/app/apisettings.js): the section's settings (AppSettings/get or AiSettings/get
+     * with the section, ApiSettings/get with the webhooks) and their choices.
      */
     public static function appSettingsData(User $user, $section)
     {
-        $type = $section == 'api' ? 'ApiSettings' : (isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings');
-        $calls = [[$type.'/get', ['accountId' => Session::ACCOUNT_ID], 'settings']];
-        if ($type == 'AppSettings') {
-            $calls[0][1]['properties'] = [...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'];
-        } elseif ($type == 'AiSettings') {
-            $calls[0][1]['properties'] = \App\Jmap\Types\AiSettings::SECTIONS[$section];
-        } else {
-            // API & Webhooks: the webhooks as rows.
-            $calls[] = ['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'url', 'events']], 'webhooks'];
+        if ($section == 'api') {
+            return self::answers($user, [
+                ['ApiSettings/get', ['accountId' => Session::ACCOUNT_ID], 'settings'],
+                ['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'url', 'events']], 'webhooks'],
+            ]);
         }
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => $calls,
-        ]));
+        $type = isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings';
 
-        return [
-            'page'            => $section,
-            'type'            => $type,
-            'operator'        => $user->can('operate'),
-            'urls'            => ['webhook' => route('settings.api.webhook', ['id' => ':id'])],
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [[$type.'/get', ['accountId' => Session::ACCOUNT_ID, 'section' => $section], 'settings']]);
     }
 
-
     /**
-     * A webhook's level beside API & Webhooks (js/app/apisettings.js): the webhook (Webhook/get, with its
-     * failed deliveries) and the choices; none to add one (id null).
+     * The first data of a webhook beside API & Webhooks (js/app/apisettings.js): Webhook/get (none
+     * for a new one) and its choices.
      */
     public static function webhookData(User $user, $id)
     {
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'webhook']],
-        ]));
-
-        return [
-            'page'            => 'webhook',
-            'id'              => $id ? (string) $id : null,
-            'urls'            => ['section' => route('settings', ['section' => 'api']), 'webhook' => route('settings.api.webhook', ['id' => ':id'])],
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'webhook']]);
     }
 
     /**

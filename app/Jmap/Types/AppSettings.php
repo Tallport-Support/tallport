@@ -36,7 +36,7 @@ use Illuminate\Support\Str;
  * …Markdown; null: rich text, written before Markdown), custom CSS, and "Powered by" in widgets (the
  * operator's). A setting the environment (.env) sets is locked (locked: its note) and isn't
  * changed. Passwords and secrets come as asterisks, which saved again keep them. get also gives
- * the choices; testSending sends a test email with the system's mail; previewRetention counts
+ * the choices, and with section a page's properties (SECTIONS); testSending sends a test email with the system's mail; previewRetention counts
  * what a retention run would do with periods not saved yet.
  */
 class AppSettings extends Type
@@ -85,7 +85,7 @@ class AppSettings extends Type
     const OPERATOR = [...self::MAIL, 'widgetPoweredBy'];
 
     /**
-     * Each page's properties (the page asks for its own).
+     * Each page's properties: get with section (a page's name) gives them, and whether each is locked.
      */
     const SECTIONS = [
         'general'   => self::GENERAL,
@@ -142,7 +142,7 @@ class AppSettings extends Type
     {
         $this->mayChange();
         $ids = $this->ids($arguments, true);
-        $properties = $this->properties($arguments);
+        $properties = $this->properties(self::section($arguments, self::SECTIONS, ['locked']));
         $object = $this->object();
         $response = $this->found([self::ID => $object], $ids, $properties, substr(sha1(json_encode($object)), 0, 16));
         $response['choices'] = $this->choices();

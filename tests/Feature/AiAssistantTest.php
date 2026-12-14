@@ -104,7 +104,7 @@ class AiAssistantTest extends FeatureTestCase
     public function testSettingsPageRenders()
     {
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/ai'), 'app-settings-data');
-        $this->assertSame(['ai', 'AiSettings', 'Embedding Provider'], [$data['page'], $data['type'], $this->words('settings')['ai_embedding_provider']]);
+        $this->assertSame(['AiSettings/get', 'Embedding Provider'], [$data['methodResponses'][0][0], $this->words('settings')['ai_embedding_provider']]);
         $this->assertSame(['p1'], array_column($data['settings']['providers'], 'id'));
         $this->assertArrayNotHasKey('hostProviders', $data['settings']);
         $this->actingAs($this->agent)->get('/app-settings/ai')->assertStatus(403);
@@ -1003,7 +1003,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->actingAs($this->admin)->get('/app-settings/ai_host')->assertNotFound();
 
         $data = $this->mailboxesPage($this->actingAs($operator)->get('/app-settings/ai_host'), 'app-settings-data');
-        $this->assertSame(['ai_host', []], [$data['page'], $data['settings']['hostProviders']]);
+        $this->assertSame([], $data['settings']['hostProviders']);
         $this->assertArrayNotHasKey('providers', $data['settings']);
         $this->assertNull($this->changeAiSettings($operator, [
             'hostProviders'   => [['provider' => 'openai', 'apiKey' => 'hostsecret']],

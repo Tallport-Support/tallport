@@ -2,19 +2,20 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { AccentPicker, Button, Checkbox, Field, FormSection, Select, Switch } from 'fruitui/preact';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
-import { described, navigate, toast } from './mailboxsettings.js';
+import { described, toast } from './mailboxsettings.js';
+import { load, route, seed } from './router.js';
 import { ServiceFields } from './mailboxemail.js';
 import { NotificationTable } from './preferences.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown } from './mailboxmessages.js';
 import { AiHostSettings, AiSettings } from './aisettings.js';
-import { ApiSettings } from './apisettings.js';
+import { ApiSettings, webhookLevel } from './apisettings.js';
 
 /*
- * Settings › General, Mail Settings, Alerts, Retention and Appearance (App\Misc\BrowserApp::appSettingsData(),
- * App\Jmap\Types\AppSettings), and the pages of AI (js/app/aisettings.js, AiSettings) and API & Webhooks
+ * Settings › General, Mail Settings, Alerts, Retention and Appearance (App\Jmap\Types\AppSettings),
+ * drawn in the browser (router.js), and the pages of AI (js/app/aisettings.js, AiSettings) and API & Webhooks
  * (js/app/apisettings.js, ApiSettings). General, Mail Settings and Alerts save as they change: a field when
  * it's left, a choice at once. Refused, it says why at the field, and that change is sent again
  * with the next. A setting the environment (.env) sets is shown disabled, with why. The system's
@@ -25,34 +26,55 @@ import { ApiSettings } from './apisettings.js';
 
 const ID = 'singleton';
 
-/** The page's data, and the settings as saved with their choices. */
+/** Tallport's sections (SettingsController::BROWSER_SECTIONS; a module's is the server's), and the API's type of those not AppSettings. */
+const SECTIONS = ['general', 'emails', 'alerts', 'ai', 'ai_host', 'api', 'retention', 'branding'];
+const TYPES = { ai: 'AiSettings', ai_host: 'AiSettings', api: 'ApiSettings' };
+
+/** The section shown ({ page: its name, type, operator, answers }), and its settings as saved with their choices. */
 export const page = signal(null);
 export const saved = signal(null);
 export let choices = null;
-let loadedFrom = null;
 
-function load() {
-    const element = document.querySelector('.app-settings-data');
-    if (element && element !== loadedFrom) {
-        loadedFrom = element;
-        let data = null;
-        try {
-            data = JSON.parse(element.textContent);
-        } catch (error) {
-            data = null;
-        }
-        addLabels('preferences', 'settings');
-        let got = null;
-        try {
-            got = data ? result(byId(data.methodResponses), 'settings') : null;
-        } catch (error) {
-            got = null;
-        }
-        saved.value = got ? got.list[0] : null;
-        choices = got ? got.choices || {} : null;
-        page.value = data;
+/** A section's settings: as the page came with them, else from the API (API & Webhooks with the webhooks). */
+async function loadSection(section) {
+    const type = TYPES[section] || 'AppSettings';
+    const seeded = seed('.app-settings-data');
+    const answers = seeded ? byId(seeded.methodResponses) : await api(type === 'ApiSettings'
+        ? [['ApiSettings/get', {}, 'settings'], ['Webhook/get', { properties: ['id', 'url', 'events'] }, 'webhooks']]
+        : [[type + '/get', { section }, 'settings']]);
+    const got = result(answers, 'settings');
+    addLabels('preferences', 'settings');
+    saved.value = got.list[0];
+    choices = got.choices || {};
+    page.value = { page: section, type, operator: appConfig().is_operator, answers };
+}
+
+/** A section as a level beside the sidebar, with a webhook beside API & Webhooks (webhookId, 'new' for one to add). */
+async function sectionPage(section, webhookId = null) {
+    const config = appConfig();
+    if (!config.is_admin || (section === 'ai_host' && !config.is_operator)) {
+        return null;
     }
-    return page.value;
+    await loadSection(section);
+    const title = label('section_' + section);
+    const address = config.urls.settings_section.replace(':section', section);
+    const levels = [{ key: 'settings-' + section, title, width: section === 'api' ? 'medium' : 'narrow', content: html`<${AppSettings} />` }];
+    if (webhookId) {
+        const level = await webhookLevel(webhookId, { href: address, text: title });
+        if (!level) {
+            return null;
+        }
+        levels.push(level);
+    }
+    return { title, fullTitle: label('settings') + ' - ' + title, current: [address, webhookId ? 'true' : 'page'], levels };
+}
+
+/** The addresses drawn here (a module's sections are the server's). */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.settings, () => sectionPage('general'));
+    route(urls.settings_section, ({ section }) => sectionPage(section), ({ section }) => SECTIONS.includes(section));
+    route(urls.webhook, ({ id }) => sectionPage('api', id), ({ id }) => /^(new|\d+)$/.test(id));
 }
 
 /** Saves a change and keeps the settings as saved: null, or why it was refused ({ messages, description }). */
@@ -142,7 +164,7 @@ export function useAutoSave() {
 
 /** Settings › General, Mail Settings or Alerts, as the page is. */
 export function AppSettings() {
-    const data = load();
+    const data = page.value;
     if (!data || !saved.value || !choices) {
         return null;
     }
@@ -540,8 +562,8 @@ function Appearance() {
         setBusy(true);
         const refused = await saveAll(patch);
         if (!refused) {
-            // The pages show it: drawn again.
-            navigate(window.location.href, label('settings_updated'));
+            // The pages show it: the server's page again.
+            load(window.location.href, { message: label('settings_updated') });
             return;
         }
         setBusy(false);

@@ -2,17 +2,18 @@ import { html } from 'htm/preact';
 import { useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Badge, Button, Checkbox, Disclosure, Field, FormSection, Table, confirm } from 'fruitui/preact';
-import { addLabels, choice, label } from './config.js';
+import { addLabels, appConfig, choice, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { described, go, navigate, toast } from './mailboxsettings.js';
+import { seed } from './router.js';
 import { fields, page, saved, useAutoSave } from './appsettings.js';
 import { full } from './time.js';
 
 /*
- * Settings › API & Webhooks (App\Misc\BrowserApp::appSettingsData(), App\Jmap\Types\ApiSettings and
- * Webhooks): the global key, with another made on request; the websites that may call the API from
+ * Settings › API & Webhooks (App\Jmap\Types\ApiSettings and Webhooks), drawn in the browser
+ * (appsettings.js, router.js): the global key, with another made on request; the websites that may call the API from
  * a browser, saved as they change; users' keys, to revoke; and the webhooks as rows, each opening a
- * level of its own (WebhookLevel, BrowserApp::webhookData()) that saves as it changes. A new webhook
+ * level of its own (webhookLevel()) that saves as it changes. A new webhook
  * is added with its button, then opens as its own level.
  */
 
@@ -20,22 +21,23 @@ import { full } from './time.js';
 const webhooks = signal(null);
 let rowsFrom = null;
 
+/** A webhook's address ('new': one to add). */
+function webhookUrl(id) {
+    return appConfig().urls.webhook.replace(':id', id);
+}
+
 /** The webhook open beside the section ("new" for one to add), null when none is. */
 function openWebhook() {
-    const element = document.querySelector('.app-webhook-data');
-    try {
-        return element ? JSON.parse(element.textContent).id || 'new' : null;
-    } catch (error) {
-        return null;
-    }
+    const found = window.location.pathname.match(/\/webhook\/(new|\d+)\/?$/);
+    return found ? found[1] : null;
 }
 
 function rows() {
     const data = page.value;
-    if (data && data.methodResponses !== rowsFrom) {
-        rowsFrom = data.methodResponses;
+    if (data && data.answers !== rowsFrom) {
+        rowsFrom = data.answers;
         try {
-            webhooks.value = result(byId(data.methodResponses), 'webhooks').list;
+            webhooks.value = result(data.answers, 'webhooks').list;
         } catch (error) {
             webhooks.value = [];
         }
@@ -58,7 +60,6 @@ const readonly = (id, title, value, description = null) => html`<${Field} label=
 
 /** Settings › API & Webhooks. */
 export function ApiSettings() {
-    const data = page.value;
     const state = useAutoSave();
     const { text } = fields(state);
     const current = saved.value;
@@ -133,13 +134,13 @@ export function ApiSettings() {
         <//>
         <${FormSection} title=${label('webhooks')} level=${3} footer=${label('webhooks_footer')}>
             ${readonly('settings-webhookSecret', label('webhook_secret'), current.webhookSecret)}
-            ${rows().map(webhook => html`<a key=${webhook.id} class="f-form-row f-form-row--link" href=${data.urls.webhook.replace(':id', webhook.id)}
+            ${rows().map(webhook => html`<a key=${webhook.id} class="f-form-row f-form-row--link" href=${webhookUrl(webhook.id)}
                 onClick=${go} aria-current=${open === webhook.id ? 'page' : undefined}>
                 <span class="webhook-row__url">${webhook.url}</span>
                 <span class="f-form-row__value">${choice('webhook_events_count', webhook.events.length, { count: webhook.events.length })}</span>
             </a>`)}
             <div class="f-form-row">
-                <a class="f-button" href=${data.urls.webhook.replace(':id', 'new')} onClick=${go}
+                <a class="f-button" href=${webhookUrl('new')} onClick=${go}
                     aria-current=${open === 'new' ? 'page' : undefined}>${label('add_webhook')}</a>
             </div>
         <//>
@@ -147,29 +148,24 @@ export function ApiSettings() {
 }
 
 /** The level's data: the webhook (null to add one) and the choices. */
+/** The webhook open: { id (null for one to add), webhook, choices }. */
 const level = signal(null);
-let levelFrom = null;
 
-function loadLevel() {
-    const element = document.querySelector('.app-webhook-data');
-    if (element && element !== levelFrom) {
-        levelFrom = element;
-        let data = null;
-        try {
-            data = JSON.parse(element.textContent);
-        } catch (error) {
-            data = null;
-        }
-        addLabels('settings');
-        let got = null;
-        try {
-            got = data ? result(byId(data.methodResponses), 'webhook') : null;
-        } catch (error) {
-            got = null;
-        }
-        level.value = got ? { data, webhook: got.list[0] || null, choices: got.choices } : null;
+/**
+ * A webhook ('new' for one to add) as a level beside API & Webhooks (back: the way to it), from
+ * the data the page came with or the API; null when there's no such webhook.
+ */
+export async function webhookLevel(id, back) {
+    const seeded = seed('.app-webhook-data');
+    const answers = seeded ? byId(seeded.methodResponses) : await api([['Webhook/get', { ids: id === 'new' ? [] : [id] }, 'webhook']]);
+    const got = result(answers, 'webhook');
+    const webhook = got.list[0] || null;
+    if (id !== 'new' && !webhook) {
+        return null;
     }
-    return level.value;
+    addLabels('settings');
+    level.value = { id: webhook ? webhook.id : null, webhook, choices: got.choices };
+    return { key: 'webhook-' + id, title: label(webhook ? 'webhook' : 'add_webhook'), back, content: html`<${WebhookLevel} />` };
 }
 
 /** How the last delivery went. */
@@ -182,16 +178,16 @@ function LastRun({ webhook }) {
 }
 
 /** A webhook as a level beside API & Webhooks: saved as it changes; a new one added with its button. */
-export function WebhookLevel() {
-    const loaded = loadLevel();
+function WebhookLevel() {
+    const loaded = level.value;
     if (!loaded) {
         return null;
     }
-    return html`<${WebhookForm} key=${loaded.data.id || 'new'} loaded=${loaded} />`;
+    return html`<${WebhookForm} key=${loaded.id || 'new'} loaded=${loaded} />`;
 }
 
 function WebhookForm({ loaded }) {
-    const { data, choices } = loaded;
+    const { choices } = loaded;
     const [webhook, setWebhook] = useState(loaded.webhook);
     const [form, setForm] = useState(() => (webhook
         ? { url: webhook.url, events: webhook.events, mailboxIds: webhook.mailboxIds || [] }
@@ -234,7 +230,8 @@ function WebhookForm({ loaded }) {
         try {
             const answer = result(await api([['Webhook/set', { create: { w: patchOf(latest.current) } }, 's']]), 's');
             if (answer.created && answer.created.w) {
-                navigate(data.urls.webhook.replace(':id', answer.created.w.id), label('webhook_saved'));
+                refreshRows();
+                navigate(webhookUrl(answer.created.w.id), label('webhook_saved'));
                 return;
             }
             setErrors((answer.notCreated && answer.notCreated.w && answer.notCreated.w.messages) || {});
@@ -249,7 +246,8 @@ function WebhookForm({ loaded }) {
         }
         try {
             result(await api([['Webhook/set', { destroy: [webhook.id] }, 'd']]), 'd');
-            navigate(data.urls.section, label('webhook_deleted'));
+            refreshRows();
+            navigate(appConfig().urls.settings_section.replace(':section', 'api'), label('webhook_deleted'));
         } catch (error) {
             toast(label('error_occurred'), 'danger');
         }

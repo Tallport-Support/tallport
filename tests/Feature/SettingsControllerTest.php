@@ -137,12 +137,16 @@ class SettingsControllerTest extends FeatureTestCase
     public function testSavedAsTheyChange()
     {
         $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('f-drilldown', false)->assertSee('>General</h2>', false)->assertSee('data-app-settings', false)
+            ->assertSee('data-app-routes', false)->assertSee('<title>Settings - General', false)->assertSee('app-settings-data', false)
             ->assertDontSee('form="page-form"', false);
 
         // A module's section, saved in the background (Tallport.autoSave()): nothing to show on the next page.
         $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
         $this->addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings);
+        // Its page is the server's (by Livewire); Tallport's own open in place (js/app/router.js).
+        $sidebar = $this->get(route('settings', ['section' => 'general']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<a[^>]*wire:navigate[^>]*href="'.preg_quote(route('settings', ['section' => 'demo']), '#').'"#', $sidebar);
+        $this->assertDoesNotMatchRegularExpression('#<a[^>]*wire:navigate[^>]*href="'.preg_quote(route('settings', ['section' => 'general']), '#').'"#', $sidebar);
         \Session::start();
         $this->postAjax($this->admin, '/app-settings/demo', ['settings' => ['demo.note' => 'Hello']])
             ->assertOk()->assertJson(['status' => 'success', 'reload' => false]);

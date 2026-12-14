@@ -32,8 +32,7 @@ import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
 import { MailboxAi, MailboxDocumentation } from './mailboxai.js';
 import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
 import { WorkflowForm, WorkflowList } from './workflows.js';
-import { AppSettings } from './appsettings.js';
-import { WebhookLevel } from './apisettings.js';
+import * as appSettings from './appsettings.js';
 import { KnowledgeBase } from './kb.js';
 
 /*
@@ -231,8 +230,6 @@ function mountAll() {
     mountPart('[data-app-saved-reply]', MailboxSavedReply, false);
     mountPart('[data-app-workflows]', WorkflowList, false);
     mountPart('[data-app-workflow]', WorkflowForm, false);
-    mountPart('[data-app-settings]', AppSettings, false);
-    mountPart('[data-app-webhook]', WebhookLevel, false);
     mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 
@@ -241,6 +238,7 @@ if (appConfig()) {
     accounts.routes();
     preferences.routes();
     security.routes();
+    appSettings.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

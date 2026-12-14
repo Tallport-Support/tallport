@@ -32,9 +32,10 @@ let passing = false;
  * open(params) gives the page, or null to load it from the server: { title, fullTitle (the
  * window's, else the title's), current: [the sidebar row's address, 'page' or 'true'], levels:
  * [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text }, actions, content }] }.
- * params has the address's parts and its query.
+ * params has the address's parts and its query; where(params), when given, says which addresses
+ * of the pattern are drawn here (the others are the server's).
  */
-export function route(pattern, open) {
+export function route(pattern, open, where = null) {
     const keys = [];
     const path = new URL(pattern, window.location.href).pathname
         .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -42,7 +43,7 @@ export function route(pattern, open) {
             keys.push(key);
             return '([^/]+)';
         });
-    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open });
+    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open, where });
 }
 
 /** The route an address is drawn by, with its params; null when the server draws it. */
@@ -58,6 +59,9 @@ export function match(address) {
             candidate.keys.forEach((key, index) => {
                 params[key] = decodeURIComponent(found[index + 1]);
             });
+            if (candidate.where && !candidate.where(params)) {
+                continue;
+            }
             return { route: candidate, params };
         }
     }
@@ -161,6 +165,12 @@ export function go(address, { replace = false, message = null, tone = 'success' 
     ++seq;
     away(address, { message, tone });
     return Promise.resolve();
+}
+
+/** The server's page, also for an address drawn here (what only it shows changed, such as the layout's). */
+export function load(address, { message = null, tone = 'success' } = {}) {
+    ++seq;
+    away(address, { message, tone });
 }
 
 /** A level: its title row (the way back, the title, its actions) above its own scrolling page. */

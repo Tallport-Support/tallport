@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Misc\BrowserApp;
 use App\Option;
 use App\User;
 use Tests\FeatureTestCase;
@@ -99,10 +100,10 @@ class OperatorTest extends FeatureTestCase
         $this->assertSame(['robot'], \App\Misc\Noreply::customPatterns());
         $this->assertSame(['error' => 'forbidden'], $this->appSettingsApi($this->admin, 'testSending', ['to' => 'someone@example.org']));
         // The page shows them only the no-reply addresses.
-        $this->assertFalse($this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/emails'), 'app-settings-data')['operator']);
+        $this->assertFalse(BrowserApp::config($this->admin)['is_operator']);
 
         $this->assertSame('smtp.host.example.org', $this->appSettings($operator)['smtpServer']);
-        $this->assertTrue($this->mailboxesPage($this->actingAs($operator)->get('/app-settings/emails'), 'app-settings-data')['operator']);
+        $this->assertTrue(BrowserApp::config($operator)['is_operator']);
 
         // "Powered by" in widgets: the operator's.
         $this->assertNull($this->appSettings($this->admin)['widgetPoweredBy']);

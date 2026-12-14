@@ -130,7 +130,6 @@ class AppSettingsTest extends FeatureTestCase
     {
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'alerts'])), 'app-settings-data');
 
-        $this->assertSame('alerts', $data['page']);
         $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::ALERTS, 'locked'], array_keys($data['settings']));
         $this->assertSame(\App\Jmap\Types\Preferences::EVENTS, $this->appSettings($this->admin)['choices']['events']);
         // Its words: the settings', with the notifications' (js/app/appsettings.js).
@@ -140,5 +139,28 @@ class AppSettingsTest extends FeatureTestCase
         $this->assertStringContainsString(config('app.name'), $labels['notify_user']);
         $this->assertStringNotContainsString(':app_name', $labels['spread_word_help']);
         $this->assertNotContains(\App\ActivityLog::NAME_APP_LOGS, array_column($this->appSettings($this->admin)['choices']['logs'], 0), 'Not monitored.');
+    }
+
+    /**
+     * AppSettings/get and AiSettings/get with a section give its properties (a section's page asks
+     * that way); an unknown section, or one with properties, is refused.
+     */
+    public function testSectionArgument()
+    {
+        $retention = $this->appSettingsApi($this->admin, 'get', ['section' => 'retention'])['list'][0];
+        $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::SECTIONS['retention'], 'locked'], array_keys($retention));
+        $this->assertSame(['error' => 'invalidArguments'], $this->appSettingsApi($this->admin, 'get', ['section' => 'nope']));
+        $this->assertSame(['error' => 'invalidArguments'], $this->appSettingsApi($this->admin, 'get', ['section' => 'general', 'properties' => ['companyName']]));
+        $this->assertSame(['error' => 'invalidArguments'], $this->appSettingsApi($this->admin, 'get', ['section' => ['general']]));
+
+        $ai = $this->actingAs($this->admin)->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => [
+                ['AiSettings/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'section' => 'ai'], 'a'],
+                ['AiSettings/get', ['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'section' => 'retention'], 'b'],
+            ],
+        ])->assertOk()->json('methodResponses');
+        $this->assertEqualsCanonicalizing(\App\Jmap\Types\AiSettings::SECTIONS['ai'], array_keys($ai[0][1]['list'][0]));
+        $this->assertSame(['error', 'invalidArguments'], [$ai[1][0], $ai[1][1]['type']]);
     }
 }

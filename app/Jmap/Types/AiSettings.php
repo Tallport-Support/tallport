@@ -41,7 +41,7 @@ class AiSettings extends Type
     ];
 
     /**
-     * Each page's properties.
+     * Each page's properties: get with section (a page's name) gives them.
      */
     const SECTIONS = [
         'ai'      => ['id', 'hostProvides', ...self::GENERAL, ...self::KEYS, 'modelStatus', 'embeddingsAvailable'],
@@ -84,7 +84,7 @@ class AiSettings extends Type
     {
         $this->mayChange();
         $ids = $this->ids($arguments, true);
-        $properties = $this->properties($arguments);
+        $properties = $this->properties(self::section($arguments, self::SECTIONS));
         $object = $this->object();
         $response = $this->found([self::ID => $object], $ids, $properties, $this->state($object));
         $response['choices'] = $this->choices();
