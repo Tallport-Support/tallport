@@ -76,7 +76,8 @@
                 {{-- The sidebar keeps the width set in the app (its splitter, Helper::columnWidthsStyle()). --}}
                 <x-fruit::workspace frame="fill" class="app-drilldown" :style="\App\Misc\Helper::columnWidthsStyle()" :aria-label="__('Settings')">
                     <h1 class="f-sr-only">@yield('title')</h1>
-                    <x-fruit::drilldown x-data="fruitDrilldown">
+                    {{-- Settings pages may be drawn here by the browser (js/app/router.js). --}}
+                    <x-fruit::drilldown x-data="fruitDrilldown" :data-app-routes="$is_settings ? '' : null">
                         @include('partials/app_sidebar', ['sidebar_column' => true])
                         @yield('drilldown')
                     </x-fruit::drilldown>

@@ -345,9 +345,8 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * A Settings › Users or Profile page's data (users/columns/*): the person open, the section,
-     * the words, and the UserAccount/get ('accounts') and Mailbox/get ('mailboxes') answers it
-     * brings, which js/app/accounts.js draws.
+     * The first data of a Settings › Users or Profile page (BrowserApp::usersData()): the
+     * UserAccount/get ('accounts') and Mailbox/get ('mailboxes') answers js/app/accounts.js draws.
      */
     protected function usersPage($response)
     {
@@ -396,8 +395,8 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * A Preferences or Notifications page's data (BrowserApp::preferencesData()): the page, the
-     * words, and its Preferences/get answer ('preferences'), which js/app/preferences.js draws.
+     * The first data of a Preferences or Notifications page (BrowserApp::preferencesData()): its
+     * Preferences/get answer ('preferences'), which js/app/preferences.js draws.
      */
     protected function preferencesPage($response)
     {
@@ -425,8 +424,8 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * A Security or API Keys page's data (BrowserApp::securityData(), apiKeysData()): the words,
-     * and each answer by its id, or ['error' => its type].
+     * The first data of a Security or API Keys page (BrowserApp::securityData(), apiKeysData()):
+     * each answer by its id, or ['error' => its type].
      */
     protected function securityPage($response)
     {

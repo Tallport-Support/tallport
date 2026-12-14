@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Misc\BrowserApp;
+use App\User;
 use Tests\FeatureTestCase;
 
 /**
@@ -90,6 +91,26 @@ class BrowserAppTest extends FeatureTestCase
      * A page's words join the app's (js/app/config.js addLabels) and stay when the page is left in
      * place: one by the name of one of the app's says the same, or it would change the app's.
      */
+    /**
+     * Settings pages the browser draws (js/app/router.js): in the settings' drill-down only, at the
+     * addresses the app knows, for those who may see them.
+     */
+    public function testSettingsPagesAreDrawnInTheBrowser()
+    {
+        $admin = $this->createAdmin();
+        $agent = $this->createUser();
+        $mailbox = $this->createMailbox([$agent]);
+
+        $this->actingAs($agent)->get(route('own.preferences'))->assertOk()->assertSee('data-app-routes', false);
+        $this->actingAs($agent)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertDontSee('data-app-routes', false);
+
+        $config = BrowserApp::config($agent);
+        $this->assertSame([false, false, $agent->email], [$config['is_admin'], $config['may_manage_users'], $config['email']]);
+        $this->assertSame([route('users.profile', ['id' => ':id']), route('own.api_keys')], [$config['urls']['user_profile'], $config['urls']['own_api_keys']]);
+        $this->assertTrue(BrowserApp::config($admin)['may_manage_users']);
+        $this->assertTrue(BrowserApp::config($this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]))['may_manage_users']);
+    }
+
     public function testPageWordsKeepTheAppsWords()
     {
         foreach (BrowserApp::PAGE_LABELS as $page => $labels) {

@@ -229,7 +229,6 @@ class TwoFactorTest extends FeatureTestCase
         $this->assertFalse($this->securityApi($user, 'Security/get')['list'][0]['mayReset']);
 
         $page = $this->securityPage($this->actingAs($admin)->get(route('users.security', ['id' => $user->id])));
-        $this->assertFalse($page['own']);
         $this->assertSame(__('Reset Two-Factor Authentication and Passkeys'), $this->words('security')['reset']);
         $security = $page['security']['list'][0];
         $this->assertSame(['on', true, false], [$security['twoFactor'], $security['mayReset'], $security['mustTurnOn']]);

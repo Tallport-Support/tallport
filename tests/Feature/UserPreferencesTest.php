@@ -105,7 +105,6 @@ class UserPreferencesTest extends FeatureTestCase
 
         // On the preferences, not the profile.
         $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.preferences')));
-        $this->assertSame('preferences', $page['page']);
         $shown = $page['preferences']['list'][0];
         $this->assertSame(['en', 'Europe/Amsterdam', 24, true, []], [$shown['language'], $shown['timezone'], $shown['timeFormat'], $shown['keyboardShortcuts'], $shown['untranslatedLanguages']]);
         $choices = $page['preferences']['choices'];

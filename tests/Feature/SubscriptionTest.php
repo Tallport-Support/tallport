@@ -195,7 +195,6 @@ class SubscriptionTest extends FeatureTestCase
         $this->assertEquals([Subscription::MEDIUM_EMAIL => [Subscription::EVENT_NEW_CONVERSATION]], \Option::get('subscription_defaults'));
 
         $page = $this->preferencesPage($this->actingAs($this->agent)->get(route('own.notifications')));
-        $this->assertSame('notifications', $page['page']);
         $this->assertSame(['email', 'browser'], array_keys($page['preferences']['list'][0]['notifications']));
     }
 }

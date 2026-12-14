@@ -2,42 +2,82 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Badge, Button, Checkbox, CopyButton, EmptyState, Field, FormSection, Segment, Segmented, Table, confirm } from 'fruitui/preact';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
+import { route, seed } from './router.js';
 import { Icon } from './icons.js';
 import { full } from './time.js';
 
 /*
- * A user's Security and one's own API Keys (App\Misc\BrowserApp::securityData() and apiKeysData();
- * App\Jmap\Types\Security and ApiKeys). They need the password confirmed again: until then the API
- * refuses them (passwordRequired) and the page asks for it in place (UserAccount/confirmPassword).
+ * A user's Security and one's own API Keys (App\Jmap\Types\Security and ApiKeys), drawn in the
+ * browser (router.js). They need the password confirmed again: until then the API refuses them
+ * (passwordRequired) and the page asks for it in place (UserAccount/confirmPassword).
  */
 
-/** The page's data; the security shown (Security/get's object), or the keys and the mailboxes they can be for. */
+/** The page shown ({ page: 'security' or 'apiKeys', userId, own }); the security shown (Security/get's object), or the keys and the mailboxes they can be for. */
 const page = signal(null);
 const security = signal(null);
 const keys = signal(null);
 let mailboxes = [];
-let loadedFrom = null;
 
-function load() {
-    const element = document.querySelector('.app-security-data');
-    if (element && element !== loadedFrom) {
-        loadedFrom = element;
-        let data = null;
-        try {
-            data = JSON.parse(element.textContent);
-        } catch (error) {
-            data = null;
+/** A call's result (part of it), or null when the password is to be confirmed again; refused otherwise, thrown. */
+function gated(answers, id, part) {
+    try {
+        return part(result(answers, id));
+    } catch (error) {
+        if (error.type === 'passwordRequired') {
+            return null;
         }
-        addLabels('security');
-        const responses = byId(data && data.methodResponses);
-        security.value = data && data.page === 'security' ? read(responses, 'security', got => got.list[0]) : null;
-        keys.value = data && data.page === 'apiKeys' ? read(responses, 'keys', got => got.list) : null;
-        mailboxes = read(responses, 'mailboxes', got => got.list) || [];
-        page.value = data;
+        throw error;
     }
-    return page.value;
+}
+
+/**
+ * A user's Security as a level: one's own beside the sidebar, someone else's after their level in
+ * Settings › Users (accounts.js; with the way back to it). Null when it's not theirs to see.
+ */
+export async function securityLevel(userId, back = null) {
+    const seeded = seed('.app-security-data');
+    const answers = seeded ? byId(seeded.methodResponses) : await api([['Security/get', { ids: [userId] }, 'security']]);
+    let settings;
+    try {
+        settings = gated(answers, 'security', got => got.list[0] || false);
+    } catch (error) {
+        return null;
+    }
+    if (settings === false) {
+        return null;
+    }
+    addLabels('security');
+    security.value = settings;
+    keys.value = null;
+    page.value = { page: 'security', userId, own: userId === appConfig().user };
+    return { key: back ? 'user-security' : 'own-security', title: label('security'), back, content: html`<${Security} />` };
+}
+
+/** One's own API Keys, a level beside the sidebar. */
+async function apiKeysPage() {
+    const seeded = seed('.app-security-data');
+    const answers = seeded ? byId(seeded.methodResponses)
+        : await api([['ApiKey/get', {}, 'keys'], ['Mailbox/get', { properties: ['id', 'name'] }, 'mailboxes']]);
+    keys.value = gated(answers, 'keys', got => got.list);
+    mailboxes = read(answers, 'mailboxes', got => got.list) || [];
+    security.value = null;
+    page.value = { page: 'apiKeys', userId: appConfig().user, own: true };
+    addLabels('security');
+    return { title: label('api_keys'), current: [appConfig().urls.own_api_keys, 'page'], levels: [
+        { key: 'own-api-keys', title: label('api_keys'), width: 'medium', content: html`<${ApiKeys} />` },
+    ] };
+}
+
+/** The addresses drawn here (someone else's Security is accounts.js's). */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.own_security, async () => {
+        const level = await securityLevel(appConfig().user);
+        return level && { title: level.title, current: [urls.own_security, 'page'], levels: [level] };
+    });
+    route(urls.own_api_keys, apiKeysPage);
 }
 
 /** Part of a call's result, or null when it was refused. */
@@ -112,7 +152,7 @@ function PasswordGate({ description, onConfirmed }) {
     };
     // The hidden username: whose password this is, for password managers.
     const form = html`<form class="f-stack password-gate__form" onSubmit=${submit}>
-        <input type="text" class="f-sr-only" autocomplete="username" value=${page.value.email} readonly tabindex="-1" aria-hidden="true" />
+        <input type="text" class="f-sr-only" autocomplete="username" value=${appConfig().email} readonly tabindex="-1" aria-hidden="true" />
         <${Field} label=${label('password')} for="password-gate-password" error=${error}>
             <input type="password" class="f-input" id="password-gate-password" name="password" ref=${input} value=${password} required
                 autocomplete="current-password" aria-invalid=${error ? 'true' : undefined} aria-describedby=${error ? 'password-gate-password-error' : undefined}
@@ -151,7 +191,7 @@ async function change(name, args = {}) {
 
 /** Settings › Security: two-factor authentication and passkeys; someone else's, for an admin. */
 export function Security() {
-    const data = load();
+    const data = page.value;
     if (!data || data.page !== 'security') {
         return null;
     }
@@ -359,7 +399,7 @@ const NEW_KEY = { name: '', access: 'read', mailboxIds: [] };
 
 /** Profile › API Keys: one's own keys, a new one shown once, and a form for another. */
 export function ApiKeys() {
-    const data = load();
+    const data = page.value;
     const [token, setToken] = useState(null);
     const [form, setForm] = useState(NEW_KEY);
     const [errors, setErrors] = useState({});
@@ -370,7 +410,7 @@ export function ApiKeys() {
     if (!keys.value) {
         return html`<${PasswordGate} description=${label('gate_api_keys')} onConfirmed=${loadKeys} />`;
     }
-    const set = (name, value) => setForm({ ...form, [name]: value });
+    const set = (name, value) => setForm(was => ({ ...was, [name]: value }));
     const create = async event => {
         event.preventDefault();
         setBusy(true);

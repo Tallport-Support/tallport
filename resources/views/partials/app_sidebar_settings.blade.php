@@ -5,8 +5,9 @@
     $settings_section = request()->route('section') ?: 'general';
 @endphp
 
-{{-- The user's account as a card (as Apple's account in System Settings), its pages under it. --}}
-<a href="{{ route('own.profile') }}" class="f-sidebar__item app-sidebar__account-card" wire:navigate data-search="{{ __('Account') }}">
+{{-- The user's account as a card (as Apple's account in System Settings), its pages under it.
+     Pages the browser draws (js/app/router.js) open in place without wire:navigate. --}}
+<a href="{{ route('own.profile') }}" class="f-sidebar__item app-sidebar__account-card" data-search="{{ __('Account') }}">
     @if ($sidebar_user->photo_url)
         <x-fruit::avatar :src="$sidebar_user->getPhotoUrl()" class="app-sidebar__account-photo" />
     @else
@@ -15,11 +16,11 @@
     <span class="f-sidebar__identity"><strong>{{ $sidebar_user->getFullName() }}</strong><small>{{ $sidebar_user->email }}</small></span>
 </a>
 <div class="app-sidebar__account-pages" role="group" aria-label="{{ __('Account') }}">
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('profile')" :href="route('own.profile')" :aria-current="$settings_route == 'own.profile' ? 'page' : ($settings_route == 'own.password' ? 'true' : null)"><x-slot:icon><x-icon.circle-user class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Profile') }}</x-fruit::sidebar-item>
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('security')" :href="route('own.security')" :current="$settings_route == 'own.security'"><x-slot:icon><x-icon.lock class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Security') }}</x-fruit::sidebar-item>
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('preferences')" :href="route('own.preferences')" :current="$settings_route == 'own.preferences'"><x-slot:icon><x-icon.sliders-horizontal class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Preferences') }}</x-fruit::sidebar-item>
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('notifications')" :href="route('own.notifications')" :current="$settings_route == 'own.notifications'"><x-slot:icon><x-icon.bell class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Notifications') }}</x-fruit::sidebar-item>
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('api_keys')" :href="route('own.api_keys')" :current="$settings_route == 'own.api_keys'"><x-slot:icon><x-icon.key-round class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('API Keys') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('profile')" :href="route('own.profile')" :aria-current="$settings_route == 'own.profile' ? 'page' : ($settings_route == 'own.password' ? 'true' : null)"><x-slot:icon><x-icon.circle-user class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Profile') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('security')" :href="route('own.security')" :current="$settings_route == 'own.security'"><x-slot:icon><x-icon.lock class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Security') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('preferences')" :href="route('own.preferences')" :current="$settings_route == 'own.preferences'"><x-slot:icon><x-icon.sliders-horizontal class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Preferences') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('notifications')" :href="route('own.notifications')" :current="$settings_route == 'own.notifications'"><x-slot:icon><x-icon.bell class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Notifications') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('api_keys')" :href="route('own.api_keys')" :current="$settings_route == 'own.api_keys'"><x-slot:icon><x-icon.key-round class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('API Keys') }}</x-fruit::sidebar-item>
     </div>
 
 @if ($sidebar_user->isAdmin())
@@ -45,7 +46,7 @@
     @if ($sidebar_user->isAdmin() || $sidebar_user->hasPermission(App\User::PERM_EDIT_USERS))
         {{-- In a drill-down (layouts/app) with a person open, Users leads there: current, not the page. --}}
         @php $users_deeper = !empty($sidebar_column) && \App\Misc\Helper::isMenuSelected('users') && $settings_route != 'users'; @endphp
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('users')" :href="route('users')" :aria-current="$users_deeper ? 'true' : (\App\Misc\Helper::isMenuSelected('users') ? 'page' : null)"><x-slot:icon><x-icon.users class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Users') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('users')" :href="route('users')" :aria-current="$users_deeper ? 'true' : (\App\Misc\Helper::isMenuSelected('users') ? 'page' : null)"><x-slot:icon><x-icon.users class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Users') }}</x-fruit::sidebar-item>
     @endif
     {{-- Modules and Status: the operator's (HOSTING.md). --}}
     @can('operate')

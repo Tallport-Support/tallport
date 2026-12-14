@@ -2,46 +2,69 @@ import { html } from 'htm/preact';
 import { useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { AccentPicker, Button, Dialog, Field, FormSection, Select, Switch } from 'fruitui/preact';
-import { addLabels, label } from './config.js';
+import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
+import { go, route, seed } from './router.js';
 
 /*
- * One's own Preferences, Notifications and Change Your Password (App\Misc\BrowserApp::preferencesData(),
- * App\Jmap\Types\Preferences). Preferences and notifications save as they change, with
+ * One's own Preferences, Notifications and Change Your Password (App\Jmap\Types\Preferences),
+ * drawn in the browser (router.js). Preferences and notifications save as they change, with
  * Preferences/set, silently unless refused; a new language shows after a reload. The password
  * is saved with its button (UserAccount/changePassword).
  */
 
 const ID = 'singleton';
 
-/** The page's data, and the settings as saved with their choices. */
-const page = signal(null);
+/** The settings as saved, with their choices. */
 const preferences = signal(null);
 let choices = null;
-let loadedFrom = null;
 
-function load() {
-    const element = document.querySelector('.app-preferences-data');
-    if (element && element !== loadedFrom) {
-        loadedFrom = element;
-        let data = null;
-        try {
-            data = JSON.parse(element.textContent);
-        } catch (error) {
-            data = null;
-        }
-        addLabels('preferences');
-        let got = null;
-        try {
-            got = data && data.page !== 'password' ? result(byId(data.methodResponses), 'preferences') : null;
-        } catch (error) {
-            got = null;
-        }
-        preferences.value = got ? got.list[0] : null;
-        choices = got ? got.choices : null;
-        page.value = data;
+function fill(answers) {
+    const got = result(answers, 'preferences');
+    preferences.value = got.list[0];
+    choices = got.choices;
+}
+
+/** The settings: as the page came with them, else from the API; known already, they show at once, then as fetched. */
+async function load() {
+    const seeded = seed('.app-preferences-data');
+    if (seeded) {
+        fill(byId(seeded.methodResponses));
+        return;
     }
-    return page.value;
+    const fetched = api([['Preferences/get', {}, 'preferences']]).then(fill);
+    if (preferences.value) {
+        fetched.catch(() => {});
+        return;
+    }
+    await fetched;
+}
+
+/** One's own Preferences ('preferences') or Notifications ('notifications'), a level beside the sidebar. */
+async function ownPage(name) {
+    await load();
+    addLabels('preferences');
+    const urls = appConfig().urls;
+    const level = name === 'notifications'
+        ? { key: 'own-notifications', title: label('notifications'), width: 'medium', content: html`<${NotificationSettings} />` }
+        : { key: 'own-preferences', title: label('preferences'), content: html`<${Preferences} />` };
+    return { title: level.title, current: [name === 'notifications' ? urls.own_notifications : urls.own_preferences, 'page'], levels: [level] };
+}
+
+/** Profile › Change Your Password as a level (accounts.js draws the Profile before it). */
+export function passwordLevel() {
+    addLabels('preferences');
+    return {
+        key: 'own-password', title: label('change_your_password'), back: { href: appConfig().urls.own_profile, text: label('profile') },
+        content: html`<${ChangePassword} />`,
+    };
+}
+
+/** The addresses drawn here. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.own_preferences, () => ownPage('preferences'));
+    route(urls.own_notifications, () => ownPage('notifications'));
 }
 
 function toast(message, tone = 'success') {
@@ -67,22 +90,6 @@ async function save(patch) {
     }
 }
 
-/** Opens a page in place, as wire:navigate does; with a modifier key, where the browser opens it. */
-function go(event) {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-    }
-    event.preventDefault();
-    navigate(event.currentTarget.href);
-}
-
-function navigate(href, message = null) {
-    if (message) {
-        document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message)), { once: true });
-    }
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(href) : (window.location.href = href);
-}
-
 function SelectField({ name, title, options, description = null, value = undefined, onChange = undefined }) {
     const id = 'preferences-' + name;
     const current = value === undefined ? String(preferences.value[name]) : value;
@@ -97,9 +104,8 @@ function SelectField({ name, title, options, description = null, value = undefin
 
 /** Settings › Preferences: language and time, replies, translation, the accent. */
 export function Preferences() {
-    const data = load();
     const settings = preferences.value;
-    if (!data || !settings || !choices) {
+    if (!settings || !choices) {
         return null;
     }
     const timezones = choices.timezones.some(([value]) => value === settings.timezone)
@@ -170,10 +176,9 @@ function mayNotify() {
 
 /** Settings › Notifications: what one is told of, by email and in the browser; saved as it changes. */
 export function NotificationSettings() {
-    const data = load();
     const [blocked, setBlocked] = useState(false);
     const settings = preferences.value;
-    if (!data || !settings || !choices) {
+    if (!settings || !choices) {
         return null;
     }
     const change = async (medium, events) => {
@@ -192,7 +197,7 @@ export function NotificationSettings() {
     return html`
         <${NotificationTable} events=${choices.events} chosen=${settings.notifications} onChange=${change} title=${label('notifications')} />
         <${Dialog} open=${blocked} onClose=${() => setBlocked(false)} aria-label=${label('browser')}>
-            <div class="f-dialog__body"><img src=${data.urls.enablePush} alt="" /></div>
+            <div class="f-dialog__body"><img src=${appConfig().urls.enable_push} alt="" /></div>
             <footer class="f-dialog__footer">
                 <${Button} variant="primary" autofocus onClick=${() => setBlocked(false)}>${label('close')}<//>
             </footer>
@@ -237,20 +242,16 @@ export function NotificationTable({ events, chosen, onChange, title }) {
 
 /** Profile › Change Your Password: the current one with the new one, typed twice; saved with its button. */
 export function ChangePassword() {
-    const data = load();
     const [form, setForm] = useState({ currentPassword: '', password: '', passwordConfirmation: '' });
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
-    if (!data) {
-        return null;
-    }
     const submit = async event => {
         event.preventDefault();
         setBusy(true);
         try {
             const answer = result(await api([['UserAccount/changePassword', form, 'p']]), 'p');
             if (answer.changed) {
-                navigate(data.urls.ownProfile, label('password_saved'));
+                go(appConfig().urls.own_profile, { message: label('password_saved') });
                 return;
             }
             setErrors(answer.messages || {});
@@ -264,7 +265,10 @@ export function ChangePassword() {
         return html`<${Field} label=${title} for=${id} layout="row" error=${errors[name] || null}>
             <input type="password" class="f-input" id=${id} value=${form[name]} required aria-invalid=${errors[name] ? 'true' : undefined}
                 aria-describedby=${errors[name] ? id + '-error' : undefined}
-                onInput=${event => setForm({ ...form, [name]: event.currentTarget.value })} ...${rest} />
+                onInput=${event => {
+                    const value = event.currentTarget.value;
+                    setForm(was => ({ ...was, [name]: value }));
+                }} ...${rest} />
         <//>`;
     };
     return html`<form id="page-form" class="settings-form" onSubmit=${submit}>
@@ -274,7 +278,7 @@ export function ChangePassword() {
             ${field('passwordConfirmation', label('confirm_password'), { autoComplete: 'new-password', minLength: 8 })}
         <//>
         <div class="f-row settings-form__actions">
-            <a href=${data.urls.ownProfile} class="f-button f-button--ghost" onClick=${go}>${label('cancel')}</a>
+            <a href=${appConfig().urls.own_profile} class="f-button f-button--ghost">${label('cancel')}</a>
             <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined}>${label('save_password')}<//>
         </div>
     </form>`;

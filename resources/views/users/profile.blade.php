@@ -2,15 +2,12 @@
 
 @section('title', $own ? __('Profile') : $user->getFullName())
 
-@section('title_full', __('Edit User').' - '.$user->getFullName())
+@if (!$own)
+    @section('title_full', __('Edit User').' - '.$user->getFullName())
+@endif
 
-{{-- One's own Profile (/profile): a level beside the sidebar. Someone in Settings › Users (oneself
-     too): Users, then the person, managed. --}}
+{{-- One's own Profile (/profile), or someone in Settings › Users (oneself too), managed: drawn in
+     the browser (js/app/accounts.js) from the accounts it comes with. --}}
 @section('drilldown')
-    @if ($own)
-        @include('users/columns/own_profile', ['user_section' => null])
-    @else
-        @include('users/columns/users')
-        @include('users/columns/user', ['user_section' => null])
-    @endif
+    <script type="application/json" class="app-users-data">{!! json_encode(App\Misc\BrowserApp::usersData(auth()->user(), $own), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

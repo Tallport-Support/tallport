@@ -20,9 +20,11 @@ import { Report } from './reports.js';
 import { SystemStatus } from './system.js';
 import { Log } from './logs.js';
 import { ModuleDetails, ModuleList } from './modules.js';
-import { NewUser, Profile, UserDetails, UserList, UserPermissions } from './accounts.js';
-import { ChangePassword, NotificationSettings, Preferences } from './preferences.js';
-import { ApiKeys, Security } from './security.js';
+import * as accounts from './accounts.js';
+import * as preferences from './preferences.js';
+import * as security from './security.js';
+import * as router from './router.js';
+import { appConfig } from './config.js';
 import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMenu } from './mailboxsettings.js';
 import { MailboxEmail } from './mailboxemail.js';
 import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
@@ -39,7 +41,7 @@ import { KnowledgeBase } from './kb.js';
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
  * new conversation (new.js), the search page (search.js), a customer's pages (customer.js) and a
- * team chat (teamchat.js).
+ * team chat (teamchat.js). Settings pages it draws itself, area by area (router.js).
  */
 
 let mounted = null;
@@ -211,16 +213,6 @@ function mountAll() {
     mountPart('[data-app-log]', Log, false);
     mountPart('[data-app-modules]', ModuleList, false);
     mountPart('[data-app-module]', ModuleDetails, false);
-    mountPart('[data-app-users]', UserList, false);
-    mountPart('[data-app-user]', UserDetails, false);
-    mountPart('[data-app-user-permissions]', UserPermissions, false);
-    mountPart('[data-app-user-create]', NewUser, false);
-    mountPart('[data-app-profile]', Profile, false);
-    mountPart('[data-app-preferences]', Preferences, false);
-    mountPart('[data-app-notification-settings]', NotificationSettings, false);
-    mountPart('[data-app-password]', ChangePassword, false);
-    mountPart('[data-app-security]', Security, false);
-    mountPart('[data-app-api-keys]', ApiKeys, false);
     mountPart('[data-app-mailboxes]', MailboxList, false);
     mountPart('[data-app-mailbox-new]', NewMailbox, false);
     mountPart('[data-app-mailbox-menu]', SettingsMenu, false);
@@ -244,8 +236,22 @@ function mountAll() {
     mountPart('[data-app-kb]', KnowledgeBase, false);
 }
 
+// The pages drawn here (router.js), by area.
+if (appConfig()) {
+    accounts.routes();
+    preferences.routes();
+    security.routes();
+}
+
 // On every page: one opened later with wire:navigate may have the app.
 navigate.listen();
 uploads.listen();
+router.listen();
 mountAll();
-document.addEventListener('livewire:navigated', mountAll);
+router.start();
+document.addEventListener('livewire:navigated', () => {
+    mountAll();
+    router.start();
+});
+// A page drawn in place of another: the parts of the one before go.
+document.addEventListener('tallport:routed', mountAll);

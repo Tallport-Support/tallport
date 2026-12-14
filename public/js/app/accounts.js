@@ -2,44 +2,57 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Avatar, Badge, Button, Checkbox, Dialog, Field, FormSection, Search, Select, Switch, confirm } from 'fruitui/preact';
-import { addLabels, choice, label } from './config.js';
+import { addLabels, appConfig, choice, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
+import { go, route, seed } from './router.js';
+import { passwordLevel } from './preferences.js';
+import { securityLevel } from './security.js';
 
 /*
- * Settings › Users and one's own Profile (App\Misc\BrowserApp::usersData(), App\Jmap\Types\UserAccounts):
- * the accounts and mailboxes come with the page and are shared by its levels: the list, the person,
- * their Permissions, New User, and the Profile. A change is saved as it's made (text on leaving the
- * field) with UserAccount/set; one refused shows why below it. Security is still the server's; one's
- * own Preferences, Notifications and password are preferences.js.
+ * Settings › Users and one's own Profile (App\Jmap\Types\UserAccounts), drawn in the browser
+ * (router.js): the accounts and mailboxes are shared by the levels: the list, the person, their
+ * Permissions and Security, New User, and the Profile with Change Your Password. A change is saved
+ * as it's made (text on leaving the field) with UserAccount/set; one refused shows why below it.
+ * One's own Preferences, Notifications and password are preferences.js, Security security.js.
  */
 
-/** The page's data, its accounts (by ID, in the list's order) and the mailboxes. */
+/** The page shown: the person open (userId) and their page whose row is current (section). */
 const page = signal(null);
+/** The accounts (by ID, in the list's order) and the mailboxes. */
 const accounts = signal(new Map());
 const mailboxes = signal([]);
 let extras = { permissionList: null, aiDraftsPerDay: null };
-let loadedFrom = null;
+/** Whether the accounts are everyone's the user sees (Settings › Users), not only their own. */
+let everyone = false;
 
-/** The page's data, read once per page: each level's part asks, the first reads it. */
-function load() {
-    const element = document.querySelector('.app-users-data');
-    if (element && element !== loadedFrom) {
-        loadedFrom = element;
-        let data = null;
-        try {
-            data = JSON.parse(element.textContent);
-        } catch (error) {
-            data = null;
-        }
-        addLabels('users');
-        const answers = data ? byId(data.methodResponses) : {};
-        const got = attempt(() => result(answers, 'accounts'));
-        accounts.value = new Map((got ? got.list : []).map(account => [account.id, account]));
-        extras = { permissionList: got && got.permissionList, aiDraftsPerDay: got && got.aiDraftsPerDay };
-        mailboxes.value = attempt(() => result(answers, 'mailboxes').list) || [];
-        page.value = data;
+function fill(answers, all) {
+    const got = result(answers, 'accounts');
+    accounts.value = new Map(got.list.map(account => [account.id, account]));
+    extras = { permissionList: got.permissionList, aiDraftsPerDay: got.aiDraftsPerDay };
+    mailboxes.value = attempt(() => result(answers, 'mailboxes').list) || [];
+    everyone = all;
+}
+
+/**
+ * The accounts (everyone's with all, else at least one's own) and the mailboxes: as the page came
+ * with them, else from the API; those known already show at once, then as fetched.
+ */
+async function load(all) {
+    const seeded = seed('.app-users-data');
+    if (seeded) {
+        fill(byId(seeded.methodResponses), all);
+        return;
     }
-    return page.value;
+    const wanted = all || everyone;
+    const fetched = api([
+        ['UserAccount/get', wanted ? {} : { ids: [appConfig().user] }, 'accounts'],
+        ['Mailbox/get', { properties: ['id', 'name', 'assignableUserIds'] }, 'mailboxes'],
+    ]).then(answers => fill(answers, wanted));
+    if (everyone || (!all && accounts.value.has(appConfig().user))) {
+        fetched.catch(() => {});
+        return;
+    }
+    await fetched;
 }
 
 function attempt(read) {
@@ -51,7 +64,7 @@ function attempt(read) {
 }
 
 function url(name, id) {
-    return page.value.urls[name].replace(':id', encodeURIComponent(id));
+    return appConfig().urls['user_' + name].replace(':id', encodeURIComponent(id));
 }
 
 function toast(message, tone = 'success') {
@@ -60,21 +73,93 @@ function toast(message, tone = 'success') {
     }
 }
 
-/** Opens a page in place, as wire:navigate does; with a modifier key, where the browser opens it. */
-function go(event) {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-    }
-    event.preventDefault();
-    navigate(event.currentTarget.href);
+/** A person's name as it is now (changed on their page). */
+function Name({ id }) {
+    const account = accounts.value.get(id);
+    return account ? account.name : '';
 }
 
-/** Goes to a page, then says what happened there. */
-function navigate(href, message = null, tone = 'success') {
-    if (message) {
-        document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message, tone)), { once: true });
+/**
+ * Settings › Users as levels: the list, the person open (userId) and their page (section:
+ * 'permissions', 'security'), or New User (section 'create').
+ */
+async function usersPage(userId, section) {
+    const config = appConfig();
+    if (!config.may_manage_users || (section === 'permissions' && !config.is_admin) || (section === 'security' && (!config.is_admin || userId === config.user))) {
+        return null;
     }
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(href) : (window.location.href = href);
+    await load(true);
+    if (userId !== null && !accounts.value.has(userId)) {
+        // Not known yet (just made).
+        await refresh(userId);
+    }
+    const account = userId === null ? null : accounts.value.get(userId);
+    if (userId !== null && !account) {
+        return null;
+    }
+    addLabels('users');
+    const urls = config.urls;
+    const levels = [{
+        key: 'users', title: label('users'), back: { href: urls.settings, text: label('settings') },
+        actions: html`<a class="f-button f-button--small" href=${urls.user_create}>${label('new_user')}</a>`,
+        content: html`<${UserList} />`,
+    }];
+    let title = label('manage_users');
+    let fullTitle = null;
+    if (section === 'create') {
+        levels.push({ key: 'user-create', title: label('create_new_user'), back: { href: urls.users, text: label('users') }, content: html`<${NewUser} />` });
+        title = label('new_user');
+    } else if (account) {
+        levels.push({ key: 'user-' + userId, title: html`<${Name} id=${userId} />`, back: { href: urls.users, text: label('users') }, content: html`<${UserDetails} />` });
+        title = account.name;
+        fullTitle = label('edit_user') + ' - ' + account.name;
+        const back = { href: url('profile', userId), text: html`<${Name} id=${userId} />` };
+        if (section === 'permissions') {
+            levels.push({ key: 'user-permissions', title: label('permissions'), back, content: html`<${UserPermissions} />` });
+            title = label('permissions') + ' - ' + account.name;
+            fullTitle = label('user_permissions') + ' - ' + account.name;
+        } else if (section === 'security') {
+            const level = await securityLevel(userId, back);
+            if (!level) {
+                return null;
+            }
+            levels.push(level);
+            title = level.title;
+            fullTitle = level.title + ' - ' + account.name;
+        }
+    }
+    page.value = { userId, section };
+    return { title, fullTitle, current: [urls.users, userId || section ? 'true' : 'page'], levels };
+}
+
+/** One's own Profile, and its Change Your Password (section 'password'). */
+async function ownPage(section) {
+    await load(false);
+    const me = appConfig().user;
+    if (!accounts.value.has(me)) {
+        return null;
+    }
+    addLabels('users');
+    const urls = appConfig().urls;
+    const levels = [{ key: 'own-profile', title: label('profile'), content: html`<${Profile} />` }];
+    if (section === 'password') {
+        levels.push(passwordLevel());
+    }
+    page.value = { userId: me, section };
+    return { title: levels[levels.length - 1].title, current: [urls.own_profile, section ? 'true' : 'page'], levels };
+}
+
+/** The addresses drawn here. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.users, () => usersPage(null, null));
+    route(urls.user_create, () => usersPage(null, 'create'));
+    // Oneself in Settings › Users, managed: for those who manage users (others have their Profile).
+    route(urls.user_profile, ({ id }) => usersPage(id, null));
+    route(urls.user_permissions, ({ id }) => usersPage(id, 'permissions'));
+    route(urls.user_security, ({ id }) => usersPage(id, 'security'));
+    route(urls.own_profile, () => ownPage(null));
+    route(urls.own_password, () => ownPage('password'));
 }
 
 /** Saves a change to an account and gets it as saved: null, or why it was refused ({ messages, description }). */
@@ -198,7 +283,7 @@ function Person({ account, detail }) {
 
 /** Settings › Users: a row per person (search when there are several), the open one current. */
 export function UserList() {
-    const data = load();
+    const data = page.value;
     const [query, setQuery] = useState('');
     if (!data) {
         return null;
@@ -210,7 +295,7 @@ export function UserList() {
         ${people.length > 1 && html`<${Search} id="search-users" label=${label('search_users')} placeholder=${label('search_users')} value=${query}
             onInput=${event => setQuery(event.currentTarget.value)} />`}
         <${FormSection}>
-            ${shown.map(account => html`<a key=${account.id} href=${url('profile', account.id)} onClick=${go}
+            ${shown.map(account => html`<a key=${account.id} href=${url('profile', account.id)}
                 class=${'f-form-row f-form-row--link users-row' + (account.invite !== 'activated' || account.disabled ? ' entity-list__inactive' : '')}
                 aria-current=${account.id === data.userId ? (data.section ? 'true' : 'page') : undefined}>
                 <${Person} account=${account} detail=${account.email} />
@@ -231,7 +316,10 @@ function DeleteDialog({ account, open, close }) {
             const answer = result(await api([['UserAccount/set', { destroy: [account.id], onDestroyAssign: assign }, 'd']]), 'd');
             if (answer.destroyed && answer.destroyed.includes(account.id)) {
                 close();
-                navigate(page.value.urls.users, label('user_deleted') + ': ' + account.name);
+                const left = new Map(accounts.value);
+                left.delete(account.id);
+                accounts.value = left;
+                go(appConfig().urls.users, { message: label('user_deleted') + ': ' + account.name });
                 return;
             }
             toast((answer.notDestroyed && answer.notDestroyed[account.id].description) || label('error'), 'danger');
@@ -297,7 +385,7 @@ function SignIn({ account }) {
 
 /** Settings › Users › a person: who they are, the account, their other pages, emailing them, deleting them. */
 export function UserDetails() {
-    const data = load();
+    const data = page.value;
     const [deleting, setDeleting] = useState(false);
     const account = data && accounts.value.get(data.userId);
     if (!account) {
@@ -322,13 +410,13 @@ export function UserDetails() {
                     min="0" max="10000" placeholder=${extras.aiDraftsPerDay === null ? undefined : String(extras.aiDraftsPerDay)} readOnly=${!mayChangeAccount} />`}
         <//>
         ${links && html`<${FormSection} footer=${account.isYou ? label('oneself_help') : null}>
-            ${mayManage && html`<a class="f-form-row f-form-row--link" href=${url('permissions', account.id)} onClick=${go}
+            ${mayManage && html`<a class="f-form-row f-form-row--link" href=${url('permissions', account.id)}
                 aria-current=${data.section === 'permissions' ? 'page' : undefined}><span>${label('permissions')}</span>
                 <span class="f-form-row__value">${account.role === 'admin' ? label('all_mailboxes') : choice('mailbox_count', account.mailboxIds.length, { count: account.mailboxIds.length })}</span></a>`}
             ${account.isYou
-                ? html`<a class="f-form-row f-form-row--link" href=${data.urls.ownProfile} onClick=${go}><span>${label('your_profile')}</span>
+                ? html`<a class="f-form-row f-form-row--link" href=${appConfig().urls.own_profile}><span>${label('your_profile')}</span>
                     <span class="f-form-row__value">${label('your_profile_help')}</span></a>`
-                : mayManage && html`<a class="f-form-row f-form-row--link" href=${url('security', account.id)} onClick=${go}
+                : mayManage && html`<a class="f-form-row f-form-row--link" href=${url('security', account.id)}
                     aria-current=${data.section === 'security' ? 'page' : undefined}><span>${label('security')}</span></a>`}
         <//>`}
         ${mayManage && !account.isYou && html`<${SignIn} account=${account} />`}
@@ -345,7 +433,7 @@ export function UserDetails() {
 
 /** A person's Permissions: the mailboxes they open, and each permission as the default, Allowed or Not Allowed. */
 export function UserPermissions() {
-    const data = load();
+    const data = page.value;
     const account = data && accounts.value.get(data.userId);
     if (!account || !account.mailboxIds) {
         return null;
@@ -384,7 +472,7 @@ export function UserPermissions() {
 
 /** Settings › Users › New User: created with its button, then opened. */
 export function NewUser() {
-    const data = load();
+    const data = page.value;
     const [form, setForm] = useState({ role: 'user', firstName: '', lastName: '', email: '', mailboxIds: [], sendInvite: true, password: '' });
     const [errors, setErrors] = useState({});
     const [busy, setBusy] = useState(false);
@@ -393,7 +481,7 @@ export function NewUser() {
     }
     const me = [...accounts.value.values()].find(account => account.isYou);
     const admin = !!(me && me.myRights.mayManage);
-    const set = (name, value) => setForm({ ...form, [name]: value });
+    const set = (name, value) => setForm(was => ({ ...was, [name]: value }));
     const submit = async event => {
         event.preventDefault();
         setBusy(true);
@@ -408,10 +496,10 @@ export function NewUser() {
             const answer = result(await api([['UserAccount/set', { create: { user: properties } }, 'c']]), 'c');
             const created = answer.created && answer.created.user;
             if (created) {
+                await go(url('profile', created.id), { message: label('user_created') });
                 if (created.inviteError) {
-                    document.addEventListener('livewire:navigated', () => setTimeout(() => toast(created.inviteError, 'danger'), 100), { once: true });
+                    setTimeout(() => toast(created.inviteError, 'danger'), 100);
                 }
-                navigate(url('profile', created.id), label('user_created'));
                 return;
             }
             const refused = (answer.notCreated && answer.notCreated.user) || {};
@@ -458,7 +546,7 @@ export function NewUser() {
             ${!form.sendInvite && text('password', label('password'), { type: 'password', maxLength: 255, required: true, autoComplete: 'new-password' })}
         <//>
         <div class="f-row settings-form__actions">
-            <a href=${data.urls.users} class="f-button f-button--ghost" onClick=${go}>${label('cancel')}</a>
+            <a href=${appConfig().urls.users} class="f-button f-button--ghost">${label('cancel')}</a>
             <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined}>${label('create_user')}<//>
         </div>
     </form>`;
@@ -466,7 +554,7 @@ export function NewUser() {
 
 /** One's own Profile: name, alternate emails, job title, phone and photo, and the way to change the password. */
 export function Profile() {
-    const data = load();
+    const data = page.value;
     const [photoError, setPhotoError] = useState(null);
     const [busy, setBusy] = useState(false);
     const account = data && accounts.value.get(data.userId);
@@ -521,7 +609,7 @@ export function Profile() {
             <//>
         <//>
         <${FormSection}>
-            <a class="f-form-row f-form-row--link" href=${data.urls.ownPassword} onClick=${go} aria-current=${data.section === 'password' ? 'page' : undefined}>
+            <a class="f-form-row f-form-row--link" href=${appConfig().urls.own_password} aria-current=${data.section === 'password' ? 'page' : undefined}>
                 <span>${label('change_password')}</span></a>
         <//>`;
 }

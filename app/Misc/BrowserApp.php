@@ -98,6 +98,9 @@ class BrowserApp
                 'deleted' => Folder::TYPE_DELETED, 'spam' => Folder::TYPE_SPAM, 'known' => array_keys(Folder::$types),
             ],
             'is_admin'  => $user->isAdmin(),
+            // Settings › Users (UsersController::users()); the own email, for password managers.
+            'may_manage_users' => $user->can('create', User::class),
+            'email'     => (string) $user->email,
             // After changing a conversation's status or assignee: stay in it, else on to the next.
             'stay_in_conversation' => (bool) $user->stay_in_conversation,
             // New Conversation from All Mailboxes: in the mailbox used last (App\Misc\Sidebar).
@@ -127,6 +130,19 @@ class BrowserApp
                 // The sidebar's notifications (js/app/notifications.js).
                 'team_chat'              => route('mailboxes.team_chat', ['id' => ':id']),
                 'own_notifications'      => route('own.notifications'),
+                // The pages drawn in the browser (js/app/router.js) and those they lead to.
+                'settings'               => route('settings'),
+                'users'                  => route('users'),
+                'user_create'            => route('users.create'),
+                'user_profile'           => route('users.profile', ['id' => ':id']),
+                'user_permissions'       => route('users.permissions', ['id' => ':id']),
+                'user_security'          => route('users.security', ['id' => ':id']),
+                'own_profile'            => route('own.profile'),
+                'own_password'           => route('own.password'),
+                'own_preferences'        => route('own.preferences'),
+                'own_security'           => route('own.security'),
+                'own_api_keys'           => route('own.api_keys'),
+                'enable_push'            => asset('img/enable-push.png'),
             ],
         ];
     }
@@ -418,7 +434,8 @@ class BrowserApp
             'alternate_emails_help' => 'Comma separated list of email addresses from which user can reply to email notifications in addition to user\'s main Email',
             'optional' => '(optional)', 'job_title' => 'Job Title', 'phone_number' => 'Phone Number', 'photo' => 'Photo', 'delete_photo' => 'Delete Photo',
             'confirm_delete_photo' => 'Delete this photo?', 'replace_photo' => 'Replace Photo', 'photo_help' => 'Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.',
-            'change_password' => 'Change your password',
+            'change_password' => 'Change your password', 'users' => 'Users', 'manage_users' => 'Manage Users', 'new_user' => 'New User',
+            'create_new_user' => 'Create a New User', 'edit_user' => 'Edit User',
         ],
         'preferences' => [
             'general' => 'General', 'language' => 'Language', 'timezone' => 'Timezone', 'time_format' => 'Time Format',
@@ -439,6 +456,7 @@ class BrowserApp
             'event_9' => 'To a conversation owned by someone else', 'push_https' => 'HTTPS protocol is required for the browser push notifications to work.',
             'close' => 'Close', 'current_password' => 'Current Password', 'new_password' => 'New Password', 'confirm_password' => 'Confirm Password',
             'cancel' => 'Cancel', 'save_password' => 'Save Password', 'password_saved' => 'Password saved successfully!',
+            'preferences' => 'Preferences', 'change_your_password' => 'Change Your Password',
         ],
         'security' => [
             'confirm_title' => 'Confirm Your Password', 'gate_security' => 'Security settings need your password again.',
@@ -462,7 +480,7 @@ class BrowserApp
             'read' => 'Read only', 'write' => 'Read and write', 'mailboxes' => 'Mailboxes', 'all' => 'All', 'revoke_confirm' => 'Revoke this API key?',
             'revoke' => 'Revoke', 'revoked' => 'API key revoked', 'new_key' => 'New API Key', 'what_for' => 'What it is for',
             'api_all_mailboxes' => 'None: all your mailboxes.', 'create_key' => 'Create API Key', 'copy' => 'Copy', 'copied' => 'Copied',
-            'copy_failed' => 'Could not copy',
+            'copy_failed' => 'Could not copy', 'security' => 'Security',
         ],
         'mailboxes' => [
             'mailboxes' => 'Mailboxes', 'new_mailbox' => 'New Mailbox', 'mailbox_name' => 'Mailbox Name', 'create' => 'Create', 'cancel' => 'Cancel',
@@ -963,96 +981,59 @@ class BrowserApp
     }
 
     /**
-     * Settings › Users and a person's levels, or one's own Profile ($own) (js/app/accounts.js): the
-     * accounts (UserAccount/get) and mailboxes (Mailbox/get); the person open ($id) and their page
-     * whose row is current ($section).
+     * The first data of Settings › Users and a person's pages, or one's own Profile and password
+     * ($own) (js/app/accounts.js): the accounts (UserAccount/get, one's own only for $own) and
+     * the mailboxes (Mailbox/get).
      */
-    public static function usersData(User $user, $id = null, $section = null, $own = false)
+    public static function usersData(User $user, $own = false)
     {
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['UserAccount/get', ['accountId' => Session::ACCOUNT_ID] + ($own ? ['ids' => [(string) $user->id]] : []), 'accounts'],
-                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
-            ],
-        ]));
-
-        return [
-            'userId'          => $id === null ? null : (string) $id,
-            'section'         => $section,
-            'own'             => $own,
-            'urls'            => [
-                'users'       => route('users'),
-                'profile'     => route('users.profile', ['id' => ':id']),
-                'permissions' => route('users.permissions', ['id' => ':id']),
-                'security'    => route('users.security', ['id' => ':id']),
-                'ownProfile'  => route('own.profile'),
-                'ownPassword' => route('own.password'),
-            ],
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [
+            ['UserAccount/get', ['accountId' => Session::ACCOUNT_ID] + ($own ? ['ids' => [(string) $user->id]] : []), 'accounts'],
+            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
+        ]);
     }
 
     /**
-     * One's own Preferences, Notifications or Change Your Password (js/app/preferences.js): the
-     * settings (Preferences/get) and their choices, but for the password.
+     * The first data of one's own Preferences and Notifications (js/app/preferences.js): the
+     * settings (Preferences/get) and their choices.
      */
-    public static function preferencesData(User $user, $page)
+    public static function preferencesData(User $user)
     {
-        $response = ['methodResponses' => []];
-        if ($page != 'password') {
-            [$status, $response] = (new Api($user))->handle(json_encode([
-                'using'       => [Session::CORE, Session::TALLPORT],
-                'methodCalls' => [['Preferences/get', ['accountId' => Session::ACCOUNT_ID], 'preferences']],
-            ]));
-        }
-
-        return [
-            'page'            => $page,
-            'urls'            => ['ownProfile' => route('own.profile'), 'enablePush' => asset('img/enable-push.png')],
-            'methodResponses' => $response['methodResponses'] ?? [],
-        ];
+        return self::answers($user, [['Preferences/get', ['accountId' => Session::ACCOUNT_ID], 'preferences']]);
     }
 
     /**
-     * A user's Security, one's own or for an admin someone else's (js/app/security.js): their
-     * Security/get, refused with passwordRequired until the password is confirmed again.
+     * The first data of a user's Security, one's own or for an admin someone else's
+     * (js/app/security.js): their Security/get, refused with passwordRequired until the password
+     * is confirmed again.
      */
     public static function securityData(User $user, User $person)
     {
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [['Security/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $person->id]], 'security']],
-        ]));
-
-        return [
-            'page'            => 'security',
-            'userId'          => (string) $person->id,
-            'own'             => $user->id == $person->id,
-            'email'           => $user->email,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [['Security/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $person->id]], 'security']]);
     }
 
     /**
-     * One's own API keys (js/app/security.js): ApiKey/get, refused with passwordRequired until the
-     * password is confirmed again, and the mailboxes a key can be for (Mailbox/get).
+     * The first data of one's own API keys (js/app/security.js): ApiKey/get, refused with
+     * passwordRequired until the password is confirmed again, and the mailboxes a key can be for
+     * (Mailbox/get).
      */
     public static function apiKeysData(User $user)
     {
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['ApiKey/get', ['accountId' => Session::ACCOUNT_ID], 'keys'],
-                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name']], 'mailboxes'],
-            ],
-        ]));
+        return self::answers($user, [
+            ['ApiKey/get', ['accountId' => Session::ACCOUNT_ID], 'keys'],
+            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name']], 'mailboxes'],
+        ]);
+    }
 
-        return [
-            'page'            => 'apiKeys',
-            'email'           => $user->email,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+    /**
+     * What the API answers the user's method calls, as a page drawn in the browser (js/app/router.js)
+     * first gets them.
+     */
+    protected static function answers(User $user, array $calls)
+    {
+        [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
+
+        return ['methodResponses' => $status == 200 ? $response['methodResponses'] : []];
     }
 
     /**
