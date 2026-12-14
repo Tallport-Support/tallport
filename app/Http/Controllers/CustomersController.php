@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Customer;
 use Illuminate\Http\Request;
-use Validator;
 
 class CustomersController extends Controller
 {
@@ -37,37 +36,6 @@ class CustomersController extends Controller
         $this->checkLimitVisibility($customer);
 
         return view('customers/profile', ['customer' => $customer, 'tab' => $tab]);
-    }
-
-    /**
-     * Their photo, sent from Edit Profile (the rest is saved with Customer/set): resized and kept
-     * as their own (not replaced by one looked up online).
-     */
-    public function photo($id, Request $request)
-    {
-        $customer = Customer::findOrFail($id);
-
-        $this->checkLimitVisibility($customer);
-
-        $validator = Validator::make($request->all(), [
-            'photo' => 'required|image|mimes:jpeg,png,jpg,gif',
-        ], [], [
-            'photo' => __('Photo'),
-        ]);
-        if ($validator->fails()) {
-            return \Response::json(['status' => 'error', 'msg' => $validator->errors()->first()]);
-        }
-        $file = $request->file('photo');
-        $path_url = $customer->savePhoto($file->getRealPath() ?: $file->getPathname(), $file->getMimeType());
-        if (!$path_url) {
-            return \Response::json(['status' => 'error', 'msg' => __('Error occurred processing the image. Make sure that PHP GD extension is enabled.')]);
-        }
-        $customer->photo_url = $path_url;
-        $customer->photo_type = Customer::PHOTO_TYPE_UKNOWN;
-        $customer->save();
-        \Eventy::action('customer.updated', $customer);
-
-        return \Response::json(['status' => 'success', 'photoUrl' => $customer->getPhotoUrl()]);
     }
 
     public function checkLimitVisibility($customer, $return_result = false)

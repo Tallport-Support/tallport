@@ -13,7 +13,7 @@ use Tests\FeatureTestCase;
 
 /**
  * A customer's profile edited (Customer/set: legal hold, moving emails between customers) and
- * merged (Customer/merge), their photo (CustomersController::photo()), limited customer visibility,
+ * merged (Customer/merge), their photo (Customer/set photoBlobId), limited customer visibility,
  * the customer search and the ajax actions.
  */
 class CustomersControllerTest extends FeatureTestCase
@@ -55,11 +55,12 @@ class CustomersControllerTest extends FeatureTestCase
         return [$result['updated'][(string) $customer->id] ?? null, $result['notUpdated'][(string) $customer->id] ?? null];
     }
 
-    protected function sendPhoto($user, Customer $customer, $file)
+    /**
+     * A photo uploaded, then set as theirs (Customer/set photoBlobId): [updated, notUpdated].
+     */
+    protected function sendPhoto($user, Customer $customer, $contents)
     {
-        \Session::start();
-
-        return $this->actingAs($user)->post(route('customers.photo', ['id' => $customer->id]), ['_token' => csrf_token(), 'photo' => $file]);
+        return $this->saveProfile($user, $customer, ['photoBlobId' => $this->uploadBlob($user, $contents)]);
     }
 
     // Saving the profile.
@@ -68,10 +69,10 @@ class CustomersControllerTest extends FeatureTestCase
     {
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
 
-        $response = $this->sendPhoto($this->agent, $customer, UploadedFile::fake()->image('me.png', 300, 200))->assertOk();
+        [, $refused] = $this->sendPhoto($this->agent, $customer, UploadedFile::fake()->image('me.png', 300, 200)->get());
 
+        $this->assertNull($refused);
         $customer->refresh();
-        $this->assertSame(['status' => 'success', 'photoUrl' => $customer->getPhotoUrl()], $response->json());
         $this->assertStringEndsWith('.jpg', $customer->photo_url);
         $this->assertSame(Customer::PHOTO_TYPE_UKNOWN, (int) $customer->photo_type, 'Their own photo: not replaced by Gravatar.');
         \Storage::disk('local')->assertExists(Customer::PHOTO_DIRECTORY.'/'.$customer->photo_url);
@@ -83,12 +84,14 @@ class CustomersControllerTest extends FeatureTestCase
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
 
         // A GIF signature and nothing an image library can read.
-        $response = $this->sendPhoto($this->agent, $customer, UploadedFile::fake()->createWithContent('me.gif', 'GIF89a'))->json();
-        $this->assertSame('error', $response['status']);
+        [, $refused] = $this->sendPhoto($this->agent, $customer, 'GIF89a');
+        $this->assertSame(['invalidProperties', ['photoBlobId']], [$refused['type'], $refused['properties']]);
         $this->assertNull($customer->fresh()->photo_url);
 
-        $this->assertSame('error', $this->sendPhoto($this->agent, $customer, UploadedFile::fake()->create('notes.txt', 1, 'text/plain'))->json()['status']);
-        $this->assertSame('error', $this->sendPhoto($this->agent, $customer, null)->json()['status']);
+        [, $refused] = $this->saveProfile($this->agent, $customer, ['lastName' => 'Changed', 'photoBlobId' => $this->uploadBlob($this->agent, 'Some notes')]);
+        $this->assertSame(['invalidProperties', 'The Photo must be a file of type: jpeg, png, jpg, gif.'], [$refused['type'], $refused['description']]);
+        $this->assertSame('Customer', $customer->fresh()->last_name, 'Nothing of it is saved.');
+        $this->assertSame('blobNotFound', $this->saveProfile($this->agent, $customer, ['photoBlobId' => 'Bnothing'])[1]['type']);
     }
 
     public function testInvalidEmailIsNotSaved()
@@ -289,7 +292,7 @@ class CustomersControllerTest extends FeatureTestCase
         $this->actingAs($this->agent)->get('/customers/'.$sam->id.'/edit')->assertStatus(403);
         $this->actingAs($this->agent)->get('/customers/'.$sam->id)->assertStatus(403);
         $this->actingAs($this->agent)->get('/customers/'.$sam->id.'/merge')->assertStatus(403);
-        $this->assertSame(403, $this->sendPhoto($this->agent, $sam, UploadedFile::fake()->image('me.png'))->status());
+        $this->assertSame('notFound', $this->sendPhoto($this->agent, $sam, UploadedFile::fake()->image('me.png')->get())[1]['type']);
         $this->actingAs($this->admin)->get('/customers/'.$sam->id.'/edit')->assertStatus(200);
         $this->assertSame('notFound', $this->saveProfile($this->agent, $sam, ['firstName' => 'Hijacked'])[1]['type']);
         $this->assertSame('notFound', $this->failure('Customer/merge', ['id' => (string) $robin->id, 'otherId' => (string) $sam->id]));

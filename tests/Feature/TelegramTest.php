@@ -447,7 +447,7 @@ class TelegramTest extends FeatureTestCase
         $this->assertTrue($reply->fresh()->isSendStatusSuccess());
 
         \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()])->assertRedirect();
+        $this->assertArrayHasKey('url', $this->undoSend($this->agent, $reply));
 
         $this->assertEquals([71, 72], $this->sentTo('deleteMessage')->pluck('message_id')->all());
         $this->assertSame('555', (string) $this->sentTo('deleteMessage')->first()['chat_id']);
@@ -475,7 +475,7 @@ class TelegramTest extends FeatureTestCase
         $this->assertLessThanOrEqual(time(), \DB::table('jobs')->where('queue', 'emails')->value('available_at'));
         $now = $reply->conversation->threads()->where('type', Thread::TYPE_MESSAGE)->latest('id')->first();
         \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $now->id]), ['_token' => csrf_token()]);
+        $this->assertSame(['error' => 'forbidden'], $this->undoSend($this->agent, $now));
         $this->assertSame(Thread::STATE_PUBLISHED, (int) $now->fresh()->state);
     }
 
@@ -483,7 +483,7 @@ class TelegramTest extends FeatureTestCase
     {
         $reply = $this->reply();
         \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
+        $this->undoSend($this->agent, $reply);
 
         $this->runQueue();
 

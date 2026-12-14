@@ -31,6 +31,9 @@ const PENDING = 2;
 const NOTE = 3;
 const DRAFT = 1;
 
+/** The draft the page's address names (?show_draft=, Undo Send's): read once, before the app gives the conversation its folder's address. */
+let shownDraft = new URLSearchParams(window.location.search).get('show_draft');
+
 /** Messages being sent, shown in the history until it has them (pane.js). */
 export const sending = signal([]);
 
@@ -667,7 +670,8 @@ function ComposerFor({ conversation, context, chat }) {
             return;
         }
         started.current = true;
-        const wanted = new URLSearchParams(window.location.search).get('show_draft');
+        const wanted = shownDraft;
+        shownDraft = null;
         const list = found.list;
         const draft = wanted ? list.find(message => message.id === wanted && message.draft)
             : (chat ? list.slice().reverse().find(message => message.state === DRAFT && message.draft && message.createdByUserId === store.me()) : null);
@@ -1196,22 +1200,18 @@ export function showToast(answer) {
     if (!answer) {
         return;
     }
-    const undoable = answer.undoUrl && Date.parse(answer.undoUntil) > Date.now();
+    const undoable = answer.undoId && Date.parse(answer.undoUntil) > Date.now();
     toast(answer.text, undoable ? {
         tone: 'success',
         action: {
             label: label('undo'),
-            run: () => {
-                const form = document.createElement('form');
-                form.method = 'POST';
-                form.action = answer.undoUrl;
-                const token = document.createElement('input');
-                token.type = 'hidden';
-                token.name = '_token';
-                token.value = csrf();
-                form.append(token);
-                document.body.append(form);
-                form.submit();
+            // Taken back (Message/undo), then its conversation's page with the draft open.
+            run: async () => {
+                try {
+                    window.location.href = result(await api([['Message/undo', { id: answer.undoId }, 'u']]), 'u').url;
+                } catch (error) {
+                    toast(error.description || label('error_occurred'), { tone: 'danger' });
+                }
             },
         },
     } : { tone: 'success' });

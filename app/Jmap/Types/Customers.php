@@ -36,8 +36,13 @@ class Customers extends Type
      */
     const WRITABLE = [
         'firstName', 'lastName', 'company', 'jobTitle', 'notes', 'language', 'languages', 'emails', 'phones', 'websites',
-        'socialProfiles', 'country', 'state', 'city', 'address', 'zip', 'legalHold', 'showsExternalImages',
+        'socialProfiles', 'country', 'state', 'city', 'address', 'zip', 'legalHold', 'showsExternalImages', 'photoBlobId',
     ];
+
+    /**
+     * What a photo may be (photoBlobId).
+     */
+    const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif'];
 
     /**
      * A query's results at most, and without a limit.
@@ -153,7 +158,8 @@ class Customers extends Type
      * Their profiles edited (update: the properties given, WRITABLE), as Edit Profile saves them: an
      * email of another customer comes to this one with that email's conversations (updated says
      * which, emailsMovedFrom: [{email, customerId, name}]), one removed goes back to whoever it
-     * belongs to. Customers aren't made or deleted here.
+     * belongs to. A photo is uploaded, then set as photoBlobId (JPG, PNG or GIF; photoUrl then has
+     * it). Customers aren't made or deleted here.
      */
     public function set(array $arguments)
     {
@@ -351,6 +357,28 @@ class Customers extends Type
         if ($first_name === '' && !$emails && (array_key_exists('firstName', $patch) || array_key_exists('emails', $patch))) {
             throw new SetError('invalidProperties', __('validation.required_without', ['attribute' => __('First Name'), 'values' => __('Email')]), ['firstName', 'emails']);
         }
+        // A photo: an uploaded image, made the photo's size (stored before anything else changes).
+        $photo_url = null;
+        if (array_key_exists('photoBlobId', $patch)) {
+            $photo = is_string($patch['photoBlobId']) ? \App\Jmap\Blobs::get($this->user, $patch['photoBlobId']) : null;
+            if ($photo === null) {
+                throw new SetError('blobNotFound', 'photoBlobId is an uploaded file.', ['photoBlobId']);
+            }
+            $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer($photo);
+            if (!in_array($type, self::PHOTO_TYPES, true)) {
+                throw new SetError('invalidProperties', __('validation.mimes', ['attribute' => __('Photo'), 'values' => 'jpeg, png, jpg, gif']), ['photoBlobId']);
+            }
+            $path = tempnam(sys_get_temp_dir(), 'photo');
+            try {
+                file_put_contents($path, $photo);
+                $photo_url = $customer->savePhoto($path, $type);
+            } finally {
+                @unlink($path);
+            }
+            if (!$photo_url) {
+                throw new SetError('invalidProperties', __('Error occurred processing the image. Make sure that PHP GD extension is enabled.'), ['photoBlobId']);
+            }
+        }
 
         // Emails another customer has: theirs no longer (with a name when it was all they had).
         $moved = [];
@@ -398,6 +426,11 @@ class Customers extends Type
         if (array_key_exists('showsExternalImages', $patch)) {
             // Images from other servers in their emails: shown always, or asked about (App\Misc\ExternalImages).
             $customer->setMeta(\App\Misc\ExternalImages::META_KEY, $patch['showsExternalImages'] ? 1 : 0);
+        }
+        if ($photo_url) {
+            $customer->photo_url = $photo_url;
+            $customer->photo_type = Customer::PHOTO_TYPE_UKNOWN;
+            \App\Jmap\Blobs::delete($this->user, $patch['photoBlobId']);
         }
         $customer->save();
         if (isset($data['emails'])) {

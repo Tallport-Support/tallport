@@ -39,6 +39,7 @@ use App\Thread;
  * (Message/translate). Its send log and the email as it came in are read (Message/sendLog,
  * Message/original), its images from other servers shown (Message/showImages) and an attachment
  * deleted (Message/deleteAttachment). The composer's files are uploaded, then kept (Message/upload).
+ * A message just sent is taken back while the mailbox's Undo Send allows (Message/undo).
  *
  * What the composer writes (a draft, or a message to send): kind (reply, note or forward),
  * bodyHtml, or bodyMarkdown for text written in Markdown (made HTML here, with the formats the
@@ -262,7 +263,7 @@ class Messages extends Type
      * (where the user goes next), asWritten}): {sent: {key: {id, nextUrl, toast}}, notSent}. A
      * reply that goes out translated isn't sent without its translation (translationNeeded:
      * previewed first, App\Http\Controllers\AiTranslationsController), unless asWritten. The
-     * toast is the message to show ({text, undoUrl, undoUntil}), as a page after it would. A new
+     * toast is the message to show ({text, undoId, undoUntil}), as a page after it would. A new
      * conversation (kind new, conversationId its draft's if saved) also says which it is
      * (conversationId).
      */
@@ -424,7 +425,7 @@ class Messages extends Type
 
     /**
      * The message sending left for the next page (ConversationReplies), taken for the browser to
-     * show now: {text, undoUrl, undoUntil}.
+     * show now: {text, undoId (Message/undo), undoUntil}.
      */
     protected static function toast()
     {
@@ -438,7 +439,7 @@ class Messages extends Type
 
         return [
             'text'      => $text,
-            'undoUrl'   => $undoable ? route('conversations.undo.submit', ['thread_id' => $undo['thread_id']]) : null,
+            'undoId'    => $undoable ? (string) $undo['thread_id'] : null,
             'undoUntil' => $undoable ? self::date(\Carbon\Carbon::createFromTimestamp($undo['expires_at'] ?? 0)) : null,
         ];
     }
@@ -744,6 +745,88 @@ class Messages extends Type
         }
 
         return ['accountId' => Session::ACCOUNT_ID, 'retried' => $retried, 'notRetried' => $not_retried ?: null];
+    }
+
+    /**
+     * A message the user sent a moment ago taken back (the toast's Undo, within the mailbox's Undo
+     * Send): a draft again, its email not sent and what went out of it on Telegram deleted; the
+     * conversation as it was before it (a new one: a draft). Not a note added to a conversation:
+     * it isn't sent, and can be edited or deleted. {id, conversationId, url}: the conversation's
+     * page with the draft open.
+     */
+    public function undo(array $arguments)
+    {
+        try {
+            $thread = $this->thread($arguments['id'] ?? null);
+        } catch (SetError $e) {
+            throw new MethodError('notFound', __('Thread not found'));
+        }
+        $conversation = $thread->conversation;
+        $undo_seconds = $conversation->mailbox->undoSeconds();
+        if ($thread->created_by_user_id != $this->user->id || !$undo_seconds || (int) $thread->created_at->diffInSeconds(now(), true) > $undo_seconds
+            || ($thread->type == Thread::TYPE_NOTE && !$thread->first && !$thread->isForward())
+        ) {
+            throw new MethodError('forbidden', __('Sending can not be undone'));
+        }
+
+        $thread->state = Thread::STATE_DRAFT;
+        $thread->save();
+
+        // https://github.com/freescout-helpdesk/freescout/issues/3300
+        // Cancel all SendReplyToCustomer jobs for this thread.
+        foreach (\App\Job::pending('emails', 'App\Jobs\SendReplyToCustomer') as $job) {
+            $job_thread = $job->getCommandLastThread();
+            if ($job_thread && $job_thread->id == $thread->id) {
+                $job->cancel();
+            }
+        }
+        // Delete from the Telegram chat whatever of the reply went out already.
+        if ($conversation->channel == \App\Telegram\Telegram::CHANNEL) {
+            \App\Jobs\SendReplyToTelegram::undo($thread);
+        }
+
+        // The conversation as the message before it left it.
+        $last_thread = $conversation->threads()
+            ->where('id', '<>', $thread->id)
+            ->whereIn('type', [Thread::TYPE_CUSTOMER, Thread::TYPE_MESSAGE])
+            ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
+            ->first();
+        $folder_id = $conversation->folder_id;
+        if ($last_thread) {
+            $conversation->setCc($last_thread->cc);
+            $conversation->setBcc($last_thread->bcc);
+            $conversation->last_reply_at = $last_thread->created_at;
+            $conversation->last_sent_at = $last_thread->sent_at ?: $last_thread->created_at;
+            $conversation->last_reply_from = $last_thread->source_via;
+            $conversation->user_updated_at = date('Y-m-d H:i:s');
+        }
+        if ($thread->first) {
+            // A new conversation: a draft again.
+            $conversation->state = Thread::STATE_DRAFT;
+            $conversation->addToFolder(\App\Folder::TYPE_DRAFTS);
+            $conversation->updateFolder();
+            $conversation->mailbox->updateFoldersCounters();
+            $folder_id = null;
+        }
+        $conversation->save();
+
+        // A forward undone: the conversation it made goes.
+        if ($thread->isForward()) {
+            $forwarded_conversation = $thread->getForwardChildConversation();
+            if ($forwarded_conversation) {
+                $forwarded_conversation->threads()->delete();
+                $forwarded_conversation->delete();
+            }
+        }
+
+        Conversation::updatePreview($conversation->id);
+
+        return [
+            'accountId'      => Session::ACCOUNT_ID,
+            'id'             => (string) $thread->id,
+            'conversationId' => (string) $conversation->id,
+            'url'            => $conversation->url($folder_id, null, ['show_draft' => $thread->id]),
+        ];
     }
 
     /**

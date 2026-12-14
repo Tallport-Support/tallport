@@ -761,21 +761,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "conversation/undo-reply/{thread_id}",
-        "name": "conversations.undo.submit",
-        "action": "ConversationsController@undoReply",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "conversation/{id}/{thread_id?}",
@@ -842,21 +827,6 @@
         "uri": "customers/{id}/nostr",
         "name": "customers.nostr",
         "action": "NostrController@customerKeys",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "customers/{id}/photo",
-        "name": "customers.photo",
-        "action": "CustomersController@photo",
         "middleware": [
             "web",
             "auth"

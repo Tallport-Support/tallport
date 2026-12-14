@@ -51,38 +51,24 @@ class ConversationExtrasTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
         $reply = $this->reply($conversation);
-        \Session::start();
+        $this->assertSame($reply->id, session('flash_undo_floating')['thread_id'], 'Kept for the toast (Message/send).');
 
-        $this->assertSame($reply->id, session('flash_undo_floating')['thread_id']);
-        $toast_response = $this->actingAs($this->agent)->get($conversation->url())->assertOk()
-            ->assertSee('action="'.route('conversations.undo.submit', ['thread_id' => $reply->id]).'"', false)
-            ->assertDontSee('undo-reply/'.$reply->id.'/'.csrf_token(), false);
-        $this->assertSame(1, preg_match('/&quot;duration&quot;:(\d+)/', $toast_response->getContent(), $duration));
-        $this->assertGreaterThan(0, (int) $duration[1]);
-        $this->assertLessThanOrEqual(Conversation::UNDO_TIMOUT * 1000, (int) $duration[1]);
+        $undone = $this->undoSend($this->agent, $reply);
 
-        $this->actingAs($this->agent)->get(route('conversations.undo.submit', ['thread_id' => $reply->id]).'?_token='.csrf_token())->assertStatus(405);
-        $this->assertSame(Thread::STATE_PUBLISHED, (int) $reply->fresh()->state);
-
-        $response = $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
-
-        $response->assertRedirect();
+        $this->assertSame([(string) $reply->id, (string) $conversation->id], [$undone['id'], $undone['conversationId']]);
+        $this->assertStringContainsString('show_draft='.$reply->id, $undone['url'], 'Its page with the draft open.');
         $this->assertEquals(Thread::STATE_DRAFT, $reply->fresh()->state);
-        $this->assertNull(session('flash_error_floating'));
     }
 
-    public function testUndoNeedsValidTokenAndRecentReply()
+    public function testUndoNeedsARecentReply()
     {
         $conversation = $this->receiveConversation();
         $reply = $this->reply($conversation);
-
-        \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => 'wrong-token'])->assertStatus(419);
-        $this->assertEquals(Thread::STATE_PUBLISHED, $reply->fresh()->state);
-
         \DB::table('threads')->where('id', $reply->id)->update(['created_at' => now()->subMinutes(10)]);
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
-        $this->assertEquals(Thread::STATE_PUBLISHED, $reply->fresh()->state, 'Too late to undo.');
+
+        $this->assertSame(['error' => 'forbidden'], $this->undoSend($this->agent, $reply), 'Too late to undo.');
+        $this->assertEquals(Thread::STATE_PUBLISHED, $reply->fresh()->state);
+        $this->assertSame(['error' => 'notFound'], $this->mailboxApi($this->agent, 'Message/undo', ['id' => '999999']));
     }
 
     public function testOthersCannotUndoYourReply()
@@ -92,10 +78,7 @@ class ConversationExtrasTest extends FeatureTestCase
         $colleague = $this->createUser();
         $this->mailbox->users()->attach($colleague->id);
 
-        $response = $this->actingAs($colleague)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
-
-        $response->assertRedirect();
-        $this->assertSame('Sending can not be undone', session('flash_error_floating'));
+        $this->assertSame(['error' => 'forbidden'], $this->undoSend($colleague, $reply));
         $this->assertEquals(Thread::STATE_PUBLISHED, $reply->fresh()->state);
     }
 

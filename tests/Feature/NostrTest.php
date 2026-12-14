@@ -349,7 +349,7 @@ class NostrTest extends FeatureTestCase
         // Not once Undo is over.
         $this->travel(Conversation::UNDO_TIMOUT + 1)->seconds();
         \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
+        $this->undoSend($this->agent, $reply);
         $this->assertSame(Thread::STATE_PUBLISHED, (int) $reply->fresh()->state);
 
         // Retry queues it again.

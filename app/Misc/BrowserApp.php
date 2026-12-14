@@ -122,7 +122,6 @@ class BrowserApp
                 // The search and customer pages (js/app/search.js, customer.js).
                 'search'                 => route('conversations.search'),
                 'customer_merge'         => route('customers.merge', ['id' => ':id']),
-                'customer_photo'         => route('customers.photo', ['id' => ':id']),
                 // The sidebar's notifications (js/app/notifications.js).
                 'team_chat'              => route('mailboxes.team_chat', ['id' => ':id']),
                 'own_notifications'      => route('own.notifications'),

@@ -839,7 +839,8 @@ class ConversationReplies
                 $flash_text = __('Message sent');
             }
 
-            if ($can_undo) {
+            // Undo Send takes back what is sent, or a new conversation: not a note added (it can be edited or deleted).
+            if ($can_undo && !($thread->type == Thread::TYPE_NOTE && !$thread->first && !$thread->isForward())) {
                 \Session::flash('flash_'.$flash_type.'_floating', $flash_text);
                 \Session::flash('flash_undo_floating', [
                     'thread_id' => $thread->id,

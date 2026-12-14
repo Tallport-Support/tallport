@@ -98,7 +98,6 @@ Route::get('/mailbox/{mailbox_id}/new-ticket', 'ConversationsController@create')
 // No extension in the address: web servers may serve those as files (the name comes with the download).
 Route::get('/thread/{thread_id}/original', 'ConversationsController@originalEml')->name('threads.original_eml');
 Route::get('/search', 'ConversationsController@search')->name('conversations.search');
-Route::post('/conversation/undo-reply/{thread_id}', 'ConversationsController@undoReply')->name('conversations.undo.submit');
 
 // Mailboxes
 Route::get('/mailboxes', ['uses' => 'MailboxesController@mailboxes', 'laroute' => true])->name('mailboxes');
@@ -185,7 +184,6 @@ Route::get('/mailbox/oauth', ['uses' => 'MailboxesController@oauth'])->name('mai
 
 // Customers
 Route::get('/customers/{id}/edit', 'CustomersController@update')->name('customers.update');
-Route::post('/customers/{id}/photo', 'CustomersController@photo')->name('customers.photo');
 Route::get('/customers/{id}/', 'CustomersController@conversations')->name('customers.conversations');
 Route::get('/customers/{id}/merge', 'CustomersController@merge')->name('customers.merge');
 

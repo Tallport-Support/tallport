@@ -365,7 +365,8 @@ class ReplyAndDraftEdgeCasesTest extends FeatureTestCase
         $this->agent->save();
 
         $this->assertSuccess($this->replies('sendReply', ['conversation_id' => $conversation->id, 'is_note' => 1, 'body' => '<p>Note</p>']));
-        $this->assertSame('Note added', session('flash_warning_floating'));
+        $this->assertSame('<strong>Note added</strong>', session('flash_warning_floating'), 'A note has no Undo Send.');
+        $this->assertNull(session('flash_undo_floating'));
 
         $this->assertSuccess($this->replies('sendReply', [
             'type' => Conversation::TYPE_PHONE, 'is_create' => 1, 'is_note' => 1, 'name' => 'Kim Caller',
@@ -577,10 +578,10 @@ class ReplyAndDraftEdgeCasesTest extends FeatureTestCase
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
         $thread = $conversation->threads()->first();
 
-        $response = $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $thread->id]), ['_token' => csrf_token()]);
+        $undone = $this->undoSend($this->agent, $thread);
 
         $conversation->refresh();
-        $response->assertRedirect($conversation->url(null, null, ['show_draft' => $thread->id]));
+        $this->assertSame($conversation->url(null, null, ['show_draft' => $thread->id]), $undone['url']);
         $this->assertSame(Conversation::STATE_DRAFT, (int) $conversation->state);
         $this->assertEquals(Thread::STATE_DRAFT, $thread->fresh()->state);
         $this->assertTrue($conversation->folders()->where('type', \App\Folder::TYPE_DRAFTS)->exists());
@@ -596,7 +597,7 @@ class ReplyAndDraftEdgeCasesTest extends FeatureTestCase
         $forward_id = $note->getMeta(Thread::META_FORWARD_CHILD_CONVERSATION_ID);
         $this->assertNotNull(Conversation::find($forward_id));
 
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $note->id]), ['_token' => csrf_token()])->assertRedirect();
+        $this->assertArrayHasKey('url', $this->undoSend($this->agent, $note));
 
         $this->assertNull(Conversation::find($forward_id));
         $this->assertSame(0, Thread::where('conversation_id', $forward_id)->count());

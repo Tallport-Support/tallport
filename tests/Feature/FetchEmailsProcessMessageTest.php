@@ -384,7 +384,7 @@ class FetchEmailsProcessMessageTest extends FeatureTestCase
         $this->assertEqualsWithDelta($reply->created_at->getTimestamp(), $conversation->fresh()->last_sent_at->getTimestamp(), 1);
 
         \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.undo.submit', ['thread_id' => $reply->id]), ['_token' => csrf_token()]);
+        $this->undoSend($this->agent, $reply);
         $this->assertSame(Thread::STATE_DRAFT, (int) $reply->fresh()->state);
         $this->assertSame($sent->format('Y-m-d H:i:s'), $conversation->fresh()->last_sent_at->format('Y-m-d H:i:s'));
     }

@@ -695,7 +695,6 @@
         "name": "customer.updated",
         "arguments": 1,
         "files": [
-            "app/Http/Controllers/CustomersController.php",
             "app/Jmap/Types/Customers.php"
         ]
     },

@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import { Alert, Button, Field, FormSection, Menu, MenuLink, Select, Switch, confirm, toast } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, ref, result } from './api.js';
+import { api, byId, ref, result, upload } from './api.js';
 import * as store from './store.js';
 import { customerOf, detailsRevision, putCustomer } from './details.js';
 import { Snippet } from './inspector.js';
@@ -14,7 +14,7 @@ import { full } from './time.js';
 
 /*
  * A customer's pages (customers/profile): their conversations beside their card, Edit Profile
- * (saved with Customer/set, the photo sent to CustomersController::photo()), Merge (another
+ * (saved with Customer/set, a new photo uploaded first), Merge (another
  * customer into them, Customer/merge) and their Nostr keys (NostrKey/set), each a page of its own
  * with the tabs between them. Drawn from the API's answers given with the page
  * (BrowserApp::customerData()).
@@ -233,16 +233,16 @@ function ProfileForm({ customer, options }) {
         saving.value = true;
         setProblem(null);
         try {
+            // A new photo: uploaded, then saved with the rest (photoBlobId).
             const file = photo.current && photo.current.files[0];
+            let photoBlobId = null;
             if (file) {
-                const body = new FormData();
-                body.append('photo', file);
-                const answer = await window.Tallport.post(url('customer_photo', customer.id), body);
-                if (!window.Tallport.isSuccess(answer)) {
-                    setProblem(answer.msg || label('error'));
+                try {
+                    photoBlobId = (await upload(file)).blobId;
+                } catch (error) {
+                    setProblem(error.description || label('error'));
                     return;
                 }
-                photo.current.value = '';
             }
             const patch = {
                 ...form,
@@ -254,6 +254,9 @@ function ProfileForm({ customer, options }) {
             };
             if (!appConfig().is_admin) {
                 delete patch.legalHold;
+            }
+            if (photoBlobId) {
+                patch.photoBlobId = photoBlobId;
             }
             const responses = await api([
                 ['Customer/set', { update: { [customer.id]: patch } }, 's'],
@@ -267,6 +270,9 @@ function ProfileForm({ customer, options }) {
                 return;
             }
             const moved = ((answer.updated || {})[customer.id] || {}).emailsMovedFrom || [];
+            if (photo.current) {
+                photo.current.value = '';
+            }
             putCustomer(fresh);
             setForm(formOf(fresh));
             clean();

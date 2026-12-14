@@ -452,6 +452,15 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * A message the user sent taken back (Message/undo, the toast's Undo): its answer, or
+     * ['error' => type] when refused.
+     */
+    protected function undoSend($user, $thread)
+    {
+        return $this->mailboxApi($user, 'Message/undo', ['id' => (string) $thread->id]);
+    }
+
+    /**
      * A file uploaded as the user (jmap.upload) for a later API call: its blobId.
      */
     protected function uploadBlob($user, $contents, $type = 'application/octet-stream')

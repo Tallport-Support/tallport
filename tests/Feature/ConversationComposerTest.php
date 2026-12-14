@@ -131,7 +131,7 @@ class ConversationComposerTest extends FeatureTestCase
         $this->assertSame((string) $reply->id, $sent['id']);
         $this->assertNotEmpty($sent['nextUrl']);
         $this->assertSame('Message sent', $sent['toast']['text'] ?? null, 'The toast a page after it would show.');
-        $this->assertSame(route('conversations.undo.submit', ['thread_id' => $reply->id]), $sent['toast']['undoUrl']);
+        $this->assertSame((string) $reply->id, $sent['toast']['undoId'], 'Undo: Message/undo.');
         $this->assertStringContainsString('A new zipper', $reply->body);
         $this->assertSame(['pat@customer.example.org'], $reply->getCcArray());
         $this->assertSame(Conversation::STATUS_PENDING, $this->conversation->fresh()->status);
@@ -148,15 +148,20 @@ class ConversationComposerTest extends FeatureTestCase
 
     public function testAddsANoteAndForwards()
     {
-        $this->send(['kind' => 'note', 'bodyMarkdown' => 'Warranty **covers** it.', 'cc' => ['pat@customer.example.org']]);
+        $sent = $this->send(['kind' => 'note', 'bodyMarkdown' => 'Warranty **covers** it.', 'cc' => ['pat@customer.example.org']]);
         $note = $this->conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
         $this->assertStringContainsString('<strong>covers</strong>', $note->body);
         $this->assertSame([], $note->getCcArray(), 'A note goes to nobody.');
         $this->assertCount(0, $this->sentEmailsTo('casey@customer.example.org'));
+        // Not sent, so no Undo Send: it can be edited or deleted.
+        $this->assertSame(['text' => 'Note added', 'undoId' => null, 'undoUntil' => null], $sent['toast']);
+        $this->assertSame(['error' => 'forbidden'], $this->undoSend($this->agent, $note));
+        $this->assertEquals(Thread::STATE_PUBLISHED, $note->fresh()->state);
 
         $this->assertTrue($this->result('Address/get', ['ids' => ['noreply@vendor.example.org']])['list'][0]['isNoreply'], 'Warned about.');
-        $this->send(['kind' => 'forward', 'to' => ['noreply@vendor.example.org'], 'bodyHtml' => '<p>Please check this.</p>', 'status' => Conversation::STATUS_PENDING]);
+        $sent = $this->send(['kind' => 'forward', 'to' => ['noreply@vendor.example.org'], 'bodyHtml' => '<p>Please check this.</p>', 'status' => Conversation::STATUS_PENDING]);
         $this->assertCount(1, $this->sentEmailsTo('noreply@vendor.example.org'));
+        $this->assertSame($sent['id'], $sent['toast']['undoId'], 'A forward is sent: Undo.');
     }
 
     public function testDraftsAreSavedEditedAndDiscarded()
