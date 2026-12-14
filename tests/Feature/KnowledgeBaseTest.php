@@ -49,7 +49,7 @@ class KnowledgeBaseTest extends FeatureTestCase
     {
         $page = $this->kbPage($this->actingAs($this->admin)->get(route('kb')));
         $this->assertSame([[], true, true], [$page['articles']['list'], $page['articles']['choices']['canManage'], $page['articles']['choices']['allMailboxes']]);
-        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false)->assertSee('data-app-routes="kb"', false);
+        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false)->assertSee('data-app-routes="app"', false);
         // Its pages open in place of one another (js/app/kb.js).
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
         $this->assertSame([route('kb'), route('kb.create'), route('kb.article', ['id' => 7]), route('kb.edit', ['id' => 7])],

@@ -6,8 +6,8 @@
 
 @section('page_width', 'narrow')
 
-{{-- Its pages open in place of one another (js/app/router.js). --}}
-@section('app_routes', 'workflows')
+{{-- Its pages open in place of one another and of the app's others (Reports, Knowledge Base, Search; js/app/router.js). --}}
+@section('app_routes', 'app')
 
 @section('sidebar')
     @include('workflows/sidebar_menu')

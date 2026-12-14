@@ -89,7 +89,7 @@ async function kbPage(page, params) {
 /** The addresses drawn here: the knowledge base's pages. */
 export function routes() {
     const urls = appConfig().urls;
-    const place = () => 'kb';
+    const place = () => 'app';
     route(urls.kb, params => kbPage('index', params), null, place);
     route(urls.kb_new, params => kbPage('new', params), null, place);
     route(urls.kb_article, params => kbPage('article', params), null, place);

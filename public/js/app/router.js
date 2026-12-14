@@ -5,11 +5,12 @@ import { appConfig } from './config.js';
 
 /*
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
- * the settings sidebar, a column per level, or as a mailbox's settings page beside the list of its
- * pages; its data from the API (the server's page brings only its first data, seed()). From a page
- * drawn here the others of the same place (Settings, or that mailbox's settings) open in place,
- * Back and Forward too; other pages load as before (Livewire). A page that can't be drawn here
- * (not theirs to see) loads from the server, which says why.
+ * the settings sidebar, a column per level, as a mailbox's settings page beside the list of its
+ * pages, or as a page beside the app's sidebar (a page column, or the search's plain content); its
+ * data from the API (the server's page brings only its first data, seed()). From a page drawn here
+ * the others of the same place (Settings, a mailbox's settings, or the app's) open in place, Back
+ * and Forward too; other pages load as before (Livewire). A page that can't be drawn here (not
+ * theirs to see) loads from the server, which says why.
  *
  * Livewire keeps a copy of each page it showed, for Back, under the entry it last made or went
  * back to. Pages open in place only from one drawn here (or from Back and Forward), so whatever
@@ -35,9 +36,12 @@ let passing = false;
  * 'true'] and levels: [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text },
  * actions, content }], or for a page (beside a list): pane: { key, title, width, back, navClass,
  * actions, tabs: [{ href, text, current }] with tabsLabel, listFirst (the list shows first in a
- * narrow window), content } }. params has the address's parts and its query; where(params), when given, says which addresses of the pattern are drawn here (the
- * others are the server's); place(params) where it's drawn (one of root()'s data-app-routes; none:
- * Settings'), as only a page of the same place opens in place of another.
+ * narrow window), align ('start' or 'center'), content }, or for plain content: main: { key,
+ * content } }. params has the address's parts and its query (a name given twice: the last; the
+ * whole URL is open's second argument); where(params), when given, says which addresses of the
+ * pattern are drawn here (the others are the server's); place(params) where it's drawn (one of
+ * root()'s data-app-routes; none: Settings'), as only a page of the same place opens in place of
+ * another.
  */
 export function route(pattern, open, where = null, place = null) {
     const keys = [];
@@ -66,7 +70,7 @@ export function match(address) {
             if (candidate.where && !candidate.where(params)) {
                 continue;
             }
-            return { route: candidate, params, place: candidate.place ? candidate.place(params) : '' };
+            return { route: candidate, params, url, place: candidate.place ? candidate.place(params) : '' };
         }
     }
     return null;
@@ -89,7 +93,7 @@ export function seed(selector) {
     }
 }
 
-/** Where pages are drawn (layouts/app): the settings' drill-down, or a page (a mailbox's settings, Workflows). */
+/** Where pages are drawn (layouts/app): the settings' drill-down, a page column (a mailbox's settings, the app's pages) or plain content (Search). */
 function root() {
     return document.querySelector('[data-app-routes]');
 }
@@ -141,7 +145,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     let page = null;
     try {
         // Another place's page (another mailbox's, Settings' from a mailbox): the server's.
-        page = fits(found) ? await found.route.open(found.params) : null;
+        page = fits(found) ? await found.route.open(found.params, found.url) : null;
     } catch (error) {
         page = null;
     }
@@ -276,12 +280,60 @@ function showPane(target, pane) {
     }
 }
 
-/** The page in its place (levels or a page beside a list); the title and the sidebar's current row follow. */
+/**
+ * Plain content (Search), in place of the page there (the server's, or another drawn here: its
+ * state goes).
+ */
+function showMain(target, main) {
+    const same = shown.length && shown[0].key === main.key;
+    if (!shown.length) {
+        target.textContent = '';
+    }
+    shown = [{ key: main.key, element: target }];
+    render(html`<${Main} key=${main.key}>${main.content}<//>`, target);
+    if (!same) {
+        const scroller = target.closest('.f-pane__scroll');
+        if (scroller) {
+            scroller.scrollTop = 0;
+        }
+    }
+}
+
+const Main = ({ children }) => children;
+
+/**
+ * The root as the page needs it, a page column (f-page) or plain content: the server's or the
+ * other kind's element replaced by one of the kind, with what was drawn in it.
+ */
+function shaped(target, column, align) {
+    if (target.classList.contains('f-page') === column) {
+        return target;
+    }
+    const element = document.createElement('div');
+    if (column) {
+        element.className = 'f-page app-page' + (align === 'start' ? ' f-page--start' : '');
+        element.style.setProperty('--f-page-background', 'var(--f-grouped-background)');
+    } else {
+        element.className = 'content';
+    }
+    element.setAttribute('data-app-routes', target.getAttribute('data-app-routes'));
+    shown.forEach(old => render(null, old.element));
+    shown = [];
+    target.replaceWith(element);
+    shownIn = element;
+    return element;
+}
+
+/** The page in its place (levels, a page column or plain content); the title and the sidebar's current row follow. */
 function show(page) {
-    const target = root();
+    let target = root();
     forget(target);
     if (page.pane) {
+        target = shaped(target, true, page.pane.align);
         showPane(target, page.pane);
+    } else if (page.main) {
+        target = shaped(target, false);
+        showMain(target, page.main);
     } else {
         showLevels(target, page.levels);
     }
@@ -345,6 +397,21 @@ export function listen() {
             }
             go(url.href);
         }
+    });
+    // A form that asks for a page drawn here (the sidebar's search): in place, as its link would be.
+    document.addEventListener('submit', event => {
+        const form = event.target;
+        if (event.defaultPrevented || !(form instanceof HTMLFormElement) || (form.getAttribute('method') || 'get').toLowerCase() !== 'get'
+            || (form.target && form.target !== '_self')) {
+            return;
+        }
+        const url = new URL(form.action, window.location.href);
+        if (url.origin !== window.location.origin || !match(url.href)) {
+            return;
+        }
+        event.preventDefault();
+        url.search = new URLSearchParams(new FormData(form, event.submitter)).toString();
+        go(url.href);
     });
     // Livewire's links and its Back and Forward: drawn here when they can be (from a page drawn
     // here, or any entry's address drawn here).

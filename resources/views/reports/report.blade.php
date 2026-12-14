@@ -6,8 +6,8 @@
 
 @section('page_width', 'wide')
 
-{{-- The reports open in place of one another, and of themselves with other filters (js/app/router.js). --}}
-@section('app_routes', 'reports')
+{{-- The reports open in place of one another, of themselves with other filters, and of the app's other pages (js/app/router.js). --}}
+@section('app_routes', 'app')
 
 @section('sidebar')
     @include('reports/sidebar_menu')

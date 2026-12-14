@@ -98,8 +98,8 @@ async function reportPage(name, params) {
 /** The addresses drawn here: the reports. */
 export function routes() {
     const urls = appConfig().urls;
-    route(urls.report_conversations, params => reportPage('conversations', params), null, () => 'reports');
-    route(urls.report_productivity, params => reportPage('productivity', params), null, () => 'reports');
+    route(urls.report_conversations, params => reportPage('conversations', params), null, () => 'app');
+    route(urls.report_productivity, params => reportPage('productivity', params), null, () => 'app');
 }
 
 /** What a filter or chart sends: what has a value. */

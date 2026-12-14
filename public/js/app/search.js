@@ -10,15 +10,17 @@ import { api, byId, ref, result } from './api.js';
 import * as store from './store.js';
 import { selected } from './list.js';
 import { Results } from './results.js';
+import { go, route, seed } from './router.js';
 
 /*
  * The search page (conversations/search): what the user searches for (its operators too,
  * App\Search\SearchQuery), the filters chosen from the Filters menu, and what's found: the
  * conversations (a page at a time, the words found marked in their excerpts) and the customers,
- * each a tab with its count. Searched in place (Conversation/query with text, SearchSnippet/get,
- * Customer/query), the address following (/search?q=…&f[…]=…&mode=customers) so Back and a reload
- * show the same; the first results come with the page (BrowserApp::searchData()). A conversation's
- * number (#123) opens it. The last searches are kept in the browser (recent()).
+ * each a tab with its count. Drawn by router.js (routes()): a search is an address
+ * (/search?q=…&f[…]=…&mode=customers), drawn in place (Conversation/query with text,
+ * SearchSnippet/get, Customer/query), so Back and a reload show the same; the first results come
+ * with the page (BrowserApp::searchData()). A conversation's number (#123) opens it. The last
+ * searches are kept in the browser (recent()).
  */
 
 const RECENT_KEY = 'tallport.search.recent';
@@ -35,16 +37,6 @@ const SORTS = { activity: ['lastActivityAt', 'last_activity'], sent: ['lastSentA
 /** Customers are filtered by mailbox only. */
 const CUSTOMER_FILTERS = ['mailbox'];
 const UNASSIGNED = '-1';
-
-/** The page's data (BrowserApp::searchData()). */
-function pageData() {
-    const element = document.querySelector('.app-search-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
-        return null;
-    }
-}
 
 /** The searches made last, newest first. */
 function recent() {
@@ -136,9 +128,9 @@ function address({ text, f, mode }) {
     return appConfig().urls.search + '?' + params.toString();
 }
 
-/** A search from an address (Back, Forward). */
-function fromAddress(location) {
-    const params = new URLSearchParams(location.search);
+/** A search from an address's query. */
+function fromAddress(query) {
+    const params = new URLSearchParams(query);
     const f = {};
     for (const [name, value] of params) {
         const match = /^f\[([^\]]+)\](\[\])?$/.exec(name);
@@ -326,62 +318,111 @@ function Customers({ customers, onMore }) {
         ${customers.ids.length < customers.total && !customers.loading && html`<div class="conv-list__more" ref=${more} aria-hidden="true"></div>`}`;
 }
 
-export function Search() {
-    const data = useRef(pageData()).current;
-    const responses = useRef(data ? byId(data.methodResponses) : {}).current;
-    const [search, setSearch] = useState(() => (data ? { text: data.text, f: fromConditions(data.filter), mode: data.mode } : fromAddress(window.location)));
+const normal = query => new URLSearchParams(query).toString();
+
+/** Whether the search is drawn (its component), which then searches for each address itself. */
+let searching = false;
+
+/**
+ * The search for an address: its first results as the page came with them, else asked for (with
+ * the mailboxes and users its filters name).
+ */
+async function searchPage(params, url) {
+    const query = normal(url.search);
+    const wanted = fromAddress(query);
+    let first = null;
+    if (!searching) {
+        const seeded = seed('.app-search-data');
+        first = seeded ? byId(seeded.methodResponses) : await api([
+            ['Mailbox/get', { ids: null }, 'mailboxes'],
+            ['User/get', { ids: null }, 'users'],
+            ...calls(wanted, appConfig().search.page),
+            ...(wanted.f.customer ? [['Customer/get', { ids: [wanted.f.customer], properties: ['id', 'name', 'emails'] }, 'filterCustomer']] : []),
+        ]);
+    }
+    return {
+        title: (wanted.text ? wanted.text + ' - ' : '') + label('search'),
+        main: { key: 'search', content: html`<${Search} first=${first} query=${query} />` },
+    };
+}
+
+/** The address drawn here: the search. */
+export function routes() {
+    route(appConfig().urls.search, searchPage, null, () => 'app');
+}
+
+/** The search for its address's query: searched anew when another search's address is drawn. */
+function Search({ first, query }) {
+    const choices = appConfig().search;
+    const [search, setSearch] = useState(() => fromAddress(query));
     // The filters shown (chosen from the menu, or given).
     const [shown, setShown] = useState(() => Object.keys(search.f));
     const [text, setText] = useState(search.text);
-    const [results, setResults] = useState(() => found(responses));
+    const [results, setResults] = useState(() => found(first || {}));
     const [busy, setBusy] = useState(false);
     // Best match first until sorted (a new search starts so again).
     const [sort, setSort] = useState(null);
     const [chosenCustomer, setChosenCustomer] = useState(() => {
         try {
-            return result(responses, 'filterCustomer').list[0] || null;
+            return result(first, 'filterCustomer').list[0] || null;
         } catch (error) {
             return null;
         }
     });
     const asked = useRef(0);
-    const base = useRef(document.title.replace(data && data.text ? data.text + ' - ' : '', '')).current;
+    const ran = useRef(query);
+    // The search the results are of.
+    const applied = useRef(search);
 
     useEffect(() => {
+        searching = true;
         try {
-            store.putOthers({ mailboxes: result(responses, 'mailboxes').list, users: result(responses, 'users').list });
+            store.putOthers({ mailboxes: result(first, 'mailboxes').list, users: result(first, 'users').list });
         } catch (error) {
             // Named as they are known.
         }
         remember(search.text);
-        // Back and Forward: that search.
-        const back = () => {
-            const wanted = fromAddress(window.location);
-            setSearch(wanted);
-            setText(wanted.text);
-            setShown(Object.keys(wanted.f));
-            run(wanted, false);
+        return () => {
+            searching = false;
         };
-        window.addEventListener('popstate', back);
-        return () => window.removeEventListener('popstate', back);
     }, []);
 
+    // Another address (a search made here, a tab, Back or Forward): that search, or only its tab.
     useEffect(() => {
-        document.title = (search.text ? search.text + ' - ' : '') + base;
-    }, [search.text]);
+        if (ran.current === query) {
+            return;
+        }
+        ran.current = query;
+        const wanted = fromAddress(query);
+        if (address({ ...applied.current, mode: wanted.mode }) === address(wanted)) {
+            setSearch(was => ({ ...was, mode: wanted.mode }));
+            return;
+        }
+        setSearch(wanted);
+        setText(wanted.text);
+        setShown(Object.keys(wanted.f));
+        run(wanted);
+    }, [query]);
 
-    /** A search made: its results anew (sorted), the address following (push). */
-    async function run(wanted, push = true, sorted = null) {
+    /** A search's address: drawn (searched there), or searched again when it's this one. */
+    function open(wanted) {
+        if (normal(new URL(address(wanted), window.location.href).search) === ran.current) {
+            run(wanted);
+        } else {
+            go(address(wanted));
+        }
+    }
+
+    /** A search made: its results anew (sorted). */
+    async function run(wanted, sorted = null) {
         const ask = ++asked.current;
+        applied.current = wanted;
         selected.value = [];
         setSort(sorted);
-        if (push) {
-            history.pushState(null, '', address(wanted));
-        }
         setBusy(true);
         setResults(was => ({ ...was, conversations: { ...was.conversations, loading: true }, customers: { ...was.customers, loading: true } }));
         try {
-            const answer = await api(calls(wanted, data.page || 50, { sort: sorted }));
+            const answer = await api(calls(wanted, choices.page, { sort: sorted }));
             if (ask !== asked.current) {
                 return;
             }
@@ -414,7 +455,7 @@ export function Search() {
         const ask = asked.current;
         setResults(was => ({ ...was, [kind]: { ...was[kind], loading: true } }));
         try {
-            const answer = await api(calls(search, data.page, kind === 'conversations'
+            const answer = await api(calls(search, choices.page, kind === 'conversations'
                 ? { conversations: list.ids.length, onlyConversations: true, sort }
                 : { customers: list.ids.length, onlyCustomers: true }));
             if (ask === asked.current) {
@@ -429,7 +470,7 @@ export function Search() {
         event.preventDefault();
         const wanted = { ...search, text: text.trim() };
         setSearch(wanted);
-        run(wanted);
+        open(wanted);
     };
     const setFilter = (name, value) => {
         if (name === 'customer') {
@@ -454,7 +495,7 @@ export function Search() {
         const wanted = { ...search, f };
         setSearch(wanted);
         if (had !== undefined && had !== '' && !(Array.isArray(had) && !had.length)) {
-            run(wanted);
+            open(wanted);
         }
     };
     const sortBy = field => {
@@ -462,13 +503,11 @@ export function Search() {
         if (sort && sort.field === field) {
             ascending = !sort.ascending;
         }
-        run(search, false, { field, ascending });
+        run(search, { field, ascending });
     };
     const tab = mode => event => {
         event.preventDefault();
-        const wanted = { ...search, mode };
-        setSearch(wanted);
-        history.pushState(null, '', address(wanted));
+        go(address({ ...search, mode }));
     };
     const keys = search.mode === 'customers' ? CUSTOMER_FILTERS : FILTERS.map(([key]) => key);
     const past = recent().filter(other => other !== search.text);
@@ -484,10 +523,10 @@ export function Search() {
                     <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined}>${label('search')}<//>
                 </div>
                 <div id="search-filters">
-                    ${shown.filter(name => keys.includes(name)).map(name => html`<${Filter} key=${name} name=${name} f=${search.f} data=${data}
+                    ${shown.filter(name => keys.includes(name)).map(name => html`<${Filter} key=${name} name=${name} f=${search.f} data=${choices}
                         chosenCustomer=${chosenCustomer} set=${setFilter} remove=${removeFilter} />`)}
                 </div>
-                ${search.mode === 'conversations' && data.indexed && html`<${Disclosure} title=${label('search_tips')} class="search-tips">
+                ${search.mode === 'conversations' && choices.indexed && html`<${Disclosure} title=${label('search_tips')} class="search-tips">
                     <p class="f-help">
                         <code>refund jacket</code> ${label('tip_words')}<br />
                         <code>"exact phrase"</code> ${label('tip_phrase')} · <code>-word</code> ${label('tip_without')}<br />
@@ -501,7 +540,7 @@ export function Search() {
                 <h2 class="f-headline">${label('recent')}</h2>
                 <${ItemList}>
                     ${past.map(other => html`<li key=${other}><${ItemLink} href=${address({ text: other, f: {}, mode: search.mode })} title=${other}
-                        onClick=${event => { event.preventDefault(); const wanted = { text: other, f: {}, mode: search.mode }; setText(other); setShown([]); setSearch(wanted); run(wanted); }} /></li>`)}
+                        onClick=${event => { event.preventDefault(); const wanted = { text: other, f: {}, mode: search.mode }; setText(other); setShown([]); setSearch(wanted); open(wanted); }} /></li>`)}
                 <//>
             </nav>`}
         </div>

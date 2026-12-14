@@ -138,7 +138,7 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame([], $report['choices']['users'], 'No user filter here.');
 
         $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
-            ->assertSee('Conversations Report')->assertSee('data-app-routes="reports"', false)
+            ->assertSee('Conversations Report')->assertSee('data-app-routes="app"', false)
             ->assertSee(route('reports.productivity', ['period' => 'last_7']), false);
         $this->assertSame('last_7', $this->pageReport($page)['filter']['period']);
         // Both reports open in place of each other (js/app/reports.js).

@@ -92,6 +92,14 @@ class BrowserApp
             'may_delete' => $user->can('delete', new Conversation()),
             'times'     => \App\Inbox\Sync::times($locale),
             'statuses'  => $statuses,
+            // The search page's (js/app/search.js): results a page at a time, the states and types to
+            // filter by, and whether the index is ready (its tips).
+            'search'    => [
+                'page'    => self::SEARCH_PAGE,
+                'indexed' => \App\Search\ConversationSearch::available(),
+                'states'  => array_map(fn ($code) => [$code, Conversation::stateCodeToName($code)], array_keys(Conversation::$states)),
+                'types'   => array_map(fn ($code) => [$code, Conversation::typeToName($code)], array_keys(Conversation::$types)),
+            ],
             'folder_types' => [
                 'unassigned' => Folder::TYPE_UNASSIGNED, 'mine' => Folder::TYPE_MINE, 'starred' => Folder::TYPE_STARRED,
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
@@ -1347,7 +1355,7 @@ class BrowserApp
      * A search page's results to draw at once (js/app/search.js): the conversations found (a page,
      * with their excerpts) and the customers, counted for the tabs, as the API gives them; the
      * search (text, mode: conversations or customers, and the conditions its filters (f[]) give,
-     * searchFilter()) and what the filters offer.
+     * searchFilter()). What the filters offer is in the config (config()'s search).
      */
     const SEARCH_PAGE = 50;
 
@@ -1371,16 +1379,11 @@ class BrowserApp
                 ...(isset($filter['customerId']) ? [['Customer/get', $account + ['ids' => [$filter['customerId']], 'properties' => ['id', 'name', 'emails']], 'filterCustomer']] : []),
             ],
         ]));
-        $names = fn ($codes, $name) => array_map(fn ($code) => [$code, $name($code)], array_keys($codes));
 
         return [
             'text'            => (string) $q,
             'mode'            => $mode == Conversation::SEARCH_MODE_CUSTOMERS ? 'customers' : 'conversations',
             'filter'          => (object) array_diff_key($filter, ['text' => true]),
-            'indexed'         => \App\Search\ConversationSearch::available(),
-            'page'            => self::SEARCH_PAGE,
-            'states'          => $names(Conversation::$states, fn ($code) => Conversation::stateCodeToName($code)),
-            'types'           => $names(Conversation::$types, fn ($code) => Conversation::typeToName($code)),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

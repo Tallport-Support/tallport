@@ -12,7 +12,7 @@ import * as details from './details.js';
 import * as navigate from './navigate.js';
 import * as uploads from './uploads.js';
 import { NewConversation, NewCustomer } from './new.js';
-import { Search } from './search.js';
+import * as search from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
 import { Notifications } from './notifications.js';
 import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
@@ -39,8 +39,8 @@ import * as kb from './kb.js';
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * new conversation (new.js), the search page (search.js), a customer's pages (customer.js) and a
- * team chat (teamchat.js). Settings pages it draws itself, area by area (router.js).
+ * new conversation (new.js), a customer's pages (customer.js) and a team chat (teamchat.js).
+ * Settings, the search and the app's other pages it draws itself, area by area (router.js).
  */
 
 let mounted = null;
@@ -195,7 +195,6 @@ function mountAll() {
     mountPart('[data-app-inspector]', Inspector);
     mountPart('[data-app-new]', NewConversation, false);
     mountPart('[data-app-new-customer]', NewCustomer, false);
-    mountPart('[data-app-search]', Search, false);
     if (document.querySelector('.app-customer-data')) {
         seedCustomerPage();
     }
@@ -228,6 +227,7 @@ if (appConfig()) {
     workflows.routes();
     reports.routes();
     kb.routes();
+    search.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

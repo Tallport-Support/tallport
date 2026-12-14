@@ -6,8 +6,8 @@
 
 @section('main_class', 'fruit-ui')
 
-{{-- The knowledge base's pages open in place of one another (js/app/router.js). --}}
-@section('app_routes', 'kb')
+{{-- The knowledge base's pages open in place of one another and of the app's others (js/app/router.js). --}}
+@section('app_routes', 'app')
 
 @section('sidebar')
     @include('kb/sidebar_menu', ['category' => (string) $article->category])

@@ -178,7 +178,7 @@ class WorkflowsTest extends FeatureTestCase
         $this->assertArrayHasKey('subject', $page['editor']['conditions']['conversation']['items']);
         $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['editor']['actions']['dummy']['items']['assign']['values']);
         $this->assertNotEmpty($page['editor']['editorVars']);
-        $response = $this->get(route('workflows'))->assertSee('data-app-routes="workflows"', false)->assertSee('<title>Workflows - All Mailboxes', false);
+        $response = $this->get(route('workflows'))->assertSee('data-app-routes="app"', false)->assertSee('<title>Workflows - All Mailboxes', false);
         $page = $this->mailboxesPage($response, 'app-workflows-data');
         $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $this->words('workflows')['all_mailboxes']]);
         // A tab for each mailbox (its Workflows), drawn by the router at the server's addresses.

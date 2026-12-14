@@ -316,9 +316,9 @@ class SearchTest extends FeatureTestCase
         $conversation = $this->conversation('Broken zipper', 'My jacket broke.');
         $this->assertFalse(ConversationSearch::available(), 'Not until every conversation is indexed.');
 
-        // Before: the search without the index (and no Search Tips: the page's indexed).
+        // Before: the search without the index (and no Search Tips: the app's search.indexed).
         $this->assertSame([(string) $conversation->id], $this->found('jacket'));
-        $this->assertFalse($this->pageData($this->actingAs($this->agent)->get('/search?q=jacket')->assertOk())['indexed']);
+        $this->assertFalse(\App\Misc\BrowserApp::config($this->agent)['search']['indexed']);
 
         \DB::table(Indexer::TABLE)->delete();
         $this->artisan('tallport:search-index')->expectsOutputToContain('in the index: 1 of 1')->assertExitCode(0);
@@ -365,7 +365,10 @@ class SearchTest extends FeatureTestCase
         $this->assertEquals(['statuses' => [3], 'assigneeId' => null, 'mailboxId' => (string) $this->mailbox->id, 'hasAttachment' => false, 'after' => '2020-01-31'], $data['filter']);
         $this->assertSame([(string) $robin->id], $this->response($data, 'query')['ids']);
         $this->assertStringContainsString('<mark>jacket</mark>', $this->response($data, 'snippets')['list'][0]['preview']);
-        $this->assertTrue($data['indexed']);
+        $this->assertTrue(\App\Misc\BrowserApp::config($this->agent)['search']['indexed']);
+        // Searches open in place of one another and of the app's other pages (js/app/search.js).
+        $response->assertSee('data-app-routes="app"', false);
+        $this->assertSame(route('conversations.search'), \App\Misc\BrowserApp::config($this->agent)['urls']['search']);
 
         // A number: that conversation (the number alone when it's the only one found).
         $this->actingAs($this->agent)->get('/search?q=%23'.$casey->number)->assertRedirect($casey->url($casey->folder_id));

@@ -156,7 +156,8 @@
                                 </div>
                             </div>
                         @else
-                            <div class="content @yield('content_class')">
+                            {{-- Plain content (Search), which may be drawn in place of the app's other pages (js/app/router.js). --}}
+                            <div class="content @yield('content_class')" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
                                 @yield('content')
                             </div>
                         @endif
