@@ -1,12 +1,14 @@
 @extends('layouts.app')
 
 @section('title', __('New Conversation'))
-@section('body_class', 'body-conv')
-@if (!empty($conversation->id))
-    @section('body_attrs')@parent data-conversation_id="{{ $conversation->id }}" data-mailbox_id="{{ $conversation->mailbox_id }}"@endsection
-@endif
 
-{{-- The customer it goes to, once known (public/js/app/new.js). --}}
+{{-- A new conversation, drawn by the router (public/js/app/new.js) in place of the app's other pages
+     too; a draft one continued (its conversation's page) drawn by the browser here. From the API's
+     answers given here (App\Misc\BrowserApp::newData()). The customer it goes to shows in the
+     inspector once known. --}}
+@if (!$conversation->id)
+    @section('app_routes', 'app')
+@endif
 @section('split_class', 'app-workspace--empty')
 @section('inspector_label', __('Customer'))
 @section('inspector_toolbar')
@@ -15,14 +17,13 @@
 @endsection
 
 @section('inspector')
-    <div class="conv-inspector-host" data-app-new-customer></div>
+    <div class="conv-inspector-host" @if ($conversation->id) data-app-new-customer @endif></div>
 @endsection
 
 @section('content')
-    @include('partials/flash_messages')
-
-    {{-- A new conversation (or a draft one), drawn by the browser (public/js/app/new.js) from the
-         API's answers given here (App\Misc\BrowserApp::newData()). --}}
-    <div class="conv-app-new" data-app-new></div>
+    @if ($conversation->id)
+        @include('partials/flash_messages')
+        <div class="conv-app-new" data-app-new></div>
+    @endif
     <script type="application/json" class="app-new-data">{!! json_encode(App\Misc\BrowserApp::newData(Auth::user(), $mailbox, $conversation->id ? $conversation : null, $prefill ?? [], $back ?? null), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

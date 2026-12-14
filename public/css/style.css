@@ -1379,6 +1379,11 @@ a.disabled:focus {
 .app-workspace--empty .app-workspace__splitter--inspector {
     display: none;
 }
+/* A page without an inspector keeps it and its splitter, hidden, for a page drawn in its place (js/app/router.js). */
+.app-workspace:not([data-inspector]) > .app-workspace__inspector,
+.app-workspace:not([data-inspector]) > .app-workspace__splitter--inspector {
+    display: none;
+}
 .app-workspace > .f-toolbar {
     min-height: 0;
     padding: 12px 16px;

@@ -171,18 +171,17 @@
 
                 @if ($has_inspector)
                     <header class="f-toolbar app-workspace__inspector-toolbar">@yield('inspector_toolbar')</header>
-                    <aside id="app-inspector" class="f-pane f-pane--scroll f-pane--border-start app-workspace__inspector" aria-label="@yield('inspector_label', __('Details'))">
-                        @yield('inspector')
-                    </aside>
                 @endif
+                {{-- Also on a page without one (hidden), for its splitter and a page drawn in its place that has one (js/app/router.js). --}}
+                <aside id="app-inspector" class="f-pane f-pane--scroll f-pane--border-start app-workspace__inspector" aria-label="@yield('inspector_label', __('Details'))">
+                    @yield('inspector')
+                </aside>
 
                 <x-fruit::splitter pane="app-sidebar" flexible="app-content" variable="--f-sidebar-width" :min="200" :max="320" :reserve="360" :aria-label="__('Navigation')" class="app-workspace__splitter" style="--f-splitter-column: 1" />
                 @if ($has_list)
                     <x-fruit::splitter pane="app-list" flexible="app-content" variable="--f-list-width" :min="280" :max="520" :reserve="360" :aria-label="__('Conversations')" class="app-workspace__splitter" style="--f-splitter-column: 2" />
                 @endif
-                @if ($has_inspector)
-                    <x-fruit::splitter pane="app-inspector" flexible="app-content" variable="--f-inspector-width" :min="220" :max="380" :reserve="360" edge="start" :aria-label="__('Details')" class="app-workspace__splitter app-workspace__splitter--inspector" />
-                @endif
+                <x-fruit::splitter pane="app-inspector" flexible="app-content" variable="--f-inspector-width" :min="220" :max="380" :reserve="360" edge="start" :aria-label="__('Details')" class="app-workspace__splitter app-workspace__splitter--inspector" />
             </x-fruit::workspace>
             @endif
         @else

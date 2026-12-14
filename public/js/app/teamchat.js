@@ -9,21 +9,24 @@ import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, byId, ref, result, upload } from './api.js';
 import { size } from './composer.js';
+import { go, route, seed } from './router.js';
 import { clock, dayKey, dayName, full } from './time.js';
 
 /*
  * A mailbox's team chat (mailboxes/team_chat): its toolbar (the room's name, the other rooms, its
  * members, a search of the messages shown), the room (a window of its messages, a divider for each
  * day and one at the first that was new when it opened, the composer docked below) and its details
- * where the inspector is (people, pinned messages, recent files). Drawn from the API's answers
- * given with the page (BrowserApp::teamChatData()); new and pinned messages come by realtime.js
- * (tallport:team-message). What the user sees at the bottom of the newest window is read
- * (TeamRoom/set). Files are uploaded as they're attached (upload()) and sent with the message.
+ * where the inspector is (people, pinned messages, recent files). Drawn by the router in place of
+ * the app's other pages (another room's too), from the API's answers given with the server's page
+ * (BrowserApp::teamChatData()), else asked for; opening a room makes it the one Team Chat opens
+ * (TeamRoom/set isCurrent). New and pinned messages come by realtime.js (tallport:team-message).
+ * What the user sees at the bottom of the newest window is read (TeamRoom/set). Files are uploaded
+ * as they're attached (upload()) and sent with the message.
  */
 
-/** The page's data, read again on each page (BrowserApp::teamChatData()). */
-let element = null;
+/** The room drawn ({ mailboxId }), and which drawing of a room this is (an answer for another is dropped). */
 let data = null;
+let drawing = 0;
 /** The rooms (the switcher's, with their unread messages) and this one. */
 const rooms = signal([]);
 const room = signal(null);
@@ -49,46 +52,80 @@ let fileKey = 0;
 const history = { current: null };
 
 const urls = () => appConfig().urls;
+/** How many messages a window has, how many more a page brings, and the largest file (config()'s team_chat). */
+const settings = () => appConfig().team_chat;
 const mailboxId = () => data.mailboxId;
 const me = () => String(appConfig().user);
 const newest = () => shownAt.value.position + messages.value.length >= shownAt.value.total;
 
-function page() {
-    const found = document.querySelector('.app-team-data');
-    if (found && found !== element) {
-        element = found;
+/** The calls for a room's page (BrowserApp::teamChatData() makes the same, but for isCurrent). */
+function calls(id) {
+    const count = settings().window;
+    return [
+        ['TeamRoom/set', { update: { [id]: { isCurrent: true } } }, 'open'],
+        ['TeamRoom/get', { ids: null, properties: ['name', 'unread'] }, 'rooms'],
+        ['TeamRoom/get', { ids: [id] }, 'room'],
+        ['TeamMessage/query', { filter: { mailboxId: id }, position: -count, limit: count, calculateTotal: true }, 'query'],
+        ['TeamMessage/get', { '#ids': ref('query', 'TeamMessage/query', '/ids') }, 'messages'],
+        ['TeamMessage/query', { filter: { mailboxId: id, isPinned: true } }, 'pinnedQuery'],
+        ['TeamMessage/get', { '#ids': ref('pinnedQuery', 'TeamMessage/query', '/ids') }, 'pinned'],
+    ];
+}
+
+/**
+ * A room's page: from the answers given with the server's page when they're its, else asked for;
+ * null when the room isn't the user's (the server's page says why).
+ */
+async function teamPage({ id }) {
+    const seeded = seed('.app-team-data');
+    const responses = seeded && seeded.mailboxId === id ? byId(seeded.methodResponses) : await api(calls(id));
+    const take = (call, fallback) => {
         try {
-            data = JSON.parse(found.textContent);
+            return result(responses, call);
         } catch (error) {
-            data = { methodResponses: [] };
+            return fallback;
         }
-        const responses = byId(data.methodResponses);
-        const take = (id, fallback) => {
-            try {
-                return result(responses, id);
-            } catch (error) {
-                return fallback;
-            }
-        };
-        known.clear();
-        rooms.value = take('rooms', { list: [] }).list;
-        room.value = take('room', { list: [] }).list[0] || null;
-        const list = take('messages', { list: [] }).list;
-        put(list);
-        messages.value = list;
-        const query = take('query', { position: 0, total: list.length });
-        shownAt.value = { position: query.position, total: query.total };
-        pinned.value = take('pinned', { list: [] }).list;
-        acknowledged = Number((room.value && room.value.lastReadId) || 0);
-        const first = list.find(message => Number(message.id) > acknowledged && message.userId !== me());
-        firstNewId.value = first ? first.id : null;
-        search.value = '';
-        focusId.value = null;
-        body.value = '';
-        files.value = [];
-        sending.value = false;
+    };
+    const current = take('room', { list: [] }).list[0];
+    if (!current) {
+        return null;
     }
-    return data;
+    drawing++;
+    data = { mailboxId: id };
+    known.clear();
+    rooms.value = take('rooms', { list: [] }).list;
+    room.value = current;
+    const list = take('messages', { list: [] }).list;
+    put(list);
+    messages.value = list;
+    const query = take('query', { position: 0, total: list.length });
+    shownAt.value = { position: query.position, total: query.total };
+    pinned.value = take('pinned', { list: [] }).list;
+    acknowledged = Number(current.lastReadId || 0);
+    const first = list.find(message => Number(message.id) > acknowledged && message.userId !== me());
+    firstNewId.value = first ? first.id : null;
+    search.value = '';
+    focusId.value = null;
+    body.value = '';
+    files.value = [];
+    sending.value = false;
+    return {
+        title: label('team_title', { mailbox: current.name }),
+        main: { key: 'team-' + id, content: html`<${TeamRoom} />` },
+        toolbar: html`<${TeamToolbar} />`,
+        inspector: { label: label('details'), toolbar: html`<${DetailsBar} />`, content: html`<${TeamDetails} />` },
+        noFooter: true,
+        current: [urls().chat, 'page'],
+    };
+}
+
+/** The addresses drawn here: a room, and Team Chat (the room the user opened last). */
+export function routes() {
+    route(urls().team_chat, teamPage, params => /^\d+$/.test(params.id), () => 'app');
+    route(urls().chat, async () => {
+        const current = result(await api([['TeamRoom/get', { ids: null, properties: ['isCurrent'] }, 'rooms']]), 'rooms').list.find(other => other.isCurrent);
+        return current ? { redirect: urls().team_chat.replace(':id', encodeURIComponent(current.id)) } : null;
+    }, null, () => 'app');
 }
 
 function put(list) {
@@ -102,11 +139,10 @@ function put(list) {
  * here; other calls go in the same request, their answers taken (take) before the window is drawn.
  */
 async function show(args, extra = [], take = null) {
-    const page = element;
+    const mine = drawing;
     loading.value = true;
     try {
-        const calls = [['TeamMessage/query', { filter: { mailboxId: mailboxId() }, limit: data.window, calculateTotal: true, ...args }, 'q'], ...extra];
-        const responses = await api(calls);
+        const responses = await api([['TeamMessage/query', { filter: { mailboxId: mailboxId() }, limit: settings().window, calculateTotal: true, ...args }, 'q'], ...extra]);
         if (take) {
             take(responses);
         }
@@ -115,7 +151,7 @@ async function show(args, extra = [], take = null) {
         if (missing.length) {
             put(result(await api([['TeamMessage/get', { ids: missing }, 'm']]), 'm').list);
         }
-        if (page !== element) {
+        if (mine !== drawing) {
             return null;
         }
         messages.value = query.ids.map(id => known.get(id)).filter(Boolean);
@@ -162,7 +198,7 @@ function refresh(id) {
             if (ids.length) {
                 extra.push(['TeamMessage/get', { ids }, 'x']);
             }
-            const responses = await show({ position: newest() ? -data.window : shownAt.value.position }, extra, answers => {
+            const responses = await show({ position: newest() ? -settings().window : shownAt.value.position }, extra, answers => {
                 if (ids.length) {
                     put(result(answers, 'x').list);
                 }
@@ -194,13 +230,13 @@ async function acknowledge() {
 }
 
 function older() {
-    const action = () => show({ position: Math.max(0, shownAt.value.position - data.page) });
+    const action = () => show({ position: Math.max(0, shownAt.value.position - settings().page) });
     return history.current ? history.current.preservePosition(action) : action();
 }
 
 function newer() {
-    const position = shownAt.value.position + data.page;
-    const action = () => show(position + data.window >= shownAt.value.total ? { position: -data.window } : { position });
+    const position = shownAt.value.position + settings().page;
+    const action = () => show(position + settings().window >= shownAt.value.total ? { position: -settings().window } : { position });
     return history.current ? history.current.preservePosition(action) : action();
 }
 
@@ -210,7 +246,7 @@ function latest(event) {
         return;
     }
     event.preventDefault();
-    show({ position: -data.window }).then(() => requestAnimationFrame(() => {
+    show({ position: -settings().window }).then(() => requestAnimationFrame(() => {
         if (history.current) {
             history.current.jumpToLatest({ focus: true });
         }
@@ -227,7 +263,7 @@ async function jump(id) {
     search.value = '';
     try {
         if (!messages.value.some(message => message.id === id)) {
-            await show({ anchor: id, anchorOffset: -Math.floor(data.window / 2) });
+            await show({ anchor: id, anchorOffset: -Math.floor(settings().window / 2) });
         }
         focusId.value = id;
     } catch (error) {
@@ -262,8 +298,8 @@ function attach(list) {
             toast(label('too_many_files', { attribute: label('attachments'), max: 10 }), { tone: 'danger' });
             break;
         }
-        if (file.size > data.maxFileSize) {
-            toast(label('file_too_large', { attribute: file.name, max: Math.floor(data.maxFileSize / 1024) }), { tone: 'danger' });
+        if (file.size > settings().maxFileSize) {
+            toast(label('file_too_large', { attribute: file.name, max: Math.floor(settings().maxFileSize / 1024) }), { tone: 'danger' });
             continue;
         }
         const key = ++fileKey;
@@ -284,7 +320,7 @@ async function send(event) {
         return;
     }
     sending.value = true;
-    const page = element;
+    const mine = drawing;
     try {
         await Promise.all(files.value.map(file => file.done));
         const text = body.value;
@@ -305,7 +341,7 @@ async function send(event) {
             toast((refused && refused.description) || label('error'), { tone: 'danger' });
             return;
         }
-        if (page !== element) {
+        if (mine !== drawing) {
             return;
         }
         body.value = '';
@@ -317,7 +353,7 @@ async function send(event) {
             messages.value = messages.value.filter(message => message.id !== created.id).concat(created);
             shownAt.value = { ...shownAt.value, total: shownAt.value.position + messages.value.length };
         } else {
-            await show({ position: -data.window });
+            await show({ position: -settings().window });
         }
         room.value = result(responses, 'room').list[0] || room.value;
         sidebar(responses);
@@ -329,14 +365,10 @@ async function send(event) {
     }
 }
 
-function go(address) {
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(address) : (window.location.href = address);
-}
-
 // A message written or pinned in a room the user sees (realtime.js): this room's, if it's open.
 window.addEventListener('tallport:team-message', event => {
     const detail = event.detail || {};
-    if (element && document.contains(element) && data && String(detail.mailbox_id) === mailboxId()) {
+    if (data && document.querySelector('.team-room') && String(detail.mailbox_id) === mailboxId()) {
         refresh(detail.team_message_id ? String(detail.team_message_id) : null);
     }
 });
@@ -369,8 +401,7 @@ const matches = (message, query) => (message.author.name + ' ' + message.body + 
     .toLocaleLowerCase().includes(query);
 
 /** The room's name, the other rooms, its members, a search of the messages shown, and its details when narrow. */
-export function TeamToolbar() {
-    page();
+function TeamToolbar() {
     const current = room.value;
     if (!current) {
         return null;
@@ -421,8 +452,7 @@ function Entry({ message, continued }) {
 }
 
 /** The room: its history, a window of messages at a time, and the composer docked below. */
-export function TeamRoom() {
-    page();
+function TeamRoom() {
     const current = room.value;
     const list = messages.value;
     const scrollTimer = useRef(null);
@@ -516,9 +546,22 @@ function RoomComposer({ current }) {
     <//>`;
 }
 
+/** The details' toolbar: back to the room (a narrow window shows one or the other), its title. */
+function DetailsBar() {
+    return [
+        html`<button type="button" class="f-button f-button--ghost f-button--icon app-inspector-back" aria-label=${label('back_to_team_chat')} title=${label('back_to_team_chat')}
+            onClick=${event => {
+                event.currentTarget.closest('.app-workspace').dataset.view = '';
+                requestAnimationFrame(() => document.querySelector('.app-inspector-toggle')?.focus());
+            }}><${Icon} name="chevron-left" /></button>`,
+        html`<h2 class="app-inspector-title">${label('details')}</h2>`,
+        html`<span class="f-toolbar__spacer"></span>`,
+        html`<${Icon} name="info" class="f-icon team-room__details-icon" />`,
+    ];
+}
+
 /** The room's details: its people, pinned messages (each opens in the room) and newest files. */
-export function TeamDetails() {
-    page();
+function TeamDetails() {
     const current = room.value;
     if (!current) {
         return null;

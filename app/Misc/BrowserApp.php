@@ -102,6 +102,9 @@ class BrowserApp
             ],
             // A customer's Nostr page shows with Nostr in a mailbox (else only with keys: js/app/customer.js).
             'nostr_active' => \App\Nostr\NostrMailbox::anyActive(),
+            // A team chat's (js/app/teamchat.js): how many messages the room shows, how far Load Older
+            // and Load Newer move, and the largest file.
+            'team_chat' => ['window' => \App\Jmap\Types\TeamMessages::WINDOW, 'page' => 100, 'maxFileSize' => \App\Jmap\Blobs::maxSize()],
             'folder_types' => [
                 'unassigned' => Folder::TYPE_UNASSIGNED, 'mine' => Folder::TYPE_MINE, 'starred' => Folder::TYPE_STARRED,
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
@@ -141,8 +144,9 @@ class BrowserApp
                 // The search and customer pages (js/app/search.js, customer.js).
                 'search'                 => route('conversations.search'),
                 'customer_merge'         => route('customers.merge', ['id' => ':id']),
-                // The sidebar's notifications (js/app/notifications.js).
+                // The sidebar's notifications and Team Chat (js/app/notifications.js, teamchat.js): a room, and the one opened last.
                 'team_chat'              => route('mailboxes.team_chat', ['id' => ':id']),
+                'chat'                   => route('team_chat'),
                 'own_notifications'      => route('own.notifications'),
                 // The pages drawn in the browser (js/app/router.js) and those they lead to.
                 'settings'               => route('settings'),
@@ -330,7 +334,7 @@ class BrowserApp
         'load_more' => 'Load More', 'notifications_soon' => 'Notifications will start showing up here soon',
         'notification_settings' => 'Update your notification settings',
         // A team chat (js/app/teamchat.js).
-        'team_title' => ':mailbox Team', 'team_chat' => 'Team Chat', 'switch_team_chat' => 'Switch Team Chat',
+        'team_title' => ':mailbox Team', 'team_chat' => 'Team Chat', 'back_to_team_chat' => 'Back to Team Chat', 'details' => 'Details', 'back' => 'Back', 'switch_team_chat' => 'Switch Team Chat',
         'room_unread' => ':mailbox, :count unread', 'search_loaded' => 'Search loaded messages', 'show_chat_details' => 'Show Chat Details',
         'team_history' => ':mailbox Team Chat', 'load_older' => 'Load older messages', 'load_newer' => 'Load newer messages',
         'new_messages' => 'New Messages', 'new' => 'New', 'message_from' => 'Message from :name', 'message_from_pinned' => 'Message from :name, pinned',
@@ -1463,9 +1467,9 @@ class BrowserApp
     }
 
     /**
-     * A team chat room to draw at once (js/app/teamchat.js): the rooms with their unread messages
-     * (the switcher), this one with its members and newest files, its newest messages (a window)
-     * and its pinned ones.
+     * A team chat room's first data (js/app/teamchat.js, which asks the API for it when it draws the
+     * room in place of another page): the rooms with their unread messages (the switcher), this one
+     * with its members and newest files, its newest messages (a window) and its pinned ones.
      */
     public static function teamChatData(User $user, Mailbox $mailbox)
     {
@@ -1486,10 +1490,6 @@ class BrowserApp
 
         return [
             'mailboxId'       => $id,
-            // How many messages the room shows, and how far Load Older and Load Newer move.
-            'window'          => $window,
-            'page'            => 100,
-            'maxFileSize'     => \App\Jmap\Blobs::maxSize(),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

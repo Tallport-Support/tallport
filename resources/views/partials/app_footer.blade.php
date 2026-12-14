@@ -1,6 +1,7 @@
+{{-- Hidden on a page without one (no_footer, a team chat): a page drawn in its place shows it again (js/app/router.js). --}}
 @if (!in_array(Route::currentRouteName(), array('mailboxes.view'))
-    && empty(app('request')->x_embed) && empty($__env->yieldContent('no_footer')))
-    <div class="footer">
+    && empty(app('request')->x_embed))
+    <div class="footer" @if (!empty($__env->yieldContent('no_footer'))) hidden @endif>
         @if (!\Eventy::filter('footer.text', ''))
             &copy; 2018-{{ date('Y') }} {!! \Helper::productCreditHtml() !!} — {{ __('Free open source help desk & shared mailbox') }}
         @else

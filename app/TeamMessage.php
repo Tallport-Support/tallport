@@ -73,6 +73,17 @@ class TeamMessage extends Model
     }
 
     /**
+     * A room the user opened: Team Chat opens it next time (roomFor()).
+     */
+    public static function open(User $user, $mailbox_id)
+    {
+        if ($user->team_chat_mailbox_id != $mailbox_id) {
+            User::where('id', $user->id)->update(['team_chat_mailbox_id' => $mailbox_id]);
+            $user->team_chat_mailbox_id = $mailbox_id;
+        }
+    }
+
+    /**
      * Unread messages in all the user's rooms.
      */
     public static function unreadTotal(User $user)

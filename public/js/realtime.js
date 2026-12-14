@@ -363,10 +363,8 @@ function maybeShowConnectionRestored()
 					if (!data || data.mailbox_id != folders_mailbox_id) {
 						return;
 					}
-					// The open room shows it (js/app/teamchat.js); it may be showing older messages, so the unread count still follows.
-					if (attr('team_chat') == folders_mailbox_id) {
-						window.dispatchEvent(new CustomEvent('tallport:team-message', {detail: data}));
-					}
+					// The room shows it if it's open (js/app/teamchat.js); it may be showing older messages, so the unread count still follows.
+					window.dispatchEvent(new CustomEvent('tallport:team-message', {detail: data}));
 					setTeamChatUnread(data.unread);
 				});
 			});

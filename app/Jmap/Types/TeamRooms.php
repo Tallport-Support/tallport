@@ -11,12 +11,14 @@ use App\TeamMessage;
 /**
  * The team chat rooms the user can open, one per mailbox they see (App\TeamMessage): its name,
  * the messages by others they haven't read and the last one they read, its members (as they
- * are mentioned: @mentionName) and its newest files. Reading a room moves its marker forward
- * (set, update: lastReadId), which reads the user's mentions up to there too.
+ * are mentioned: @mentionName), its newest files and whether Team Chat opens it for the user
+ * (isCurrent: the one they opened last). Reading a room moves its marker forward (set, update:
+ * lastReadId), which reads the user's mentions up to there too; opening one makes it current
+ * (isCurrent: true).
  */
 class TeamRooms extends Type
 {
-    const PROPERTIES = ['id', 'name', 'unread', 'lastReadId', 'members', 'recentFiles'];
+    const PROPERTIES = ['id', 'name', 'unread', 'lastReadId', 'isCurrent', 'members', 'recentFiles'];
 
     /**
      * How many files recentFiles lists.
@@ -33,6 +35,7 @@ class TeamRooms extends Type
             $rooms = $rooms->whereIn('id', array_map('intval', array_filter($ids, 'ctype_digit')));
         }
         $unread = TeamMessage::unreadCounts($this->user, $rooms->pluck('id')->all());
+        $current = TeamMessage::roomFor($this->user);
         $objects = [];
         foreach ($rooms as $mailbox) {
             $last_read_id = TeamMessage::lastReadId($mailbox->id, $this->user->id);
@@ -41,6 +44,7 @@ class TeamRooms extends Type
                 'name'        => (string) $mailbox->name,
                 'unread'      => $unread[$mailbox->id] ?? 0,
                 'lastReadId'  => $last_read_id ? (string) $last_read_id : null,
+                'isCurrent'   => $current && $current->id == $mailbox->id,
                 'members'     => in_array('members', $wanted) ? $this->members($mailbox) : [],
                 'recentFiles' => in_array('recentFiles', $wanted) ? $this->files($mailbox) : [],
             ];
@@ -52,7 +56,7 @@ class TeamRooms extends Type
     public function set(array $arguments)
     {
         if (!empty($arguments['create']) || !empty($arguments['destroy'])) {
-            throw new MethodError('invalidArguments', 'Rooms are only updated (lastReadId).');
+            throw new MethodError('invalidArguments', 'Rooms are only updated (lastReadId, isCurrent).');
         }
         $update = $arguments['update'] ?? [];
         if (!is_array($update) || ($update && array_is_list($update))) {
@@ -70,15 +74,26 @@ class TeamRooms extends Type
                 if (!ctype_digit($id) || !in_array((int) $id, $rooms)) {
                     throw new SetError('notFound');
                 }
-                if (!is_array($patch) || array_keys($patch) != ['lastReadId'] || !is_string($patch['lastReadId'])) {
-                    throw new SetError('invalidProperties', 'Only lastReadId is changed.', array_keys((array) $patch));
+                if (!is_array($patch) || !$patch || array_diff(array_keys($patch), ['lastReadId', 'isCurrent'])) {
+                    throw new SetError('invalidProperties', 'Only lastReadId and isCurrent are changed.', array_keys((array) $patch));
+                }
+                if (array_key_exists('isCurrent', $patch) && $patch['isCurrent'] !== true) {
+                    throw new SetError('invalidProperties', 'A room is made current (true); another one opened stops it being.', ['isCurrent']);
                 }
                 // A message of the room's; the marker doesn't move back.
-                $message = ctype_digit($patch['lastReadId']) ? TeamMessage::where('mailbox_id', $id)->find($patch['lastReadId']) : null;
-                if (!$message) {
-                    throw new SetError('invalidProperties', 'lastReadId is a message in the room.', ['lastReadId']);
+                $message = null;
+                if (array_key_exists('lastReadId', $patch)) {
+                    $message = is_string($patch['lastReadId']) && ctype_digit($patch['lastReadId']) ? TeamMessage::where('mailbox_id', $id)->find($patch['lastReadId']) : null;
+                    if (!$message) {
+                        throw new SetError('invalidProperties', 'lastReadId is a message in the room.', ['lastReadId']);
+                    }
                 }
-                TeamMessage::readBy($this->user, (int) $id, $message->id);
+                if ($message) {
+                    TeamMessage::readBy($this->user, (int) $id, $message->id);
+                }
+                if (isset($patch['isCurrent'])) {
+                    TeamMessage::open($this->user, (int) $id);
+                }
                 $updated[$id] = null;
             } catch (SetError $e) {
                 $not_updated[$id] = $e->toArray();

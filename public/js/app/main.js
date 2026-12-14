@@ -11,11 +11,11 @@ import * as composer from './composer.js';
 import * as details from './details.js';
 import * as navigate from './navigate.js';
 import * as uploads from './uploads.js';
-import { NewConversation, NewCustomer } from './new.js';
+import * as newConversation from './new.js';
 import * as search from './search.js';
 import * as customer from './customer.js';
 import { Notifications } from './notifications.js';
-import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
+import * as teamChat from './teamchat.js';
 import * as reports from './reports.js';
 import * as system from './system.js';
 import * as logs from './logs.js';
@@ -39,8 +39,8 @@ import * as kb from './kb.js';
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * new conversation (new.js) and a team chat (teamchat.js). Settings, the search, a customer's pages
- * and the app's other pages it draws itself, area by area (router.js).
+ * draft conversation continued (new.js). Settings, the search, a customer's pages, a new
+ * conversation, a team chat and the app's other pages it draws itself, area by area (router.js).
  */
 
 let mounted = null;
@@ -158,7 +158,7 @@ function mountPane() {
 }
 
 /**
- * A part of the page drawn here (the toolbars and the customer, a new conversation), on each page
+ * A part of the page drawn here (the toolbars and the customer, a draft conversation), on each page
  * that has its element; with start, the app's lists and conversations kept current too.
  */
 function mountPart(selector, component, start = true) {
@@ -193,12 +193,9 @@ function mountAll() {
     mountPart('[data-app-list-toolbar]', ListToolbar);
     mountPart('[data-app-toolbar]', Toolbar);
     mountPart('[data-app-inspector]', Inspector);
-    mountPart('[data-app-new]', NewConversation, false);
-    mountPart('[data-app-new-customer]', NewCustomer, false);
+    mountPart('[data-app-new]', newConversation.NewConversation, false);
+    mountPart('[data-app-new-customer]', newConversation.NewCustomer, false);
     mountPart('[data-app-notifications]', Notifications, false);
-    mountPart('[data-app-team-toolbar]', TeamToolbar, false);
-    mountPart('[data-app-team-room]', TeamRoom, false);
-    mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
 }
 
@@ -222,6 +219,8 @@ if (appConfig()) {
     kb.routes();
     search.routes();
     customer.routes();
+    newConversation.routes();
+    teamChat.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

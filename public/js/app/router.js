@@ -41,7 +41,10 @@ let passing = false;
  * content } }. params has the address's parts and its query (a name given twice: the last; the
  * whole URL is open's second argument). A page may bring its own nav in place of the way back, title
  * and tabs (nav), and a save bar (footer: it says there are unsaved changes once something in the page
- * changed, until saved()); plain content may have a card beside it (aside: a customer's).
+ * changed, until saved()); plain content may have a card beside it (aside: a customer's). A page
+ * of the app's may bring the workspace's toolbar (toolbar) and inspector (inspector: { label,
+ * toolbar, content }), hide the footer (noFooter) and name the sidebar's current row (current:
+ * [its address, 'page']; none: no row). Or it says where to go instead (redirect: an address).
  * where(params), when given, says which addresses of the
  * pattern are drawn here (the others are the server's); place(params) where it's drawn (one of
  * root()'s data-app-routes; none: Settings'), as only a page of the same place opens in place of
@@ -162,6 +165,10 @@ async function draw(address, { history = 'push', message = null, tone = 'success
         }
         return;
     }
+    if (page.redirect) {
+        // Back or Forward to the address: the entry becomes the one it goes to.
+        return draw(page.redirect, { history: history || 'replace', message, tone, keep });
+    }
     const url = new URL(address, window.location.href);
     const path = url.pathname + url.search + url.hash;
     if (history === 'push') {
@@ -169,8 +176,13 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     } else if (history === 'replace') {
         window.history.replaceState({ ...(window.history.state || {}), tallport_route: true }, '', path);
     }
-    show(page);
+    show(page, found.place);
     toast(message, tone);
+}
+
+/** Whether go() draws an address in place (from a page drawn here, one of the same place). */
+export function inPlace(address) {
+    return drawn() && !appUpdated() && fits(match(address));
 }
 
 /**
@@ -178,7 +190,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
  * With a message, says what happened (a toast) once there.
  */
 export function go(address, { replace = false, message = null, tone = 'success' } = {}) {
-    if (drawn() && !appUpdated() && fits(match(address))) {
+    if (inPlace(address)) {
         return draw(address, { history: replace ? 'replace' : 'push', message, tone });
     }
     ++seq;
@@ -364,8 +376,91 @@ function shaped(target, kind, align) {
     return element;
 }
 
+/** Region elements the server drew (their content goes when a page is drawn in them); those drawn in. */
+const taken = new WeakSet();
+const regions = new Set();
+
+/**
+ * A region of the workspace with what the page draws in it (made where it goes when the server's
+ * page had none), or gone when the page has nothing for it (with keep, there and empty).
+ */
+function region(workspace, selector, make, content, key, keep = false) {
+    let element = workspace.querySelector(':scope > ' + selector);
+    if (!content) {
+        if (element) {
+            render(null, element);
+            regions.delete(element);
+            if (keep) {
+                element.textContent = '';
+            } else {
+                element.remove();
+            }
+        }
+        return null;
+    }
+    if (!element) {
+        element = make();
+        taken.add(element);
+    }
+    if (!taken.has(element)) {
+        element.textContent = '';
+        taken.add(element);
+    }
+    render(html`<${Main} key=${key}>${content}<//>`, element);
+    regions.add(element);
+    return element;
+}
+
+/**
+ * The workspace as an app's page has it (layouts/app): its toolbar above the page, its inspector
+ * (a toolbar and a pane) beside it, the footer, and the sidebar's current row. Settings' bar stays.
+ */
+function showRegions(page) {
+    const workspace = document.querySelector('.app-workspace');
+    const content = document.getElementById('app-content');
+    if (!workspace || !content || workspace.querySelector(':scope > .settings-toolbar')) {
+        return;
+    }
+    const key = (page.pane || page.main).key;
+    const make = (tag, className, put) => () => {
+        const element = document.createElement(tag);
+        element.className = className;
+        put(element);
+        return element;
+    };
+    const toolbar = region(workspace, 'header.app-workspace__toolbar', make('header', 'f-toolbar app-workspace__toolbar', element => content.before(element)), page.toolbar, key);
+    content.classList.toggle('app-workspace__pane--full', !toolbar);
+    const inspector = page.inspector || {};
+    const bar = region(workspace, 'header.app-workspace__inspector-toolbar',
+        make('header', 'f-toolbar app-workspace__inspector-toolbar', element => content.after(element)), inspector.content && inspector.toolbar, key);
+    // The inspector stays (hidden) without one, as its splitter needs it (layouts/app).
+    const pane = region(workspace, 'aside.app-workspace__inspector', make('aside', 'f-pane f-pane--scroll f-pane--border-start app-workspace__inspector', element => {
+        element.id = 'app-inspector';
+        (bar || content).after(element);
+    }), inspector.content, key, true);
+    if (pane) {
+        pane.setAttribute('aria-label', inspector.label);
+    }
+    workspace.toggleAttribute('data-inspector', !!pane);
+    if (!pane) {
+        delete workspace.dataset.view;
+    }
+    const footer = content.querySelector('.footer');
+    if (footer) {
+        footer.hidden = !!page.noFooter;
+    }
+    const current = page.current ? new URL(page.current[0], window.location.href).pathname : null;
+    document.querySelectorAll('#app-sidebar a.f-sidebar__item').forEach(link => {
+        if (current && new URL(link.href, window.location.href).pathname === current) {
+            link.setAttribute('aria-current', page.current[1]);
+        } else {
+            link.removeAttribute('aria-current');
+        }
+    });
+}
+
 /** The page in its place (levels, a page column or plain content); the title and the sidebar's current row follow. */
-function show(page) {
+function show(page, place) {
     let target = root();
     forget(target);
     if (page.pane) {
@@ -376,6 +471,9 @@ function show(page) {
         showMain(target, page.main);
     } else {
         showLevels(target, page.levels);
+    }
+    if (place === 'app') {
+        showRegions(page);
     }
     at = { root: target, address: window.location.href };
     document.title = page.fullTitle || page.title + ' - ' + appConfig().app_name;
@@ -394,12 +492,18 @@ function show(page) {
     document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
-/** What was drawn in a page Livewire has since replaced (target is the page's root() now): unmounted. */
+/** What was drawn in a page Livewire has since replaced (target is the page's root() now), its regions too: unmounted. */
 function forget(target) {
     if (shownIn !== target) {
         shown.forEach(old => render(null, old.element));
         shown = [];
         shownIn = target;
+        regions.forEach(element => {
+            if (!element.isConnected) {
+                render(null, element);
+                regions.delete(element);
+            }
+        });
     }
 }
 
@@ -438,7 +542,7 @@ export function listen() {
             go(url.href);
         }
     });
-    // A form that asks for a page drawn here (the sidebar's search): in place, as its link would be.
+    // A form that asks for a page drawn here (the list's search): in place, as its link would be.
     document.addEventListener('submit', event => {
         const form = event.target;
         if (event.defaultPrevented || !(form instanceof HTMLFormElement) || (form.getAttribute('method') || 'get').toLowerCase() !== 'get'

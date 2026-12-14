@@ -6,7 +6,6 @@ use App\Conversation;
 use App\Folder;
 use App\Mailbox;
 use App\Thread;
-use App\User;
 use Illuminate\Http\Request;
 use Validator;
 
@@ -207,11 +206,7 @@ class MailboxesController extends Controller
     {
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('viewCached', $mailbox);
-        $user = auth()->user();
-        if ($user->team_chat_mailbox_id != $mailbox->id) {
-            User::where('id', $user->id)->update(['team_chat_mailbox_id' => $mailbox->id]);
-            $user->team_chat_mailbox_id = $mailbox->id;
-        }
+        \App\TeamMessage::open(auth()->user(), $mailbox->id);
 
         return view('mailboxes/team_chat', ['mailbox' => $mailbox]);
     }

@@ -427,8 +427,6 @@ class ConversationsController extends Controller
         $conversation->body = '';
         $conversation->mailbox = $mailbox;
 
-        $folder = $mailbox->folders()->where('type', Folder::TYPE_DRAFTS)->first();
-
         // Create conversation from thread
         $thread = null;
         $attachments = [];
@@ -496,10 +494,10 @@ class ConversationsController extends Controller
             'attachments' => array_values(array_map(fn ($attachment) => \App\Jmap\Types\Messages::composerAttachment($attachment, (bool) $attachment->embedded), array_filter($attachments))),
         ]);
 
+        // No folder: none is current in the sidebar, as when the page is drawn in place of another (js/app/new.js).
         return view('conversations/create', [
             'conversation' => $conversation,
             'mailbox'      => $mailbox,
-            'folder'       => $folder,
             'prefill'      => $prefill,
             'back'         => $back,
         ]);

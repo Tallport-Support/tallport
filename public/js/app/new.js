@@ -1,11 +1,12 @@
 import { html } from 'htm/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Button, Checkbox, Composer as ComposerForm, Field, Select, confirm, toast } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, byId, ref, result } from './api.js';
 import * as store from './store.js';
+import { go as goTo, inPlace, route, seed } from './router.js';
 import { customerCard, detailsRevision } from './details.js';
 import { CustomerCard } from './inspector.js';
 import {
@@ -19,7 +20,8 @@ import {
  * the Drafts folder then, with a number and an address of its own) and sent with Message/send (kind
  * new); the customer it goes to shows in the inspector (NewCustomer). What it needs comes from
  * Composer/get (new-<mailbox ID>, or the draft conversation's ID) and Mailbox/get, given with the
- * page (BrowserApp::newData()); another mailbox's from the API.
+ * page (BrowserApp::newData()); another mailbox's from the API. A new one is drawn by the router in
+ * place of the app's other pages; a draft one continued is the server's page.
  */
 
 const CLOSED = 3;
@@ -37,18 +39,83 @@ const recipient = signal(null);
 /** Composers fetched, by ID (new-<mailbox ID>). */
 const contexts = new Map();
 
-/** The page's data (BrowserApp::newData()). */
+/** The page's data (BrowserApp::newData()): its answers by call, what it starts with and where Discard goes. */
 function pageData() {
     const element = document.querySelector('.app-new-data');
     try {
-        return element ? JSON.parse(element.textContent) : {};
+        const data = element ? JSON.parse(element.textContent) : {};
+        return { ...data, responses: byId(data.methodResponses) };
     } catch (error) {
-        return {};
+        return { responses: {} };
     }
+}
+
+const composerOf = responses => {
+    try {
+        return result(responses, 'composer').list[0] || null;
+    } catch (error) {
+        return null;
+    }
+};
+
+/**
+ * A new conversation's page: from the answers given with the server's page when they're its (with
+ * what it was asked to start with), else asked for, Discard going back where the user came from;
+ * null when the mailbox isn't the user's (the server's page says why).
+ */
+async function newPage({ mailbox }) {
+    const from = window.location.href;
+    const seeded = seed('.app-new-data');
+    let data = seeded ? { ...seeded, responses: byId(seeded.methodResponses) } : null;
+    const composer = data && composerOf(data.responses);
+    if (!composer || composer.id !== 'new-' + mailbox) {
+        const opened = new URL(urls().new_conversation.replace(':mailbox', encodeURIComponent(mailbox)), from).pathname;
+        data = {
+            responses: await api([
+                ['Composer/get', { ids: ['new-' + mailbox] }, 'composer'],
+                ['Mailbox/get', { ids: null, properties: ['id', 'name', 'email'] }, 'mailboxes'],
+            ]),
+            prefill: null,
+            // Back or Forward to it: its mailbox.
+            back: new URL(from).pathname === opened ? urls().mailbox.replace(':id', encodeURIComponent(mailbox)) : from,
+        };
+    }
+    if (!composerOf(data.responses)) {
+        return null;
+    }
+    return {
+        title: label('new_conversation'),
+        main: { key: 'new-' + mailbox, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
+        inspector: { label: label('customer'), toolbar: html`<${CustomerBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
+    };
+}
+
+/**
+ * The address drawn here: a new conversation in a mailbox; one asked to start with something (to,
+ * subject, body, a message to forward) only as the server's page gives it.
+ */
+export function routes() {
+    route(urls().new_conversation, newPage, params => /^\d+$/.test(params.mailbox)
+        && (Object.keys(params).length === 1 || !!document.querySelector('.app-new-data')), () => 'app');
+}
+
+/** The inspector's toolbar: back to the conversation (a narrow window shows one or the other), its title. */
+function CustomerBar() {
+    return [
+        html`<button type="button" class="f-button f-button--ghost f-button--icon app-inspector-back" aria-label=${label('back')} title=${label('back')}
+            onClick=${event => {
+                event.currentTarget.closest('.app-workspace').dataset.view = '';
+            }}><${Icon} name="chevron-left" /></button>`,
+        html`<h2 class="app-inspector-title">${label('customer')}</h2>`,
+    ];
 }
 
 /** Another page, the toast for what happened shown there. */
 function go(address, answer) {
+    if (inPlace(address)) {
+        goTo(address).then(() => showToast(answer));
+        return;
+    }
     if (window.Livewire && window.Livewire.navigate) {
         document.addEventListener('livewire:navigated', () => setTimeout(() => showToast(answer)), { once: true });
         window.Livewire.navigate(address);
@@ -91,21 +158,16 @@ function fresh(context, prefill, mailbox) {
     };
 }
 
-export function NewConversation() {
-    const [data] = useState(pageData);
-    const [context, setContext] = useState(() => {
-        try {
-            return result(byId(data.methodResponses), 'composer').list[0] || null;
-        } catch (error) {
-            return null;
-        }
-    });
+/** A new conversation: the page's (a draft's: pageData()), or as the router gives it (data). */
+export function NewConversation({ data: given = null }) {
+    const [data] = useState(() => given || pageData());
+    const [context, setContext] = useState(() => composerOf(data.responses));
     if (!context) {
         return html`<div id="conv-layout-main" class="conv-new-form"><${Alert} tone="danger">${label('error')}<//></div>`;
     }
     let mailboxes = [];
     try {
-        mailboxes = result(byId(data.methodResponses), 'mailboxes').list;
+        mailboxes = result(data.responses, 'mailboxes').list;
     } catch (error) {
         // Only the one it's in.
     }
@@ -197,7 +259,6 @@ function NewForm({ data, context, setContext, mailboxes }) {
                     update({ draftId: made.id, conversationId: made.conversationId, number: made.number });
                     if (!left.current) {
                         window.history.replaceState(window.history.state, '', urls().conversation.replace(':id', made.conversationId));
-                        document.body.setAttribute('data-conversation_id', made.conversationId);
                     }
                 }
                 setSaved(true);
@@ -216,9 +277,12 @@ function NewForm({ data, context, setContext, mailboxes }) {
                 save(false);
             }
         }, (window.fs_draft_autosave_period || 12) * 1000);
+        // Left (another page drawn in its place): saved, the other page's address kept.
         return () => {
             clearInterval(timer);
-            if (dirty.current && !left.current) {
+            const unsaved = dirty.current && !left.current;
+            left.current = true;
+            if (unsaved) {
                 save(false);
             }
         };
@@ -636,11 +700,13 @@ export function NewCustomer() {
         };
     }, [key]);
     const visible = !!(wanted && shown && shown.key === key);
-    useEffect(() => {
+    // Before it's painted (the inspector doesn't flash in); gone with it (another page drawn in its place).
+    useLayoutEffect(() => {
         const workspace = document.querySelector('.app-workspace');
         if (workspace) {
             workspace.classList.toggle('app-workspace--empty', !visible);
         }
+        return () => workspace && workspace.classList.remove('app-workspace--empty');
     }, [visible]);
     return html`<div id="conv-layout-customer">
         ${visible ? html`<${CustomerCard} customerId=${wanted.customerId} email=${wanted.email} previous=${shown.previous} />` : null}

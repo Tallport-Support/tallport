@@ -1,4 +1,5 @@
-{{-- The app's sidebar: search, All Mailboxes and the mailboxes with their folders, the rest of the app, notifications and the account. --}}
+{{-- The app's sidebar: All Mailboxes and the mailboxes with their folders, the rest of the app, notifications and the account,
+     the same on every page (search sits at the top of the list pane); in Settings, its pages and their search. --}}
 @php
     $sidebar_user = Auth::user();
     [$sidebar_mailbox_id, $sidebar_folder_id] = App\Misc\Sidebar::current(['mailbox' => $mailbox ?? null, 'folder' => $folder ?? null]);
@@ -21,13 +22,6 @@
         {{-- Settings' search: finds settings pages by their names and what's on them (tallport.js). --}}
         <div class="f-sidebar__header app-sidebar__header" role="search">
             <x-fruit::search name="settings_q" :label="__('Search Settings')" :placeholder="__('Search Settings')" id="settings-search" class="app-settings-search" />
-        </div>
-    @elseif (empty($has_list))
-        {{-- With a list, search sits at the top of the list pane. --}}
-        <div class="f-sidebar__header app-sidebar__header">
-            <form class="app-sidebar__search" role="search" action="{{ route('conversations.search') }}">
-                <x-fruit::search name="q" :label="__('Search')" :placeholder="__('Search')" id="search-dt" />
-            </form>
         </div>
     @endif
 

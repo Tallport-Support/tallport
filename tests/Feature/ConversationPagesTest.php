@@ -160,10 +160,12 @@ class ConversationPagesTest extends FeatureTestCase
 
     public function testNewConversationPageRenders()
     {
+        // Drawn by the router (js/app/new.js), in place of the app's other pages too: no folder current in the sidebar.
         $page = $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id.'/new-ticket')
             ->assertStatus(200)
             ->assertSee('<title>New Conversation', false)
-            ->assertSee('data-app-new', false);
+            ->assertSee('data-app-routes="app"', false)
+            ->assertDontSee('aria-current="page"', false);
         $this->assertSame('new-'.$this->mailbox->id, $this->newData($page)['composer']['id']);
     }
 
