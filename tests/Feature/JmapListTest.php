@@ -107,6 +107,41 @@ class JmapListTest extends FeatureTestCase
         $this->assertSame('stateMismatch', $this->failure('Folder/set', ['ifInState' => 'old', 'update' => []]));
     }
 
+    /**
+     * A folder's list (Conversation/query by folderId) in its order: Mine by the last activity (a
+     * colleague's note counts), or by Date Sent (the latest message's Date header) either way.
+     */
+    public function testAFoldersListIsInItsOrder()
+    {
+        $older = $this->conversation('Older question');
+        $newer = $this->conversation('Newer question');
+        $older->changeUser($this->agent->id, $this->agent);
+        $newer->changeUser($this->agent->id, $this->agent);
+        \DB::table('conversations')->where('id', $older->id)->update(['last_reply_at' => now()->subHours(14), 'last_activity_at' => now()->subHours(14)]);
+        \DB::table('conversations')->where('id', $newer->id)->update(['last_reply_at' => now()->subHour(), 'last_activity_at' => now()->subHour()]);
+        $colleague = $this->createUser(['first_name' => 'Sam']);
+        $this->mailbox->users()->attach($colleague->id);
+        $this->sendReply($colleague, [
+            'mailbox_id' => $this->mailbox->id, 'conversation_id' => $older->id, 'body' => '<p>Over to you</p>', 'is_note' => 1,
+        ]);
+        \DB::table('conversations')->where('id', $older->id)->update(['last_sent_at' => now()->subHour()]);
+        \DB::table('conversations')->where('id', $newer->id)->update(['last_sent_at' => now()->subDays(3)]);
+        $mine = $this->folder(Folder::TYPE_MINE)['id'];
+        $list = fn () => $this->result('Conversation/query', ['filter' => ['folderId' => $mine]])['ids'];
+        $older_first = [(string) $older->id, (string) $newer->id];
+        $newer_first = array_reverse($older_first);
+
+        $this->assertSame($older_first, $list(), 'The note put it on top, though nobody replied.');
+        $this->result('Folder/set', ['update' => [$mine => ['sortBy' => 'date']]]);
+        $this->assertSame($newer_first, $list(), 'Waiting Since: the latest reply first.');
+        $this->result('Folder/set', ['update' => [$mine => ['sortBy' => 'sent']]]);
+        $this->assertSame($older_first, $list());
+        $this->result('Folder/set', ['update' => [$mine => ['isSortAscending' => true]]]);
+        $this->assertSame($newer_first, $list());
+
+        $this->assertSame([], $this->result('Conversation/query', ['filter' => ['folderId' => $mine]], $this->createUser())['ids'], "Not someone else's.");
+    }
+
     public function testWhomAMailboxsConversationsCanBeAssignedToAndUsersFirstNames()
     {
         $zoe = $this->createUser(['first_name' => 'Zoe', 'last_name' => 'Zed']);

@@ -67,7 +67,7 @@ class ChatDeliveryTest extends FeatureTestCase
         $this->assertTrue($conversation->isChatUnavailable());
         $this->assertSame(Conversation::STATUS_CLOSED, (int) $conversation->status);
         ChatDelivery::reopenConversation($conversation);
-        Conversation::bulkChangeStatus([$conversation->id], Conversation::STATUS_ACTIVE, $admin);
+        $conversation->fresh()->changeStatus(Conversation::STATUS_ACTIVE, $admin);
         $conversation->status = Conversation::STATUS_PENDING;
         $conversation->save();
         $this->assertSame(Conversation::STATUS_CLOSED, (int) $conversation->fresh()->status);

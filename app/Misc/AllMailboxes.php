@@ -226,10 +226,6 @@ class AllMailboxes
             return self::isAllMailboxes($mailbox->id) ? false : $show;
         }, 20, 2);
 
-        // Next pages of a list.
-        \Eventy::addFilter('conversations.ajax_pagination_folder', function ($folder, $request, $response, $user) {
-            return self::isAllMailboxes($request->mailbox_id) ? self::folder($user, $request->folder_id) : $folder;
-        }, 20, 4);
         \Eventy::addFilter('folder.conversations_query', function ($query, $folder, $user_id) {
             if ($folder->id < 0) {
                 return self::query($folder, User::find($user_id));

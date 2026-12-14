@@ -59,10 +59,9 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertMatchesRegularExpression('#data-folder_id="-1" data-mailbox_id="-1" data-unread-count="2">.*?<span class="f-badge active-count">2</span>#s', $html, 'Unassigned has two unread messages.');
         $this->assertMatchesRegularExpression('#<details class="f-sidebar__group app-sidebar__mailbox" data-mailbox_id="'.$this->sales->id.'"\s*>#', $html);
 
-        // Next pages.
-        \Livewire\Livewire::actingAs($this->agent)->test(\App\Livewire\ConversationList::class, [
-            'folder' => AllMailboxes::folder($this->agent, -Folder::TYPE_UNASSIGNED), 'params' => ['show_mailbox' => 1],
-        ])->call('gotoPage', 1)->assertSee('Sales question')->assertSee('Support question');
+        // Its list (Conversation/query): both mailboxes'.
+        $listed = $this->result('Conversation/query', ['filter' => ['folderId' => (string) -Folder::TYPE_UNASSIGNED]])['ids'];
+        $this->assertEqualsCanonicalizing(Conversation::whereIn('subject', ['Sales question', 'Support question'])->pluck('id')->map(fn ($id) => (string) $id)->all(), $listed);
 
         // In a mailbox, the tree has it open.
         $this->assertMatchesRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open\s*>#', $this->get(route('mailboxes.view', ['id' => $this->sales->id]))->assertOk()->getContent());

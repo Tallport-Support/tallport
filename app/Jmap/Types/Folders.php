@@ -32,7 +32,7 @@ class Folders extends Type
     ];
 
     /**
-     * What a list can be sorted by (ConversationList's Sort By menu).
+     * What a list can be sorted by (its Sort By menu).
      */
     const SORT_BY = ['date', 'activity', 'sent', 'number', 'subject'];
 

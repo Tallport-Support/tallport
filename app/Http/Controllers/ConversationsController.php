@@ -84,10 +84,10 @@ class ConversationsController extends Controller
             \App\Ai\Summaries::opened($conversation, $user);
         }
 
-        // The folder's conversations beside the conversation (split view).
+        // The folder's conversations beside the conversation (split view): drawn by the browser.
         $list = null;
         if ($template == 'conversations/view' && !$request->input('print')) {
-            $list = self::folderList($folder, $user, $request->input('list_page'));
+            $list = ['mailbox' => $folder->id < 0 ? \App\Misc\AllMailboxes::mailbox() : $folder->mailbox];
         }
 
         return view($template, array_merge(self::pageData($conversation, $folder, $user), ['list' => $list]));
@@ -412,14 +412,6 @@ class ConversationsController extends Controller
     }
 
     /**
-     * A folder's conversations, for the list beside an open conversation.
-     */
-    public static function folderList($folder, $user, $page = null)
-    {
-        return app(\App\Misc\ConversationListQuery::class)->folderList($folder, $user, $page);
-    }
-
-    /**
      * New conversation.
      */
     public function create(Request $request, $mailbox_id)
@@ -575,19 +567,23 @@ class ConversationsController extends Controller
     }
 
     /**
-     * Search conversations.
+     * The search page's mode: conversations, or customers.
      */
     public function getSearchMode($request)
     {
-        return app(\App\Misc\ConversationListQuery::class)->getSearchMode($request);
+        if (!empty($request->mode) && $request->mode == Conversation::SEARCH_MODE_CUSTOMERS) {
+            return Conversation::SEARCH_MODE_CUSTOMERS;
+        }
+
+        return Conversation::SEARCH_MODE_CONV;
     }
 
     /**
-     * Get and format search query.
+     * The search page's text.
      */
     public function getSearchQuery($request)
     {
-        return app(\App\Misc\ConversationListQuery::class)->getSearchQuery($request);
+        return is_string($request->q) ? trim($request->q) : '';
     }
 
     /**

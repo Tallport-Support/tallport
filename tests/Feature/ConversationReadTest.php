@@ -5,10 +5,8 @@ namespace Tests\Feature;
 use App\Conversation;
 use App\ConversationRead;
 use App\Folder;
-use App\Livewire\ConversationList;
 use App\Misc\Sidebar;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
@@ -261,43 +259,31 @@ class ConversationReadTest extends FeatureTestCase
     }
 
     /**
-     * Mark as Read and Unread: the row menu, and the selection bar's More menu. Unread stays
-     * until the conversation is opened again.
+     * Mark as Read and Unread (the list's menus: keyword $seen). Unread stays until the
+     * conversation is opened again.
      */
     public function testMarkAsReadAndUnread()
     {
         $first = $this->conversation('First question');
         $second = $this->conversation('Second question');
-        $folder = $this->mailbox->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
+        $seen = fn ($seen, $user = null) => $this->result('Conversation/set', ['update' => [
+            (string) $first->id => ['keywords/$seen' => $seen], (string) $second->id => ['keywords/$seen' => $seen],
+        ]], $user);
 
-        // The dot, and Unread for screen readers.
-        $list = Livewire::actingAs($this->agent)->test(ConversationList::class, ['folder' => $folder])
-            ->assertSeeHtml('<span class="f-item-row__unread" aria-hidden="true"></span><span class="f-sr-only">Unread</span>');
-        $this->assertSame(2, substr_count($list->html(), 'f-item-row__unread'));
-        // The row menu's label follows the row (tallportRowMenu).
-        $this->assertMatchesRegularExpression('#data-conversation_id="'.$first->id.'"[^>]*data-unread#', $list->html());
-        $list->call('rowRead', $first->id, 1);
-        $this->assertSame(1, substr_count($list->html(), 'f-item-row__unread'));
-        $this->assertDoesNotMatchRegularExpression('#data-conversation_id="'.$first->id.'"[^>]*data-unread#', $list->html());
+        $seen(true);
         $this->assertFalse($this->unread($first, $this->agent));
-        $this->assertTrue($this->unread($second, $this->agent));
-
-        $list->set('selected', [(string) $first->id, (string) $second->id])
-            ->assertSeeInOrder(['Mark as Read', 'Mark as Unread'])
-            ->call('markRead', 1);
         $this->assertFalse($this->unread($second, $this->agent));
 
-        $list->call('markRead', 0);
+        $seen(false);
         $this->assertTrue($this->unread($first, $this->agent));
-        $this->assertTrue($this->unread($second, $this->agent));
-        $this->assertTrue($this->unread($first, $this->agent), 'Nothing new, still unread.');
+        $this->assertTrue($this->unread($second, $this->agent), 'Nothing new, still unread.');
 
         $this->actingAs($this->agent)->get($first->url())->assertOk();
         $this->assertFalse($this->unread($first, $this->agent));
 
         // Only conversations the user may see.
         $outsider = $this->createUser();
-        Livewire::actingAs($outsider)->test(ConversationList::class, ['folder' => $folder])->call('markRead', 1, [$second->id]);
+        $this->assertSame('notFound', $seen(true, $outsider)['notUpdated'][(string) $second->id]['type']);
         $this->assertSame(0, ConversationRead::where('user_id', $outsider->id)->count());
     }
 
@@ -312,14 +298,5 @@ class ConversationReadTest extends FeatureTestCase
 
         Conversation::deleteConversationsForever([$conversation->id]);
         $this->assertSame(0, ConversationRead::where('conversation_id', $conversation->id)->count());
-    }
-
-    public function testNoSelectButton()
-    {
-        $this->conversation();
-        $folder = $this->mailbox->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
-
-        Livewire::actingAs($this->agent)->test(ConversationList::class, ['folder' => $folder])
-            ->assertSee('Unread question')->assertDontSeeHtml('data-fruit-select-toggle')->assertSeeHtml('conv-checkbox');
     }
 }

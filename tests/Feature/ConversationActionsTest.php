@@ -4,17 +4,15 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Folder;
-use App\Livewire\ConversationList;
 use App\Misc\ConversationActions;
 use App\Thread;
 use App\User;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
- * What agents do to conversations from the UI (App\Misc\ConversationActions,
- * the Livewire components and the ajax endpoint): assign, change status,
+ * What agents do to conversations from the UI (App\Misc\ConversationActions and
+ * the API): assign, change status,
  * delete and restore, star, follow, rename, move, merge, bulk actions,
  * drafts, and editing or deleting threads.
  */
@@ -45,13 +43,11 @@ class ConversationActionsTest extends FeatureTestCase
     }
 
     /**
-     * The mailbox's Unassigned list (App\Livewire\ConversationList), for the bulk actions.
+     * Conversations changed alike, as the list's selection does (Conversation/set).
      */
-    protected function folderList()
+    protected function changeAll(array $conversations, array $patch)
     {
-        $folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
-
-        return Livewire::actingAs($this->agent)->test(ConversationList::class, ['folder' => $folder]);
+        return $this->result('Conversation/set', ['update' => array_fill_keys(array_map(fn ($conversation) => (string) $conversation->id, $conversations), $patch)]);
     }
 
     protected function folderType(Conversation $conversation)
@@ -384,8 +380,8 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $threads = $conversation->threads()->count();
 
-        $this->folderList()->set('selected', [$conversation->id])->call('changeStatus', Conversation::STATUS_ACTIVE);
-        $this->folderList()->set('selected', [$conversation->id])->call('assign', -1);
+        $this->changeAll([$conversation], ['status' => Conversation::STATUS_ACTIVE]);
+        $this->changeAll([$conversation], ['assigneeId' => null]);
 
         $this->assertSame($threads, $conversation->threads()->count(), 'No line items for changes that didn\'t happen (C9).');
     }
@@ -395,19 +391,21 @@ class ConversationActionsTest extends FeatureTestCase
         $this->assertSame('Thread not found', ConversationActions::editThread(Thread::find(999999), '<p>x</p>', $this->createAdmin())['msg']);
     }
 
-    // Bulk actions from the folder list.
+    // Several conversations at once (the list's selection).
 
     public function testBulkStatusAndAssign()
     {
         $first = $this->receiveConversation(['subject' => 'First']);
         $second = $this->receiveConversation(['subject' => 'Second', 'from' => 'other@customer.example.org']);
         $ids = [$first->id, $second->id];
+        $colleague = $this->createUser();
+        $this->mailbox->users()->attach($colleague->id);
 
-        $this->folderList()->set('selected', $ids)->call('changeStatus', Conversation::STATUS_CLOSED)->assertNoRedirect()->assertSet('selected', []);
+        $this->changeAll([$first, $second], ['status' => Conversation::STATUS_CLOSED]);
         $this->assertEquals([Conversation::STATUS_CLOSED, Conversation::STATUS_CLOSED], Conversation::whereIn('id', $ids)->pluck('status')->all());
 
-        $this->folderList()->set('selected', $ids)->call('assign', $this->agent->id)->assertNoRedirect()->assertSet('selected', []);
-        $this->assertEquals([$this->agent->id, $this->agent->id], Conversation::whereIn('id', $ids)->pluck('user_id')->all());
+        $this->changeAll([$first, $second], ['assigneeId' => (string) $colleague->id]);
+        $this->assertEquals([$colleague->id, $colleague->id], Conversation::whereIn('id', $ids)->pluck('user_id')->all());
     }
 
     public function testBulkActionsSkipInaccessibleConversations()
@@ -416,10 +414,11 @@ class ConversationActionsTest extends FeatureTestCase
         $mine = $this->receiveConversation();
         $not_mine = $this->receiveConversation([], $other_mailbox);
 
-        $this->folderList()->set('selected', [$mine->id, $not_mine->id])->call('changeStatus', Conversation::STATUS_CLOSED);
+        $result = $this->changeAll([$mine, $not_mine], ['status' => Conversation::STATUS_CLOSED]);
 
         $this->assertEquals(Conversation::STATUS_CLOSED, $mine->fresh()->status);
         $this->assertEquals(Conversation::STATUS_ACTIVE, $not_mine->fresh()->status);
+        $this->assertSame('notFound', $result['notUpdated'][(string) $not_mine->id]['type']);
     }
 
     // Drafts.
@@ -641,22 +640,6 @@ class ConversationActionsTest extends FeatureTestCase
     }
 
     // Lists and panels loaded by the frontend.
-
-    public function testFolderPagination()
-    {
-        $this->receiveConversation(['subject' => 'Listed conversation']);
-        $folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
-
-        Livewire::actingAs($this->agent)->test(ConversationList::class, ['folder' => $folder])
-            ->call('gotoPage', 1)->assertSee('Listed conversation');
-    }
-
-    public function testFolderPaginationRefusesInaccessibleFolder()
-    {
-        $folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
-
-        Livewire::actingAs($this->createUser())->test(ConversationList::class, ['folder' => $folder])->assertForbidden();
-    }
 
     public function testMergeSearch()
     {

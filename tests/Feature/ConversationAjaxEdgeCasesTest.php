@@ -6,11 +6,9 @@ use App\Attachment;
 use App\Conversation;
 use App\Customer;
 use App\Folder;
-use App\Livewire\ConversationList;
 use App\SendLog;
 use App\Thread;
 use App\User;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
@@ -173,7 +171,7 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
     // Star, edit.
 
     /**
-     * A row's star (the list's menu) leaves conversations the user can't see alone.
+     * A star (the list's menu: keyword $flagged) leaves conversations the user can't see alone.
      */
     public function testStarProblems()
     {
@@ -182,8 +180,9 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $this->mailbox->syncPersonalFolders([$this->agent->id, $limited->id]);
         $not_theirs = $this->receiveConversation();
 
-        Livewire::actingAs($limited)->test(ConversationList::class, ['folder' => $this->folder(Folder::TYPE_UNASSIGNED)])->call('rowStar', $not_theirs->id, true);
+        $result = $this->result('Conversation/set', ['update' => [(string) $not_theirs->id => ['keywords/$flagged' => true]]], $limited);
 
+        $this->assertSame('notFound', $result['notUpdated'][(string) $not_theirs->id]['type']);
         $this->assertFalse($not_theirs->isStarredByUser($limited->id));
     }
 

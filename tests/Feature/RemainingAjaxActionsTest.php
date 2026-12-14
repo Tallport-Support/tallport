@@ -3,14 +3,11 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Folder;
-use App\Livewire\ConversationList;
 use App\Misc\ConversationActions;
 use App\Thread;
 use App\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
@@ -47,22 +44,6 @@ class RemainingAjaxActionsTest extends FeatureTestCase
     }
 
     // Conversations.
-
-    public function testBulkDelete()
-    {
-        $first = $this->receiveConversation(['subject' => 'First']);
-        $second = $this->receiveConversation(['subject' => 'Second', 'from' => 'other@customer.example.org']);
-        $list = fn ($user, $type) => Livewire::actingAs($user)->test(ConversationList::class, ['folder' => $this->mailbox->folders()->where('type', $type)->first()]);
-
-        $list($this->agent, Folder::TYPE_UNASSIGNED)->set('selected', [$first->id])->call('delete')->assertToasted('Not enough permissions', 'danger');
-
-        $list($this->admin, Folder::TYPE_UNASSIGNED)->set('selected', [$first->id, $second->id])->call('delete')->assertToasted('Conversations deleted');
-        $this->assertEquals([Conversation::STATE_DELETED, Conversation::STATE_DELETED], Conversation::whereIn('id', [$first->id, $second->id])->pluck('state')->all());
-
-        // Deleting what's already deleted removes it for good.
-        $list($this->admin, Folder::TYPE_DELETED)->set('selected', [$first->id])->call('delete');
-        $this->assertNull(Conversation::find($first->id));
-    }
 
     public function testEditThreadEditor()
     {

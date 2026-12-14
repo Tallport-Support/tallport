@@ -2161,8 +2161,8 @@ h1.settings-toolbar__title {
 .channel-key {
     overflow-wrap: anywhere;
 }
-/* Conversation list (App\Livewire\ConversationList): FruitUI's list header above
-   its own scroll area, item rows with a hidden checkbox and a star beside each. */
+/* Conversation list (public/js/app/list.js, results.js): FruitUI's list header above
+   its own scroll area, item rows with a hidden checkbox. */
 .conv-list-host {
     display: contents;
 }
@@ -2216,7 +2216,7 @@ h1.settings-toolbar__title {
 .conv-list .conv-badge {
     display: inline-block;
 }
-/* Who else has a conversation open (conversations/partials/presence, presence_line; public/js/realtime.js):
+/* Who else has a conversation open (public/js/app/list.js, pane.js; public/js/realtime.js):
    quiet, as it's no problem; in the accent while someone writes a reply (types in its composer). */
 .conv-presence {
     display: inline-flex;

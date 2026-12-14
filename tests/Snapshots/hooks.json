@@ -114,22 +114,6 @@
         ]
     },
     {
-        "type": "filter",
-        "name": "assignee_list.a_class",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/partials/bulk_actions.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "assignee_list.item_append",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/bulk_actions.blade.php"
-        ]
-    },
-    {
         "type": "action",
         "name": "attachment.created",
         "arguments": 1,
@@ -223,14 +207,6 @@
         "arguments": 0,
         "files": [
             "resources/views/layouts/app.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "bulk_actions.before_delete",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/partials/bulk_actions.blade.php"
         ]
     },
     {
@@ -602,14 +578,6 @@
         ]
     },
     {
-        "type": "filter",
-        "name": "conversations.ajax_pagination_folder",
-        "arguments": 4,
-        "files": [
-            "app/Misc/ConversationListQuery.php"
-        ]
-    },
-    {
         "type": "action",
         "name": "conversations.before_delete_forever",
         "arguments": 1,
@@ -647,54 +615,6 @@
         "arguments": 1,
         "files": [
             "app/Conversation.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversations_table.after_subject",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversations_table.before_subject",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "conversations_table.column_title_date",
-        "arguments": 2,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "conversations_table.preload_table_data",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversations_table.preview_prepend",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "conversations_table.row_class",
-        "arguments": 1,
-        "files": [
-            "resources/views/conversations/conversations_table.blade.php"
         ]
     },
     {
@@ -1840,26 +1760,10 @@
     },
     {
         "type": "filter",
-        "name": "search.conversations.perform",
-        "arguments": 4,
-        "files": [
-            "app/Misc/ConversationListQuery.php"
-        ]
-    },
-    {
-        "type": "filter",
         "name": "search.customers.apply_filters",
         "arguments": 3,
         "files": [
             "app/Jmap/Types/Customers.php"
-        ]
-    },
-    {
-        "type": "filter",
-        "name": "search.filters",
-        "arguments": 3,
-        "files": [
-            "app/Misc/ConversationListQuery.php"
         ]
     },
     {

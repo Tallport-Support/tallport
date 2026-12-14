@@ -25,6 +25,7 @@ return [
     'route GET livewire-0607dabf/livewire.min.js' => $livewire,
     'route GET livewire-0607dabf/livewire.min.js.map' => $livewire,
     'route GET livewire-0607dabf/preview-file/{filename}' => $livewire,
+    'route POST livewire-0607dabf/update' => "Livewire's component route: core has no Livewire components left (pages still change with wire:navigate)",
     'route POST livewire-0607dabf/upload-file' => "Team Chat uses this Livewire upload route; component tests cover sending files, not the browser's upload HTTP request",
 
 

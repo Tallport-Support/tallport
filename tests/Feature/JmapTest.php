@@ -7,7 +7,6 @@ use App\ConversationRead;
 use App\Folder;
 use App\Inbox\Changes;
 use App\Jmap\Session;
-use App\Misc\ConversationListQuery;
 use App\Misc\Sidebar;
 use App\User;
 use Tests\Concerns\CallsJmap;
@@ -59,6 +58,16 @@ class JmapTest extends FeatureTestCase
         $ids = array_map(fn ($conversation) => (string) $conversation->id, $conversations);
 
         return collect($this->result('Conversation/get', ['ids' => $ids], $user)['list'])->keyBy('id');
+    }
+
+    /**
+     * A folder's conversations as the server lists them (its own query, in its order): their IDs.
+     */
+    protected function folderList(Folder $folder)
+    {
+        $query = $folder->id < 0 ? \App\Misc\AllMailboxes::query($folder, $this->agent) : Conversation::getQueryByFolder($folder, $this->agent->id);
+
+        return $folder->queryAddOrderBy($query)->get()->pluck('id')->map(fn ($id) => (string) $id)->all();
     }
 
     /**
@@ -208,7 +217,7 @@ class JmapTest extends FeatureTestCase
         $objects = $this->objects(array_values($conversations));
         $folders = collect($this->result('Folder/get', ['ids' => null])['list'])->keyBy('id');
         foreach ($this->mailbox->folders()->where(fn ($query) => $query->whereNull('user_id')->orWhere('user_id', $this->agent->id))->get() as $folder) {
-            $listed = collect((new ConversationListQuery())->folderList($folder, $this->agent)['conversations']->items())->pluck('id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+            $listed = collect($this->folderList($folder))->sort()->values()->all();
             $in = $objects->filter(fn ($object) => isset($object['folderIds'][$folder->id]))->pluck('id')->sort()->values()->all();
             $this->assertSame($listed, $in, 'Folder '.$folder->type);
             $this->assertSame(count($listed), $folders[$folder->id]['totalConversations'], 'Total of folder '.$folder->type);
@@ -237,7 +246,7 @@ class JmapTest extends FeatureTestCase
                 $this->assertNull($folders[$folder->id]['sort'], "Sent: the server's list.");
                 continue;
             }
-            $listed = collect((new ConversationListQuery())->folderList($folder, $this->agent)['conversations']->items())->pluck('id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+            $listed = collect($this->folderList($folder))->sort()->values()->all();
             $in = $objects->filter(fn ($object) => isset($object['folderIds'][$folder->id]))->pluck('id')->sort()->values()->all();
             $this->assertSame($listed, $in, 'All Mailboxes folder '.$folder->type);
             $this->assertSame(count($listed), $folders[$folder->id]['totalConversations'], 'Total of All Mailboxes folder '.$folder->type);
@@ -277,8 +286,7 @@ class JmapTest extends FeatureTestCase
 
                 return 0;
             });
-            request()->attributes->set('folder_list', []);
-            $listed = collect((new ConversationListQuery())->folderList($folder, $this->agent)['conversations']->items())->pluck('id')->map(fn ($id) => (string) $id)->all();
+            $listed = $this->folderList($folder);
             $this->assertSame($listed, array_column($conversations, 'id'));
             $this->assertSame($listed, $this->ids(['folderId' => (string) $folder->id]));
 

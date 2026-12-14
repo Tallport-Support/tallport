@@ -663,24 +663,6 @@ class ConversationModelTest extends FeatureTestCase
         $this->assertFalse($viewers[$first->id]['users'][1]['replying']);
     }
 
-    // Bulk actions.
-
-    public function testBulkActionsSkipWhatTheUserMayNotDo()
-    {
-        $outsider = $this->createUser();
-        $no_access = $this->createUser();
-        $conversation = $this->receive();
-
-        Conversation::bulkChangeUser([$conversation->id], $this->agent->id, $outsider);
-        $this->assertNull($conversation->fresh()->user_id);
-
-        Conversation::bulkChangeUser([$conversation->id], $no_access->id, $this->agent);
-        $this->assertNull($conversation->fresh()->user_id);
-
-        Conversation::bulkDelete([$conversation->id], $outsider);
-        $this->assertEquals(Conversation::STATE_PUBLISHED, $conversation->fresh()->state);
-    }
-
     // The search without the full-text index.
 
     public function testSearchFilters()

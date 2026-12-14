@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Livewire\ConversationList;
 use App\Workflows\Runner;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**
@@ -74,12 +72,12 @@ class ConversationOwnershipTest extends FeatureTestCase
         ]);
         $this->assertSame($this->agent->id, (int) $replied->fresh()->user_id);
 
-        // The list's bulk actions.
+        // Several at once (the list's selection: Conversation/set).
         $first = $this->conversation('First');
         $second = $this->conversation('Second');
-        $folder = $this->mailbox->folders()->where('type', \App\Folder::TYPE_UNASSIGNED)->first();
-        Livewire::actingAs($this->agent)->test(ConversationList::class, ['folder' => $folder])
-            ->set('selected', [$first->id, $second->id])->call('changeStatus', Conversation::STATUS_CLOSED);
+        $this->mailboxApi($this->agent, 'Conversation/set', ['update' => [
+            (string) $first->id => ['status' => Conversation::STATUS_CLOSED], (string) $second->id => ['status' => Conversation::STATUS_CLOSED],
+        ]]);
         $this->assertSame([$this->agent->id, $this->agent->id], [(int) $first->fresh()->user_id, (int) $second->fresh()->user_id]);
 
         // An automatic workflow (its robot): nobody to take it.

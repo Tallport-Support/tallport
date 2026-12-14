@@ -110,7 +110,7 @@ class Conversation extends Model
     ];
 
     /**
-     * The status dots' tones (conversations/partials/status_dot): Active, Pending and
+     * The status dots' tones (the browser app's, App\Misc\BrowserApp): Active, Pending and
      * Closed told apart, unlike $status_classes.
      */
     const STATUS_TONES = [
@@ -2480,81 +2480,8 @@ class Conversation extends Model
     }
 
     /**
-     * Assign conversations to a user (-1: nobody), as far as the user may.
-     */
-    public static function bulkChangeUser($conversation_ids, $new_user_id, $user)
-    {
-        $new_user_id = (int) $new_user_id;
-
-        foreach (self::findMany($conversation_ids) as $conversation) {
-            if (!$user->can('update', $conversation)) {
-                continue;
-            }
-            if ($new_user_id != -1 && !$conversation->mailbox->userHasAccess($new_user_id)) {
-                continue;
-            }
-            if ((int) $conversation->user_id == ($new_user_id == -1 ? 0 : $new_user_id)) {
-                // Already assigned so.
-                continue;
-            }
-
-            $conversation->changeUser($new_user_id, $user);
-        }
-    }
-
-    /**
-     * Change the status of conversations, as far as the user may.
-     */
-    public static function bulkChangeStatus($conversation_ids, $new_status, $user)
-    {
-        $new_status = (int) $new_status;
-
-        foreach (self::findMany($conversation_ids) as $conversation) {
-            if (!$user->can('update', $conversation)) {
-                continue;
-            }
-            if ($conversation->status == $new_status) {
-                continue;
-            }
-
-            $conversation->changeStatus($new_status, $user);
-        }
-    }
-
-    /**
-     * Move conversations to the Deleted folder, or delete them forever when
-     * they are there already, as far as the user may.
-     */
-    public static function bulkDelete($conversation_ids, $user)
-    {
-        $mailboxes_to_recalculate = [];
-
-        foreach (self::findMany($conversation_ids) as $conversation) {
-            if (!$user->can('delete', $conversation)) {
-                continue;
-            }
-
-            if ($conversation->state != self::STATE_DELETED) {
-                // Move to Deleted folder.
-                $conversation->deleteToFolder($user, false);
-            } else {
-                // Delete forever
-                $conversation->deleteForever();
-            }
-
-            if (!array_key_exists($conversation->mailbox_id, $mailboxes_to_recalculate)) {
-                $mailboxes_to_recalculate[$conversation->mailbox_id] = $conversation->mailbox;
-            }
-        }
-        // Recalculate folders counters for mailboxes.
-        foreach ($mailboxes_to_recalculate as $mailbox) {
-            $mailbox->updateFoldersCounters();
-        }
-    }
-
-    /**
      * The list's order: the one asked for, else the user's choice for this kind of folder
-     * (App\Livewire\ConversationList::sort()), else its default: Mine by Last Activity
+     * (the API's Folder/set), else its default: Mine by Last Activity
      * (assignments and notes count), other folders by their own date (Waiting Since…).
      */
     public static function getConvTableSorting($request = null, $folder = null)

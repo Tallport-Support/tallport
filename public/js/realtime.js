@@ -68,44 +68,11 @@ function maybeShowConnectionRestored()
 	};
 
 	// Who else has a conversation open (App\Events\RealtimeConvView, ...Finish), replying first:
-	// in its list row (conversations/partials/presence); the app's list, heading and the line above
-	// the composer from tallport:presence. Each row keeps its viewers in data-viewers, from the page
-	// and then from these events.
+	// the app's list, heading and the line above the composer from tallport:presence.
 	var decode = function (text) {
 		var area = document.createElement('textarea');
 		area.innerHTML = text || '';
 		return area.value;
-	};
-	var viewersOf = function (element) {
-		try {
-			return JSON.parse(element.getAttribute('data-viewers') || '[]');
-		} catch (e) {
-			return [];
-		}
-	};
-	var withViewer = function (viewers, data, finished) {
-		viewers = viewers.filter(function (viewer) {
-			return viewer.id != data.user_id;
-		});
-		if (!finished) {
-			viewers.push({
-				id: data.user_id, first: decode(data.user_first_name || data.user_name), name: decode(data.user_name),
-				initials: decode(data.user_initials), photo: data.user_photo_url || '', replying: !!data.replying
-			});
-		}
-		return viewers.sort(function (a, b) {
-			return (b.replying ? 1 : 0) - (a.replying ? 1 : 0);
-		});
-	};
-	var presenceText = function (viewers, full) {
-		return viewers.map(function (viewer) {
-			return Lang.get(viewer.replying ? 'messages.user_replying' : 'messages.user_viewing', {user: full ? viewer.name : viewer.first});
-		}).join(full ? ', ' : ' · ');
-	};
-	var showViewers = function (element, viewers) {
-		element.setAttribute('data-viewers', JSON.stringify(viewers));
-		element.toggleAttribute('data-replying', viewers.some(function (viewer) { return viewer.replying; }));
-		element.hidden = !viewers.length;
 	};
 	var presence = function (data, finished) {
 		// The app's list (public/js/app/store.js).
@@ -113,33 +80,6 @@ function maybeShowConnectionRestored()
 			conversationId: data.conversation_id, userId: data.user_id, firstName: decode(data.user_first_name || data.user_name),
 			replying: !!data.replying, finished: finished
 		}}));
-		// A Livewire list's row ("Noah is replying · Mia is viewing"), its last line made if it had none.
-		document.querySelectorAll('.conv-row[data-conversation_id="'+data.conversation_id+'"] .conv-row__link').forEach(function (link) {
-			if (link.closest('[data-app-list]')) {
-				return;
-			}
-			var element = link.querySelector('.conv-presence');
-			var viewers = withViewer(element ? viewersOf(element) : [], data, finished);
-			var template = document.getElementById('conv-presence-template');
-			if (!element) {
-				if (!viewers.length || !template) {
-					return;
-				}
-				element = template.content.firstElementChild.cloneNode(true);
-				var meta = link.querySelector('.f-item-row__meta');
-				if (!meta) {
-					meta = document.createElement('span');
-					meta.className = 'f-item-row__meta conv-row__meta';
-					(link.querySelector('.f-item-row__preview') || link.querySelector('.f-item-row__subtitle') || link.querySelector('.f-item-row__top')).after(meta);
-				}
-				meta.appendChild(element);
-			}
-			showViewers(element, viewers);
-			element.querySelector('.conv-presence__text').textContent = presenceText(viewers, false);
-			// A last line with nothing else on it goes with them.
-			var meta = element.parentElement;
-			meta.hidden = !viewers.length && !Array.prototype.some.call(meta.children, function (child) { return child !== element && !child.hidden; });
-		});
 	};
 
 	// After missed events: what could have changed, refreshed (also a page that was
