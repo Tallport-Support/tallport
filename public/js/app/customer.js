@@ -5,6 +5,7 @@ import { Alert, Button, Field, FormSection, Menu, MenuLink, Select, Switch, conf
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, byId, ref, result, upload } from './api.js';
+import { go, route, saved, seed } from './router.js';
 import * as store from './store.js';
 import { customerOf, detailsRevision, putCustomer } from './details.js';
 import { Snippet } from './inspector.js';
@@ -14,100 +15,106 @@ import { full } from './time.js';
 
 /*
  * A customer's pages (customers/profile): their conversations beside their card, Edit Profile
- * (saved with Customer/set, a new photo uploaded first), Merge (another
- * customer into them, Customer/merge) and their Nostr keys (NostrKey/set), each a page of its own
- * with the tabs between them. Drawn from the API's answers given with the page
- * (BrowserApp::customerData()).
+ * (saved with Customer/set, a new photo uploaded first), Merge (another customer into them,
+ * Customer/merge) and their Nostr keys (NostrKey/set), each a page of its own with the tabs between
+ * them, drawn by the router in place of the app's other pages. From the API's answers given with
+ * the page (BrowserApp::customerData()), else asked for.
  */
 
 const urls = () => appConfig().urls;
 const url = (name, id) => urls()[name].replace(':id', encodeURIComponent(id));
 
-/** The page's data, read again on each page (BrowserApp::customerData()). */
-let element = null;
-let data = null;
+/** A tab's page's address (urls). */
+const TABS = { edit: 'customer', conversations: 'customer_conversations', nostr: 'customer_nostr', merge: 'customer_merge' };
+
+/** What Edit Profile offers (Customer/choices): countries, phone types and social profiles. */
+let choices = null;
 const keys = signal([]);
 const saving = signal(false);
 const conversations = signal({ ids: [], total: 0, loading: false });
 
-function page() {
-    const found = document.querySelector('.app-customer-data');
-    if (found && found !== element) {
-        element = found;
+/** The calls for a customer's page (BrowserApp::customerData() makes the same). */
+function calls(tab, id) {
+    return [
+        ['Customer/get', { ids: [id] }, 'customer'],
+        ['NostrKey/query', { filter: { customerId: id } }, 'keyQuery'],
+        ['NostrKey/get', { '#ids': ref('keyQuery', 'NostrKey/query', '/ids') }, 'keys'],
+        ...(tab === 'conversations' ? [
+            ['Mailbox/get', { ids: null }, 'mailboxes'],
+            ['User/get', { ids: null }, 'users'],
+            ['Conversation/query', { filter: { customerId: id }, sort: [{ property: 'createdAt', isAscending: false }], limit: appConfig().search.page, calculateTotal: true }, 'query'],
+            ['Conversation/get', { '#ids': ref('query', 'Conversation/query', '/ids') }, 'conversations'],
+        ] : []),
+        ...(tab === 'edit' ? [['Customer/choices', {}, 'choices']] : []),
+    ];
+}
+
+/**
+ * A customer's page (a tab of theirs): from the answers given with the server's page when they're
+ * its, else asked for; null when the customer isn't to be seen (the server's page says why).
+ */
+async function customerPage(tab, { id }) {
+    const seeded = seed('.app-customer-data');
+    const responses = seeded && seeded.tab === tab && seeded.customerId === id ? byId(seeded.methodResponses) : await api(calls(tab, id));
+    const take = (call, fallback) => {
         try {
-            data = JSON.parse(found.textContent);
+            return result(responses, call);
         } catch (error) {
-            data = { methodResponses: [] };
+            return fallback;
         }
-        const responses = byId(data.methodResponses);
-        const take = (id, fallback) => {
-            try {
-                return result(responses, id);
-            } catch (error) {
-                return fallback;
-            }
-        };
-        const customer = take('customer', { list: [] }).list[0];
-        if (customer) {
-            putCustomer(customer);
-        }
-        keys.value = take('keys', { list: [] }).list;
+    };
+    const customer = take('customer', { list: [] }).list[0];
+    if (!customer || (tab === 'edit' && !take('choices', null))) {
+        return null;
+    }
+    putCustomer(customer);
+    keys.value = take('keys', { list: [] }).list;
+    saving.value = false;
+    if (tab === 'edit') {
+        choices = take('choices', null);
+    }
+    if (tab === 'conversations') {
         store.putOthers({ mailboxes: take('mailboxes', {}).list, users: take('users', {}).list });
         store.put(take('conversations', { list: [] }).list);
         const query = take('query', { ids: [], total: 0 });
         conversations.value = { ids: query.ids, total: query.total, loading: false };
-        saving.value = false;
     }
-    return data;
+    const title = { title: customer.name, fullTitle: customer.name + ' - ' + label('customer_profile') };
+    const tabs = html`<${CustomerTabs} tab=${tab} customerId=${id} />`;
+    const content = html`<div class="customer-page"><${CustomerPage} tab=${tab} customerId=${id} /></div>`;
+    if (tab === 'conversations') {
+        return { ...title, main: { key: 'customer-' + id, aside: html`<div class="profile-preview"><${CustomerCard} customerId=${id} /></div>`, content: html`${tabs}${content}` } };
+    }
+    return { ...title, pane: {
+        key: 'customer-' + id + '-' + tab, width: tab === 'nostr' ? 'medium' : 'narrow', nav: tabs, content,
+        footer: tab === 'nostr' ? null : html`<div class="customer-footer"><${CustomerFooter} tab=${tab} customerId=${id} /></div>`,
+    } };
 }
 
-/** Another of the customer's pages, opened in place (the toast for what happened shown there). */
-function go(address, message = null) {
-    if (message) {
-        document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message)), { once: true });
-    }
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(address) : (window.location.href = address);
-}
-
-function inPlace(event) {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-    }
-    event.preventDefault();
-    go(event.currentTarget.href);
-}
-
-/** The page's changes are saved: the footer stops saying there are unsaved ones. */
-function clean() {
-    const host = document.querySelector('.app-page');
-    if (host && window.Alpine) {
-        window.Alpine.$data(host).dirty = false;
-    }
-}
-
-/** The page's answers taken in (before its parts are drawn). */
-export function seedCustomerPage() {
-    page();
+/** The addresses drawn here: a customer's tabs, beside the app's sidebar. */
+export function routes() {
+    const where = params => /^\d+$/.test(params.id);
+    Object.entries(TABS).forEach(([tab, name]) => {
+        route(urls()[name].replace(/\/$/, ''), params => customerPage(tab, params), where, () => 'app');
+    });
 }
 
 /** A customer page's tabs. */
-export function CustomerTabs() {
-    const { tab, customerId, nostr } = page();
+function CustomerTabs({ tab, customerId }) {
     const count = keys.value.length;
-    const link = (name, id, text, extra = null) => html`<a href=${url(name, id)} aria-current=${tab === name.replace('customer_', '').replace('customer', 'edit') ? 'page' : undefined} onClick=${inPlace}>${text}${extra}</a>`;
+    const link = (name, text, extra = null) => html`<a href=${url(TABS[name], customerId)} aria-current=${tab === name ? 'page' : undefined}>${text}${extra}</a>`;
     return html`<div class="fruit-ui page-nav">
         <nav class="f-section-nav" aria-label=${label('customer_profile')}>
-            ${link('customer', customerId, label('edit_profile'))}
-            ${link('customer_conversations', customerId, label('conversations'))}
-            ${(count > 0 || nostr || tab === 'nostr') && link('customer_nostr', customerId, label('nostr'), count > 0 ? html` <span class="f-badge">${count}</span>` : null)}
-            ${tab === 'merge' && link('customer_merge', customerId, label('merge'))}
+            ${link('edit', label('edit_profile'))}
+            ${link('conversations', label('conversations'))}
+            ${(count > 0 || appConfig().nostr_active || tab === 'nostr') && link('nostr', label('nostr'), count > 0 ? html` <span class="f-badge">${count}</span>` : null)}
+            ${tab === 'merge' && link('merge', label('merge'))}
         </nav>
     </div>`;
 }
 
 /** The customer at a glance beside their conversations, with Merge in its menu. */
-export function CustomerCard() {
-    const { customerId } = page();
+function CustomerCard({ customerId }) {
     detailsRevision.value;
     const customer = customerOf(customerId);
     if (!customer) {
@@ -115,25 +122,23 @@ export function CustomerCard() {
     }
     return html`<${Menu} title=${label('settings')} class="customer-profile-menu"
             trigger=${html`<${Icon} name="settings" />`} triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('settings') }}>
-            <${MenuLink} href=${url('customer_merge', customer.id)} onClick=${inPlace}>${label('merge')}<//>
+            <${MenuLink} href=${url('customer_merge', customer.id)}>${label('merge')}<//>
         <//>
         <${Snippet} customer=${customer} mainEmail=${null} details=${null} />`;
 }
 
 /** The page's buttons: Save Profile (and Merge) on Edit Profile, Merge on Merge. */
-export function CustomerFooter() {
-    const { tab, customerId } = page();
+function CustomerFooter({ tab, customerId }) {
     const busy = saving.value ? 'true' : undefined;
     if (tab === 'merge') {
         return html`<${Button} type="submit" form="customer-form" variant="primary" aria-busy=${busy}>${label('merge')}<//>`;
     }
-    return html`<a href=${url('customer_merge', customerId)} class="f-button f-button--ghost" onClick=${inPlace}>${label('merge')}</a>
+    return html`<a href=${url('customer_merge', customerId)} class="f-button f-button--ghost">${label('merge')}</a>
         <${Button} type="submit" form="customer-form" variant="primary" aria-busy=${busy}>${label('save_profile')}<//>`;
 }
 
 /** The page's content: its conversations, Edit Profile, Merge or Nostr. */
-export function CustomerPage() {
-    const { tab, customerId } = page();
+function CustomerPage({ tab, customerId }) {
     detailsRevision.value;
     const customer = customerOf(customerId);
     if (!customer) {
@@ -141,7 +146,7 @@ export function CustomerPage() {
     }
     switch (tab) {
         case 'edit':
-            return html`<${ProfileForm} key=${customer.id} customer=${customer} options=${data.options} />`;
+            return html`<${ProfileForm} key=${customer.id} customer=${customer} options=${choices} />`;
         case 'merge':
             return html`<${MergeForm} key=${customer.id} customer=${customer} />`;
         case 'nostr':
@@ -160,7 +165,7 @@ async function more(customerId) {
     conversations.value = { ...list, loading: true };
     try {
         const responses = await api([
-            ['Conversation/query', { filter: { customerId }, sort: [{ property: 'createdAt', isAscending: false }], position: list.ids.length, limit: data.page, calculateTotal: true }, 'q'],
+            ['Conversation/query', { filter: { customerId }, sort: [{ property: 'createdAt', isAscending: false }], position: list.ids.length, limit: appConfig().search.page, calculateTotal: true }, 'q'],
             ['Conversation/get', { '#ids': ref('q', 'Conversation/query', '/ids') }, 'g'],
         ]);
         store.put(result(responses, 'g').list);
@@ -275,7 +280,7 @@ function ProfileForm({ customer, options }) {
             }
             putCustomer(fresh);
             setForm(formOf(fresh));
-            clean();
+            saved();
             toast([label('customer_saved')].concat(moved.map(email => label('email_moved', {
                 tag_email_begin: '', email: email.email, tag_email_end: '', a_begin: '', customer: email.name, a_end: '',
             }))).join(' '));
@@ -369,8 +374,8 @@ function MergeForm({ customer }) {
                 saving.value = false;
                 return;
             }
-            clean();
-            go(url('customer', customer.id), label('customers_merged'));
+            saved();
+            go(url('customer', customer.id), { message: label('customers_merged') });
         } catch (error) {
             setProblem(label('error'));
             saving.value = false;

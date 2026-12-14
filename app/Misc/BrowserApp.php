@@ -100,6 +100,8 @@ class BrowserApp
                 'states'  => array_map(fn ($code) => [$code, Conversation::stateCodeToName($code)], array_keys(Conversation::$states)),
                 'types'   => array_map(fn ($code) => [$code, Conversation::typeToName($code)], array_keys(Conversation::$types)),
             ],
+            // A customer's Nostr page shows with Nostr in a mailbox (else only with keys: js/app/customer.js).
+            'nostr_active' => \App\Nostr\NostrMailbox::anyActive(),
             'folder_types' => [
                 'unassigned' => Folder::TYPE_UNASSIGNED, 'mine' => Folder::TYPE_MINE, 'starred' => Folder::TYPE_STARRED,
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
@@ -315,7 +317,7 @@ class BrowserApp
         'retention' => 'Retention', 'hold_since' => 'Since :date, by :user.', 'hold_never_delete' => 'Never delete this customer or their conversations.',
         'contact' => 'Contact', 'add_email' => 'Add an email address', 'add_phone' => 'Add a phone number', 'add_website' => 'Add a website',
         'add_social_profile' => 'Add a social profile', 'country' => 'Country', 'city' => 'City', 'zip' => 'ZIP', 'save_profile' => 'Save Profile',
-        'customer_saved' => 'Customer saved successfully.',
+        'customer_saved' => 'Customer saved successfully.', 'unsaved_changes' => 'You have unsaved changes.',
         'email_moved' => 'Email :tag_email_begin:email:tag_email_end has been moved from another customer:  :a_begin:customer:a_end.',
         'merge_with' => 'Merge With', 'search_customer' => 'Search for a customer by name or email', 'customers_merged' => 'Customers merged successfully',
         'nostr' => 'Nostr', 'nostr_footer' => 'Messages from any of these public keys are added to this customer\'s Nostr conversations. Replies go to the key that wrote last.',
@@ -1493,9 +1495,9 @@ class BrowserApp
     }
 
     /**
-     * A customer's page to draw at once (js/app/customer.js): the customer and their Nostr keys as
-     * the API gives them; on Conversations their conversations (newest first, a page), on Edit
-     * Profile what its lists offer (countries, phone and profile types).
+     * A customer's page's first data (js/app/customer.js, which asks the API for it when it draws the
+     * page in place of another): the customer and their Nostr keys; on Conversations their
+     * conversations (newest first, a page), on Edit Profile what its lists offer (Customer/choices).
      */
     public static function customerData(User $user, Customer $customer, $tab)
     {
@@ -1514,21 +1516,13 @@ class BrowserApp
                 ['NostrKey/query', $account + ['filter' => ['customerId' => $id]], 'keyQuery'],
                 ['NostrKey/get', $account + ['#ids' => ['resultOf' => 'keyQuery', 'name' => 'NostrKey/query', 'path' => '/ids']], 'keys'],
                 ...$conversations,
+                ...($tab == 'edit' ? [['Customer/choices', $account, 'choices']] : []),
             ],
         ]));
-        $options = fn ($list) => array_map(fn ($value, $name) => [$value, $name], array_keys($list), array_values($list));
 
         return [
             'tab'             => $tab,
             'customerId'      => $id,
-            // Its Nostr page: with keys, or Nostr in a mailbox.
-            'nostr'           => \App\Nostr\NostrMailbox::anyActive(),
-            'page'            => self::SEARCH_PAGE,
-            'options'         => $tab == 'edit' ? [
-                'countries'      => $options(array_map(fn ($name) => __($name), Customer::$countries)),
-                'phoneTypes'     => $options(array_map(fn ($code) => Customer::getPhoneTypeName($code), array_combine(array_keys(Customer::$phone_types), array_keys(Customer::$phone_types)))),
-                'socialProfiles' => $options(array_map(fn ($name) => __($name), Customer::$social_type_names)),
-            ] : null,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }

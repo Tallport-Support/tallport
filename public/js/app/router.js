@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
+import { signal } from '@preact/signals';
 import { appUpdated } from './api.js';
-import { appConfig } from './config.js';
+import { appConfig, label } from './config.js';
 
 /*
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
@@ -38,7 +39,10 @@ let passing = false;
  * actions, tabs: [{ href, text, current }] with tabsLabel, listFirst (the list shows first in a
  * narrow window), align ('start' or 'center'), content }, or for plain content: main: { key,
  * content } }. params has the address's parts and its query (a name given twice: the last; the
- * whole URL is open's second argument); where(params), when given, says which addresses of the
+ * whole URL is open's second argument). A page may bring its own nav in place of the way back, title
+ * and tabs (nav), and a save bar (footer: it says there are unsaved changes once something in the page
+ * changed, until saved()); plain content may have a card beside it (aside: a customer's).
+ * where(params), when given, says which addresses of the
  * pattern are drawn here (the others are the server's); place(params) where it's drawn (one of
  * root()'s data-app-routes; none: Settings'), as only a page of the same place opens in place of
  * another.
@@ -201,8 +205,32 @@ function Level({ level, titleId }) {
         <div class="f-pane__scroll"><div class=${'f-page' + width}><div class="f-page__body">${level.content}</div></div></div>`;
 }
 
-/** A page (x-page-nav's markup): its way back, title, actions and tabs above its content. */
+/** Whether something in the page with a save bar changed since it showed or was saved. */
+const unsaved = signal(false);
+
+/** The page's changes are saved: its save bar stops saying there are unsaved ones. */
+export function saved() {
+    unsaved.value = false;
+}
+
+const changed = () => {
+    unsaved.value = true;
+};
+
+/**
+ * A page (x-page-nav's markup): its way back, title, actions and tabs (or its own nav) above its
+ * content, and its save bar (layouts/app's page_footer).
+ */
 function Pane({ pane }) {
+    return html`${pane.nav ? html`<div class="f-page__nav">${pane.nav}</div>` : html`<${PaneNav} pane=${pane} />`}
+        <div class="f-page__body" onInput=${changed} onChange=${changed}><div class="content">${pane.content}</div></div>
+        ${pane.footer && html`<footer class="f-page__footer">
+            <p class="f-help" role="status">${unsaved.value && html`<span>${label('unsaved_changes')}</span>`}</p>
+            ${pane.footer}
+        </footer>`}`;
+}
+
+function PaneNav({ pane }) {
     return html`<div class="f-page__nav"><div class=${'fruit-ui page-nav' + (pane.navClass ? ' ' + pane.navClass : '')}>
             <div class="page-nav__header">
                 ${pane.back && html`<div class="page-nav__back"><a class="f-button f-button--ghost f-back" href=${pane.back.href}>${BACK_ICON}<span>${pane.back.text}</span></a></div>`}
@@ -212,8 +240,7 @@ function Pane({ pane }) {
             ${pane.tabs && html`<nav class="f-section-nav" aria-label=${pane.tabsLabel || pane.title}>
                 ${pane.tabs.map(tab => html`<a key=${tab.href} href=${tab.href} aria-current=${tab.current ? 'page' : undefined}>${tab.text}</a>`)}
             </nav>`}
-        </div></div>
-        <div class="f-page__body"><div class="content">${pane.content}</div></div>`;
+        </div></div>`;
 }
 
 /**
@@ -263,6 +290,9 @@ function showPane(target, pane) {
     if (pane.width !== 'medium') {
         target.classList.add(pane.width === 'wide' ? 'f-page--wide' : 'f-page--narrow');
     }
+    if (!same) {
+        saved();
+    }
     render(html`<${Pane} key=${pane.key} pane=${pane} />`, target);
     const workspace = target.closest('.app-workspace');
     if (workspace) {
@@ -274,15 +304,16 @@ function showPane(target, pane) {
             scroller.scrollTop = 0;
         }
         // The focus was in the page that went: on to this one's title.
-        if (!document.activeElement || document.activeElement === document.body) {
-            target.querySelector('.app-pane-title').focus({ preventScroll: true });
+        const title = target.querySelector('.app-pane-title');
+        if (title && (!document.activeElement || document.activeElement === document.body)) {
+            title.focus({ preventScroll: true });
         }
     }
 }
 
 /**
- * Plain content (Search), in place of the page there (the server's, or another drawn here: its
- * state goes).
+ * Plain content (Search), or content beside its card (aside), in place of the page there (the
+ * server's, or another drawn here: its state goes).
  */
 function showMain(target, main) {
     const same = shown.length && shown[0].key === main.key;
@@ -290,7 +321,10 @@ function showMain(target, main) {
         target.textContent = '';
     }
     shown = [{ key: main.key, element: target }];
-    render(html`<${Main} key=${main.key}>${main.content}<//>`, target);
+    const content = main.aside
+        ? html`<div class="sidebar-2col">${main.aside}</div><div class="content-2col">${main.content}</div>`
+        : main.content;
+    render(html`<${Main} key=${main.key}>${content}<//>`, target);
     if (!same) {
         const scroller = target.closest('.f-pane__scroll');
         if (scroller) {
@@ -301,20 +335,26 @@ function showMain(target, main) {
 
 const Main = ({ children }) => children;
 
+/** The kind of root an element is: a page column, content beside its card, or plain content. */
+function kindOf(element) {
+    return element.classList.contains('f-page') ? 'column' : element.classList.contains('layout-2col') ? 'split' : 'content';
+}
+
 /**
- * The root as the page needs it, a page column (f-page) or plain content: the server's or the
- * other kind's element replaced by one of the kind, with what was drawn in it.
+ * The root as the page needs it, a page column (f-page), content beside its card (layout-2col) or
+ * plain content: the server's or another kind's element replaced by one of the kind, with what was
+ * drawn in it.
  */
-function shaped(target, column, align) {
-    if (target.classList.contains('f-page') === column) {
+function shaped(target, kind, align) {
+    if (kindOf(target) === kind) {
         return target;
     }
     const element = document.createElement('div');
-    if (column) {
+    if (kind === 'column') {
         element.className = 'f-page app-page' + (align === 'start' ? ' f-page--start' : '');
         element.style.setProperty('--f-page-background', 'var(--f-grouped-background)');
     } else {
-        element.className = 'content';
+        element.className = kind === 'split' ? 'layout-2col' : 'content';
     }
     element.setAttribute('data-app-routes', target.getAttribute('data-app-routes'));
     shown.forEach(old => render(null, old.element));
@@ -329,10 +369,10 @@ function show(page) {
     let target = root();
     forget(target);
     if (page.pane) {
-        target = shaped(target, true, page.pane.align);
+        target = shaped(target, 'column', page.pane.align);
         showPane(target, page.pane);
     } else if (page.main) {
-        target = shaped(target, false);
+        target = shaped(target, page.main.aside ? 'split' : 'content');
         showMain(target, page.main);
     } else {
         showLevels(target, page.levels);

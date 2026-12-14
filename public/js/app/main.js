@@ -13,7 +13,7 @@ import * as navigate from './navigate.js';
 import * as uploads from './uploads.js';
 import { NewConversation, NewCustomer } from './new.js';
 import * as search from './search.js';
-import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
+import * as customer from './customer.js';
 import { Notifications } from './notifications.js';
 import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
 import * as reports from './reports.js';
@@ -39,8 +39,8 @@ import * as kb from './kb.js';
  * The app the browser runs (App\Misc\BrowserApp): on the mailbox and conversation pages, a folder's
  * list of conversations (conversations/partials/app_list) with its toolbar, and the open
  * conversation beside it with its toolbar and customer; others open in place (navigate.js). And a
- * new conversation (new.js), a customer's pages (customer.js) and a team chat (teamchat.js).
- * Settings, the search and the app's other pages it draws itself, area by area (router.js).
+ * new conversation (new.js) and a team chat (teamchat.js). Settings, the search, a customer's pages
+ * and the app's other pages it draws itself, area by area (router.js).
  */
 
 let mounted = null;
@@ -195,13 +195,6 @@ function mountAll() {
     mountPart('[data-app-inspector]', Inspector);
     mountPart('[data-app-new]', NewConversation, false);
     mountPart('[data-app-new-customer]', NewCustomer, false);
-    if (document.querySelector('.app-customer-data')) {
-        seedCustomerPage();
-    }
-    mountPart('[data-app-customer-tabs]', CustomerTabs, false);
-    mountPart('[data-app-customer-card]', CustomerCard, false);
-    mountPart('[data-app-customer]', CustomerPage, false);
-    mountPart('[data-app-customer-footer]', CustomerFooter, false);
     mountPart('[data-app-notifications]', Notifications, false);
     mountPart('[data-app-team-toolbar]', TeamToolbar, false);
     mountPart('[data-app-team-room]', TeamRoom, false);
@@ -228,6 +221,7 @@ if (appConfig()) {
     reports.routes();
     kb.routes();
     search.routes();
+    customer.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

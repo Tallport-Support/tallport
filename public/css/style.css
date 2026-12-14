@@ -94,10 +94,6 @@ body.user-is-guest {
         border-bottom: 1px solid #cad3db;
         width: 100%;
         position: relative;
-        height: 51px;
-    }
-    .sidebar-no-height .sidebar-2col {
-        height: auto;
     }
 }
 

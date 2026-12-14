@@ -19,8 +19,8 @@ use App\Misc\DeliveryReports;
  * administrators) their legal hold.
  *
  * Found as the search finds them (query, filter: text, and mailboxId: those with conversations in
- * it); their profile edited (set, update), another customer merged into them (merge) and an email's
- * delivery problem cleared (clearDeliveryProblem). Their
+ * it); their profile edited (set, update; what its lists offer: choices), another customer merged
+ * into them (merge) and an email's delivery problem cleared (clearDeliveryProblem). Their
  * photo is sent to CustomersController::photo().
  */
 class Customers extends Type
@@ -228,6 +228,21 @@ class Customers extends Type
         $email->save();
 
         return ['accountId' => Session::ACCOUNT_ID, 'emailId' => $id];
+    }
+
+    /**
+     * What a profile's edit offers: the countries, phone types and social profiles, each [code, name].
+     */
+    public function choices(array $arguments)
+    {
+        $options = fn ($list) => array_map(fn ($value, $name) => [$value, $name], array_keys($list), array_values($list));
+
+        return [
+            'accountId'      => Session::ACCOUNT_ID,
+            'countries'      => $options(array_map(fn ($name) => __($name), Customer::$countries)),
+            'phoneTypes'     => $options(array_map(fn ($code) => Customer::getPhoneTypeName($code), array_combine(array_keys(Customer::$phone_types), array_keys(Customer::$phone_types)))),
+            'socialProfiles' => $options(array_map(fn ($name) => __($name), Customer::$social_type_names)),
+        ];
     }
 
     /**

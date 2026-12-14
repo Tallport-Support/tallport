@@ -147,7 +147,8 @@
                         @else
                         @yield('sidebar')
                         @if ($__env->yieldContent('aside'))
-                            <div class="layout-2col">
+                            {{-- A page beside its card (a customer's conversations), which may be drawn in place of the app's other pages too. --}}
+                            <div class="layout-2col" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
                                 <div class="sidebar-2col">
                                     @yield('aside')
                                 </div>

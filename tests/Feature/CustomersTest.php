@@ -75,7 +75,8 @@ class CustomersTest extends FeatureTestCase
 
         $response = $this->actingAs($this->agent)->get('/customers/'.$customer->id);
 
-        $response->assertStatus(200)->assertSee('Robin Buyer - ', false)->assertSee('data-app-customer-card', false);
+        // Beside their card, drawn in place of the app's other pages (js/app/customer.js).
+        $response->assertStatus(200)->assertSee('Robin Buyer - ', false)->assertSee('class="layout-2col"', false)->assertSee('data-app-routes="app"', false);
         $data = $this->pageData($response);
         $this->assertSame('conversations', $data['tab']);
         $this->assertSame([(string) $robins->id], $this->response($data, 'query')['ids']);
@@ -102,12 +103,29 @@ class CustomersTest extends FeatureTestCase
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
 
         foreach (['edit' => '/edit', 'merge' => '/merge', 'nostr' => '/nostr', 'conversations' => ''] as $tab => $path) {
-            $data = $this->pageData($this->actingAs($this->agent)->get('/customers/'.$customer->id.$path)->assertOk());
+            $response = $this->actingAs($this->agent)->get('/customers/'.$customer->id.$path)->assertOk()->assertSee('data-app-routes="app"', false);
+            $data = $this->pageData($response);
             $this->assertSame($tab, $data['tab']);
             $this->assertSame([], $this->response($data, 'keys')['list']);
-            $this->assertSame($tab == 'edit', !empty($data['options']['countries']), $tab);
+            // What Edit Profile's lists offer, with its page only.
+            $this->assertSame($tab == 'edit', collect($data['methodResponses'])->contains(fn ($answer) => $answer[2] == 'choices'), $tab);
         }
         $this->actingAs($this->agent)->get('/customers/999999/edit')->assertNotFound();
+        // The Nostr tab shows for customers without keys only with Nostr in a mailbox.
+        $this->assertFalse(\App\Misc\BrowserApp::config($this->agent)['nostr_active']);
+    }
+
+    /**
+     * What Edit Profile's lists offer (Customer/choices), asked for when it opens in place of
+     * another page.
+     */
+    public function testProfileChoices()
+    {
+        $choices = $this->result('Customer/choices', []);
+
+        $this->assertContains(['US', 'United States'], $choices['countries']);
+        $this->assertSame([1, 'Work'], $choices['phoneTypes'][0]);
+        $this->assertNotEmpty($choices['socialProfiles']);
     }
 
     public function testEditCustomer()

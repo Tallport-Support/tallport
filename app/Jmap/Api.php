@@ -110,6 +110,7 @@ class Api
         'Customer/query'       => [Types\Customers::class, 'query', Session::TALLPORT],
         'Customer/set'         => [Types\Customers::class, 'set', Session::TALLPORT],
         'Customer/merge'       => [Types\Customers::class, 'merge', Session::TALLPORT],
+        'Customer/choices'     => [Types\Customers::class, 'choices', Session::TALLPORT],
         'Customer/clearDeliveryProblem' => [Types\Customers::class, 'clearDeliveryProblem', Session::TALLPORT],
         'NostrKey/get'         => [Types\NostrKeys::class, 'get', Session::TALLPORT],
         'NostrKey/query'       => [Types\NostrKeys::class, 'query', Session::TALLPORT],
