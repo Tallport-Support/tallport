@@ -408,7 +408,7 @@ class WebChatController extends Controller
 
     /**
      * The window's styles (s) and script (j), from beside it (/t/), so a proxied website serves them
-     * too: FruitUI, Alpine (FruitUI's standalone build: the window has no Livewire) and its own.
+     * too: FruitUI, Alpine (FruitUI's standalone build) and its own.
      */
     public function asset($name)
     {

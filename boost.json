@@ -24,7 +24,6 @@
         "ai-sdk-development",
         "fortify-development",
         "laravel-best-practices",
-        "testing-best-practices",
-        "livewire-development"
+        "testing-best-practices"
     ]
 }

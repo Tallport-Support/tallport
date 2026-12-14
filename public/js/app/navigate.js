@@ -89,11 +89,9 @@ export function listen() {
     window.addEventListener('offline', notice);
     window.addEventListener('online', notice);
 
-    // Each page (also one opened with wire:navigate); a conversation printed (conversations/view).
-    document.addEventListener('livewire:navigated', () => {
-        notice();
-        if (document.querySelector('[data-app-pane]') && new URLSearchParams(window.location.search).get('print')) {
-            setTimeout(() => window.print(), 300);
-        }
-    });
+    // The page loaded; a conversation printed (conversations/view).
+    notice();
+    if (document.querySelector('[data-app-pane]') && new URLSearchParams(window.location.search).get('print')) {
+        setTimeout(() => window.print(), 300);
+    }
 }

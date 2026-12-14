@@ -39,18 +39,11 @@ cp composer.json composer.lock "$checkout_dir/source/"
     fi
     echo "Committed vendor/ matches composer install"
 
-    for asset in fruitui livewire; do
-        case "$asset" in
-            fruitui) package_assets=vendor/fruitui/fruitui/build ;;
-            livewire) package_assets=vendor/livewire/livewire/dist ;;
-        esac
-
-        if ! diff -qr "$package_assets" "$source_dir/public/vendor/$asset"; then
-            echo "Published $asset assets differ from the installed package" >&2
-            exit 1
-        fi
-    done
-    echo "Published FruitUI and Livewire assets match the installed packages"
+    if ! diff -qr vendor/fruitui/fruitui/build "$source_dir/public/vendor/fruitui"; then
+        echo "Published fruitui assets differ from the installed package" >&2
+        exit 1
+    fi
+    echo "Published FruitUI assets match the installed package"
 )
 
 composer audit --locked --abandoned=fail

@@ -65,7 +65,8 @@ Use the relevant skill in `.agents/skills/` whenever working in its domain.
 ## User interface
 
 - Tallport follows Apple's Human Interface Guidelines (https://developer.apple.com/design/human-interface-guidelines/), as FruitUI does.
-- New and reworked screens use FruitUI (`fruitui/fruitui`, from GitHub): its `x-fruit::` Blade components and `f-*` classes inside a `.fruit-ui` scope, and Livewire 4 where server interaction helps, with Alpine for what stays in the browser. jQuery and Bootstrap are gone; don't bring them back. Icons are Lucide, as Blade components in `resources/views/components/icon` (`<x-icon.sparkles class="f-icon" aria-hidden="true" />`); add one by copying its SVG from Lucide.
+- Screens are drawn in the browser by the app in `public/js/app` (ES modules, no build step): Preact with `@preact/signals` and `htm` (`public/js/lib`, fetched by `dev/js-libs.php`), FruitUI's Preact components (`fruitui/preact`) and its `f-*` classes inside a `.fruit-ui` scope. The app reads and changes data through the JMAP API (`app/Jmap`, `js/app/api.js`), and `js/app/router.js` opens pages in place. Pages the server still renders use FruitUI's `x-fruit::` Blade components (`fruitui/fruitui`, from GitHub), with Alpine (FruitUI's standalone build) for what happens in the browser. jQuery, Bootstrap and Livewire are gone; don't bring them back.
+- Icons are Lucide, as Blade components in `resources/views/components/icon` (`<x-icon.sparkles class="f-icon" aria-hidden="true" />`); add one by copying its SVG from Lucide, then run `php dev/js-icons.php` for the browser app's `js/app/icons.js`.
 - Change FruitUI itself (in its own repository) when a component is missing or wrong, rather than working around it in Tallport. Its strings and their translations belong to FruitUI.
 - Light and dark appearances follow the system; don't force one.
 
@@ -79,7 +80,7 @@ Use the relevant skill in `.agents/skills/` whenever working in its domain.
 
 - Run tests with `./test.sh`, never `php artisan test` or `vendor/bin/phpunit`. The script installs the dev tools. The `testing` connection uses in-memory SQLite by default; `DB_TEST_DRIVER=mysql ./test.sh` runs the suite on MariaDB. Tests using `Tests\Concerns\UsesMariaDB` always use the separate `testing_mariadb` connection and skip when its `freescout-test` database is unavailable. See `test.sh` for setup and connection overrides.
 - Use `./test.sh --filter=SomeTest` or `./test.sh tests/Feature/SomeTest.php` while working. Run the full `./test.sh` with no arguments before finishing.
-- The full run checks PHPCS, PHPStan, PHPUnit, and whether every route, ajax action, console command and job is exercised by a test or listed in `tests/inventory-exclusions.php`. New endpoints and commands need a test. Component tests exercise Team Chat file handling, but do not exercise Livewire's browser upload HTTP route; its inventory exclusion documents that boundary.
+- The full run checks PHPCS, PHPStan, PHPUnit, and whether every route, ajax action, console command and job is exercised by a test or listed in `tests/inventory-exclusions.php`. New endpoints and commands need a test.
 - Feature tests extend `Tests\FeatureTestCase`. It provides:
   - transactions;
   - captured outgoing mail (`Tests\Support\CapturedEmail`);
@@ -211,15 +212,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Pass `--no-interaction` to Artisan commands.
 - Many app actions go through `ajax()` controller methods switched on an `action` parameter, not one route per action. Follow that pattern where it is used.
 - Prefer named routes and `route()` when generating links.
-- Frontend assets are joined into minified build files at runtime by `\Minify` (`App\Misc\Minify`; modules add files through the `javascripts`/`stylesheets` filters). There is no build step: no Laravel Mix, Vite or npm. FruitUI's compiled assets are published to `public/vendor/fruitui`; Livewire's scripts come from `@livewireScripts`.
+- Frontend assets are joined into minified build files at runtime by `\Minify` (`App\Misc\Minify`; modules add files through the `javascripts`/`stylesheets` filters). There is no build step: no Laravel Mix, Vite or npm. FruitUI's compiled assets are published to `public/vendor/fruitui`.
 - Tests don't use model factories or Faker for new code. See the Tallport testing rules.
-
-=== livewire/core rules ===
-
-# Livewire
-
-- Livewire allows you to build dynamic, reactive interfaces in PHP without writing JavaScript.
-- You can use Alpine.js for client-side interactions instead of JavaScript frameworks.
-- Keep state server-side so the UI reflects it. Validate and authorize in actions as you would in HTTP requests.
 
 </laravel-boost-guidelines>

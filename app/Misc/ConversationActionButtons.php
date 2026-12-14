@@ -114,7 +114,7 @@ class ConversationActionButtons
                                     return true;
                             },
                             'url'            => function ($conversation) {
-                                    // The conversation's page (also when the toolbar renders in a Livewire update).
+                                    // The conversation's page.
                                     return $conversation->url(request()->input('folder_id')) . '&amp;print=1';
                             },
                             'attrs'          => [

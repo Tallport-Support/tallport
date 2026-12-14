@@ -28,11 +28,9 @@ function before(id, patch) {
     return back;
 }
 
-/** The rest of the page follows: the open conversation and the list's heading (Livewire), the copy. */
+/** The rest of the page follows: the conversations as the server has them now, the copy. */
 function followed(ids) {
-    if (window.Livewire) {
-        window.Livewire.dispatch('conversation-changed', { ids: ids.map(Number) });
-    }
+    store.refresh(ids.map(String));
     if (window.TallportInbox) {
         window.TallportInbox.changed();
     }

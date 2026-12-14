@@ -31,7 +31,7 @@
         {!! $flash_alert['html'] !!}
         <x-slot:actions>
             @if (!empty($flash_alert['action']))
-                <a wire:navigate class="f-button f-button--small" href="{{ $flash_alert['action']['url'] }}">{{ $flash_alert['action']['label'] }}</a>
+                <a class="f-button f-button--small" href="{{ $flash_alert['action']['url'] }}">{{ $flash_alert['action']['label'] }}</a>
             @endif
             <button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label="{{ __('Close') }}" x-on:click="$root.remove()"><x-icon.x class="f-icon" aria-hidden="true" /></button>
         </x-slot:actions>

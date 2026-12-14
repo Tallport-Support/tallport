@@ -55,7 +55,7 @@
                         <div>
                             <dt>{{ $shortcut[0] }}</dt>
                             {{-- A sequence of keys: one, "then" the next; a chord (Send) as one. --}}
-                            <dd>@if (!empty($shortcut[2]))@foreach (explode(' ', str_replace(' + ', ' ', $shortcut[1][0])) as $key)<kbd>{{ $key }}</kbd>@endforeach @else{!! implode(' '.$shortcuts_then.' ', array_map(fn ($key) => '<kbd>'.e($key).'</kbd>', $shortcut[1])) !!}@endif@if (!empty($shortcut[3])) <span class="keyboard-shortcuts__then">{{ __('or') }}</span> @foreach (explode(' ', str_replace(' + ', ' ', $shortcut[3])) as $key)<kbd>{{ $key }}</kbd>@endforeach @endif</dd>
+                            <dd>@if (!empty($shortcut[2]))@foreach (explode(' ', str_replace(' + ', ' ', $shortcut[1][0])) as $key)<kbd>{{ $key }}</kbd>@endforeach @else{!! implode(' '.$shortcuts_then.' ', array_map(fn ($key) => '<kbd>'.e($key).'</kbd>', $shortcut[1])) !!}@endif @if (!empty($shortcut[3])) <span class="keyboard-shortcuts__then">{{ __('or') }}</span> @foreach (explode(' ', str_replace(' + ', ' ', $shortcut[3])) as $key)<kbd>{{ $key }}</kbd>@endforeach @endif</dd>
                         </div>
                     @endforeach
                 </dl>

@@ -184,19 +184,6 @@ window.Tallport = (function () {
 	return {csrf: csrf, post: post, isSuccess: isSuccess, toast: toast, result: result, busy: busy, confirm: confirm, autoSave: autoSave};
 })();
 
-// A Livewire request a proxy in front of the server gave up on (its error page: Cloudflare's 52x,
-// nginx's 502 or 504): a message, not that page in Livewire's dialog.
-document.addEventListener('livewire:init', function () {
-	Livewire.hook('request', function (hook) {
-		hook.fail(function (failure) {
-			if (typeof failure.content == 'string' && ([502, 503, 504].indexOf(failure.status) >= 0 || (failure.status >= 520 && failure.status <= 530))) {
-				failure.preventDefault();
-				Tallport.toast(Lang.get('messages.server_unavailable'), 'danger');
-			}
-		});
-	});
-});
-
 document.addEventListener('fruit-dialog-error', function (event) {
 	var response = event.detail.response;
 	var login = document.querySelector('meta[name="login-url"]');
@@ -211,29 +198,14 @@ document.addEventListener('fruit-dialog-error', function (event) {
 	}
 });
 
-/**
- * wire:navigate (the app's own links): the next page is swapped in, with
- * Livewire's progress bar; folders and conversations are fetched on hover
- * already (wire:navigate.hover), and brought up to date when shown later.
- * (The sidebar keeps its scroll position: js/app/sidebar.js.)
- */
-(function () {
-	var first_page = true;
-	document.addEventListener('livewire:navigated', function () {
-		// A page prefetched on hover (wire:navigate.hover) a while before it was shown.
-		var rendered_at = parseInt(document.body.getAttribute('data-rendered-at')) || 0;
-		if (!first_page && rendered_at && Date.now() / 1000 - rendered_at > 5 && window.tallportCatchUp) {
-			window.tallportCatchUp();
-		}
-		first_page = false;
-		// A page shown at another URL (a folder showing its conversation) says its own; a part of it
-		// the address named (#auto-reply-telegram) stays named.
-		var page_url = document.body.getAttribute('data-page-url');
-		if (page_url && page_url + window.location.hash != window.location.href) {
-			history.replaceState(history.state, '', page_url + window.location.hash);
-		}
-	});
-})();
+// A page shown at another URL (a mailbox's settings page at an older address) says its own; a
+// part of it the address named (#auto-reply-telegram) stays named.
+document.addEventListener('DOMContentLoaded', function () {
+	var page_url = document.body.getAttribute('data-page-url');
+	if (page_url && page_url + window.location.hash != window.location.href) {
+		history.replaceState(history.state, '', page_url + window.location.hash);
+	}
+});
 
 // Whether the window is narrow (the list and a conversation take turns), for the
 // server: a folder opens at a conversation only beside its list
@@ -281,10 +253,9 @@ window.addEventListener('pageshow', function (event) {
 	}
 });
 
-// The progress bar along the top for every navigation, not only wire:navigate's: Livewire's
-// own look (its #nprogress styles), shown after 150ms as Livewire does. It runs while a
-// conversation or folder opens in place (#app-content busy, public/js/conversations.js) and
-// while the browser loads another page (a link, a form, a reload).
+// The progress bar along the top (.app-progress, style.css), shown after 150ms. It runs while a
+// page opens in place (#app-content busy, js/app) and while the browser loads another page (a
+// link, a form, a reload).
 var tallportProgress = (function () {
 	var element = null;
 	var status = null;
@@ -296,13 +267,13 @@ var tallportProgress = (function () {
 	var render = function () {
 		if (!element) {
 			element = document.createElement('div');
-			element.id = 'nprogress';
-			element.innerHTML = '<div class="bar" role="bar"><div class="peg"></div></div>';
+			element.className = 'app-progress';
+			element.innerHTML = '<div class="app-progress__bar"><div class="app-progress__peg"></div></div>';
 		}
 		if (!element.isConnected) {
 			document.body.appendChild(element);
 		}
-		return element.querySelector('.bar');
+		return element.querySelector('.app-progress__bar');
 	};
 	var set = function (value) {
 		status = value;
@@ -320,8 +291,8 @@ var tallportProgress = (function () {
 	};
 	return {
 		start: function () {
-			if (status !== null || document.getElementById('nprogress') && element !== document.getElementById('nprogress')) {
-				// Already running (or Livewire's own bar is up).
+			if (status !== null) {
+				// Already running.
 				return;
 			}
 			clear();
@@ -348,7 +319,7 @@ var tallportProgress = (function () {
 			if (!shown) {
 				return;
 			}
-			var bar = element.querySelector('.bar');
+			var bar = element.querySelector('.app-progress__bar');
 			bar.style.transform = 'translate3d(0, 0, 0)';
 			timers.push(setTimeout(function () {
 				bar.style.opacity = '0';
@@ -364,7 +335,7 @@ document.addEventListener('DOMContentLoaded', function () {
 	if (!content) {
 		return;
 	}
-	// The pane is replaced on wire:navigate: watched through the body, its own attribute only.
+	// Watched through the body (the pane may be replaced), its own attribute only.
 	new MutationObserver(function (mutations) {
 		mutations.forEach(function (mutation) {
 			if (mutation.target.id !== 'app-content') {
@@ -377,9 +348,6 @@ document.addEventListener('DOMContentLoaded', function () {
 			}
 		});
 	}).observe(document.body, {attributes: true, attributeFilter: ['aria-busy'], subtree: true});
-});
-document.addEventListener('livewire:navigated', function () {
-	tallportProgress.done();
 });
 // Another page loading the regular way.
 window.addEventListener('beforeunload', function () {
@@ -436,7 +404,7 @@ window.addEventListener('pageshow', function (event) {
 		var first = document.querySelector('#app-sidebar a.f-sidebar__item:not([hidden])');
 		if (first) {
 			e.preventDefault();
-			Livewire.navigate(first.href);
+			first.click();
 		}
 	});
 })();

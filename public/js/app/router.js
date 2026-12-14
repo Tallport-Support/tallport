@@ -10,12 +10,8 @@ import { appConfig, label } from './config.js';
  * pages, or as a page beside the app's sidebar (a page column, or the search's plain content); its
  * data from the API (the server's page brings only its first data, seed()). From a page drawn here
  * the others of the same place (Settings, a mailbox's settings, or the app's) open in place, Back
- * and Forward too; other pages load as before (Livewire). A page that can't be drawn here (not
- * theirs to see) loads from the server, which says why.
- *
- * Livewire keeps a copy of each page it showed, for Back, under the entry it last made or went
- * back to. Pages open in place only from one drawn here (or from Back and Forward), so whatever
- * Livewire keeps under an address drawn here is a page drawn here, which draws itself anew.
+ * and Forward too; other pages load in full. A page that can't be drawn here (not theirs to see)
+ * loads from the server, which says why.
  */
 
 const routes = [];
@@ -27,8 +23,8 @@ let shownIn = null;
 let at = { root: null, address: null };
 /** The page as loaded in full, until it's drawn. */
 let first = true;
-/** A page handed to Livewire (away()), which isn't drawn here. */
-let passing = false;
+/** What happened, said on the next page once it's loaded (away()). */
+const TOAST_KEY = 'tallport:toast';
 
 /**
  * An address the app draws (its path, :name for each part, as the app's urls give it) and how:
@@ -88,7 +84,7 @@ export function match(address) {
 
 /**
  * The data the server's page came with (its JSON in selector), else null. Read once and taken out,
- * so a copy Livewire keeps for Back doesn't bring it again as it was.
+ * so a page drawn anew later doesn't take it as its own.
  */
 export function seed(selector) {
     const element = document.querySelector(selector);
@@ -126,22 +122,34 @@ function toast(message, tone) {
     }
 }
 
-/** The server's page: by Livewire while it does it, else loaded in full; with replace, in place of this entry. */
+/** The server's page, loaded in full (with replace, in place of this entry); the message said there. */
 function away(address, { replace = false, message = null, tone = 'success' } = {}) {
+    if (message) {
+        try {
+            window.sessionStorage.setItem(TOAST_KEY, JSON.stringify({ message, tone }));
+        } catch (error) {
+            // Not said.
+        }
+    }
     if (replace) {
         window.location.replace(address);
-        return;
+    } else {
+        window.location.href = address;
     }
-    if (window.Livewire && window.Livewire.navigate) {
-        if (message) {
-            document.addEventListener('livewire:navigated', () => setTimeout(() => toast(message, tone)), { once: true });
-        }
-        passing = true;
-        window.Livewire.navigate(address);
-        passing = false;
-        return;
+}
+
+/** What the page before said happened (away()), said here. */
+function toastLeft() {
+    let left = null;
+    try {
+        left = JSON.parse(window.sessionStorage.getItem(TOAST_KEY) || 'null');
+        window.sessionStorage.removeItem(TOAST_KEY);
+    } catch (error) {
+        left = null;
     }
-    window.location.href = address;
+    if (left) {
+        setTimeout(() => toast(left.message, left.tone));
+    }
 }
 
 /**
@@ -277,8 +285,7 @@ function PaneNav({ pane }) {
 
 /**
  * The page's levels after the sidebar's: a level the page had already stays as it is (its state
- * too), the others are drawn anew and what else was there goes (the server's levels, those of a
- * copy Livewire kept).
+ * too), the others are drawn anew and what else was there goes (the server's levels).
  */
 function showLevels(target, levels) {
     const drop = from => {
@@ -519,7 +526,7 @@ function show(page, place) {
     document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
-/** What was drawn in a page Livewire has since replaced (target is the page's root() now), its regions too: unmounted. */
+/** What was drawn in a page since replaced (target is the page's root() now), its regions too: unmounted. */
 function forget(target) {
     if (shownIn !== target) {
         shown.forEach(old => render(null, old.element));
@@ -534,10 +541,13 @@ function forget(target) {
     }
 }
 
-/** The page loaded (in full or by Livewire): drawn here when its address is one. */
+/** The page loaded: drawn here when its address is one. */
 export function start() {
     const target = root();
     const full = first;
+    if (first) {
+        toastLeft();
+    }
     first = false;
     forget(target);
     if (!target || (target === at.root && window.location.href === at.address) || !fits(match(window.location.href))) {
@@ -549,7 +559,7 @@ export function start() {
 }
 
 export function listen() {
-    // A link to a page drawn here, and any link of one: in place (the server's pages by Livewire).
+    // A link to a page drawn here, and any link of one: in place (the server's pages load in full).
     document.addEventListener('click', event => {
         const link = event.target.closest && event.target.closest('a[href]');
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
@@ -584,25 +594,10 @@ export function listen() {
         url.search = new URLSearchParams(new FormData(form, event.submitter)).toString();
         go(url.href);
     });
-    // Livewire's links and its Back and Forward: drawn here when they can be (from a page drawn
-    // here, or any entry's address drawn here).
-    document.addEventListener('alpine:navigate', event => {
-        const detail = event.detail || {};
-        const address = detail.url ? String(detail.url) : null;
-        if (passing || !address || appUpdated() || !fits(match(address)) || !(detail.history || drawn())) {
-            return;
-        }
-        event.preventDefault();
-        draw(address, { history: detail.history ? null : 'push' });
-    });
-    // Livewire shows another page: one being drawn isn't any more.
-    document.addEventListener('alpine:navigating', () => {
-        ++seq;
-    });
-    // Back and Forward to entries of pages drawn here (Livewire's own are above).
+    // Back and Forward to entries of pages drawn here.
     window.addEventListener('popstate', event => {
         const state = event.state || {};
-        if (!state.tallport_route || (state.alpine && state.alpine.snapshotIdx)) {
+        if (!state.tallport_route) {
             return;
         }
         if (root() && !appUpdated()) {

@@ -12,6 +12,7 @@ import * as store from './store.js';
 import * as messages from './messages.js';
 import { openConversation } from './navigate.js';
 import { go } from './router.js';
+import { refreshSoon } from './list.js';
 import { uploadForMessage } from './uploads.js';
 
 /*
@@ -907,7 +908,7 @@ function ComposerFor({ conversation, context, chat }) {
         };
         store.refresh([conversation.id]);
         messages.refresh(conversation.id).then(done, done);
-        window.Livewire && window.Livewire.dispatch('conversations-changed');
+        refreshSoon();
         if (chat) {
             reset('reply', '', {}, { remount: false });
             if (!document.activeElement || !document.activeElement.closest('.conv-action-wrapper')) {
@@ -1212,6 +1213,31 @@ export function showToast(answer) {
             },
         },
     } : { tone: 'success' });
+}
+
+const SENT_KEY = 'tallport:sent';
+
+/** The toast for what was sent, on the next page (loaded in full): its Undo too while there's time. */
+export function showToastNext(answer) {
+    try {
+        window.sessionStorage.setItem(SENT_KEY, JSON.stringify(answer));
+    } catch (error) {
+        // Not said.
+    }
+}
+
+/** What the page before sent (showToastNext()), said here. */
+export function showSentBefore() {
+    let answer = null;
+    try {
+        answer = JSON.parse(window.sessionStorage.getItem(SENT_KEY) || 'null');
+        window.sessionStorage.removeItem(SENT_KEY);
+    } catch (error) {
+        answer = null;
+    }
+    if (answer) {
+        setTimeout(() => showToast(answer));
+    }
 }
 
 /** Who is writing a reply here, right above the composer, so two people don't answer at once. */

@@ -1289,8 +1289,7 @@ class BrowserApp
      * The inbox's first data (js/app/inboxpage.js, which asks the API for it when it draws the inbox
      * in place of another page): the folder, the conversation open beside its list (perhaps at a
      * message) and its address (App\Misc\Addresses), whether it was seen already (a page loaded in
-     * full; one fetched by wire:navigate says so itself: ConversationsController::view()), the
-     * alerts above the list, the list (listData()) and the conversation (paneData()).
+     * full: ConversationsController::view()), the alerts above the list, the list (listData()) and the conversation (paneData()).
      */
     public static function inboxData(User $user, Folder $folder, ?Conversation $conversation = null, $thread_id = null)
     {
@@ -1299,7 +1298,7 @@ class BrowserApp
             'conversationId' => $conversation ? (string) $conversation->id : null,
             'threadId'       => $thread_id ? (string) $thread_id : null,
             'address'        => $conversation ? Addresses::conversationUrl($folder, $conversation, $thread_id) : Addresses::folderUrl($folder),
-            'opened'         => $conversation && !request()->header('X-Livewire-Navigate'),
+            'opened'         => (bool) $conversation,
             'alerts'         => self::alerts(true),
             'list'           => self::listData($user, $folder),
             'pane'           => $conversation ? self::paneData($user, $conversation) : null,

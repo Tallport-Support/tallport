@@ -75,9 +75,9 @@ class ConversationListTest extends FeatureTestCase
             ->assertDontSee('color: red', false);
     }
 
-    public function testAPrefetchedConversationIsSeenOnlyWhenShown()
+    public function testAConversationIsSeenWhenShown()
     {
-        $conversation = $this->conversation('Prefetched question');
+        $conversation = $this->conversation('Seen question');
         $folder = $this->folder(Folder::TYPE_UNASSIGNED);
         $notification = function () use ($conversation) {
             \DB::table('notifications')->insert([
@@ -87,21 +87,18 @@ class ConversationListTest extends FeatureTestCase
         };
         $unread = fn () => \DB::table('notifications')->where('conversation_id', $conversation->id)->whereNull('read_at')->count();
 
-        // Fetched by wire:navigate (maybe on hover): nothing happens yet.
-        $notification();
-        $this->actingAs($this->agent)->get($conversation->url($folder->id), ['X-Livewire-Navigate' => '1'])->assertOk();
-        $this->assertSame(1, $unread());
-        $this->assertNull(session('folder_conversation.'.$folder->id));
-
-        // Shown (Conversation/open): read, and the folder opens at it again.
-        $this->result('Conversation/open', ['id' => (string) $conversation->id, 'folderId' => (string) $folder->id]);
-        $this->assertSame(0, $unread());
-        $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
-
-        // Loaded in full: at once.
+        // Loaded in full: read, and the folder opens at it again.
         $notification();
         $this->actingAs($this->agent)->get($conversation->url($folder->id))->assertOk();
         $this->assertSame(0, $unread());
+        $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
+
+        // Shown in place (Conversation/open): the same.
+        $notification();
+        session()->forget('folder_conversation.'.$folder->id);
+        $this->result('Conversation/open', ['id' => (string) $conversation->id, 'folderId' => (string) $folder->id]);
+        $this->assertSame(0, $unread());
+        $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
 
         $this->assertSame('notFound', $this->failure('Conversation/open', ['id' => (string) $conversation->id], $this->createUser()));
     }

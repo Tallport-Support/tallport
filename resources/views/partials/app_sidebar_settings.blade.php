@@ -6,7 +6,7 @@
 @endphp
 
 {{-- The user's account as a card (as Apple's account in System Settings), its pages under it.
-     Pages the browser draws (js/app/router.js) open in place without wire:navigate. --}}
+     Pages the browser draws (js/app/router.js) open in place. --}}
 <a href="{{ route('own.profile') }}" class="f-sidebar__item app-sidebar__account-card" data-search="{{ __('Account') }}">
     @if ($sidebar_user->photo_url)
         <x-fruit::avatar :src="$sidebar_user->getPhotoUrl()" class="app-sidebar__account-photo" />
@@ -29,7 +29,7 @@
     @endphp
     <p class="f-sidebar__heading">{{ __('Settings') }}</p>
     @foreach (app(App\Http\Controllers\SettingsController::class)->getSections() as $settings_name => $settings_info)
-        <x-fruit::sidebar-item :wire:navigate="!in_array($settings_name, App\Http\Controllers\SettingsController::BROWSER_SECTIONS)" :data-search="App\Misc\Sidebar::sectionKeywords($settings_name)" :href="route('settings', ['section' => $settings_name])" :aria-current="$settings_route == 'settings' && $settings_section == $settings_name ? 'page' : ($settings_route == 'settings.api.webhook' && $settings_name == 'api' ? 'true' : null)"><x-slot:icon><x-dynamic-component :component="'icon.'.($settings_icons[$settings_name] ?? 'settings')" class="f-icon" aria-hidden="true" /></x-slot:icon>{{ $settings_info['title'] }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::sectionKeywords($settings_name)" :href="route('settings', ['section' => $settings_name])" :aria-current="$settings_route == 'settings' && $settings_section == $settings_name ? 'page' : ($settings_route == 'settings.api.webhook' && $settings_name == 'api' ? 'true' : null)"><x-slot:icon><x-dynamic-component :component="'icon.'.($settings_icons[$settings_name] ?? 'settings')" class="f-icon" aria-hidden="true" /></x-slot:icon>{{ $settings_info['title'] }}</x-fruit::sidebar-item>
     @endforeach
 @endif
 

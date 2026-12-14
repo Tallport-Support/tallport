@@ -40,7 +40,7 @@ export function ListToolbar() {
         ${mailbox && html`<${Menu} title=${mailbox.name} class="app-list-mailbox-menu"
             trigger=${html`<${Icon} name="ellipsis" />`}
             triggerProps=${{ class: 'f-button--ghost f-button--icon', 'aria-label': label('more_for', { name: mailbox.name }), title: label('more') }}>
-            ${mailbox.maySeeSettings && html`<${MenuLink} wire:navigate="" href=${urls().mailbox_settings.replace(':id', mailbox.id)}>${label('mailbox_settings')}<//>`}
+            ${mailbox.maySeeSettings && html`<${MenuLink} href=${urls().mailbox_settings.replace(':id', mailbox.id)}>${label('mailbox_settings')}<//>`}
             <${MenuCheckbox} checked=${!!mailbox.isMuted} onClick=${event => mute(event.currentTarget, mailbox)}>${label('mute_notifications')}<//>
         <//>`}`;
 }

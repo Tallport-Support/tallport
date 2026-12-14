@@ -71,14 +71,15 @@ function maybeShowConnectionRestored()
 		}}));
 	};
 
-	// After missed events: what could have changed, refreshed (also a page that was
-	// prefetched a while before it was shown: tallport.js).
-	var catchUp = window.tallportCatchUp = function () {
+	// The open conversation's messages anew (js/app/main.js).
+	var threadCreated = function () {
+		window.dispatchEvent(new Event('tallport:conversation-thread-created'));
+	};
+
+	// After missed events: what could have changed, refreshed.
+	var catchUp = function () {
 		if (attr('conversation_id')) {
-			Livewire.dispatch('conversation-thread-created');
-		}
-		if (document.querySelector('.table-conversations') && !document.querySelector('.table-conversations .conv-checkbox:checked')) {
-			Livewire.dispatch('conversations-changed');
+			threadCreated();
 		}
 		// The sidebar's counts: the local inbox syncs (inbox.js); Team Chat's (js/app/sidebar.js).
 		window.dispatchEvent(new Event('tallport:inbox-changed'));
@@ -92,7 +93,7 @@ function maybeShowConnectionRestored()
 		}
 
 		// Who is viewing the open conversation: read from the page at each request
-		// (wire:navigate changes it without a new connection). Writing a reply: typing its message
+		// (opening another in place changes it without a new connection). Writing a reply: typing its message
 		// (a reply, not a note; not To or Cc) in the last REPLYING_MS, or a message there not sent
 		// yet, the reply template alone not counting; an open composer alone isn't (a chat's always
 		// is). Others hear at once when it starts, and when it stops.
@@ -160,7 +161,7 @@ function maybeShowConnectionRestored()
 		});
 		// A long sleep can outlast the session: "remember me" then starts a new one and
 		// the page's token is refused (419) at every poll, so nothing arrives any more.
-		// A fresh token from the page, for the polling, Livewire and Tallport.post (the
+		// A fresh token from the page, for the polling and Tallport.post (the
 		// meta); signed out, the page itself (the login).
 		var refreshing = false;
 		poly.on('failed', function (status) {
@@ -274,8 +275,7 @@ function maybeShowConnectionRestored()
 		};
 
 		// The open conversation: new messages, and its assignee and status. Subscribed for
-		// each conversation opened, also after wire:navigate (the page changes, the
-		// connection stays).
+		// each conversation opened (the page changes, the connection stays).
 		var subscribed = {};
 		var subscribeConversation = function () {
 			var conversation_id = attr('conversation_id');
@@ -290,10 +290,10 @@ function maybeShowConnectionRestored()
 				// A message that couldn't be sent (shown as such, the conversation active again), or
 				// the AI Assistant's translation or summary ready.
 				if (data.send_failed || data.ai_updated) {
-					Livewire.dispatch('conversation-thread-created');
+					threadCreated();
 				}
 				if (data.thread_id && !document.getElementById('thread-'+data.thread_id)) {
-					Livewire.dispatch('conversation-thread-created');
+					threadCreated();
 					blinkTitle('✉ '+Lang.get('messages.new_message'));
 				}
 				// Its assignee or status changed: the toolbar and the list follow (public/js/app).
@@ -303,7 +303,6 @@ function maybeShowConnectionRestored()
 			}).on('App\\Events\\RealtimeConvTranslating', showTranslating);
 		};
 		subscribeConversation();
-		document.addEventListener('livewire:navigated', subscribeConversation);
 
 		// Opened in place (public/js/conversations.js).
 		document.addEventListener('tallport:conversation-opened', subscribeConversation);
@@ -329,7 +328,7 @@ function maybeShowConnectionRestored()
 					var list = document.querySelector('.table-conversations');
 					var list_mailbox_id = (list && list.getAttribute('data-mailbox_id')) || attr('mailbox_id');
 					if (list && (list_mailbox_id == folders_mailbox_id || parseInt(list_mailbox_id) < 0) && !list.querySelector('.conv-checkbox:checked')) {
-						Livewire.dispatch('conversations-changed');
+						window.dispatchEvent(new Event('tallport:conversations-changed'));
 					}
 				}).on('App\\Events\\RealtimeInboxChanged', function (data) {
 					// The local inbox syncs (inbox.js).
@@ -347,9 +346,8 @@ function maybeShowConnectionRestored()
 			});
 		};
 		subscribeMailboxes();
-		// Drawn by the app (js/app/sidebar.js), on the first page and the ones Livewire shows.
+		// Drawn by the app (js/app/sidebar.js).
 		document.addEventListener('tallport:sidebar-drawn', subscribeMailboxes);
-		document.addEventListener('livewire:navigated', subscribeMailboxes);
 	};
 
 	document.addEventListener('DOMContentLoaded', connect);

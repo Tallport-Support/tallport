@@ -37,9 +37,6 @@
     @endphp
 
     @yield('stylesheets')
-    {{-- With the nonce: wire:navigate gives a new page's inline scripts this page's nonce (the one
-         the Content-Security-Policy allows), taken from this style. --}}
-    @livewireStyles(['nonce' => \Helper::cspNonce()])
     @action('layout.after_stylesheets')
     @if (Auth::user())
         {{-- The app the browser runs (App\Misc\BrowserApp): where its modules are, fetched at once. --}}
@@ -91,7 +88,7 @@
                          (across from the logo). --}}
                     @if (App\Misc\Sidebar::isSettings())
                         <span class="f-toolbar__spacer"></span>
-                        <x-fruit::back-link :href="url('/')" wire:navigate class="app-sidebar__back">{{ __('Inbox') }}</x-fruit::back-link>
+                        <x-fruit::back-link :href="url('/')" class="app-sidebar__back">{{ __('Inbox') }}</x-fruit::back-link>
                     @endif
                 </header>
                 @include('partials/app_sidebar')
@@ -199,7 +196,7 @@
     @php
         try {
     @endphp
-    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/polycast/polycast.js', '/js/push/push.min.js', '/vendor/fruitui/livewire.global.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/mailboxes.js', '/js/users.js', '/js/conversations.js', '/js/main.js', '/js/realtime.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js')), ['data-navigate-once' => true]) !!}
+    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/polycast/polycast.js', '/js/push/push.min.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/users.js', '/js/conversations.js', '/js/main.js', '/js/realtime.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
     @php
         } catch (\Exception $e) {
             // To prevent 500 errors on update.
@@ -224,10 +221,12 @@
     @if (Auth::user() && Auth::user()->hasKeyboardShortcuts())
         @include('partials/keyboard_shortcuts')
     @endif
-    @livewireScripts(['nonce' => \Helper::cspNonce()])
+    {{-- FruitUI's components on the server's pages: Alpine (FruitUI's standalone build) starts once the
+         page and what it registers (alpine:init) are there. --}}
+    {!! Minify::javascript(['/vendor/fruitui/standalone.global.js']) !!}
     @if (Auth::user())
         <script type="application/json" id="app-config">{!! json_encode(App\Misc\BrowserApp::config(Auth::user()), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
-        <script type="module" src="{{ App\Misc\BrowserApp::entry() }}" {!! \Helper::cspNonceAttr() !!} data-navigate-once></script>
+        <script type="module" src="{{ App\Misc\BrowserApp::entry() }}" {!! \Helper::cspNonceAttr() !!}></script>
     @endif
 </body>
 </html>

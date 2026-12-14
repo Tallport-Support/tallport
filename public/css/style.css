@@ -2869,11 +2869,11 @@ h1.settings-toolbar__title {
 .conv-history {
     flex: 1;
 }
-/* On the chat's surface, as FruitUI's typing line and composer docked below a history (it's in another Livewire component). */
+/* On the chat's surface, as FruitUI's typing line and composer docked below a history (it's outside the history). */
 .conv-chat .conv-typing {
     background: var(--f-history-background, var(--f-grouped-background));
 }
-/* On the chat's surface, as FruitUI's composer docked below a history (it's in another Livewire component). */
+/* On the chat's surface, as FruitUI's composer docked below a history (it's outside the history). */
 .conv-composer-docked .conv-composer {
     --f-composer-background: var(--f-history-background, var(--f-grouped-background));
     --f-composer-input-min-height: 0;
@@ -3274,9 +3274,27 @@ h1.settings-toolbar__title {
     color: var(--f-warning);
 }
 
-/* The progress bar along the top (wire:navigate's, and tallportProgress in public/js/tallport.js): the accent. */
-body.fruit-ui {
-    --livewire-progress-bar-color: var(--f-accent);
+/* The progress bar along the top (tallportProgress in public/js/tallport.js), in the accent, with a
+   glow at its end; clicks pass through. */
+.app-progress {
+    pointer-events: none;
+}
+.app-progress__bar {
+    position: fixed;
+    z-index: 1031;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: var(--f-accent);
+}
+.app-progress__peg {
+    position: absolute;
+    right: 0;
+    width: 100px;
+    height: 100%;
+    box-shadow: 0 0 10px var(--f-accent), 0 0 5px var(--f-accent);
+    transform: rotate(3deg) translate(0, -4px);
 }
 
 /* A message being sent (public/js/app/composer.js, sending): shown at once, a little faded

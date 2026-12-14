@@ -143,10 +143,9 @@ class SettingsControllerTest extends FeatureTestCase
         // A module's section, saved in the background (Tallport.autoSave()): nothing to show on the next page.
         $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
         $this->addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings);
-        // Its page is the server's (by Livewire); Tallport's own open in place (js/app/router.js).
-        $sidebar = $this->get(route('settings', ['section' => 'general']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#<a[^>]*wire:navigate[^>]*href="'.preg_quote(route('settings', ['section' => 'demo']), '#').'"#', $sidebar);
-        $this->assertDoesNotMatchRegularExpression('#<a[^>]*wire:navigate[^>]*href="'.preg_quote(route('settings', ['section' => 'general']), '#').'"#', $sidebar);
+        // Its page is the server's, in the sidebar beside Tallport's own (drawn in the browser).
+        $this->get(route('settings', ['section' => 'general']))->assertOk()
+            ->assertSee('href="'.route('settings', ['section' => 'demo']).'"', false);
         \Session::start();
         $this->postAjax($this->admin, '/app-settings/demo', ['settings' => ['demo.note' => 'Hello']])
             ->assertOk()->assertJson(['status' => 'success', 'reload' => false]);

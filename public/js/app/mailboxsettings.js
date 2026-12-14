@@ -192,7 +192,7 @@ export function toast(message, tone = 'success') {
     }
 }
 
-/** Opens a page in place, as wire:navigate does; with a modifier key, where the browser opens it. */
+/** Opens a page in place where the app draws it; with a modifier key, where the browser opens it. */
 export function go(event) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;

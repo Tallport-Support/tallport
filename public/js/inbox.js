@@ -577,7 +577,7 @@
         }).catch(function () {});
     }
 
-    /** Changed here (a Livewire action): synced now, not at the server's hint a few seconds on. */
+    /** Changed here (the app's actions): synced now, not at the server's hint a few seconds on. */
     var soon = null;
     function syncSoon() {
         clearTimeout(soon);
@@ -638,15 +638,6 @@
         messages: messages,
         saveMessages: saveMessages,
     };
-
-    // Livewire starts before the page is loaded.
-    document.addEventListener('livewire:init', function () {
-        Livewire.hook('commit', function (hook) {
-            if (hook.commit.calls && hook.commit.calls.length) {
-                hook.succeed(syncSoon);
-            }
-        });
-    });
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', start);

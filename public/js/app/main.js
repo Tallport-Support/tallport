@@ -72,28 +72,17 @@ function once() {
     if (window.TallportInbox) {
         window.TallportInbox.ready.then(() => store.fromCopy());
     }
-    const livewire = () => {
-        // Changed elsewhere (a Livewire list of search results): those conversations anew.
-        window.Livewire.on('conversation-changed', event => {
-            const data = Array.isArray(event) ? event[0] : event;
-            store.refresh(((data && data.ids) || []).map(String));
-        });
-        // New messages (realtime.js).
-        window.Livewire.on('conversations-changed', refreshSoon);
-        // A message arrived, a translation or summary ready (realtime.js): the open conversation's messages anew.
-        window.Livewire.on('conversation-thread-created', () => {
-            if (current.value) {
-                messages.refresh(current.value).catch(() => {});
-            }
-        });
-    };
+    // New messages in a mailbox (realtime.js): the list in view anew.
+    window.addEventListener('tallport:conversations-changed', refreshSoon);
+    // A message arrived, a translation or summary ready, or events were missed (realtime.js): the
+    // open conversation's messages anew.
+    window.addEventListener('tallport:conversation-thread-created', () => {
+        if (current.value) {
+            messages.refresh(current.value).catch(() => {});
+        }
+    });
     // Opened (inboxpage.js): the ones after it fetched ahead.
     document.addEventListener('tallport:conversation-opened', aheadSoon);
-    if (window.Livewire) {
-        livewire();
-    } else {
-        document.addEventListener('livewire:init', livewire, { once: true });
-    }
 }
 
 /** A conversation printed or embedded, from the page's answers (BrowserApp::paneData()) at once. */
@@ -186,16 +175,12 @@ if (appConfig()) {
     inbox.routes(once);
 }
 
-// On every page: one opened later with wire:navigate may have the app.
 navigate.listen();
 uploads.listen();
 sidebar.listen();
 router.listen();
 mountAll();
 router.start();
-document.addEventListener('livewire:navigated', () => {
-    mountAll();
-    router.start();
-});
+composer.showSentBefore();
 // A page drawn in place of another: the parts of the one before go.
 document.addEventListener('tallport:routed', mountAll);

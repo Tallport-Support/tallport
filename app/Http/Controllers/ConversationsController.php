@@ -42,13 +42,9 @@ class ConversationsController extends Controller
             $mailbox->fetchUserSettings($user->id);
         }
 
-        // Seen: its notifications read. Pages fetched by wire:navigate may be prefetched on
-        // hover and never shown: they say they were seen themselves (the API's Conversation/open).
-        $prefetchable = (bool) $request->header('X-Livewire-Navigate');
-        if (!$prefetchable) {
-            self::markNotificationsRead($conversation, $user, $request->mark_as_read);
-            \App\ConversationRead::markRead($conversation->id, $user);
-        }
+        // Seen: its notifications read.
+        self::markNotificationsRead($conversation, $user, $request->mark_as_read);
+        \App\ConversationRead::markRead($conversation->id, $user);
 
         // Its folder follows from the mailbox the user works in (App\Misc\Sidebar),
         // which stays as it is. Not in the URL (older links have it).
@@ -65,7 +61,7 @@ class ConversationsController extends Controller
         }
 
         // Opening the folder again comes back here (openFolder()).
-        if (!$prefetchable && $folder->id) {
+        if ($folder->id) {
             session()->put('folder_conversation.'.$folder->id, $conversation->id);
         }
 
@@ -74,15 +70,12 @@ class ConversationsController extends Controller
             $template = 'conversations/create';
         }
 
-        // Other users see who is viewing (polycast conview), modules that it's opened. A conversation's
-        // page fetched by wire:navigate says so itself when shown (the API's Conversation/open).
-        if (!$prefetchable || $template != 'conversations/view') {
-            \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
-            // The customer's photo looked up online, when there's none (any more).
-            \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
-            \Eventy::action('conversation.view.start', $conversation, $request);
-            \App\Ai\Summaries::opened($conversation, $user);
-        }
+        // Other users see who is viewing (polycast conview), modules that it's opened.
+        \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
+        // The customer's photo looked up online, when there's none (any more).
+        \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
+        \Eventy::action('conversation.view.start', $conversation, $request);
+        \App\Ai\Summaries::opened($conversation, $user);
 
         // The folder's conversations beside the conversation (split view): drawn by the browser.
         $list = null;

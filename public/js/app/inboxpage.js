@@ -301,7 +301,7 @@ function Alerts() {
     };
     return html`<div class="alerts">${list.map((alert, index) => html`<${Alert} key=${index + alert.html} tone=${alert.tone} class="flash-alert"
         actions=${[
-            alert.action && html`<a wire:navigate="" class="f-button f-button--small" href=${alert.action.url}>${alert.action.label}</a>`,
+            alert.action && html`<a class="f-button f-button--small" href=${alert.action.url}>${alert.action.label}</a>`,
             html`<button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label=${label('close')}
                 onClick=${() => close(index)}><${Icon} name="x" /></button>`,
         ]}><div dangerouslySetInnerHTML=${{ __html: alert.html }}></div><//>`)}</div>`;

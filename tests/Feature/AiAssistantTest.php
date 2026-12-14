@@ -10,7 +10,6 @@ use App\Ai\Translations;
 use App\Conversation;
 use App\Option;
 use App\Thread;
-use Livewire\Livewire;
 use Tests\FeatureTestCase;
 
 /**

@@ -7,7 +7,7 @@
 <nav class="f-pane--scroll f-sidebar f-drilldown__column app-sidebar app-sidebar--column" id="app-sidebar" aria-label="{{ __('Navigation') }}" @if (Helper::isLocaleRtl()) dir="rtl" @endif>
     <div class="app-sidebar__brand-row">
         @include('partials/app_sidebar_brand')
-        <x-fruit::back-link :href="url('/')" wire:navigate class="app-sidebar__back">{{ __('Inbox') }}</x-fruit::back-link>
+        <x-fruit::back-link :href="url('/')" class="app-sidebar__back">{{ __('Inbox') }}</x-fruit::back-link>
     </div>
 @else
 <nav class="f-pane f-pane--column f-pane--scroll f-pane--border-end f-sidebar app-sidebar" id="app-sidebar" aria-label="{{ __('Navigation') }}" @if (Helper::isLocaleRtl()) dir="rtl" @endif>

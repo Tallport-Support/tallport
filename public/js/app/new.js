@@ -10,7 +10,7 @@ import { go as goTo, inPlace, route, seed } from './router.js';
 import { customerCard, detailsRevision } from './details.js';
 import { CustomerCard, InspectorBar } from './inspector.js';
 import {
-    AddressField, AttachmentList, Footer, Pickers, confirmAttachments, editorMessages, embedImage, hasText, noreplyText, showToast,
+    AddressField, AttachmentList, Footer, Pickers, confirmAttachments, editorMessages, embedImage, hasText, noreplyText, showToast, showToastNext,
     tokens, uploadFile, useEditorModule, uuid,
 } from './composer.js';
 
@@ -105,12 +105,8 @@ function go(address, answer) {
         goTo(address).then(() => showToast(answer));
         return;
     }
-    if (window.Livewire && window.Livewire.navigate) {
-        document.addEventListener('livewire:navigated', () => setTimeout(() => showToast(answer)), { once: true });
-        window.Livewire.navigate(address);
-    } else {
-        window.location.href = address;
-    }
+    showToastNext(answer);
+    window.location.href = address;
 }
 
 /** What it starts with: the draft as written, else what the page was asked for. */

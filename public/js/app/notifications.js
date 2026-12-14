@@ -5,6 +5,7 @@ import { Avatar, Badge, Button, EmptyState, FloatingDisclosure, Notification, No
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, ref, result } from './api.js';
+import { go as goTo } from './router.js';
 import { ago, dayKey, dayName, full } from './time.js';
 
 /*
@@ -101,7 +102,7 @@ function address(notification) {
         + '?mark_as_read=' + encodeURIComponent(notification.id) + (notification.messageId ? '#thread-' + notification.messageId : '');
 }
 
-/** Opened in place, as wire:navigate does; with a modifier key, where the browser opens it. */
+/** Opened in place where the app draws it; with a modifier key, where the browser opens it. */
 function go(event) {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
         return;
@@ -111,8 +112,7 @@ function go(event) {
     if (details) {
         details.open = false;
     }
-    const href = event.currentTarget.href;
-    window.Livewire && window.Livewire.navigate ? window.Livewire.navigate(href) : (window.location.href = href);
+    goTo(event.currentTarget.href);
 }
 
 /** What happened, with who did it in bold. */

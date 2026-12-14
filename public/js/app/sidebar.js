@@ -16,7 +16,7 @@ import { Notifications } from './notifications.js';
  * unread; at its foot the notifications and the account menu, in Settings too. The counts follow
  * the local inbox's syncs (tallport:sidebar-counts, inbox.js), Team Chat's its messages
  * (team-chat-unread: realtime.js, teamchat.js), the row of the page shown the router (sidebarRow).
- * Kept while pages are drawn in place; drawn anew from the next page's data when Livewire shows one.
+ * Kept while pages are drawn in place; its scroll kept when another page loads.
  */
 
 /** What the page said (BrowserApp::sidebarData()); null on a page without it (Settings). */
@@ -31,9 +31,10 @@ const openGroups = signal(new Set());
 const menuFor = signal(null);
 let host = null;
 let footerHost = null;
-/** The sidebar's scroll when Livewire showed another page, and the sidebar it was in. */
-let scroll = null;
-let scrolled = null;
+/** The sidebar's scroll, kept for the next page (loaded in full) with the same sidebar. */
+const SCROLL_KEY = 'tallport:sidebar-scroll';
+/** Which sidebar the page has: the app's (drawn here), or Settings' (partials/app_sidebar_settings). */
+const sidebarKind = nav => (nav && nav === host ? 'app' : 'settings');
 
 const urls = () => appConfig().urls;
 const pathOf = url => new URL(url, window.location.href).pathname;
@@ -170,7 +171,7 @@ function MailboxMenu() {
         window.Tallport.busy(button, false);
     };
     return html`<${ContextMenu} title=${mailbox ? mailbox.name : label('mailbox_heading')} targets="details.app-sidebar__mailbox > summary" onTarget=${pick}>
-        ${mailbox && mailbox.settingsUrl && html`<${MenuLink} wire:navigate="" href=${mailbox.settingsUrl}>${label('mailbox_settings')}<//>`}
+        ${mailbox && mailbox.settingsUrl && html`<${MenuLink} href=${mailbox.settingsUrl}>${label('mailbox_settings')}<//>`}
         ${mailbox && html`<${MenuCheckbox} checked=${!!isMuted(mailbox)} onClick=${event => toggle(event.currentTarget, mailbox)}>${label('mute_notifications')}<//>`}
         ${mailbox && html`<${Raw} as="ul" class="app-sidebar__module-items" html=${mailbox.buttons} />`}
     <//>`;
@@ -180,7 +181,7 @@ function MailboxMenu() {
 function TeamChatRow() {
     const unread = teamUnread.value || 0;
     const row = currentRow.value;
-    return html`<a href=${urls().chat} wire:navigate="" class="f-sidebar__item app-team-chat-link"
+    return html`<a href=${urls().chat} class="f-sidebar__item app-team-chat-link"
         aria-label=${unread ? label('team_chat_unread', { count: unread }) : undefined} aria-current=${row && row.path === pathOf(urls().chat) ? row.kind : undefined}>
         <${Icon} name="messages-square" /><span class="f-sidebar__identity">${label('team_chat')}</span>
         <span class="f-badge f-badge--accent app-team-chat-badge" hidden=${!unread}>${unread}</span>
@@ -244,7 +245,7 @@ export function SidebarFooter() {
         <${Menu} title=${label('account')} placement="above" class="app-sidebar__account"
             trigger=${html`<span class="photo-sm">${photo}</span><span class="app-sidebar__account-name">${account.name}<${Raw} html=${account.nameAppend} /></span>`}
             triggerProps=${{ class: 'f-button--ghost app-sidebar__account-trigger', 'aria-label': label('account') }}>
-            ${account.app.map(link => html`<${MenuLink} wire:navigate="" href=${link.url} class=${link.class}>${link.label}<//>`)}
+            ${account.app.map(link => html`<${MenuLink} href=${link.url} class=${link.class}>${link.label}<//>`)}
             <${MenuSeparator} />
             ${account.own.map(link => html`<${MenuLink} href=${link.url}>${link.label}<//>`)}
             <${MenuSeparator} />
@@ -283,7 +284,7 @@ async function catchUp() {
 
 /**
  * The sidebar of the page shown (main.js, on each page): drawn from its data when it has new
- * (a page loaded, or shown by Livewire), keeping its scroll; its footer in Settings.
+ * (a page loaded), with the scroll the page before left; its footer in Settings.
  */
 export function mount() {
     const nav = document.getElementById('app-sidebar');
@@ -332,10 +333,16 @@ export function mount() {
         render(html`<${SidebarFooter} />`, footer);
         footerHost = footer;
     }
-    if (nav && scroll !== null && nav !== scrolled) {
-        nav.scrollTop = scroll;
+    let scroll = null;
+    try {
+        scroll = JSON.parse(window.sessionStorage.getItem(SCROLL_KEY) || 'null');
+        window.sessionStorage.removeItem(SCROLL_KEY);
+    } catch (error) {
+        scroll = null;
     }
-    scroll = null;
+    if (nav && scroll && scroll.kind === sidebarKind(nav)) {
+        nav.scrollTop = Number(scroll.top) || 0;
+    }
 }
 
 export function listen() {
@@ -352,10 +359,14 @@ export function listen() {
         muted.value = { ...muted.value, [String(event.detail.mailbox_id)]: event.detail.muted };
     });
     window.addEventListener('tallport:catch-up', catchUp);
-    // Livewire shows another page: the sidebar's scroll stays.
-    document.addEventListener('livewire:navigate', () => {
-        scrolled = document.getElementById('app-sidebar');
-        scroll = scrolled ? scrolled.scrollTop : null;
+    // Another page loads: the sidebar's scroll stays.
+    window.addEventListener('pagehide', () => {
+        const nav = document.getElementById('app-sidebar');
+        try {
+            window.sessionStorage.setItem(SCROLL_KEY, JSON.stringify({ kind: sidebarKind(nav), top: nav ? nav.scrollTop : 0 }));
+        } catch (error) {
+            // Not kept.
+        }
     });
     // A row chosen in a narrow window (the sidebar over the page): the page.
     document.addEventListener('click', event => {
