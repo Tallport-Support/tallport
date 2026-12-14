@@ -2473,10 +2473,13 @@ class Conversation extends Model
         return \Helper::textPreview($text, self::SUBJECT_LENGTH);
     }
 
+    /**
+     * A new message: open browsers that show the conversation hear of it (its list rows follow the
+     * inbox's change log, App\Inbox\Changes).
+     */
     public static function refreshConversations($conversation, $thread)
     {
         \App\Events\RealtimeConvNewThread::dispatchSelf($thread);
-        \App\Events\RealtimeMailboxNewThread::dispatchSelf($conversation->mailbox_id, $thread->id);
     }
 
     /**

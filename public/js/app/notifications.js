@@ -14,7 +14,7 @@ import { ago, dayKey, dayName, full } from './time.js';
  * opened is read: Conversation/open reads it (its mark_as_read), the team chat a mention. Mark All
  * as Read reads them all (Notification/readAll). Kept while pages change: the page's count is taken
  * once (BrowserApp::config()), then the inbox's syncs keep it (tallport:notifications-unread, inbox.js); the panel is
- * fetched on each opening, and again when one comes (tallport:notification, realtime.js).
+ * fetched on each opening, and again when one comes (tallport:notification, push.js).
  */
 
 const PAGE = 25;

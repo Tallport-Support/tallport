@@ -19,7 +19,7 @@ import { clock, dayKey, dayName, full } from './time.js';
  * where the inspector is (people, pinned messages, recent files). Drawn by the router in place of
  * the app's other pages (another room's too), from the API's answers given with the server's page
  * (BrowserApp::teamChatData()), else asked for; opening a room makes it the one Team Chat opens
- * (TeamRoom/set isCurrent). New and pinned messages come by realtime.js (tallport:team-message).
+ * (TeamRoom/set isCurrent). New and pinned messages come by push (push.js: tallport:team-message).
  * What the user sees at the bottom of the newest window is read (TeamRoom/set). Files are uploaded
  * as they're attached (upload()) and sent with the message.
  */
@@ -169,7 +169,7 @@ const pinnedCalls = () => [
 const roomsCall = () => ['TeamRoom/get', { ids: null, properties: ['name', 'unread'] }, 'rooms'];
 const unreadNotificationsCall = () => ['Notification/query', { filter: { isRead: false }, limit: 0, calculateTotal: true }, 'n'];
 
-/** The sidebar's Team Chat badge and the bell follow (realtime.js, notifications.js). */
+/** The sidebar's Team Chat badge and the bell follow (push.js, notifications.js). */
 function sidebar(responses) {
     rooms.value = result(responses, 'rooms').list;
     window.dispatchEvent(new CustomEvent('team-chat-unread', { detail: { unread: rooms.value.reduce((sum, other) => sum + other.unread, 0) } }));
@@ -365,11 +365,11 @@ async function send(event) {
     }
 }
 
-// A message written or pinned in a room the user sees (realtime.js): this room's, if it's open.
+// A message written or pinned in a room the user sees (push.js): this room's, if it's open.
 window.addEventListener('tallport:team-message', event => {
     const detail = event.detail || {};
-    if (data && document.querySelector('.team-room') && String(detail.mailbox_id) === mailboxId()) {
-        refresh(detail.team_message_id ? String(detail.team_message_id) : null);
+    if (data && document.querySelector('.team-room') && detail.mailboxId === mailboxId()) {
+        refresh(detail.messageId || null);
     }
 });
 

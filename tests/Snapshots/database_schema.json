@@ -3729,7 +3729,7 @@
             }
         }
     },
-    "polycast_events": {
+    "push_events": {
         "columns": {
             "id": {
                 "type": "int(10) unsigned",

@@ -4,52 +4,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Broadcaster
+    | Broadcaster
     |--------------------------------------------------------------------------
     |
-    | This option controls the default broadcaster that will be used by the
-    | framework when an event needs to be broadcast. You may set this to
-    | any of the connections defined in the "connections" array below.
-    |
-    | Supported: "pusher", "redis", "log", "null"
+    | Events that implement ShouldBroadcastNow (App\Events\Realtime*) are kept
+    | for the browsers' event sources (App\Push\Broadcaster, App\Jmap\EventSource).
+    | Tallport's browser app reads nothing else, so this isn't configurable.
     |
     */
 
-    'default' => env('BROADCAST_DRIVER', 'polycast'),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Broadcast Connections
-    |--------------------------------------------------------------------------
-    |
-    | Here you may define all of the broadcast connections that will be used
-    | to broadcast events to other systems or over websockets. Samples of
-    | each available type of connection are provided inside this array.
-    |
-    */
+    'default' => 'push',
 
     'connections' => [
 
-        'polycast' => [
-            'driver' => 'polycast',
-            // this deletes old events after 2 minutes, this can be changed to leave them in the db longer if required
-            'delete_old' => 2,
-        ],
-
-        'pusher' => [
-            'driver'  => 'pusher',
-            'key'     => env('PUSHER_APP_KEY'),
-            'secret'  => env('PUSHER_APP_SECRET'),
-            'app_id'  => env('PUSHER_APP_ID'),
-            'options' => [
-                'cluster'   => env('PUSHER_APP_CLUSTER'),
-                'encrypted' => true,
-            ],
-        ],
-
-        'redis' => [
-            'driver'     => 'redis',
-            'connection' => 'default',
+        'push' => [
+            'driver' => 'push',
         ],
 
         'log' => [

@@ -9,8 +9,8 @@ use App\User;
  * capability (its types: App\Jmap\Api::METHODS) and one account, the help desk. What a user may
  * see in it is theirs (mailboxes, "only assigned"), as in the app.
  *
- * Files are uploaded to uploadUrl (Blobs). The URLs for downloads (downloadUrl) and push
- * (eventSourceUrl) come with the steps that add them.
+ * Files are uploaded to uploadUrl (Blobs); push comes from eventSourceUrl (EventSource). Downloads
+ * (downloadUrl) come with the step that adds them.
  */
 class Session
 {
@@ -67,6 +67,7 @@ class Session
             'username'        => (string) $user->email,
             'apiUrl'          => route('jmap.api'),
             'uploadUrl'       => self::uploadUrl(),
+            'eventSourceUrl'  => self::eventSourceUrl(),
         ];
         $session['state'] = self::stateOf($session);
 
@@ -87,6 +88,14 @@ class Session
     public static function uploadUrl()
     {
         return str_replace('ACCOUNT', '{accountId}', route('jmap.upload', ['accountId' => 'ACCOUNT']));
+    }
+
+    /**
+     * Where push comes from (RFC 8620 7.3): a template with {types}, {closeafter} and {ping}.
+     */
+    public static function eventSourceUrl()
+    {
+        return route('jmap.eventsource').'?types={types}&closeafter={closeafter}&ping={ping}';
     }
 
     protected static function stateOf(array $session)

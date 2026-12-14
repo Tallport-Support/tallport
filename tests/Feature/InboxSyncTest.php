@@ -77,7 +77,27 @@ class InboxSyncTest extends FeatureTestCase
         Conversation::deleteConversationsForever([$conversation->id]);
         $this->assertContains($conversation->id, $this->logged());
 
-        $this->assertTrue(\DB::table('polycast_events')->where('event', 'App\\Events\\RealtimeInboxChanged')->exists(), 'Open tabs are told.');
+        $this->assertTrue(\DB::table('push_events')->where('event', 'App\\Events\\RealtimeInboxChanged')->exists(), 'Open tabs are told.');
+    }
+
+    /**
+     * Once a second at most each: a long-running process (a queue worker's next job) logs a
+     * conversation's change again, with its hint.
+     */
+    public function testALaterChangeInTheSameProcessIsLoggedAgain()
+    {
+        $conversation = $this->conversation('Where is my order?');
+        \DB::table('inbox_changes')->delete();
+        $conversation->star($this->agent);
+        $conversation->unstar($this->agent);
+        $this->assertSame([$conversation->id], $this->logged(), 'Once in a request.');
+
+        $this->travel(2)->seconds();
+        \DB::table('push_events')->delete();
+        \Cache::flush();
+        $conversation->changeStatus(Conversation::STATUS_CLOSED, $this->agent);
+        $this->assertSame([$conversation->id, $conversation->id], $this->logged());
+        $this->assertTrue(\DB::table('push_events')->where('event', 'App\\Events\\RealtimeInboxChanged')->exists(), 'Open tabs are told.');
     }
 
     /**
@@ -125,7 +145,7 @@ class InboxSyncTest extends FeatureTestCase
         \App\Option::$cache = [];
         $conversation = $this->conversation('Waar is mijn bestelling?');
         \App\Ai\Translations::store($conversation->threads()->where('type', \App\Thread::TYPE_CUSTOMER)->first(), 'de', 'nl', 'Wo ist meine Bestellung?');
-        \DB::table('polycast_events')->delete();
+        \DB::table('push_events')->delete();
         $this->withUnencryptedCookie('tallport_narrow', '0');
 
         // Opened, it asks the AI for its summary (this test can tell).
@@ -135,7 +155,7 @@ class InboxSyncTest extends FeatureTestCase
 
         \Queue::fake();
         ConversationRead::markUnread([$conversation->id], $this->agent);
-        \DB::table('polycast_events')->delete();
+        \DB::table('push_events')->delete();
         $writes = [];
         \DB::listen(function ($query) use (&$writes) {
             if (preg_match('/^\s*(insert|update|delete|replace)/i', $query->sql)) {
@@ -158,7 +178,7 @@ class InboxSyncTest extends FeatureTestCase
 
         \Queue::assertNothingPushed();
         $this->assertSame([], $writes, 'Nothing written.');
-        $this->assertSame(0, \DB::table('polycast_events')->count(), 'Nobody told.');
+        $this->assertSame(0, \DB::table('push_events')->count(), 'Nobody told.');
         $this->assertSame([$conversation->id], ConversationRead::unreadIds([$conversation], $this->agent), 'Still unread.');
     }
 

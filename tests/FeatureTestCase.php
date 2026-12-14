@@ -80,6 +80,9 @@ abstract class FeatureTestCase extends TestCase
         // conversation (ConversationsController::openFolder()).
         $this->withUnencryptedCookie('tallport_narrow', '1');
 
+        // Conversation IDs come again in each test: each test's changes are logged.
+        \App\Inbox\Changes::forget();
+
         \Tests\Support\StubCommand::$calls = [];
         foreach ($this->stubbed_commands as $name) {
             $this->app[\Illuminate\Contracts\Console\Kernel::class]->registerCommand(new \Tests\Support\StubCommand($name));

@@ -88,6 +88,7 @@ Route::get('/.well-known/jmap', 'JmapController@discover')->name('jmap.discover'
 Route::get('/jmap/session', 'JmapController@session')->name('jmap.session');
 Route::post('/jmap', 'JmapController@api')->name('jmap.api');
 Route::post('/jmap/upload/{accountId}', 'JmapController@upload')->middleware('throttle:100,1')->name('jmap.upload');
+Route::get('/jmap/eventsource', 'JmapController@eventSource')->name('jmap.eventsource');
 // The words it shows, as a module (no extension: web servers may serve those as files).
 Route::get('/app/labels/{locale}', 'LabelsController@show')->name('app.labels');
 

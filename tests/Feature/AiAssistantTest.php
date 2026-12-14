@@ -824,7 +824,7 @@ class AiAssistantTest extends FeatureTestCase
 
     /**
      * A translation on its way shows in the translation's card; when it's done, open pages
-     * show it without a reload (RealtimeConvNewThread, public/js/realtime.js).
+     * show it without a reload (RealtimeConvNewThread, public/js/app/push.js).
      */
     public function testTranslationOnItsWayAndThenShown()
     {

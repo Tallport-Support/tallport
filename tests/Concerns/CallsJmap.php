@@ -40,6 +40,50 @@ trait CallsJmap
         return $response[1];
     }
 
+    /**
+     * What push says to a user (App\Jmap\EventSource), one look: its events after the given one
+     * (as a browser connecting with ?since=, or Last-Event-ID in $headers), each [event, id, data].
+     */
+    protected function pushed($user, $since = 0, array $query = [], array $headers = [])
+    {
+        $lifetime = \App\Jmap\EventSource::$lifetime;
+        \App\Jmap\EventSource::$lifetime = 0;
+        try {
+            $response = $this->actingAs($user)->get(route('jmap.eventsource', $query + ['types' => '*', 'closeafter' => 'no', 'ping' => 0, 'since' => $since]), $headers)->assertOk();
+            $this->assertStringStartsWith('text/event-stream', $response->headers->get('Content-Type'));
+            $content = $response->streamedContent();
+        } finally {
+            \App\Jmap\EventSource::$lifetime = $lifetime;
+        }
+        $events = [];
+        foreach (explode("\n\n", trim($content)) as $block) {
+            $event = ['event' => null, 'id' => null, 'data' => null];
+            foreach (explode("\n", $block) as $line) {
+                [$field, $value] = array_pad(explode(': ', $line, 2), 2, '');
+                if ($field === 'event') {
+                    $event['event'] = $value;
+                } elseif ($field === 'id') {
+                    $event['id'] = (int) $value;
+                } elseif ($field === 'data') {
+                    $event['data'] = json_decode($value, true);
+                }
+            }
+            if ($event['event']) {
+                $events[] = $event;
+            }
+        }
+
+        return $events;
+    }
+
+    /**
+     * The data of the pushed events of one name.
+     */
+    protected function pushedOf(array $events, $name)
+    {
+        return array_values(array_column(array_filter($events, fn ($event) => $event['event'] === $name), 'data'));
+    }
+
     protected function failure($name, array $arguments, $user = null)
     {
         $response = $this->jmap([[$name, $arguments, 'c']], $user)['c'];

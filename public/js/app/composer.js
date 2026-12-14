@@ -23,7 +23,7 @@ import { uploadForMessage } from './uploads.js';
  *
  * The page's other scripts reach it as they reached the server's composer: the toolbar's Reply,
  * Note and Forward ("composer-open" events), saved replies and articles (fruit-editor-insert on the
- * editor, #body), realtime.js (who is writing a reply: .conv-composer .conv-reply-body,
+ * editor, #body), push.js (who is writing a reply: .conv-composer .conv-reply-body,
  * getReplyFormMode()), shortcuts.js (.form-reply).
  */
 
@@ -357,7 +357,7 @@ function fresh(context, conversation, chat) {
         attachments: [],
         aiTranslation: null,
         translation: null,
-        // The reply template or the AI agent's draft as it went in: not a reply being written until changed (realtime.js).
+        // The reply template or the AI agent's draft as it went in: not a reply being written until changed (push.js).
         templateText: null,
         templatePending: false,
         editor: 0,
@@ -534,7 +534,7 @@ function ComposerFor({ conversation, context, chat }) {
             update({ templatePending: true });
             setEditor(reply.text, reply.textMarkdown);
             addAttachments(reply.attachments || []);
-            // The template alone isn't a reply being written (realtime.js), nor a draft.
+            // The template alone isn't a reply being written (push.js), nor a draft.
             setTimeout(() => {
                 body.current = editorValue();
                 dirty.current = false;

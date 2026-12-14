@@ -93,10 +93,8 @@ class LanguagesTest extends FeatureTestCase
 
         // Not while it's written either.
         $payload = fn () => json_decode(json_encode(['conversation_id' => $conversation->id, 'language' => 'en', 'translations' => [['thread_id' => $thread->id, 'text' => 'Where is', 'html' => false]]]));
-        $this->actingAs($this->agent);
-        $this->assertSame([], RealtimeConvTranslating::processPayload($payload()));
-        $this->actingAs($other);
-        $this->assertSame('Where is', RealtimeConvTranslating::processPayload($payload())->translations[0]->content);
+        $this->assertNull(RealtimeConvTranslating::push($this->agent, $payload()));
+        $this->assertSame('Where is', RealtimeConvTranslating::push($other, $payload())[1]['translations'][0]['content']);
 
         // Asked for from the message's menu: shown.
         $this->assertTrue(Translations::canForce($thread->fresh(), $this->agent));

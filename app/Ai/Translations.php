@@ -524,7 +524,7 @@ class Translations
 
     /**
      * Translations being written are passed on to open conversations at most this often (seconds;
-     * they poll every few seconds, every second while translations come in: public/js/realtime.js).
+     * push looks for them every second: App\Jmap\EventSource).
      */
     const STREAM_INTERVAL = 0.5;
 

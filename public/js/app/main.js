@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import * as store from './store.js';
-import { current, refreshSoon, start, rowIds } from './list.js';
+import { current, start, rowIds } from './list.js';
 import { Pane } from './pane.js';
 import { Toolbar } from './toolbar.js';
 import { Inspector } from './inspector.js';
@@ -34,6 +34,7 @@ import * as workflows from './workflows.js';
 import * as appSettings from './appsettings.js';
 import * as kb from './kb.js';
 import * as inbox from './inboxpage.js';
+import * as push from './push.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
@@ -72,9 +73,7 @@ function once() {
     if (window.TallportInbox) {
         window.TallportInbox.ready.then(() => store.fromCopy());
     }
-    // New messages in a mailbox (realtime.js): the list in view anew.
-    window.addEventListener('tallport:conversations-changed', refreshSoon);
-    // A message arrived, a translation or summary ready, or events were missed (realtime.js): the
+    // A message arrived, a translation or summary ready, or events were missed (push.js): the
     // open conversation's messages anew.
     window.addEventListener('tallport:conversation-thread-created', () => {
         if (current.value) {
@@ -134,12 +133,6 @@ function mountPart(selector, component, start = true) {
     parts.set(selector, host);
 }
 
-/** The page's other scripts (realtime.js) reach the app here. */
-window.TallportApp = {
-    /** Conversations fetched anew (changed elsewhere). */
-    refresh: ids => store.refresh(ids.map(String)),
-};
-
 function mountAll() {
     sidebar.mount();
     mountPane();
@@ -182,5 +175,6 @@ router.listen();
 mountAll();
 router.start();
 composer.showSentBefore();
+push.start();
 // A page drawn in place of another: the parts of the one before go.
 document.addEventListener('tallport:routed', mountAll);

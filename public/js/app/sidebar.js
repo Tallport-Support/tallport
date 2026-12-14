@@ -15,7 +15,7 @@ import { Notifications } from './notifications.js';
  * as the server decides them (BrowserApp::sidebarData(), with what modules add), and how many are
  * unread; at its foot the notifications and the account menu, in Settings too. The counts follow
  * the local inbox's syncs (tallport:sidebar-counts, inbox.js), Team Chat's its messages
- * (team-chat-unread: realtime.js, teamchat.js), the row of the page shown the router (sidebarRow).
+ * (team-chat-unread: push.js, teamchat.js), the row of the page shown the router (sidebarRow).
  * Kept while pages are drawn in place; its scroll kept when another page loads.
  */
 
@@ -269,7 +269,7 @@ function retitle() {
     }
 }
 
-/** Team Chat's unread messages anew (after missed events, realtime.js). */
+/** Team Chat's unread messages anew (after missed events, push.js). */
 async function catchUp() {
     if (teamUnread.value === null) {
         return;
@@ -322,8 +322,6 @@ export function mount() {
             nav.textContent = '';
             render(html`<${Sidebar} />`, nav);
             host = nav;
-            // Realtime subscribes to its mailboxes (realtime.js).
-            document.dispatchEvent(new CustomEvent('tallport:sidebar-drawn'));
         }
     } else if (nav && nav !== host) {
         data.value = null;

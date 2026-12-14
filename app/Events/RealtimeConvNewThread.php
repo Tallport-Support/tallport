@@ -88,38 +88,24 @@ class RealtimeConvNewThread implements ShouldBroadcastNow
         event(new \App\Events\RealtimeConvNewThread($notification_data));
     }
 
-    public static function processPayload($payload)
+    /**
+     * For users who see the conversation (App\Jmap\EventSource): its new message, which the
+     * browser asks the API for (public/js/app/messages.js), if it has the conversation open.
+     */
+    public static function push(\App\User $user, $payload)
     {
-        $user = auth()->user();
-
-        if (!$user) {
-            return [];
-        }
-
-        $thread = Thread::find($payload->thread_id);
-
-        // Check if user can listen to this event.
         // https://github.com/freescout-help-desk/freescout/security/advisories/GHSA-w668-wq26-6c94
-        if (!$thread) {
-            return [];
+        $thread = Thread::find($payload->thread_id ?? 0);
+        $conversation = $thread ? $thread->conversation : null;
+        if (!$conversation || !$user->can('view', $conversation)) {
+            return null;
         }
 
-        $conversation = $thread->conversation;
-
-        if (!$conversation) {
-            return [];
-        }
-
-        if (!$user->can('view', $conversation)) {
-            return [];
-        }
-
-        // The message itself the browser asks the API for (public/js/app/messages.js).
-        $payload->conversation_user_id = $conversation->user_id;
-        $payload->conversation_status = $conversation->status;
-        $payload->conversation_status_class = Conversation::$status_classes[$conversation->status];
-        $payload->conversation_status_icon = Conversation::$status_icons[$conversation->status];
-
-        return $payload;
+        return ['message', [
+            'conversationId' => (string) $conversation->id,
+            'messageId'      => (string) $thread->id,
+            'sendFailed'     => !empty($payload->send_failed),
+            'aiUpdated'      => !empty($payload->ai_updated),
+        ],];
     }
 }

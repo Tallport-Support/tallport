@@ -93,4 +93,24 @@ class RealtimeBroadcastNotificationCreated implements ShouldBroadcastNow
 
         return $class.'.'.$this->notifiable->getKey();
     }
+
+    /**
+     * For the user notified alone (App\Jmap\EventSource): the menu's notifications have a new one
+     * (web), and the browser's notification (browser: text and url), as they want them.
+     */
+    public static function push(\App\User $user, $payload, array $channels)
+    {
+        if (!in_array('private-App.User.'.$user->id, $channels, true)) {
+            return null;
+        }
+        $data = \App\Notifications\BroadcastNotification::fetchPayloadData($payload);
+        if (!$data) {
+            return null;
+        }
+
+        return ['notification', [
+            'web'     => !empty($data['web']),
+            'browser' => !empty($data['browser']['text']) ? ['text' => $data['browser']['text'], 'url' => $data['browser']['url'] ?? null] : null,
+        ],];
+    }
 }

@@ -10,7 +10,7 @@
  * - Encrypted: each conversation with the session's key (AES-GCM, not extractable); only IDs,
  *   dates and folder IDs stay readable, for the indexes. A new session can't read an old copy,
  *   which is wiped and synced anew; logging out deletes it.
- * - One tab syncs (Web Locks); the server's hint on the realtime channel (or a minute) says when.
+ * - One tab syncs (Web Locks); the server's push (js/app/push.js, or a minute) says when.
  * - The sidebar's counts come from its syncs, in every tab (sidebar()); a browser that can't keep
  *   the copy fetches the folders and mailboxes alone for them.
  */
@@ -606,7 +606,7 @@
             started();
             return;
         }
-        // The server's hint (realtime.js).
+        // The server's push (js/app/push.js).
         window.addEventListener('tallport:inbox-changed', changed);
         if (!canKeep()) {
             started();

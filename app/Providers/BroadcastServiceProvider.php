@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\ServiceProvider;
 
 class BroadcastServiceProvider extends ServiceProvider
@@ -14,14 +13,9 @@ class BroadcastServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        // This has to be done here to avoid "Driver [polycast] is not supported" error
-        $this->app[\Illuminate\Broadcasting\BroadcastManager::class]->extend('polycast', function ($app, array $config) {
-            return new \App\Broadcasting\Broadcasters\PolycastBroadcaster();
+        // Events kept for the browsers' event sources (App\Jmap\EventSource).
+        $this->app[\Illuminate\Broadcasting\BroadcastManager::class]->extend('push', function ($app, array $config) {
+            return new \App\Push\Broadcaster();
         });
-
-        // This is not needed as we define routes in PolyastServiceProvider
-        //Broadcast::routes();
-
-        require base_path('routes/channels.php');
     }
 }

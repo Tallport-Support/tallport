@@ -1038,6 +1038,21 @@
         "methods": [
             "GET"
         ],
+        "uri": "jmap/eventsource",
+        "name": "jmap.eventsource",
+        "action": "JmapController@eventSource",
+        "middleware": [
+            "web",
+            "auth"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "jmap/session",
         "name": "jmap.session",
         "action": "JmapController@session",
@@ -2157,34 +2172,6 @@
         "middleware": [
             "web",
             "guest"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "polycast/connect",
-        "name": null,
-        "action": "Closure",
-        "middleware": [
-            "web"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "polycast/receive",
-        "name": null,
-        "action": "Closure",
-        "middleware": [
-            "web"
         ],
         "where": {
             "id": "[0-9]+"

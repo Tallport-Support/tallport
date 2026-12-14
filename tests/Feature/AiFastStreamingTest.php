@@ -520,30 +520,27 @@ class AiFastStreamingTest extends FeatureTestCase
         $this->useModel('openai', 'gpt-5-mini');
         $this->freezeTime();
         ThreadTranslator::fake([['translation' => '<p>Hello,</p><p>where is <b>my order</b>?</p>', 'same_language' => false, 'detected_language' => 'nl']]);
-        \DB::table('polycast_events')->delete();
+        \DB::table('push_events')->delete();
 
         $conversation = $this->receiveCustomerEmail();
         $thread = $conversation->threads()->first();
 
-        $writing = \DB::table('polycast_events')->where('event', RealtimeConvTranslating::class)->get();
+        $writing = \DB::table('push_events')->where('event', RealtimeConvTranslating::class)->get();
         $this->assertCount(1, $writing);
         $payload = json_decode($writing[0]->payload);
         $this->assertSame([$thread->id], array_column((array) $payload->translations, 'thread_id'));
         $this->assertSame('<p>Hello,</p><p>where', $payload->translations[0]->text);
-        $this->assertSame(1, \DB::table('polycast_events')->where('event', \App\Events\RealtimeConvNewThread::class)->where('payload', 'like', '%ai_updated%')->count());
+        $this->assertSame(1, \DB::table('push_events')->where('event', \App\Events\RealtimeConvNewThread::class)->where('payload', 'like', '%ai_updated%')->count());
 
         // What the browser gets: made safe, a tag being written left out.
-        $this->actingAs($this->agent);
         $payload->translations[0]->text = '<p>Hello <script>alert(1)</script><b';
-        $shown = RealtimeConvTranslating::processPayload(json_decode(json_encode($payload)));
-        $this->assertSame('<div class="ai-translation-html"><p>Hello </div>', $shown->translations[0]->content);
-        $this->assertFalse(property_exists($shown->translations[0], 'text'));
+        [$event, $shown] = RealtimeConvTranslating::push($this->agent, json_decode(json_encode($payload)));
+        $this->assertSame('translating', $event);
+        $this->assertSame([['messageId' => (string) $thread->id, 'content' => '<div class="ai-translation-html"><p>Hello </div>']], $shown['translations']);
 
-        $this->actingAs($this->createUser());
-        $this->assertSame([], RealtimeConvTranslating::processPayload(json_decode(json_encode($payload))));
-        $this->actingAs($this->agent);
+        $this->assertNull(RealtimeConvTranslating::push($this->createUser(), json_decode(json_encode($payload))));
         $payload->language = 'de';
-        $this->assertSame([], RealtimeConvTranslating::processPayload(json_decode(json_encode($payload))));
+        $this->assertNull(RealtimeConvTranslating::push($this->agent, json_decode(json_encode($payload))));
     }
 
     /**
@@ -560,13 +557,13 @@ class AiFastStreamingTest extends FeatureTestCase
         $conversation->save();
         $threads = collect(['Hallo?', 'Is daar iemand?'])->map(fn ($text) => \App\Thread::create($conversation, \App\Thread::TYPE_CUSTOMER, $text, ['customer_id' => $conversation->customer_id, 'source_via' => \App\Thread::PERSON_CUSTOMER, 'source_type' => \App\Thread::SOURCE_TYPE_WEB]));
         $this->freezeTime();
-        \DB::table('polycast_events')->delete();
+        \DB::table('push_events')->delete();
         ChatTranslator::fake([['messages' => [['id' => $threads[0]->id, 'translation' => 'Hello?', 'same_language' => false], ['id' => $threads[1]->id, 'translation' => 'Is anyone there?', 'same_language' => false]], 'detected_language' => 'nl']]);
 
         (new \App\Jobs\AiTranslateChat($conversation->id, 'en'))->handle();
 
         $this->assertSame(['Hello?', 'Is anyone there?'], $threads->map(fn ($thread) => Translations::get($thread->fresh(), 'en'))->all());
-        $writing = \DB::table('polycast_events')->where('event', RealtimeConvTranslating::class)->get();
+        $writing = \DB::table('push_events')->where('event', RealtimeConvTranslating::class)->get();
         $this->assertCount(1, $writing);
         // As far as they were written (the fake writes word by word: the first piece goes up to "Is").
         $this->assertSame([

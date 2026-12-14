@@ -162,7 +162,7 @@ class ReplySendingTest extends FeatureTestCase
 
         $this->runQueue();
 
-        // The conversation's open pages show the reply as not sent (public/js/realtime.js).
+        // The conversation's open pages show the reply as not sent (public/js/app/push.js).
         $this->assertContains($reply->id, array_column(array_filter($broadcast, fn ($data) => !empty($data['send_failed'])), 'thread_id'));
     }
 

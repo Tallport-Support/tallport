@@ -7,7 +7,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
 /**
  * Customers' messages being translated (App\Ai\Translations, App\Ai\ChatTranslation): the
- * translations so far, shown in the open conversation as they're written (public/js/realtime.js).
+ * translations so far, shown in the open conversation as they're written (App\Jmap\EventSource, public/js/app/push.js).
  * RealtimeConvNewThread's ai_updated follows when they're done.
  */
 class RealtimeConvTranslating implements ShouldBroadcastNow
@@ -54,37 +54,37 @@ class RealtimeConvTranslating implements ShouldBroadcastNow
     }
 
     /**
-     * For users who can see the conversation and read it in that language: the translations made
-     * safe to show, as the message's translation is (App\Jmap\Types\Messages::translation()).
+     * For users who can see the conversation and read it in that language (App\Jmap\EventSource):
+     * the translations made safe to show, as the message's translation is
+     * (App\Jmap\Types\Messages::translation()).
      */
-    public static function processPayload($payload)
+    public static function push(\App\User $user, $payload)
     {
-        $user = auth()->user();
         $conversation = Conversation::find($payload->conversation_id ?? null);
-        if (!$user || !$conversation || !$user->can('view', $conversation)
+        if (!$conversation || !$user->can('view', $conversation)
             || \App\Ai\Settings::language($conversation->mailbox, $user) !== ($payload->language ?? null)
         ) {
-            return [];
+            return null;
         }
         // Not for messages the user reads as written (App\Ai\Translations::forThread()).
-        $threads = \App\Thread::whereIn('id', array_map(fn ($translation) => (int) ($translation->thread_id ?? 0), (array) ($payload->translations ?? [])))->get()->keyBy('id');
-        $payload->translations = array_values(array_filter((array) ($payload->translations ?? []), function ($translation) use ($threads, $user, $payload) {
+        $translations = (array) ($payload->translations ?? []);
+        $threads = \App\Thread::whereIn('id', array_map(fn ($translation) => (int) ($translation->thread_id ?? 0), $translations))->get()->keyBy('id');
+        $list = [];
+        foreach ($translations as $translation) {
             $thread = $threads[(int) ($translation->thread_id ?? 0)] ?? null;
-
-            return $thread && !\App\Ai\Translations::readAsWritten($thread, $user, $payload->language);
-        }));
-        if (!$payload->translations) {
-            return [];
-        }
-        foreach ($payload->translations as $translation) {
+            if (!$thread || \App\Ai\Translations::readAsWritten($thread, $user, $payload->language)) {
+                continue;
+            }
             $text = (string) ($translation->text ?? '');
-            // A tag still being written is left out.
-            $translation->content = !empty($translation->html)
-                ? '<div class="ai-translation-html">'.safe_raw_html(preg_replace('/<[^>]*$/', '', $text)).'</div>'
-                : nl2br(e($text));
-            unset($translation->text, $translation->html);
+            $list[] = [
+                'messageId' => (string) $thread->id,
+                // A tag still being written is left out.
+                'content'   => !empty($translation->html)
+                    ? '<div class="ai-translation-html">'.safe_raw_html(preg_replace('/<[^>]*$/', '', $text)).'</div>'
+                    : nl2br(e($text)),
+            ];
         }
 
-        return $payload;
+        return $list ? ['translating', ['conversationId' => (string) $conversation->id, 'at' => $payload->at ?? null, 'translations' => $list]] : null;
     }
 }

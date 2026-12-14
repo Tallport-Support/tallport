@@ -87,6 +87,8 @@ class BrowserApp
             'hour12'    => $user->time_format == User::TIME_FORMAT_12,
             // The session's state now: when an answer's differs (an update), the app loads anew.
             'api'       => ['url' => route('jmap.api'), 'upload' => Session::uploadUrl(), 'account' => Session::ACCOUNT_ID, 'using' => [Session::CORE, Session::TALLPORT], 'session' => Session::state($user)],
+            // Push (js/app/push.js): its address, and the events since the page was made.
+            'push'      => ['url' => str_replace(['{types}', '{closeafter}', '{ping}'], ['*', 'no', '15'], Session::eventSourceUrl()), 'since' => \App\Push\Broadcaster::latest()],
             'app_name'  => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
             // A conversation's address to share: its ID in place of 0.
             'share_url' => route('conversations.view', ['id' => 0]),
@@ -349,7 +351,8 @@ class BrowserApp
         'team_title' => ':mailbox Team', 'team_chat' => 'Team Chat', 'back_to_team_chat' => 'Back to Team Chat', 'details' => 'Details', 'back' => 'Back', 'switch_team_chat' => 'Switch Team Chat',
         'room_unread' => ':mailbox, :count unread', 'search_loaded' => 'Search loaded messages', 'show_chat_details' => 'Show Chat Details',
         'team_history' => ':mailbox Team Chat', 'load_older' => 'Load older messages', 'load_newer' => 'Load newer messages',
-        'new_messages' => 'New Messages', 'new' => 'New', 'message_from' => 'Message from :name', 'message_from_pinned' => 'Message from :name, pinned',
+        'new_messages' => 'New Messages', 'new' => 'New', 'new_message' => 'New message',
+        'lost_connection' => 'Lost internet connection', 'connection_restored' => 'Connection restored', 'message_from' => 'Message from :name', 'message_from_pinned' => 'Message from :name, pinned',
         'pin_message' => 'Pin Message', 'room_empty_title' => 'A Room for the Team', 'room_empty' => 'Everyone who works in :mailbox can read and write here.',
         'no_loaded_matches' => 'No matches in loaded messages', 'files_to_send' => 'Attachments to Send', 'remove_name' => 'Remove :name',
         'message_team' => 'Message the :mailbox Team', 'attach_files' => 'Attach Files',

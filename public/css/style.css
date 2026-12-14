@@ -2216,7 +2216,7 @@ h1.settings-toolbar__title {
 .conv-list .conv-badge {
     display: inline-block;
 }
-/* Who else has a conversation open (public/js/app/list.js, pane.js; public/js/realtime.js):
+/* Who else has a conversation open (public/js/app/list.js, pane.js; public/js/app/push.js):
    quiet, as it's no problem; in the accent while someone writes a reply (types in its composer). */
 .conv-presence {
     display: inline-flex;

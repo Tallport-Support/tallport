@@ -282,15 +282,13 @@ class TeamChatTest extends FeatureTestCase
     public function testRealtimeCarriesEachUsersUnreadCount()
     {
         $message = TeamMessage::create(['mailbox_id' => $this->mailbox->id, 'user_id' => $this->ann->id, 'body' => 'Hello']);
-        $this->actingAs($this->bob);
         // The unread messages of all the user's rooms.
         $billing = $this->createMailbox([$this->ann, $this->bob], ['name' => 'Billing']);
         TeamMessage::create(['mailbox_id' => $billing->id, 'user_id' => $this->ann->id, 'body' => 'Invoice?']);
-        $payload = RealtimeTeamMessage::processPayload((object) ['mailbox_id' => $this->mailbox->id, 'team_message_id' => $message->id]);
-        $this->assertSame(2, $payload->unread);
+        $pushed = RealtimeTeamMessage::push($this->bob, (object) ['mailbox_id' => $this->mailbox->id, 'team_message_id' => $message->id, 'user_id' => $this->ann->id]);
+        $this->assertSame(['teamMessage', ['mailboxId' => (string) $this->mailbox->id, 'messageId' => (string) $message->id, 'userId' => (string) $this->ann->id, 'unread' => 2]], $pushed);
 
-        $this->actingAs($this->createUser());
-        $this->assertSame([], RealtimeTeamMessage::processPayload((object) ['mailbox_id' => $this->mailbox->id]));
+        $this->assertNull(RealtimeTeamMessage::push($this->createUser(), (object) ['mailbox_id' => $this->mailbox->id]));
     }
 
     public function testFilesAreSentAndGoWithTheMailbox()

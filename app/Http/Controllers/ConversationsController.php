@@ -70,7 +70,7 @@ class ConversationsController extends Controller
             $template = 'conversations/create';
         }
 
-        // Other users see who is viewing (polycast conview), modules that it's opened.
+        // Other users see who is viewing (push), modules that it's opened.
         \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
         // The customer's photo looked up online, when there's none (any more).
         \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
@@ -251,9 +251,8 @@ class ConversationsController extends Controller
             }
         }
 
-        // Notify other users that current user is viewing conversation.
-        // Eventually notification data will be saved in polycast_events table and processes
-        // in JS in users browsers.
+        // Notify other users that current user is viewing conversation: by push
+        // (App\Events\RealtimeConvView, App\Jmap\EventSource).
 
         // $notification = new \App\Notifications\UserViewingConversationNotification(
         //     $conversation, $user, false

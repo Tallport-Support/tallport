@@ -224,7 +224,7 @@ export function patch(changes) {
     };
 }
 
-/** A translation on its way (realtime.js): the HTML so far, when it's newer than what's shown. */
+/** A translation on its way (push.js): the HTML so far, when it's newer than what's shown. */
 const translatingAt = {};
 export function translationProgress({ messageId, content, at }) {
     const id = String(messageId);

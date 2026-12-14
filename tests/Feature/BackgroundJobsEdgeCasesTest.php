@@ -94,7 +94,7 @@ class BackgroundJobsEdgeCasesTest extends FeatureTestCase
 
         Http::assertNothingSent();
         \Log::shouldNotHaveReceived('error');
-        $this->assertSame(0, \DB::table('polycast_events')->count());
+        $this->assertSame(0, \DB::table('push_events')->count());
     }
 
     public function testAlertWithoutTitleIsCalledAlert()

@@ -3,7 +3,7 @@
 namespace App\Ai;
 
 /**
- * How often an answer being written is passed on (to the browser or the realtime channel):
+ * How often an answer being written is passed on (to the browser, directly or by push):
  * at most once per interval, so that a stream of small pieces doesn't flood it.
  */
 class StreamThrottle

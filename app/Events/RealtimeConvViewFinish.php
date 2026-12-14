@@ -61,21 +61,23 @@ class RealtimeConvViewFinish implements ShouldBroadcastNow
         return 'conv';
     }
 
-    // Check access.
-    // $notification_data = [
-    //     'conversation_id' => $conversation_id,
-    //     'user_id'         => $user_id,
-    // ];
-    public static function processPayload($payload)
+    /**
+     * For other users who see the conversation (App\Jmap\EventSource): who stopped viewing it.
+     */
+    public static function push(\App\User $user, $payload)
     {
-        $user = auth()->user();
-        $conversation = Conversation::find($payload->conversation_id);
-
-        // Check if user can listen to this event.
-        if (!$user || !$conversation || !$user->can('view', $conversation)) {
-            return [];
+        if ((int) ($payload->user_id ?? 0) === (int) $user->id) {
+            return null;
+        }
+        $conversation = Conversation::find($payload->conversation_id ?? 0);
+        if (!$conversation || !$user->can('view', $conversation)) {
+            return null;
         }
 
-        return $payload;
+        return ['presence', [
+            'conversationId' => (string) $conversation->id,
+            'userId'         => (string) $payload->user_id,
+            'finished'       => true,
+        ],];
     }
 }

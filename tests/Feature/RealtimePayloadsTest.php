@@ -8,9 +8,9 @@ use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
 
 /**
- * What open pages hear through /polycast/receive: new threads in a
- * conversation and a mailbox, who else is viewing, and notifications, each
- * only for users who may see them.
+ * What open browsers hear by push (App\Jmap\EventSource): conversations changed, new messages in
+ * a conversation, who else is viewing or replying, and notifications, each only for users who may
+ * see them; and what a browser says it is viewing (Presence/report).
  */
 class RealtimePayloadsTest extends FeatureTestCase
 {
@@ -42,60 +42,38 @@ class RealtimePayloadsTest extends FeatureTestCase
     }
 
     /**
-     * Poll as the browser does: the events of the given channels since a
-     * minute ago.
+     * JMAP's push: where it is, in the session.
      */
-    protected function poll($user, array $channels, array $data = [])
+    public function testTheSessionSaysWherePushIs()
     {
         \Session::start();
-        $response = $this->actingAs($user)->post('/polycast/receive', [
-            '_token'   => csrf_token(),
-            'channels' => $channels,
-            'time'     => now()->subMinute()->toDateTimeString(),
-            'data'     => $data,
-        ]);
-        $response->assertOk();
+        $session = $this->actingAs($this->agent)->get(route('jmap.session'))->assertOk()->json();
+        $this->assertSame(route('jmap.eventsource').'?types={types}&closeafter={closeafter}&ping={ping}', $session['eventSourceUrl']);
+        $this->get(route('jmap.eventsource'), ['Accept' => 'text/event-stream'])->assertOk();
 
-        return $response->json('payloads');
-    }
-
-    protected function payloadsOf(array $payloads, $event)
-    {
-        return array_values(array_filter($payloads, function ($item) use ($event) {
-            return $item['event'] == $event;
-        }));
+        \Auth::logout();
+        $this->get(route('jmap.eventsource'))->assertRedirect();
     }
 
     public function testNewThreadInAConversation()
     {
         $conversation = $this->receiveCustomerEmail();
         $thread = $conversation->threads()->first();
-        $event = 'App\Events\RealtimeConvNewThread';
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['conv.'.$conversation->id => [$event]]), $event);
+        $messages = $this->pushedOf($this->pushed($this->agent), 'message');
+        $this->assertSame([[
+            'conversationId' => (string) $conversation->id,
+            'messageId'      => (string) $thread->id,
+            'sendFailed'     => false,
+            'aiUpdated'      => false,
+        ],], $messages, 'The message itself the browser asks the API for.');
 
-        $this->assertCount(1, $payloads);
-        $payload = $payloads[0]['payload'];
-        $this->assertSame($thread->id, $payload['thread_id']);
-        $this->assertSame($this->mailbox->id, $payload['mailbox_id']);
-        // The message itself the browser asks the API for.
-        $this->assertArrayNotHasKey('thread_html', $payload);
-        $this->assertEquals(Conversation::STATUS_ACTIVE, $payload['conversation_status']);
-        $this->assertSame(Conversation::$status_classes[Conversation::STATUS_ACTIVE], $payload['conversation_status_class']);
-        $this->assertSame(Conversation::$status_icons[Conversation::STATUS_ACTIVE], $payload['conversation_status_icon']);
-
-        $payloads = $this->payloadsOf($this->poll($this->outsider, ['conv.'.$conversation->id => [$event]]), $event);
-        $this->assertSame([], $payloads[0]['payload'], 'Users who can\'t see the conversation get nothing.');
+        $this->assertSame([], $this->pushedOf($this->pushed($this->outsider), 'message'), 'Users who can\'t see the conversation get nothing.');
     }
 
     public function testNewThreadPayloadForAThreadThatIsGone()
     {
-        $this->actingAs($this->agent);
-
-        $this->assertSame([], \App\Events\RealtimeConvNewThread::processPayload((object) ['thread_id' => 999999]));
-        $this->auth = null;
-        \Auth::logout();
-        $this->assertSame([], \App\Events\RealtimeConvNewThread::processPayload((object) ['thread_id' => 1]));
+        $this->assertNull(\App\Events\RealtimeConvNewThread::push($this->agent, (object) ['thread_id' => 999999]));
     }
 
     public function testDraftsAreNotBroadcast()
@@ -103,32 +81,49 @@ class RealtimePayloadsTest extends FeatureTestCase
         $conversation = $this->receiveCustomerEmail();
         $thread = $conversation->threads()->first();
         $thread->state = Thread::STATE_DRAFT;
-        \DB::table('polycast_events')->delete();
+        \DB::table('push_events')->delete();
 
         \App\Events\RealtimeConvNewThread::dispatchSelf($thread);
 
-        $this->assertSame(0, \DB::table('polycast_events')->count());
+        $this->assertSame(0, \DB::table('push_events')->count());
     }
 
     /**
-     * The mailbox's list refreshes for those who may see it; the sidebar's counts come from the
-     * local inbox's sync (Folder/get), not with every new message.
+     * The conversations a user sees changed: a StateChange with their new state (the browser syncs,
+     * Conversation/changes). On connecting, the state now.
      */
-    public function testNewThreadInAMailboxReachesThoseWhoSeeIt()
+    public function testChangesReachThoseWhoSeeTheMailbox()
     {
         $this->receiveCustomerEmail();
-        $event = 'App\Events\RealtimeMailboxNewThread';
+        $state = $this->result('Conversation/get', ['ids' => []], $this->agent)['state'];
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['mailbox.'.$this->mailbox->id => [$event]]), $event);
+        $changes = $this->pushedOf($this->pushed($this->agent, 0, ['closeafter' => 'state']), 'state');
+        $this->assertSame([['@type' => 'StateChange', 'changed' => ['helpdesk' => ['Conversation' => $state]]]], $changes);
+        $this->assertSame([], $this->pushedOf($this->pushed($this->outsider, 0, ['closeafter' => 'state']), 'state'));
 
-        $this->assertNotEmpty($payloads);
-        $payload = $payloads[0]['payload'];
-        $this->assertSame($this->mailbox->id, $payload['mailbox_id']);
-        $this->assertArrayNotHasKey('sidebar_counts', $payload);
-        $this->assertArrayNotHasKey('folders_html', $payload);
+        // Connecting: the state now, first.
+        $events = $this->pushed($this->agent);
+        $this->assertSame('state', $events[0]['event']);
+        $this->assertSame($state, $events[0]['data']['changed']['helpdesk']['Conversation']);
+        $this->assertSame([], $this->pushedOf($this->pushed($this->agent, 0, ['types' => 'Notification']), 'state'), 'Only the types asked for.');
+    }
 
-        $payloads = $this->payloadsOf($this->poll($this->outsider, ['mailbox.'.$this->mailbox->id => [$event]]), $event);
-        $this->assertSame([], $payloads[0]['payload']);
+    /**
+     * A browser that connects again misses nothing after the last event it heard (Last-Event-ID,
+     * else ?since=) and hears nothing twice.
+     */
+    public function testPushResumesAfterTheLastEventHeard()
+    {
+        $first = $this->receiveCustomerEmail(['subject' => 'First']);
+        $heard = collect($this->pushed($this->agent))->where('event', 'message')->last()['id'];
+        $second = $this->receiveCustomerEmail(['subject' => 'Second', 'message_id' => 'second@customer.example.org']);
+
+        $ids = fn ($events) => array_column($this->pushedOf($events, 'message'), 'conversationId');
+        $this->assertSame([(string) $second->id], $ids($this->pushed($this->agent, $heard)));
+        $this->assertSame([(string) $second->id], $ids($this->pushed($this->agent, 0, [], ['Last-Event-ID' => (string) $heard])));
+        $this->assertSame([(string) $first->id, (string) $second->id], $ids($this->pushed($this->agent, 0)));
+        // A cursor ahead of what's kept waits for what comes next.
+        $this->assertSame([], $ids($this->pushed($this->agent, 999999)));
     }
 
     public function testOthersSeeWhoIsViewingAndReplying()
@@ -136,55 +131,71 @@ class RealtimePayloadsTest extends FeatureTestCase
         $conversation = $this->receiveCustomerEmail();
         $colleague = $this->createUser(['first_name' => 'Cole', 'last_name' => 'League']);
         $this->mailbox->users()->attach($colleague->id);
-        $event = 'App\Events\RealtimeConvView';
 
-        // The colleague's page reports they started replying.
-        $this->poll($colleague, ['conv' => [$event]], ['conversation_id' => $conversation->id, 'replying' => 0]);
-        $this->poll($colleague, ['conv' => [$event]], ['conversation_id' => $conversation->id, 'replying' => 1]);
+        // The colleague's tab reports viewing, then replying.
+        $report = fn ($replying) => $this->result('Presence/report', ['conversationId' => (string) $conversation->id, 'isReplying' => $replying], $colleague);
+        $this->assertSame(['conversationId' => (string) $conversation->id], $report(false));
+        $report(true);
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['conv' => [$event]]), $event);
-        $replying = array_values(array_filter($payloads, function ($item) {
-            return !empty($item['payload']['replying']);
-        }));
-        $this->assertCount(1, $replying);
-        $this->assertSame($conversation->id, $replying[0]['payload']['conversation_id']);
-        $this->assertSame($colleague->id, $replying[0]['payload']['user_id']);
-        $this->assertSame('Cole League', $replying[0]['payload']['user_name']);
-        $this->assertSame('Cole', $replying[0]['payload']['user_first_name']);
+        $presence = $this->pushedOf($this->pushed($this->agent), 'presence');
+        $this->assertSame([[
+            'conversationId' => (string) $conversation->id,
+            'userId'         => (string) $colleague->id,
+            'firstName'      => 'Cole',
+            'replying'       => true,
+            'finished'       => false,
+        ],], $presence);
         $this->assertSame([$colleague->id], array_keys(\Cache::get('conv_view')[$conversation->id]));
 
-        $payloads = $this->payloadsOf($this->poll($this->outsider, ['conv' => [$event]]), $event);
-        $this->assertSame([[]], array_values(array_unique(array_column($payloads, 'payload'), SORT_REGULAR)));
+        $this->assertSame([], $this->pushedOf($this->pushed($this->outsider), 'presence'));
+        $this->assertSame([], $this->pushedOf($this->pushed($colleague), 'presence'), 'Not one\'s own.');
+
+        // Stopped replying: said at once.
+        $report(false);
+        $this->assertFalse(collect($this->pushedOf($this->pushed($this->agent), 'presence'))->last()['replying']);
     }
 
     /**
-     * Writing a reply from their first poll (the page said viewing): others hear at once.
+     * Writing a reply from the first report (the page said viewing): others hear at once.
      */
-    public function testOthersSeeReplyingFromTheFirstPoll()
+    public function testOthersSeeReplyingFromTheFirstReport()
     {
         $conversation = $this->receiveCustomerEmail();
         $colleague = $this->createUser(['first_name' => 'Cole', 'last_name' => 'League']);
         $this->mailbox->users()->attach($colleague->id);
-        $event = 'App\Events\RealtimeConvView';
 
-        $this->poll($colleague, ['conv' => [$event]], ['conversation_id' => $conversation->id, 'replying' => 1]);
+        $this->result('Presence/report', ['conversationId' => (string) $conversation->id, 'isReplying' => true], $colleague);
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['conv' => [$event]]), $event);
-        $this->assertSame([[$conversation->id, $colleague->id, 1]], array_map(fn ($item) => [$item['payload']['conversation_id'], $item['payload']['user_id'], $item['payload']['replying']], $payloads));
+        $presence = $this->pushedOf($this->pushed($this->agent), 'presence');
+        $this->assertSame([[(string) $conversation->id, (string) $colleague->id, true]], array_map(fn ($item) => [$item['conversationId'], $item['userId'], $item['replying']], $presence));
+    }
+
+    /**
+     * Only a conversation the user sees; regaining the focus tells modules.
+     */
+    public function testPresenceReport()
+    {
+        $conversation = $this->receiveCustomerEmail();
+        $this->assertSame('notFound', $this->failure('Presence/report', ['conversationId' => (string) $conversation->id], $this->outsider));
+        $this->assertSame('invalidArguments', $this->failure('Presence/report', ['conversationId' => (string) $conversation->id, 'isReplying' => 'yes'], $this->agent));
+
+        $focused = [];
+        \Eventy::addAction('conversation.view.focus', function ($conversation) use (&$focused) {
+            $focused[] = $conversation->id;
+        });
+        $this->result('Presence/report', ['conversationId' => (string) $conversation->id, 'focusRegained' => true], $this->agent);
+        $this->assertSame([$conversation->id], $focused);
+        $this->assertSame(0, \Cache::get('conv_view_'.$this->agent->id.'_'.$conversation->id)['r']);
     }
 
     public function testOthersSeeWhenSomeoneStopsViewing()
     {
         $conversation = $this->receiveCustomerEmail();
-        $event = 'App\Events\RealtimeConvViewFinish';
-        event(new \App\Events\RealtimeConvViewFinish(['conversation_id' => $conversation->id, 'user_id' => $this->agent->id]));
+        $colleague = $this->createUser(['first_name' => 'Cole', 'last_name' => 'League']);
+        event(new \App\Events\RealtimeConvViewFinish(['conversation_id' => $conversation->id, 'user_id' => $colleague->id]));
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['conv' => [$event]]), $event);
-        $this->assertSame($conversation->id, $payloads[0]['payload']['conversation_id']);
-        $this->assertSame($this->agent->id, $payloads[0]['payload']['user_id']);
-
-        $payloads = $this->payloadsOf($this->poll($this->outsider, ['conv' => [$event]]), $event);
-        $this->assertSame([], $payloads[0]['payload']);
+        $this->assertSame([['conversationId' => (string) $conversation->id, 'userId' => (string) $colleague->id, 'finished' => true]], $this->pushedOf($this->pushed($this->agent), 'presence'));
+        $this->assertSame([], $this->pushedOf($this->pushed($this->outsider), 'presence'));
     }
 
     /**
@@ -197,26 +208,21 @@ class RealtimePayloadsTest extends FeatureTestCase
         $conversation->user_id = $this->agent->id;
         $conversation->save();
         $this->receiveCustomerEmail(['message_id' => 'second@customer.example.org', 'in_reply_to' => 'first@customer.example.org', 'body' => 'Any news on the parcel?']);
-        $event = 'App\Events\RealtimeBroadcastNotificationCreated';
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['private-App.User.'.$this->agent->id => [$event]]), $event);
-
-        return [$conversation, $payloads];
+        return [$conversation, $this->pushedOf($this->pushed($this->agent), 'notification')];
     }
 
     public function testNotificationOfACustomerReply()
     {
-        [$conversation, $payloads] = $this->notifiedReply();
+        [$conversation, $notifications] = $this->notifiedReply();
 
-        $this->assertCount(1, $payloads);
+        $this->assertCount(1, $notifications);
         $reply = Thread::where('message_id', 'second@customer.example.org')->first();
-        $this->assertSame($reply->id, $payloads[0]['payload']['thread_id']);
-        $this->assertSame('App\Notifications\BroadcastNotification', $payloads[0]['payload']['type']);
-        $data = $payloads[0]['data'];
-        $this->assertTrue($data['web'], 'The menu fetches its notifications anew.');
-        $this->assertStringContainsString('Casey Customer replied', $data['browser']['text']);
-        $this->assertStringStartsWith(url('/conversation/'.$conversation->id.'#'), $data['browser']['url']);
-        $this->assertStringEndsWith('#thread-'.$reply->id, $data['browser']['url']);
+        $this->assertTrue($notifications[0]['web'], 'The menu fetches its notifications anew.');
+        $this->assertStringContainsString('Casey Customer replied', $notifications[0]['browser']['text']);
+        $this->assertStringStartsWith(url('/conversation/'.$conversation->id.'#'), $notifications[0]['browser']['url']);
+        $this->assertStringEndsWith('#thread-'.$reply->id, $notifications[0]['browser']['url']);
+        $this->assertSame([], $this->pushedOf($this->pushed($this->outsider), 'notification'), 'Only to the user notified.');
     }
 
     /**
@@ -250,15 +256,13 @@ class RealtimePayloadsTest extends FeatureTestCase
         $colleague = $this->createUser(['first_name' => 'Cole', 'last_name' => 'League']);
         $this->mailbox->users()->attach($colleague->id);
         $this->result('TeamMessage/set', ['create' => ['m' => ['mailboxId' => (string) $this->mailbox->id, 'body' => '@Alex can you take this?']]], $colleague);
-        $event = 'App\Events\RealtimeBroadcastNotificationCreated';
 
-        $payloads = $this->payloadsOf($this->poll($this->agent, ['private-App.User.'.$this->agent->id => [$event]]), $event);
+        $notifications = $this->pushedOf($this->pushed($this->agent), 'notification');
 
-        $this->assertCount(1, $payloads);
-        $data = $payloads[0]['data'];
-        $this->assertTrue($data['web']);
-        $this->assertStringContainsString('Cole League', $data['browser']['text']);
-        $this->assertSame(route('mailboxes.team_chat', ['id' => $this->mailbox->id]), $data['browser']['url']);
+        $this->assertCount(1, $notifications);
+        $this->assertTrue($notifications[0]['web']);
+        $this->assertStringContainsString('Cole League', $notifications[0]['browser']['text']);
+        $this->assertSame(route('mailboxes.team_chat', ['id' => $this->mailbox->id]), $notifications[0]['browser']['url']);
     }
 
     public function testMentionPayloadIsEmptyForAMessageTheUserCannotSee()

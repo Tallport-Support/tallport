@@ -556,7 +556,7 @@
         "name": "conversation.view.focus",
         "arguments": 1,
         "files": [
-            "app/Providers/PolycastServiceProvider.php"
+            "app/Jmap/Types/Presence.php"
         ]
     },
     {
@@ -1649,14 +1649,6 @@
         "arguments": 2,
         "files": [
             "app/Nostr/OutgoingMessageSender.php"
-        ]
-    },
-    {
-        "type": "action",
-        "name": "polycast.receive",
-        "arguments": 3,
-        "files": [
-            "app/Providers/PolycastServiceProvider.php"
         ]
     },
     {

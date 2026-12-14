@@ -33,11 +33,14 @@ class RealtimeInboxChanged implements ShouldBroadcastNow
         event(new self(['mailbox_id' => (int) $mailbox_id]));
     }
 
-    public static function processPayload($payload)
+    /**
+     * For users who see the mailbox: its conversations changed (App\Jmap\EventSource says the new
+     * state).
+     */
+    public static function push(\App\User $user, $payload)
     {
-        $user = auth()->user();
-        $mailbox = Mailbox::rememberForever()->find($payload->mailbox_id);
+        $mailbox = Mailbox::rememberForever()->find($payload->mailbox_id ?? 0);
 
-        return $user && $mailbox && $user->can('viewCached', $mailbox) ? ['mailbox_id' => (int) $payload->mailbox_id] : [];
+        return $mailbox && $user->can('viewCached', $mailbox);
     }
 }

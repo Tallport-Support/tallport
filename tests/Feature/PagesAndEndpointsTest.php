@@ -9,7 +9,7 @@ use Tests\FeatureTestCase;
 /**
  * Pages and endpoints not covered elsewhere: settings pages that only
  * render, the web installer (must be closed once installed), the realtime
- * (polycast) endpoints, logs, and the translation manager's access check.
+ * (push) endpoints, logs, and the translation manager's access check.
  */
 class PagesAndEndpointsTest extends FeatureTestCase
 {
@@ -162,31 +162,10 @@ class PagesAndEndpointsTest extends FeatureTestCase
         $this->assertSame($env_before, file_exists(base_path('.env')) ? md5_file(base_path('.env')) : null, '.env must not change.');
     }
 
-    // Realtime.
+    // Realtime: push needs a signed-in user.
 
-    public function testPolycastConnectNeedsLogin()
+    public function testPushNeedsLogin()
     {
-        \Session::start();
-        $this->post('/polycast/connect', ['_token' => csrf_token()])->assertStatus(403);
-
-        $response = $this->actingAs($this->agent)->post('/polycast/connect', ['_token' => csrf_token()]);
-        $response->assertStatus(200);
-        $this->assertSame('success', $response->json()['status']);
-    }
-
-    public function testPolycastReceiveOnlyOwnPrivateChannel()
-    {
-        \Session::start();
-        $receive = function ($channels) {
-            return $this->actingAs($this->agent)->post('/polycast/receive', [
-                '_token'   => csrf_token(),
-                'channels' => $channels,
-                'time'     => now()->subMinute()->toDateTimeString(),
-            ]);
-        };
-
-        $receive([])->assertStatus(403);
-        $receive(['private-App.User.'.$this->agent->id => ['App\\Events\\RealtimeBroadcastNotificationCreated']])->assertStatus(200);
-        $receive(['private-App.User.'.$this->admin->id => ['App\\Events\\RealtimeBroadcastNotificationCreated']])->assertStatus(403);
+        $this->get(route('jmap.eventsource'))->assertRedirect();
     }
 }

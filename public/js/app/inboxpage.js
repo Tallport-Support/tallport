@@ -214,7 +214,7 @@ function titleOf(folderId, id) {
     return (count ? '(' + count + ') ' : '') + (folder ? folder.name : '') + ' - ' + (mailbox ? mailbox.name : label('all_mailboxes')) + ' - ' + appConfig().app_name;
 }
 
-/** The page says which conversation is open (realtime.js, modules, the composer), and the workspace shows it or the list. */
+/** The page says which conversation is open (push.js, modules, the composer), and the workspace shows it or the list. */
 function mark(folderId, id, threadId) {
     const folder = store.folders.value[folderId];
     const conversation = id ? store.conversation(id) : null;

@@ -29,8 +29,6 @@ var LangMessages = {
             "error_occurred": "{{ __("Error occurred. Please try again later.") }}",
             "error_occurred_updating": "{{ __('Error occurred. Please try again or try another :%a_start%update method:%a_end%', ['%a_start%' => '<a href="'.config('app.freescout_url').'/docs/update/" target="_blank">', '%a_end%' => '</a>']) }}",
             "discard": "{{ __("Discard") }}",
-            "lost_connection": "{{ __("Lost internet connection") }}",
-            "connection_restored": "{{ __("Connection restored") }}",
             "confirm_discard_draft": "{{ __("Discard this draft?") }}",
             "delete": "{{ __("Delete") }}",
             "previous": "{{ __("Previous") }}",
@@ -44,7 +42,6 @@ var LangMessages = {
             "user_viewing": "{{ __(":user is viewing") }}",
             "user_replying": "{{ __(":user is replying") }}",
             "user_writing_reply": "{{ __(":user is writing a reply") }}",
-            "new_message": "{{ __("New message") }}",
             @action('js.lang.messages')
             "update": "{{ __("Update") }}"
         }@if (!$loop->last),@endif

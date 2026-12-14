@@ -142,6 +142,7 @@ class Api
         'EditorImage/upload'   => [Types\EditorImages::class, 'upload', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
+        'Presence/report'      => [Types\Presence::class, 'report', Session::TALLPORT],
         'Report/run'           => [Types\Reports::class, 'run', Session::TALLPORT],
         'Log/get'              => [Types\Logs::class, 'get', Session::TALLPORT],
         'Log/query'            => [Types\Logs::class, 'query', Session::TALLPORT],

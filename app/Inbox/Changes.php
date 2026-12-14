@@ -9,14 +9,15 @@ use Illuminate\Support\Facades\Cache;
  * shows, from wherever it happens (observers and the few query-builder updates). A change to who
  * may see what isn't logged: the API's scope (App\Jmap\Types\Conversations::scope()) changes, and
  * the browser starts over. Browsers sync from it (Conversation/changes), told by a hint on the
- * mailbox's realtime channel (App\Events\RealtimeInboxChanged), with no data in it.
+ * mailbox's push event (App\Events\RealtimeInboxChanged: a StateChange, App\Jmap\EventSource).
  */
 class Changes
 {
     const KEEP_DAYS = 30;
 
     /**
-     * Logged this request already: once each.
+     * Logged already, and when: once a second at most each (a request's many saves). Not once a
+     * process: a queue worker's next job, or a long command's next message, logs again.
      */
     protected static $logged = [];
 
@@ -34,14 +35,14 @@ class Changes
                 $ids[] = (int) $conversation;
             }
         }
-        $mailboxes = $ids ? \App\Conversation::whereIn('id', array_diff($ids, array_keys(self::$logged)))->pluck('mailbox_id', 'id')->all() : [];
+        $mailboxes = $ids ? \App\Conversation::whereIn('id', array_diff($ids, array_keys(array_filter(self::$logged, fn ($at) => $at > now()->timestamp - 1))))->pluck('mailbox_id', 'id')->all() : [];
         foreach ($list as $conversation) {
             $id = is_object($conversation) ? $conversation->id : (int) $conversation;
             $mailbox = is_object($conversation) ? $conversation->mailbox_id : ($mailbox_id ?: ($mailboxes[$id] ?? null));
-            if (!$id || isset(self::$logged[$id])) {
+            if (!$id || (self::$logged[$id] ?? 0) > now()->timestamp - 1) {
                 continue;
             }
-            self::$logged[$id] = true;
+            self::$logged[$id] = now()->timestamp;
             $rows[] = ['conversation_id' => $id, 'mailbox_id' => $mailbox, 'created_at' => now()];
         }
         self::write($rows);

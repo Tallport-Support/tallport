@@ -41,17 +41,21 @@ class RealtimeTeamMessage implements ShouldBroadcastNow
     }
 
     /**
-     * For users who see the mailbox, with their number of unread messages in all rooms.
+     * For users who see the mailbox (App\Jmap\EventSource), with their number of unread messages in
+     * all rooms.
      */
-    public static function processPayload($payload)
+    public static function push(\App\User $user, $payload)
     {
-        $user = auth()->user();
         $mailbox = Mailbox::rememberForever()->find($payload->mailbox_id ?? 0);
-        if (!$user || !$mailbox || !$user->can('viewCached', $mailbox)) {
-            return [];
+        if (!$mailbox || !$user->can('viewCached', $mailbox)) {
+            return null;
         }
-        $payload->unread = TeamMessage::unreadTotal($user);
 
-        return $payload;
+        return ['teamMessage', [
+            'mailboxId' => (string) $mailbox->id,
+            'messageId' => (string) ($payload->team_message_id ?? ''),
+            'userId'    => (string) ($payload->user_id ?? ''),
+            'unread'    => TeamMessage::unreadTotal($user),
+        ],];
     }
 }

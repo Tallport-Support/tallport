@@ -6,7 +6,7 @@ import { appConfig } from './config.js';
  */
 
 /** Method calls ([name, arguments, id]) in one request: their responses by ID. A failed request throws. */
-export async function api(calls) {
+export async function api(calls, renewed = false) {
     const settings = appConfig().api;
     const response = await fetch(settings.url, {
         method: 'POST',
@@ -22,6 +22,10 @@ export async function api(calls) {
             methodCalls: calls.map(([name, args, id]) => [name, { accountId: settings.account, ...args }, id]),
         }),
     });
+    // The session was renewed meanwhile (a long sleep, "remember me"): with the page's token anew.
+    if (response.status === 419 && !renewed && await renewToken()) {
+        return api(calls, true);
+    }
     if (!response.ok) {
         throw new Error('API ' + response.status);
     }
@@ -30,6 +34,37 @@ export async function api(calls) {
         updated = true;
     }
     return byId(body.methodResponses);
+}
+
+let renewing = null;
+
+/**
+ * The session's CSRF token anew, from the page fetched again (for this module and Tallport.post:
+ * the meta element); signed out, the page itself (the login). Whether there is one.
+ */
+function renewToken() {
+    renewing = renewing || fetch(window.location.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+        .then(response => {
+            if (response.redirected) {
+                window.location.reload();
+                return '';
+            }
+            return response.ok ? response.text() : '';
+        })
+        .then(html => {
+            const fresh = html && new DOMParser().parseFromString(html, 'text/html').querySelector('meta[name="csrf-token"]');
+            const meta = document.querySelector('meta[name="csrf-token"]');
+            if (fresh && meta && fresh.getAttribute('content')) {
+                meta.setAttribute('content', fresh.getAttribute('content'));
+                return true;
+            }
+            return false;
+        })
+        .catch(() => false)
+        .finally(() => {
+            renewing = null;
+        });
+    return renewing;
 }
 
 /** A file uploaded for a later call (the session's uploadUrl, App\Jmap\Blobs): { blobId, type, size }. A refused upload throws. */

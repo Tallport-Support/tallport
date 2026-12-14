@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jmap\Api;
 use App\Jmap\Blobs;
+use App\Jmap\EventSource;
 use App\Jmap\Session;
 use Illuminate\Http\Request;
 
@@ -48,6 +49,16 @@ class JmapController extends Controller
         }
 
         return response()->json($api->run($data)[1])->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Push (RFC 8620 7.3): what happens, as it does, to the browser that keeps this open.
+     */
+    public function eventSource(Request $request)
+    {
+        $source = EventSource::fromRequest($request);
+
+        return response()->stream(fn () => $source->run(), 200, EventSource::headers());
     }
 
     /**

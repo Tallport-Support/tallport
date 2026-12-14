@@ -196,7 +196,7 @@
     @php
         try {
     @endphp
-    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/polycast/polycast.js', '/js/push/push.min.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/users.js', '/js/conversations.js', '/js/main.js', '/js/realtime.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
+    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/users.js', '/js/conversations.js', '/js/main.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
     @php
         } catch (\Exception $e) {
             // To prevent 500 errors on update.

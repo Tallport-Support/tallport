@@ -221,7 +221,7 @@ export function putPresence(list) {
 let presenceAsked = new Set();
 const presenceAskedEver = new Set();
 let presenceTimer = null;
-/** Who has these conversations open, asked once for each, a few at a time (the realtime channel says who comes and goes). */
+/** Who has these conversations open, asked once for each, a few at a time (push says who comes and goes). */
 export function askPresence(ids) {
     for (const id of ids) {
         if (!(id in presence.value) && !presenceAskedEver.has(id)) {
@@ -239,12 +239,12 @@ export function askPresence(ids) {
         try {
             putPresence(result(await api([['Presence/get', { ids: asked }, 'presence']]), 'presence').list);
         } catch (error) {
-            // Shown without it; the realtime channel says who comes and goes.
+            // Shown without it; push says who comes and goes.
         }
     }, 150);
 }
 
-/** Someone opened or left a conversation, or started or stopped replying (realtime.js). */
+/** Someone opened or left a conversation, or started or stopped replying (push.js). */
 function viewer({ conversationId, userId, firstName, replying, finished }) {
     const id = String(conversationId);
     const user = String(userId);
