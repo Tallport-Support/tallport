@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Conversation;
-use App\Misc\ConversationActions;
 use App\User;
-use Illuminate\Http\Request;
 use Tests\Concerns\ComposesReplies;
 use Tests\FeatureTestCase;
 
@@ -79,19 +77,14 @@ class UserPreferencesTest extends FeatureTestCase
         $unassigned = $mailbox->folders()->where('type', \App\Folder::TYPE_UNASSIGNED)->first();
         $this->actingAs($agent);
 
-        // Pending, then a reply: still in Unassigned, so the agent stays on it.
-        $result = ConversationActions::changeStatus($parcel, Conversation::STATUS_PENDING, $agent, new Request());
-        $this->assertSame($parcel->url(), $result['redirect_url']);
+        // A pending reply: still in Unassigned, so the agent stays on it.
         $response = $this->sendReply($agent, ['mailbox_id' => $mailbox->id, 'conversation_id' => $parcel->id, 'body' => '<p>On its way.</p>', 'status' => Conversation::STATUS_PENDING]);
         $this->assertSame($parcel->url(), $response['redirect_url']);
 
-        // Assigned to a colleague, it leaves Unassigned: the next one there.
-        $result = ConversationActions::changeUser($parcel->fresh(), $colleague->id, $agent, new Request());
-        $this->assertSame($zipper->url(), $result['redirect_url']);
-
-        // Taking one is working on it: the agent stays on it, though it moved to Mine.
-        $result = ConversationActions::changeUser($zipper, $agent->id, $agent, new Request());
-        $this->assertSame($zipper->url(), $result['redirect_url']);
+        // Assigned to a colleague with a reply, it leaves Unassigned: the next one there.
+        $response = $this->sendReply($agent, ['mailbox_id' => $mailbox->id, 'conversation_id' => $parcel->id, 'body' => '<p>Over to Sam.</p>', 'status' => Conversation::STATUS_PENDING, 'user_id' => $colleague->id]);
+        $this->assertSame($zipper->url(), $response['redirect_url']);
+        $zipper->changeUser($agent->id, $agent);
 
         // Sent and closed, the last one in Mine: the folder.
         $mine = $mailbox->folders()->where('type', \App\Folder::TYPE_MINE)->where('user_id', $agent->id)->first();
@@ -101,8 +94,8 @@ class UserPreferencesTest extends FeatureTestCase
         // Staying in the conversation: along with it, back to Unassigned.
         $agent->stay_in_conversation = true;
         $agent->save();
-        $result = ConversationActions::changeUser($parcel->fresh(), -1, $agent, new Request());
-        $this->assertSame($parcel->url(), $result['redirect_url']);
+        $response = $this->sendReply($agent->fresh(), ['mailbox_id' => $mailbox->id, 'conversation_id' => $parcel->id, 'body' => '<p>Back to the team.</p>', 'status' => Conversation::STATUS_PENDING, 'user_id' => -1]);
+        $this->assertSame($parcel->url(), $response['redirect_url']);
         $this->assertSame($unassigned->id, $parcel->fresh()->folder_id);
     }
 

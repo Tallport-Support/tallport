@@ -174,7 +174,7 @@ class Details extends Type
     }
 
     /**
-     * Not Spam: the status it had before it was marked as spam (as App\Misc\ConversationActions).
+     * Not Spam: the status it had before it was marked as spam.
      */
     protected function unspamStatus(Conversation $conversation)
     {

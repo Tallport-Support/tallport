@@ -731,7 +731,7 @@ class UsersTest extends FeatureTestCase
         $this->mailbox->syncPersonalFolders([$agent->id]);
         $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $this->mailbox->email]));
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
-        \App\Misc\ConversationActions::changeUser($conversation, $agent->id, $agent, request());
+        $conversation->changeUser($agent->id, $agent);
         $email = $agent->email;
 
         $this->assertNull($this->destroyAccount($this->admin, $agent));
@@ -761,7 +761,7 @@ class UsersTest extends FeatureTestCase
         foreach (['first', 'second'] as $n) {
             $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => $n.'@customer.example.org', 'to' => $this->mailbox->email, 'subject' => $n]));
             $conversation = \App\Conversation::where('mailbox_id', $this->mailbox->id)->where('subject', $n)->first();
-            \App\Misc\ConversationActions::changeUser($conversation, $leaving->id, $leaving, request());
+            $conversation->changeUser($leaving->id, $leaving);
             $conversations[] = $conversation;
         }
 
@@ -771,7 +771,7 @@ class UsersTest extends FeatureTestCase
 
         $staying = $this->createUser();
         $this->mailbox->users()->attach($staying->id);
-        \App\Misc\ConversationActions::changeUser($conversations[0]->fresh(), $staying->id, $staying, request());
+        $conversations[0]->fresh()->changeUser($staying->id, $staying);
         $this->destroyAccount($this->admin, $staying, [(string) $this->mailbox->id => (string) $colleague->id]);
         $this->assertEquals($colleague->id, $conversations[0]->fresh()->user_id);
     }

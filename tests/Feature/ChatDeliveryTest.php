@@ -77,7 +77,8 @@ class ChatDeliveryTest extends FeatureTestCase
         $this->assertFalse($reply->fresh()->canRetrySend());
         $message = \App\Misc\ChatConversations::unavailableMessage();
         $this->assertSame(['msg' => $message], \App\Misc\ConversationActions::retrySend($reply->fresh(), $admin));
-        $this->assertSame(['msg' => $message], \App\Misc\ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_ACTIVE, $admin, request()));
+        $reopen = $this->mailboxApi($admin, 'Conversation/set', ['update' => [(string) $conversation->id => ['status' => Conversation::STATUS_ACTIVE]]]);
+        $this->assertSame(['forbidden', $message], [$reopen['notUpdated'][(string) $conversation->id]['type'], $reopen['notUpdated'][(string) $conversation->id]['description']]);
         $fields = ['mailbox_id' => $conversation->mailbox_id, 'conversation_id' => $conversation->id, 'body' => 'Blocked reply'];
         $this->assertSame(['status' => 'error', 'msg' => $message], $this->sendReply($admin, $fields));
         $this->assertSame(0, $conversation->threads()->where('body', 'Blocked reply')->count());

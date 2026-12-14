@@ -603,7 +603,7 @@ class WebChatTest extends FeatureTestCase
         $this->assertNotNull($this->api('GET', '/t/m', [], $token)->json('messages.1.id'));
 
         // Marked as spam: blocked too.
-        \App\Misc\ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_SPAM, $this->agent, request());
+        $conversation->fresh()->changeStatus(Conversation::STATUS_SPAM, $this->agent);
         $this->assertTrue(\App\WebChat\Spam::isBlocked($conversation));
     }
 

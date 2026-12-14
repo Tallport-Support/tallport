@@ -2058,7 +2058,7 @@ class Conversation extends Model
     }
 
     /**
-     * Back from the Deleted folder (ConversationActions::restore(), the API's Conversation/set).
+     * Back from the Deleted folder (the API's Conversation/set).
      */
     public function restoreFromFolder($user)
     {

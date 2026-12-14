@@ -65,23 +65,39 @@ class ConversationActionsTest extends FeatureTestCase
         $this->assertSame('success', $response['status'], json_encode($response));
     }
 
+    /**
+     * A change to the conversation as the user (Conversation/set, as the app's toolbar): null when
+     * made, else why not (its SetError).
+     */
+    protected function change(Conversation $conversation, array $patch, $user = null)
+    {
+        return $this->result('Conversation/set', ['update' => [(string) $conversation->id => $patch]], $user)['notUpdated'][(string) $conversation->id] ?? null;
+    }
+
+    /**
+     * Deleted forever as the user (Conversation/set destroy): null when done, else why not.
+     */
+    protected function destroy(Conversation $conversation, $user = null)
+    {
+        return $this->result('Conversation/set', ['destroy' => [(string) $conversation->id]], $user)['notDestroyed'][(string) $conversation->id] ?? null;
+    }
+
     // Assigning.
 
     public function testAssignAndUnassign()
     {
         $conversation = $this->receiveConversation();
 
-        $response = ConversationActions::changeUser($conversation->fresh(), $this->agent->id, $this->agent, request());
-        $this->assertSuccess($response);
-        $this->assertSame('Assignee updated', $response['msg']);
+        $this->assertNull($this->change($conversation, ['assigneeId' => (string) $this->agent->id]));
         $this->assertEquals($this->agent->id, $conversation->fresh()->user_id);
         $this->assertEquals(Folder::TYPE_ASSIGNED, $this->folderType($conversation));
         $this->assertEquals(Thread::ACTION_TYPE_USER_CHANGED, $this->lastLineItem($conversation)->action_type);
 
-        $again = ConversationActions::changeUser($conversation->fresh(), $this->agent->id, $this->agent, request());
-        $this->assertSame('Assignee already set', $again['msg']);
+        $threads = $conversation->threads()->count();
+        $this->assertNull($this->change($conversation, ['assigneeId' => (string) $this->agent->id]));
+        $this->assertSame($threads, $conversation->threads()->count(), 'Assigned already: nothing happens.');
 
-        $this->assertSuccess(ConversationActions::changeUser($conversation->fresh(), -1, $this->agent, request()));
+        $this->assertNull($this->change($conversation, ['assigneeId' => null]));
         $this->assertNull($conversation->fresh()->user_id);
         $this->assertEquals(Folder::TYPE_UNASSIGNED, $this->folderType($conversation));
     }
@@ -91,9 +107,9 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $outsider = $this->createUser();
 
-        $response = ConversationActions::changeUser($conversation->fresh(), $outsider->id, $this->agent, request());
+        $refused = $this->change($conversation, ['assigneeId' => (string) $outsider->id]);
 
-        $this->assertSame('Not enough permissions', $response['msg']);
+        $this->assertSame(['invalidProperties', 'Not enough permissions'], [$refused['type'], $refused['description']]);
         $this->assertNull($conversation->fresh()->user_id);
     }
 
@@ -104,7 +120,7 @@ class ConversationActionsTest extends FeatureTestCase
         $this->mailbox->syncPersonalFolders([$this->agent->id, $colleague->id]);
         $conversation = $this->receiveConversation(['subject' => 'Needs a specialist']);
 
-        ConversationActions::changeUser($conversation->fresh(), $colleague->id, $this->agent, request());
+        $this->assertNull($this->change($conversation, ['assigneeId' => (string) $colleague->id]));
         // At the end of the request (App\Http\Middleware\TerminateHandler).
         \App\Subscription::processEvents();
 
@@ -121,7 +137,7 @@ class ConversationActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
 
-        $this->assertSuccess(ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_CLOSED, $this->agent, request()));
+        $this->assertNull($this->change($conversation, ['status' => Conversation::STATUS_CLOSED]));
         $closed = $conversation->fresh();
         $this->assertEquals(Conversation::STATUS_CLOSED, $closed->status);
         $this->assertEquals($this->agent->id, $closed->closed_by_user_id);
@@ -131,10 +147,11 @@ class ConversationActionsTest extends FeatureTestCase
         $this->assertEquals(Thread::ACTION_TYPE_STATUS_CHANGED, $line_item->action_type);
         $this->assertEquals(Conversation::STATUS_CLOSED, $line_item->status);
 
-        $again = ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_CLOSED, $this->agent, request());
-        $this->assertSame('Status already set', $again['msg']);
+        $threads = $conversation->threads()->count();
+        $this->assertNull($this->change($conversation, ['status' => Conversation::STATUS_CLOSED]));
+        $this->assertSame($threads, $conversation->threads()->count(), 'Closed already: nothing happens.');
 
-        $this->assertSuccess(ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_ACTIVE, $this->agent, request()));
+        $this->assertNull($this->change($conversation, ['status' => Conversation::STATUS_ACTIVE]));
         $this->assertEquals(Conversation::STATUS_ACTIVE, $conversation->fresh()->status);
         // Closing made the agent responsible (Conversation::takeOwnership()): reopened, it's theirs.
         $this->assertEquals($this->agent->id, $conversation->fresh()->user_id);
@@ -145,22 +162,24 @@ class ConversationActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
 
-        $response = ConversationActions::changeStatus($conversation->fresh(), 99, $this->agent, request());
+        $refused = $this->change($conversation, ['status' => 99]);
 
-        $this->assertSame('Incorrect status', $response['msg']);
+        $this->assertSame(['invalidProperties', 'Incorrect status'], [$refused['type'], $refused['description']]);
         $this->assertEquals(Conversation::STATUS_ACTIVE, $conversation->fresh()->status);
     }
 
     public function testSpamAndNotSpam()
     {
         $conversation = $this->receiveConversation();
-        ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_PENDING, $this->agent, request());
+        $this->change($conversation, ['status' => Conversation::STATUS_PENDING]);
 
-        $this->assertSuccess(ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_SPAM, $this->agent, request()));
+        $this->assertNull($this->change($conversation, ['status' => Conversation::STATUS_SPAM]));
         $this->assertEquals(Folder::TYPE_SPAM, $this->folderType($conversation));
 
-        // "Not spam" restores the status it had before.
-        $this->assertSuccess(ConversationActions::changeStatus($conversation->fresh(), 'not_spam', $this->agent, request()));
+        // Not Spam: the status it had before (the toolbar's, from Details).
+        $status = $this->result('Details/get', ['ids' => [(string) $conversation->id]])['list'][0]['unspamStatus'];
+        $this->assertSame(Conversation::STATUS_PENDING, $status);
+        $this->assertNull($this->change($conversation, ['status' => $status]));
         $this->assertEquals(Conversation::STATUS_PENDING, $conversation->fresh()->status);
         $this->assertEquals($this->agent->id, $conversation->fresh()->user_id, 'Marking it spam made the agent responsible.');
         $this->assertEquals(Folder::TYPE_ASSIGNED, $this->folderType($conversation));
@@ -170,9 +189,7 @@ class ConversationActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
 
-        $response = ConversationActions::changeStatus($conversation->fresh(), Conversation::STATUS_CLOSED, $this->createUser(), request());
-
-        $this->assertSame('Not enough permissions', $response['msg']);
+        $this->assertSame('notFound', $this->change($conversation, ['status' => Conversation::STATUS_CLOSED], $this->createUser())['type']);
         $this->assertEquals(Conversation::STATUS_ACTIVE, $conversation->fresh()->status);
     }
 
@@ -182,9 +199,9 @@ class ConversationActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation();
 
-        $response = ConversationActions::delete($conversation->fresh(), $this->agent);
+        $refused = $this->change($conversation, ['state' => Conversation::STATE_DELETED]);
 
-        $this->assertSame('Not enough permissions', $response['msg']);
+        $this->assertSame(['forbidden', 'Not enough permissions'], [$refused['type'], $refused['description']]);
         $this->assertEquals(Conversation::STATE_PUBLISHED, $conversation->fresh()->state);
     }
 
@@ -196,20 +213,20 @@ class ConversationActionsTest extends FeatureTestCase
         $thread_ids = $conversation->threads()->pluck('id')->all();
 
         // Deleting moves it to the Deleted folder.
-        $this->assertSuccess(ConversationActions::delete($conversation->fresh(), $deleter));
+        $this->assertNull($this->change($conversation, ['state' => Conversation::STATE_DELETED], $deleter));
         $this->assertEquals(Conversation::STATE_DELETED, $conversation->fresh()->state);
         $this->assertEquals(Folder::TYPE_DELETED, $this->folderType($conversation));
         $this->assertEquals(Thread::ACTION_TYPE_DELETED_TICKET, $this->lastLineItem($conversation)->action_type);
 
-        $this->assertSuccess(ConversationActions::restore($conversation->fresh(), $deleter));
+        $this->assertNull($this->change($conversation, ['state' => Conversation::STATE_PUBLISHED], $deleter));
         $this->assertEquals(Conversation::STATE_PUBLISHED, $conversation->fresh()->state);
         $this->assertEquals($deleter->id, $conversation->fresh()->user_id, 'Deleting made the deleter responsible.');
         $this->assertEquals(Folder::TYPE_ASSIGNED, $this->folderType($conversation));
         $this->assertEquals(Thread::ACTION_TYPE_RESTORE_TICKET, $this->lastLineItem($conversation)->action_type);
 
         // Deleting forever only works from the Deleted folder.
-        $this->assertSuccess(ConversationActions::delete($conversation->fresh(), $deleter));
-        $this->assertSuccess(ConversationActions::delete($conversation->fresh(), $deleter, true));
+        $this->assertNull($this->change($conversation, ['state' => Conversation::STATE_DELETED], $deleter));
+        $this->assertNull($this->destroy($conversation, $deleter));
         $this->assertNull($conversation->fresh());
         $this->assertSame(0, Thread::whereIn('id', $thread_ids)->count());
     }
@@ -223,9 +240,9 @@ class ConversationActionsTest extends FeatureTestCase
         $admin = $this->createAdmin();
         $conversation = $this->receiveConversation();
 
-        $response = ConversationActions::delete($conversation->fresh(), $admin, true);
+        $refused = $this->destroy($conversation, $admin);
 
-        $this->assertSame(['msg' => 'Only deleted conversations can be deleted forever.'], $response);
+        $this->assertSame(['forbidden', 'Only deleted conversations can be deleted forever.'], [$refused['type'], $refused['description']]);
         $this->assertNotNull($conversation->fresh());
     }
 
@@ -234,7 +251,7 @@ class ConversationActionsTest extends FeatureTestCase
         $admin = $this->createAdmin();
         $deleted = $this->receiveConversation(['subject' => 'To be deleted']);
         $kept = $this->receiveConversation(['subject' => 'To be kept', 'from' => 'other@customer.example.org']);
-        ConversationActions::delete($deleted->fresh(), $admin);
+        $deleted->deleteToFolder($admin);
         $deleted_folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_DELETED)->first();
         $unassigned_folder = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
 
@@ -286,11 +303,10 @@ class ConversationActionsTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation(['subject' => 'Old subject']);
 
-        $this->assertSuccess(ConversationActions::changeSubject($conversation->fresh(), '  New subject ', $this->agent));
+        $this->assertNull($this->change($conversation, ['subject' => '  New subject ']));
         $this->assertSame('New subject', $conversation->fresh()->subject);
 
-        $empty = ConversationActions::changeSubject($conversation->fresh(), '   ', $this->agent);
-        $this->assertSame([], $empty, 'Nothing to do.');
+        $this->assertSame('invalidProperties', $this->change($conversation, ['subject' => '   '])['type'], 'No subject.');
         $this->assertSame('New subject', $conversation->fresh()->subject);
     }
 
@@ -318,7 +334,7 @@ class ConversationActionsTest extends FeatureTestCase
         $this->mailbox->users()->attach($colleague->id);
         $other_mailbox = $this->createMailbox([$this->agent], ['name' => 'Sales']);
         $conversation = $this->receiveConversation();
-        ConversationActions::changeUser($conversation->fresh(), $colleague->id, $this->agent, request());
+        $conversation->changeUser($colleague->id, $this->agent);
 
         $this->result('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $other_mailbox->id]);
 
@@ -369,9 +385,8 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $threads = $conversation->threads()->count();
 
-        $response = ConversationActions::restore($conversation->fresh(), $admin);
+        $this->assertNull($this->change($conversation, ['state' => Conversation::STATE_PUBLISHED], $admin), 'Nothing to restore (C8).');
 
-        $this->assertSame(['msg' => 'Only deleted conversations can be restored.'], $response, 'Nothing to restore (C8).');
         $this->assertSame($threads, $conversation->threads()->count(), 'No "restored" line item.');
     }
 
@@ -614,7 +629,7 @@ class ConversationActionsTest extends FeatureTestCase
      */
     public function testMissingConversationIsReported()
     {
-        $this->assertSame('Conversation not found', ConversationActions::changeStatus(Conversation::find(999999), 'not_spam', $this->agent, request())['msg']);
+        $this->assertSame('notFound', $this->result('Conversation/set', ['update' => ['999999' => ['status' => Conversation::STATUS_ACTIVE]]])['notUpdated']['999999']['type']);
         $missing = $this->jmap([['Conversation/changeCustomer', ['id' => '999999', 'email' => 'nobody-known@customer.example.org'], 'c']])['c'];
         $this->assertSame(['error', 'notFound', 'Conversation not found'], [$missing[0], $missing[1]['type'], $missing[1]['description']]);
     }

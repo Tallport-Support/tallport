@@ -7,122 +7,14 @@ use App\Follower;
 use App\Thread;
 
 /**
- * What a user does to a conversation from its page: assign, change the status,
- * restore, follow, delete and change the subject; edit a message, delete a
- * note and send a failed reply again. Used by the page's Livewire components.
+ * What a user does to a conversation that the API (App\Jmap\Types) shares with the app: follow it,
+ * edit a message, delete a note and send a failed reply again; and where a reply takes the user.
  *
  * Each returns msg (an error), or status success with redirect_url or
  * msg_success where the action has them.
  */
 class ConversationActions
 {
-    public static function changeUser($conversation, $new_user_id, $user, $request)
-    {
-        $new_user_id = (int) $new_user_id;
-
-        if (!$conversation) {
-            return ['msg' => __('Conversation not found')];
-        }
-        if ($conversation->user_id == $new_user_id) {
-            return ['msg' => __('Assignee already set')];
-        }
-        if (!$user->can('update', $conversation)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-        if ($new_user_id != -1 && !$conversation->mailbox->userHasAccess($new_user_id)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-
-        // Taking it means working on it: the user stays on it, as in an embedded page.
-        $redirect = $new_user_id == $user->id || $request->x_embed == 1
-            ? fn () => $conversation->url()
-            : self::redirect($conversation, $user);
-
-        $conversation->changeUser($new_user_id, $user);
-        $redirect_url = $redirect();
-
-        // Flash
-        $flash_message = __('Assignee updated');
-        if ($redirect_url != $conversation->url()) {
-            $flash_message .= ' &nbsp;<a href="'.$conversation->url().'">'.__('View').'</a>';
-        }
-        \Session::flash('flash_success_floating', $flash_message);
-
-        return ['status' => 'success', 'redirect_url' => $redirect_url, 'msg' => __('Assignee updated')];
-    }
-
-    /**
-     * A status, or not_spam: back to the status before Spam.
-     */
-    public static function changeStatus($conversation, $status, $user, $request)
-    {
-        if (!$conversation) {
-            return ['msg' => __('Conversation not found')];
-        }
-
-        if ($status == 'not_spam') {
-            // Find previous status in threads
-            $new_status = $conversation
-                ->threads()
-                ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
-                ->where('status', '!=', Thread::STATUS_SPAM)
-                ->where('type', Thread::TYPE_LINEITEM)
-                ->where('action_type', Thread::ACTION_TYPE_STATUS_CHANGED)
-                ->value('status');
-            if (!$new_status) {
-                $new_status = Thread::STATUS_ACTIVE;
-            }
-        } else {
-            $new_status = (int) $status;
-        }
-
-        if ($conversation->status == $new_status) {
-            return ['msg' => __('Status already set')];
-        }
-        if (!$user->can('update', $conversation)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-        if (!in_array((int) $new_status, array_keys(Conversation::$statuses))) {
-            return ['msg' => __('Incorrect status')];
-        }
-        if ($conversation->isChatUnavailable() && in_array(Conversation::toMainStatus($new_status), [Conversation::STATUS_ACTIVE, Conversation::STATUS_PENDING])) {
-            return ['msg' => ChatConversations::unavailableMessage()];
-        }
-
-        $redirect = $request->x_embed == 1 ? fn () => $conversation->url() : self::redirect($conversation, $user);
-
-        $conversation->changeStatus($new_status, $user);
-        $redirect_url = $redirect();
-
-        // Flash
-        $flash_message = __('Status updated');
-        if ($redirect_url != $conversation->url()) {
-            $flash_message .= ' &nbsp;<a href="'.$conversation->url().'">'.__('View').'</a>';
-        }
-        \Session::flash('flash_success_floating', $flash_message);
-
-        return ['status' => 'success', 'redirect_url' => $redirect_url, 'msg' => __('Status updated')];
-    }
-
-    public static function restore($conversation, $user)
-    {
-        if (!$conversation) {
-            return ['msg' => __('Conversation not found')];
-        }
-        if (!$user->can('delete', $conversation)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-        if ($conversation->state != Conversation::STATE_DELETED) {
-            return ['msg' => __('Only deleted conversations can be restored.')];
-        }
-
-        $conversation->restoreFromFolder($user);
-
-        \Session::flash('flash_success_floating', __('Conversation restored'));
-
-        return ['status' => 'success'];
-    }
-
     public static function follow($conversation, $user, $follow = true)
     {
         if (!$conversation) {
@@ -144,58 +36,6 @@ class ConversationActions
         }
 
         return ['status' => 'success', 'msg_success' => $follow ? __('Following') : __('Unfollowed')];
-    }
-
-    /**
-     * Moves the conversation to the Deleted folder, or deletes it forever
-     * when it is there.
-     */
-    public static function delete($conversation, $user, $forever = false)
-    {
-        if (!$conversation) {
-            return ['msg' => __('Conversation not found')];
-        }
-        if (!$user->can('delete', $conversation)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-        if ($forever && $conversation->state != Conversation::STATE_DELETED) {
-            // Like the UI, which offers "Delete Forever" in the Deleted folder only.
-            return ['msg' => __('Only deleted conversations can be deleted forever.')];
-        }
-
-        $folder = $conversation->folder;
-
-        if ($forever) {
-            $mailbox = $conversation->mailbox;
-            $conversation->deleteForever();
-            // Recalculate only old and new folders
-            $mailbox->updateFoldersCounters();
-        } else {
-            $conversation->deleteToFolder($user);
-        }
-
-        \Session::flash('flash_success_floating', __('Conversation deleted'));
-
-        // Back to the selected folder.
-        return ['status' => 'success', 'redirect_url' => \App\Misc\Sidebar::folderUrl($folder, $conversation->mailbox_id)];
-    }
-
-    public static function changeSubject($conversation, $subject, $user)
-    {
-        if (!$conversation) {
-            return ['msg' => __('Conversation not found')];
-        }
-        if (!$user->can('update', $conversation)) {
-            return ['msg' => __('Not enough permissions')];
-        }
-
-        $subject = trim($subject ?? '');
-        if (!$subject) {
-            return [];
-        }
-        $conversation->changeSubject($subject, $user);
-
-        return ['status' => 'success'];
     }
 
     /**

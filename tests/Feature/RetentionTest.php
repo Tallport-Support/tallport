@@ -120,7 +120,7 @@ class RetentionTest extends FeatureTestCase
     {
         $conversation = $this->conversation('casey@customer.example.org', 30);
         Retention::expire();
-        \App\Misc\ConversationActions::restore($conversation->fresh(), $this->admin);
+        $conversation->fresh()->restoreFromFolder($this->admin);
         $this->assertSame(Conversation::STATE_PUBLISHED, (int) $conversation->fresh()->state);
 
         Retention::expire();
