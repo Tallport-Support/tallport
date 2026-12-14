@@ -245,6 +245,11 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('On', $pages['Auto Reply']['value']);
         $this->assertSame('mailboxes.general', $data['current']);
         $this->assertSame(route('mailboxes.general', ['id' => 'support']), $pages['General']['url']);
+        // Those drawn in the browser, at their addresses in the list (js/app/mailboxsettings.js, mailboxchannels.js).
+        $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
+        foreach (['General' => 'mailbox_general', 'Permissions' => 'mailbox_permissions', 'Website Chat' => 'mailbox_web_chat', 'Telegram' => 'mailbox_telegram', 'Matrix' => 'mailbox_matrix', 'Nostr' => 'mailbox_nostr'] as $label => $name) {
+            $this->assertSame($pages[$label]['url'], str_replace(':id', 'support', $urls[$name]), $label);
+        }
         // Saved with its button: its name and image go to customers.
         $this->assertSame('replyingIfUnassigned', $data['settings']['defaultAssignee']);
         $this->assertTrue($data['settings']['myRights']['mayRename']);
@@ -257,11 +262,14 @@ class MailboxesTest extends FeatureTestCase
         // Email, a channel like the others: its tabs (address, sending, fetching), its row current on
         // each; its auto reply is with the other channels'.
         $response = $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))->assertOk()
-            ->assertSeeInOrder(['>Email</h1>', 'data-app-mailbox-email'], false);
+            ->assertSeeInOrder(['data-app-routes="mailbox:'.$mailbox->id.' mailbox:support"', '>Email</h1>'], false);
         $data = $this->mailboxesPage($response);
         $this->assertSame(['mailboxes.email', 'address'], [$data['current'], $data['emailTab']]);
         $this->assertSame(['Address', 'Sending Emails', 'Fetching Emails'], array_column($data['email']['tabs'], 'label'));
         $this->assertSame(route('mailboxes.connection.incoming', ['id' => 'support']), $data['email']['tabs'][2]['url']);
+        // Each tab drawn in the browser at its address (js/app/mailboxemail.js), with what the tabs offer.
+        $this->assertSame(array_column($data['email']['tabs'], 'url'), array_map(fn ($name) => str_replace(':id', 'support', $urls[$name]), ['mailbox_email', 'mailbox_email_sending', 'mailbox_email_fetching']));
+        $this->assertNotEmpty($data['emailChoices']['editorVars']);
         $this->assertSame([['label' => 'Auto Reply', 'value' => 'The Mailbox’s', 'url' => route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email']], $data['email']['automaticMessages']);
         $this->assertSame([$mailbox->email, 'mailbox', ''], [$data['email']['email'], $data['email']['fromName'], $data['email']['emailHeader']]);
         foreach (['mailboxes.greeting', 'mailboxes.auto_reply'] as $page) {

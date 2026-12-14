@@ -55,4 +55,17 @@ class EditorVars
 
         return $groups;
     }
+
+    /**
+     * The groups as an editor's menu lists them: [{label, vars: [{name, label}]}] (see groups()).
+     */
+    public static function menu(array $exclude = [])
+    {
+        $menu = [];
+        foreach (self::groups($exclude) as $group => $vars) {
+            $menu[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($vars), $vars)];
+        }
+
+        return $menu;
+    }
 }

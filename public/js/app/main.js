@@ -26,8 +26,8 @@ import * as security from './security.js';
 import * as router from './router.js';
 import { appConfig } from './config.js';
 import * as mailboxSettings from './mailboxsettings.js';
-import { MailboxEmail } from './mailboxemail.js';
-import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
+import * as mailboxEmail from './mailboxemail.js';
+import * as mailboxChannels from './mailboxchannels.js';
 import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
 import { MailboxAi, MailboxDocumentation } from './mailboxai.js';
 import { MailboxSavedReplies, MailboxSavedReply } from './savedreplies.js';
@@ -209,11 +209,6 @@ function mountAll() {
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
-    mountPart('[data-app-mailbox-email]', MailboxEmail, false);
-    mountPart('[data-app-mailbox-web-chat]', MailboxWebChat, false);
-    mountPart('[data-app-mailbox-telegram]', MailboxTelegram, false);
-    mountPart('[data-app-mailbox-matrix]', MailboxMatrix, false);
-    mountPart('[data-app-mailbox-nostr]', MailboxNostr, false);
     mountPart('[data-app-mailbox-greeting]', MailboxGreeting, false);
     mountPart('[data-app-mailbox-auto-reply]', MailboxAutoReply, false);
     mountPart('[data-app-mailbox-ai]', MailboxAi, false);
@@ -235,6 +230,8 @@ if (appConfig()) {
     modules.routes();
     system.routes();
     mailboxSettings.routes();
+    mailboxEmail.routes();
+    mailboxChannels.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

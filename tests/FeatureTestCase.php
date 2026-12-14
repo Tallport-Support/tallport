@@ -672,6 +672,7 @@ abstract class FeatureTestCase extends TestCase
             $data[$id] = $answer;
         }
         $data['settingsChoices'] = $data['settings']['choices'] ?? null;
+        $data['emailChoices'] = $data['email']['choices'] ?? null;
         foreach (['settings', 'email'] as $id) {
             if (isset($data[$id])) {
                 $data[$id] = $data[$id]['list'][0] ?? null;

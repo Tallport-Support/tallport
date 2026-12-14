@@ -2,34 +2,71 @@ import { html } from 'htm/preact';
 import { useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Badge, Button, Checkbox, CopyButton, Field, FormSection, Menu, MenuGroup, MenuItem, Select, Switch, TokenField, confirm } from 'fruitui/preact';
-import { label } from './config.js';
+import { appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
 import { Icon } from './icons.js';
 import { editorMessages, tokens, useEditorModule } from './composer.js';
-import { described, go, loadSettings, navigate, settings, toast, why } from './mailboxsettings.js';
+import { load as loadPage } from './router.js';
+import { described, go, loadSettings, mailboxRoute, settings, toast, why } from './mailboxsettings.js';
 
 /*
- * A mailbox's Email, a channel like the others (App\Misc\BrowserApp::mailboxSettingsData(): its
- * emailTab and emailChoices): its tabs, what it can't do yet, and the open tab: Address (saved with
- * its button: what its emails to customers say goes to customers), Sending or Fetching (saved as
- * they change, each with its test), with MailboxEmail/get, /set and its other methods.
+ * A mailbox's Email, a channel like the others (its page's data: emailTab), drawn by router.js
+ * (routes()): its tabs, what it can't do yet, and the open tab: Address (saved with its button:
+ * what its emails to customers say goes to customers), Sending or Fetching (saved as they change,
+ * each with its test), with MailboxEmail/get (and what the tabs offer: choices), /set and its
+ * other methods.
  */
 
-/** The mailbox's Email (MailboxEmail/get), the open tab's properties. */
+/** The mailbox's Email (MailboxEmail/get), the open tab's properties, and what the tabs offer. */
 const email = signal(null);
+let choices = null;
 let emailFrom = null;
 
+/** Each tab's properties (App\Jmap\Types\MailboxEmail::TAB_PROPERTIES), besides those every tab shows. */
+const TAB_PROPERTIES = {
+    address: ['email', 'aliases', 'aliasesReply', 'fromName', 'fromNameCustom', 'autoBcc', 'emailHeader', 'signature', 'signatureMarkdown', 'automaticMessages'],
+    sending: ['email', 'sendingMethod', 'smtpServer', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'serviceSettings', 'webhookUrls', 'sendingOauth', 'sendTestTo'],
+    fetching: [
+        'email', 'fetchingProtocol', 'fetchingServer', 'fetchingPort', 'fetchingUsername', 'fetchingPassword', 'fetchingEncryption', 'imapFolders',
+        'validateCertificate', 'sentFolder', 'afterFetch', 'afterFetchFolder', 'fetchingOauth',
+    ],
+};
+
 function load() {
-    const data = loadSettings();
+    const data = loadSettings('mailboxes.email');
     if (data && data !== emailFrom) {
         emailFrom = data;
         try {
-            email.value = result(byId(data.methodResponses), 'email').list[0] || null;
+            const answer = result(byId(data.methodResponses), 'email');
+            email.value = answer.list[0] || null;
+            choices = answer.choices;
         } catch (error) {
             email.value = null;
         }
     }
     return data;
+}
+
+/** A tab of the mailbox's Email, as mailboxPage() opens it: one the user may open. */
+function tabPage(tab) {
+    return {
+        current: 'mailboxes.email',
+        data: { emailTab: tab },
+        calls: id => [['MailboxEmail/get', { ids: [id], properties: ['tabs', 'canSend', 'canReceive', 'myRights', ...TAB_PROPERTIES[tab]] }, 'email']],
+        allowed: () => {
+            load();
+            return Boolean(email.value && email.value.tabs.some(item => item.id === tab));
+        },
+        content: () => html`<div class="mailbox-settings-host"><${MailboxEmail} /></div>`,
+    };
+}
+
+/** The addresses drawn here: its tabs, in place of one another and of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_email, tabPage('address'));
+    mailboxRoute(urls.mailbox_email_sending, tabPage('sending'));
+    mailboxRoute(urls.mailbox_email_fetching, tabPage('fetching'));
 }
 
 /**
@@ -67,7 +104,7 @@ async function call(name, args = {}) {
 const tabUrl = id => (email.value.tabs.find(tab => tab.id === id) || {}).url;
 
 /** A mailbox's Email: its tabs, what it can't do yet, and the open tab. */
-export function MailboxEmail() {
+function MailboxEmail() {
     const data = load();
     const current = email.value;
     if (!data || !data.emailTab || !current) {
@@ -81,7 +118,7 @@ export function MailboxEmail() {
                 : tab.label}</a>`)}
         </nav>
         <${Warnings} tab=${data.emailTab} />
-        <${Tab} key=${current.id} choices=${data.emailChoices} />`;
+        <${Tab} key=${current.id} choices=${choices} />`;
 }
 
 /** What it can't do yet, and a way to set it up (not on that very tab), for those who may. */
@@ -170,7 +207,7 @@ function AddressTab({ choices }) {
         const refused = await save(patch);
         if (!refused) {
             // Its address shows elsewhere on the page too (its pages, its tabs).
-            navigate(window.location.href, label('settings_saved'));
+            loadPage(window.location.href, { message: label('settings_saved') });
             return;
         }
         setErrors(refused.messages || {});
@@ -292,7 +329,7 @@ function Oauth({ oauth, from, providers }) {
                 window.location.href = answer.logoutUrl;
                 return;
             }
-            navigate(window.location.href);
+            loadPage(window.location.href);
         } catch (error) {
             toast(label('error_occurred'), 'danger');
         }

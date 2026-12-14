@@ -7,6 +7,7 @@ use App\Jmap\MethodError;
 use App\Jmap\Session;
 use App\Jmap\SetError;
 use App\Mailbox;
+use App\Misc\EditorVars;
 use App\Misc\MailboxSettings as Pages;
 use App\Misc\MailProviders;
 use App\Misc\Markdown;
@@ -24,6 +25,7 @@ use Illuminate\Validation\Rule;
  * fetchingOauth); and what the user may change (myRights). What the user may not see is null;
  * passwords and secrets come as asterisks, which saved again keep them. Its other methods test
  * sending and fetching, list the server's IMAP folders, make new webhook URLs and disconnect OAuth.
+ * /get comes with what the tabs offer (choices()).
  */
 class MailboxEmail extends Type
 {
@@ -81,7 +83,31 @@ class MailboxEmail extends Type
             }
         }
 
-        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));
+        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16)) + ['choices' => self::choices()];
+    }
+
+    /**
+     * What the tabs offer: sending services and their regions, OAuth providers, incoming protocols
+     * and the signature's variables (its images: EditorImage/upload).
+     */
+    public static function choices()
+    {
+        $protocols = [];
+        $names = self::protocols();
+        foreach (Mailbox::getInProtocolDisplayNames() as $id => $name) {
+            $protocols[] = ['id' => $names[$id], 'name' => $name];
+        }
+
+        return [
+            'sendmailPath'    => (string) ini_get('sendmail_path'),
+            'services'        => array_map(fn ($id) => ['id' => $id, 'name' => MailProviders::NAMES[$id], 'webhookKey' => MailProviders::WEBHOOK_SETTINGS[$id] ?? null], array_values(Mailbox::OUT_METHOD_PROVIDERS)),
+            'sesRegions'      => MailProviders::SES_REGIONS,
+            'mailgunRegions'  => array_map(fn ($id, $name) => ['id' => $id, 'name' => $name], array_keys(MailProviders::MAILGUN_REGIONS), MailProviders::MAILGUN_REGIONS),
+            'oauthProviders'  => [['id' => 'microsoft', 'name' => 'Microsoft Exchange'], ['id' => 'google', 'name' => 'Google Workspace']],
+            'protocols'       => $protocols,
+            'startTls'        => (bool) config('app.new_fetching_library'),
+            'editorVars'      => EditorVars::menu(),
+        ];
     }
 
     public function set(array $arguments)

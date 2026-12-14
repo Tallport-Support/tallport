@@ -124,7 +124,7 @@ class MatrixSettingsTest extends FeatureTestCase
         $url = '/mailbox/'.$mailbox->id.'/settings/matrix';
         $this->get($url)->assertRedirect();
         $this->actingAs($user)->get($url)->assertForbidden();
-        $data = $this->mailboxesPage($this->actingAs($admin)->get($url)->assertSee('data-app-mailbox-matrix', false));
+        $data = $this->mailboxesPage($this->actingAs($admin)->get($url)->assertSee('data-app-routes="mailbox:'.$mailbox->id.' ', false));
         $this->assertSame(['id' => (string) $mailbox->id, 'account' => null, 'problem' => null, 'homeserver' => '', 'matrixUser' => '', 'verification' => null,
             'reviews' => [], 'automaticMessages' => null], $data['channel']['list'][0]);
         $this->assertSame('Homeserver URL', $this->words('mailboxes')['homeserver_url']);

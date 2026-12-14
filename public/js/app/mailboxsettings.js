@@ -11,9 +11,9 @@ import { go as goTo, load, route, seed } from './router.js';
  * Settings › Mailboxes and a mailbox's settings (App\Misc\BrowserApp::mailboxesData() and
  * mailboxSettingsData()): the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
  * mailbox the list of its pages, General (saved with its button: its name and image go to customers)
- * and Permissions (saved as they change), with MailboxSettings/get and /set; the list, General and
- * Permissions drawn by router.js. Its Email is in mailboxemail.js, Website Chat, Telegram, Matrix
- * and Nostr in mailboxchannels.js; its other pages are still the server's.
+ * and Permissions (saved as they change), with MailboxSettings/get and /set; the list and these
+ * pages drawn by router.js (mailboxPage()). Its Email is in mailboxemail.js, Website Chat, Telegram,
+ * Matrix and Nostr in mailboxchannels.js, drawn the same way; its other pages are still the server's.
  */
 
 /** Settings › Mailboxes: the mailboxes, in its order. */
@@ -24,12 +24,25 @@ const settingsPage = signal(null);
 export const settings = signal(null);
 let settingsFrom = null;
 
-/** What every page of a mailbox's settings shows (the list of its pages), and General's and Permissions' own. */
+/** What every page of a mailbox's settings shows (the list of its pages). */
 const PAGE_PROPERTIES = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
-const PAGES = {
-    'mailboxes.general': { properties: ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays'], width: 'narrow' },
-    'mailboxes.permissions': { properties: ['access', 'people', 'permissionList'], width: 'wide' },
+
+/** General and Permissions, as mailboxPage() opens them. */
+const GENERAL_PAGE = {
+    current: 'mailboxes.general',
+    properties: ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays'],
+    content: () => html`<div class="mailbox-settings-host"><${MailboxGeneral} /></div>`,
 };
+const PERMISSIONS_PAGE = {
+    current: 'mailboxes.permissions',
+    properties: ['access', 'people', 'permissionList'],
+    width: 'wide',
+    fullTitle: mailbox => label('mailbox_permissions') + ' - ' + mailbox.name,
+    content: () => html`<div class="page-content"><div class="settings-form settings-form--wide"><${MailboxPermissions} /></div></div>`,
+};
+
+/** The latest page asked for (mailboxPage()): one asked for before it leaves the settings shown alone. */
+let asked = 0;
 
 /** Where the focus goes once the list loads again after a delete: a row's mailbox ID, or 'new'. */
 let focusAfter = null;
@@ -49,13 +62,17 @@ function read(selector, from) {
     return { element, data: data || { methodResponses: [] } };
 }
 
-export function loadSettings() {
+/**
+ * The open page's data with the settings (its page of the server's, or one drawn here); for a page
+ * (its ID in the list of its pages) only its own: another page's comes in just before it opens.
+ */
+export function loadSettings(page = null) {
     const got = read('.app-mailbox-settings-data', settingsFrom);
     if (got) {
         settingsFrom = got.element;
         useSettings(got.data);
     }
-    return settingsPage.value;
+    return page && settingsPage.value && settingsPage.value.current !== page ? null : settingsPage.value;
 }
 
 /** A mailbox's settings as a page came with them or as asked for: the page's data, the settings and their choices. */
@@ -88,10 +105,14 @@ async function listPage(params) {
 
 /**
  * A page of a mailbox's settings beside the list of its pages (slug: the address's), in place of
- * another of the same mailbox's: its settings as the page came with them, else asked for. Another
- * mailbox's, or one the user may not open, is the server's.
+ * another of the same mailbox's: page.current (its ID in the list of its pages), its own
+ * MailboxSettings properties and other calls (calls(id)), what else its page's data says (data),
+ * whether the user may open it (allowed(), once its answers are in), its width (narrow unless it
+ * says), full title and content. Its settings as the page came with them, else asked for. One the
+ * user may not open is the server's.
  */
-async function mailboxPage(slug, current, listFirst = false) {
+export async function mailboxPage(slug, page, listFirst = false) {
+    const mine = ++asked;
     addLabels('mailboxes');
     // A page of the server's comes with the settings of its own page (another, back from one it draws).
     const seeded = seed('.app-mailbox-settings-data');
@@ -103,26 +124,38 @@ async function mailboxPage(slug, current, listFirst = false) {
     if (!open) {
         return null;
     }
-    if (!seeded || seeded.current !== current) {
-        const answers = await api([['MailboxSettings/get', { ids: [open], properties: [...PAGE_PROPERTIES, ...PAGES[current].properties] }, 'settings']]);
-        useSettings({ mailboxId: open, current, currentModule: null, methodResponses: Object.values(answers) });
+    const data = page.data || {};
+    if (!seeded || seeded.current !== page.current || Object.entries(data).some(([name, value]) => seeded[name] !== value)) {
+        const answers = await api([
+            ['MailboxSettings/get', { ids: [open], properties: [...PAGE_PROPERTIES, ...(page.properties || [])] }, 'settings'],
+            ...(page.calls ? page.calls(open) : []),
+        ]);
+        if (mine !== asked) {
+            return null;
+        }
+        useSettings({ mailboxId: open, current: page.current, currentModule: null, ...data, methodResponses: Object.values(answers) });
     }
     const mailbox = settings.value;
-    const page = mailbox && settingsPage.value.current === current && mailbox.pages.find(item => item.id === current);
-    if (!page) {
+    const item = mailbox && settingsPage.value.current === page.current && mailbox.pages.find(one => one.id === page.current);
+    if (!item || (page.allowed && !page.allowed())) {
         return null;
     }
-    const content = current === 'mailboxes.general'
-        ? html`<div class="mailbox-settings-host"><${MailboxGeneral} /></div>`
-        : html`<div class="page-content"><div class="settings-form settings-form--wide"><${MailboxPermissions} /></div></div>`;
     return {
-        title: page.label + ' - ' + mailbox.name,
-        fullTitle: current === 'mailboxes.permissions' ? label('mailbox_permissions') + ' - ' + mailbox.name : null,
+        title: item.label + ' - ' + mailbox.name,
+        fullTitle: page.fullTitle ? page.fullTitle(mailbox) : null,
         pane: {
-            key: current, title: page.label, width: PAGES[current].width, navClass: 'mailbox-settings-nav', listFirst, content,
-            back: { href: appConfig().urls.mailbox_settings.replace(':id', encodeURIComponent(mailbox.slug)), text: label('settings') },
+            key: page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, content: page.content(),
+            back: { href: url('settings', mailbox), text: label('settings') },
         },
     };
+}
+
+/**
+ * A page of a mailbox's settings at an address (':id': the mailbox's ID or short name), drawn in
+ * place of the same mailbox's pages (mailboxes/layout_page), the list first where listFirst() says.
+ */
+export function mailboxRoute(pattern, page, listFirst = () => false) {
+    route(pattern, ({ id }) => mailboxPage(id, page, listFirst()), null, ({ id }) => 'mailbox:' + id);
 }
 
 /** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */
@@ -130,15 +163,13 @@ function narrow() {
     return /(^|;\s*)tallport_narrow=1/.test(document.cookie);
 }
 
-/** The addresses drawn here. */
+/** The addresses drawn here (mailboxemail.js and mailboxchannels.js draw their pages too). */
 export function routes() {
     const urls = appConfig().urls;
     route(urls.mailboxes, params => listPage(params));
-    // A mailbox's pages open in place of the same mailbox's (mailboxes/layout_page).
-    const place = ({ id }) => 'mailbox:' + id;
-    route(urls.mailbox_settings, ({ id }) => mailboxPage(id, 'mailboxes.general', narrow()), null, place);
-    route(urls.mailbox_general, ({ id }) => mailboxPage(id, 'mailboxes.general'), null, place);
-    route(urls.mailbox_permissions, ({ id }) => mailboxPage(id, 'mailboxes.permissions'), null, place);
+    mailboxRoute(urls.mailbox_settings, GENERAL_PAGE, narrow);
+    mailboxRoute(urls.mailbox_general, GENERAL_PAGE);
+    mailboxRoute(urls.mailbox_permissions, PERMISSIONS_PAGE);
 }
 
 function attempt(read) {
@@ -382,7 +413,7 @@ const GENERAL = ['name', 'isArchived', 'accent', 'defaultAssignee', 'undoSeconds
 
 /** A mailbox's General settings, saved with its button: name, archived, color and image; default assignee, Undo Send; chat. */
 function MailboxGeneral() {
-    const data = loadSettings();
+    const data = loadSettings('mailboxes.general');
     const mailbox = settings.value;
     const [form, setForm] = useState(() => (mailbox ? Object.fromEntries(GENERAL.map(name => [name, mailbox[name]])) : null));
     const [photo, setPhoto] = useState({ blobId: null, remove: false, busy: false });
@@ -508,7 +539,7 @@ function MailboxGeneral() {
  * doesn't change their own.
  */
 function MailboxPermissions() {
-    const data = loadSettings();
+    const data = loadSettings('mailboxes.permissions');
     const mailbox = settings.value;
     if (!data || !mailbox || !mailbox.people) {
         return null;

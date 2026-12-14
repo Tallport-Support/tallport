@@ -4,23 +4,24 @@ import { signal } from '@preact/signals';
 import {
     AccentPicker, Alert, Badge, Button, CopyButton, Dialog, Disclosure, Field, FormSection, Segment, Segmented, Switch, Checkbox, confirm,
 } from 'fruitui/preact';
-import { label } from './config.js';
+import { appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
-import { described, go, loadSettings, settings, toast, why } from './mailboxsettings.js';
+import { described, go, loadSettings, mailboxRoute, settings, toast, why } from './mailboxsettings.js';
 import { full, relative } from './time.js';
 
 /*
- * A mailbox's channels besides Email (App\Misc\BrowserApp::mailboxSettingsData(): the channel's
- * settings as 'channel'): Website Chat, Telegram and Nostr, each saved with its button, and Matrix,
- * signed in to; with MailboxWebChat/*, MailboxTelegram/*, MailboxMatrix/* and MailboxNostr/*.
+ * A mailbox's channels besides Email (the channel's settings as 'channel'), drawn by router.js
+ * (routes()): Website Chat, Telegram and Nostr, each saved with its button, and Matrix, signed in
+ * to; with MailboxWebChat/*, MailboxTelegram/*, MailboxMatrix/* and MailboxNostr/*.
  */
 
 /** The open channel's settings (MailboxWebChat/get, MailboxTelegram/get, MailboxMatrix/get or MailboxNostr/get). */
 const channel = signal(null);
 let channelFrom = null;
 
-function load() {
-    const data = loadSettings();
+/** The page's data and its channel's settings: page, its ID (only its own). */
+function load(page) {
+    const data = loadSettings(page);
     if (data && data !== channelFrom) {
         channelFrom = data;
         try {
@@ -30,6 +31,24 @@ function load() {
         }
     }
     return data;
+}
+
+/** A channel's page, as mailboxPage() opens it: its settings (type/get) and its content. */
+function channelPage(current, type, Content) {
+    return {
+        current,
+        calls: id => [[type + '/get', { ids: [id] }, 'channel']],
+        content: () => html`<div class="mailbox-settings-host"><${Content} /></div>`,
+    };
+}
+
+/** The addresses drawn here: the channels' pages, in place of the mailbox's other pages. */
+export function routes() {
+    const urls = appConfig().urls;
+    mailboxRoute(urls.mailbox_web_chat, channelPage('mailboxes.web_chat', 'MailboxWebChat', MailboxWebChat));
+    mailboxRoute(urls.mailbox_telegram, channelPage('mailboxes.telegram', 'MailboxTelegram', MailboxTelegram));
+    mailboxRoute(urls.mailbox_matrix, channelPage('mailboxes.matrix', 'MailboxMatrix', MailboxMatrix));
+    mailboxRoute(urls.mailbox_nostr, channelPage('mailboxes.nostr', 'MailboxNostr', MailboxNostr));
 }
 
 /**
@@ -105,8 +124,8 @@ const chatForm = chat => ({
  * Website Chat, saved with its button (what visitors see): on or off, its websites, what visitors see
  * and its limits; once saved, the code for websites, its own page and its secrets.
  */
-export function MailboxWebChat() {
-    const data = load();
+function MailboxWebChat() {
+    const data = load('mailboxes.web_chat');
     const chat = channel.value;
     const [form, setForm] = useState(() => (chat ? chatForm(chat) : null));
     const [errors, setErrors] = useState({});
@@ -184,12 +203,12 @@ export function MailboxWebChat() {
             <//>
             <${FormSection} title=${label('through_domain')} level=${3} footer=${label('through_domain_help')}>
                 <${Secret} name="proxy" title=${label('proxy_secret')} value=${chat.proxySecret} rotateConfirm=${label('rotate_proxy_confirm')} />
-                <a class="f-form-row f-form-row--link" href=${data.examplesUrl + '/proxy'} target="_blank" rel="noopener">
+                <a class="f-form-row f-form-row--link" href=${appConfig().urls.web_chat_examples + '/proxy'} target="_blank" rel="noopener">
                     <span>${label('examples')}</span><span class="f-form-row__value">nginx, Caddy, Apache, Cloudflare, Netlify, Vercel, PHP</span></a>
             <//>
             <${FormSection} title=${label('signed_in_visitors')} level=${3} footer=${label('signed_in_help')}>
                 <${Secret} name="identity" title=${label('secret')} value=${chat.identitySecret} rotateConfirm=${label('rotate_secret_confirm')} />
-                <a class="f-form-row f-form-row--link" href=${data.examplesUrl + '/sign-in'} target="_blank" rel="noopener">
+                <a class="f-form-row f-form-row--link" href=${appConfig().urls.web_chat_examples + '/sign-in'} target="_blank" rel="noopener">
                     <span>${label('examples')}</span><span class="f-form-row__value">PHP, Node.js, Python</span></a>
             <//>`}
         <${AutomaticMessages} rows=${chat.automaticMessages} />
@@ -226,8 +245,8 @@ function Secret({ name, title, value, rotateConfirm }) {
  * Telegram: how Telegram sees the bot, and its settings, saved with the button, which connects it
  * again (or lets it go when turned off).
  */
-export function MailboxTelegram() {
-    const data = load();
+function MailboxTelegram() {
+    const data = load('mailboxes.telegram');
     const bot = channel.value;
     const [form, setForm] = useState(() => (bot ? { isEnabled: bot.isEnabled, token: bot.token, ignoreStart: bot.ignoreStart } : null));
     const [errors, setErrors] = useState({});
@@ -303,8 +322,8 @@ function Connection({ connection, enabled }) {
  * account, turned off or on at once, a device verification and device keys to review; synced every
  * few seconds while the page is open.
  */
-export function MailboxMatrix() {
-    const data = load();
+function MailboxMatrix() {
+    const data = load('mailboxes.matrix');
     const matrix = channel.value;
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(null);
@@ -486,8 +505,8 @@ const nostrForm = nostr => ({
  * Nostr: the mailbox's identity, the relay listener (and what each relay holds, when checked), its
  * keys (each change asks for the user's password), and its settings, saved with the button.
  */
-export function MailboxNostr() {
-    const data = load();
+function MailboxNostr() {
+    const data = load('mailboxes.nostr');
     const nostr = channel.value;
     const [form, setForm] = useState(() => (nostr && nostr.isEnabled !== undefined ? nostrForm(nostr) : null));
     const [errors, setErrors] = useState({});

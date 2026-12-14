@@ -158,6 +158,14 @@ class BrowserApp
                 'mailbox'                => route('mailboxes.view', ['id' => ':id']),
                 'mailbox_general'        => route('mailboxes.general', ['id' => ':id']),
                 'mailbox_permissions'    => route('mailboxes.permissions', ['id' => ':id']),
+                'mailbox_email'          => route('mailboxes.email', ['id' => ':id']),
+                'mailbox_email_sending'  => route('mailboxes.connection', ['id' => ':id']),
+                'mailbox_email_fetching' => route('mailboxes.connection.incoming', ['id' => ':id']),
+                'mailbox_web_chat'       => route('mailboxes.web_chat', ['id' => ':id']),
+                'mailbox_telegram'       => route('mailboxes.telegram', ['id' => ':id']),
+                'mailbox_matrix'         => route('mailboxes.matrix', ['id' => ':id']),
+                'mailbox_nostr'          => route('mailboxes.nostr', ['id' => ':id']),
+                'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
             ],
@@ -1183,8 +1191,6 @@ class BrowserApp
             'current'         => $current,
             'currentModule'   => $module['url'] ?? null,
             'emailTab'        => $tab,
-            'emailChoices'    => $tab ? self::emailChoices() : null,
-            'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,
             'messageChoices'  => $messages ? self::messageChoices() : null,
             'aiChoices'       => $current == 'mailboxes.ai' ? self::aiChoices() : null,
             'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
@@ -1193,30 +1199,6 @@ class BrowserApp
             'workflowChoices' => $workflow_page ? self::workflowChoices($user, $mailbox, $workflow_page) : null,
             'workflowsUrl'    => $workflow_page ? route('mailboxes.workflows', ['mailbox_id' => $mailbox->getSlug()]) : null,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * What a mailbox's email tabs offer: sending services and their regions, OAuth providers,
-     * incoming protocols and the signature's variables (its images: EditorImage/upload).
-     */
-    protected static function emailChoices()
-    {
-        $protocols = [];
-        $names = MailboxEmail::protocols();
-        foreach (Mailbox::getInProtocolDisplayNames() as $id => $name) {
-            $protocols[] = ['id' => $names[$id], 'name' => $name];
-        }
-
-        return [
-            'sendmailPath'    => (string) ini_get('sendmail_path'),
-            'services'        => array_map(fn ($id) => ['id' => $id, 'name' => MailProviders::NAMES[$id], 'webhookKey' => MailProviders::WEBHOOK_SETTINGS[$id] ?? null], array_values(Mailbox::OUT_METHOD_PROVIDERS)),
-            'sesRegions'      => MailProviders::SES_REGIONS,
-            'mailgunRegions'  => array_map(fn ($id, $name) => ['id' => $id, 'name' => $name], array_keys(MailProviders::MAILGUN_REGIONS), MailProviders::MAILGUN_REGIONS),
-            'oauthProviders'  => [['id' => 'microsoft', 'name' => 'Microsoft Exchange'], ['id' => 'google', 'name' => 'Google Workspace']],
-            'protocols'       => $protocols,
-            'startTls'        => (bool) config('app.new_fetching_library'),
-            'editorVars'      => self::editorVars(),
         ];
     }
 
@@ -1231,7 +1213,7 @@ class BrowserApp
             $languages[] = ['code' => $code, 'name' => $name, 'option' => \App\Ai\Settings::optionName($code)];
         }
 
-        return ['languages' => $languages, 'editorVars' => self::editorVars(['user.'])];
+        return ['languages' => $languages, 'editorVars' => EditorVars::menu(['user.'])];
     }
 
     /**
@@ -1241,20 +1223,7 @@ class BrowserApp
     protected static function savedReplyChoices()
     {
 
-        return ['editorVars' => self::editorVars(), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
-    }
-
-    /**
-     * The editor's variables by group (EditorVars::groups(), but those starting with $without).
-     */
-    protected static function editorVars(array $without = [])
-    {
-        $vars = [];
-        foreach (EditorVars::groups($without) as $group => $group_vars) {
-            $vars[] = ['label' => $group, 'vars' => array_map(fn ($name, $text) => ['name' => $name, 'label' => $text], array_keys($group_vars), $group_vars)];
-        }
-
-        return $vars;
+        return ['editorVars' => EditorVars::menu(), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
     }
 
     /**
@@ -1311,7 +1280,7 @@ class BrowserApp
         return [
             'conditions' => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Conditions::config($mailbox_id)),
             'actions'    => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Actions::config($mailbox_id)),
-            'editorVars' => self::editorVars(),
+            'editorVars' => EditorVars::menu(),
         ];
     }
 
