@@ -199,7 +199,7 @@ class AttachmentImagesTest extends FeatureTestCase
 
         $this->agent->permissions = [User::PERM_DELETE_CONVERSATIONS => true];
         $this->agent->save();
-        $this->postAjax($this->agent->fresh(), route('attachments.delete', ['id' => $attachment->id]), [])->assertJsonPath('status', 'success');
+        $this->assertArrayNotHasKey('error', $this->mailboxApi($this->agent->fresh(), 'Message/deleteAttachment', ['id' => (string) $attachment->id]));
 
         $this->assertFalse(Attachment::getDisk()->exists($thumbnail));
         $this->assertFalse(Attachment::getDisk()->exists($converted));

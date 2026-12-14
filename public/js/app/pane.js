@@ -14,6 +14,7 @@ import { current } from './list.js';
 import { messagesOf, ensure, fetching, patch, refresh, translating } from './messages.js';
 import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEditorModule } from './composer.js';
 import { openOriginal, openSendLog } from './messagedialogs.js';
+import { openConversation } from './navigate.js';
 import { refreshCustomer } from './details.js';
 
 /*
@@ -625,12 +626,27 @@ async function deleteAttachment(message, attachment) {
         return;
     }
     const undo = patch({ [message.id]: { attachments: message.attachments.filter(item => item.id !== attachment.id) } });
-    const response = await window.Tallport.post(window.laroute.route('attachments.delete', { id: attachment.id }), {});
-    if (!window.Tallport.result(response)) {
+    try {
+        result(await api([['Message/deleteAttachment', { id: String(attachment.id) }, 'd']]), 'd');
+    } catch (error) {
         undo();
+        window.Tallport.toast(error.description || label('error_occurred'), 'danger');
         return;
     }
     refresh(message.conversationId);
+}
+
+/** Clone Conversation: a new one with a copy of the message (Conversation/clone), opened. */
+async function cloneConversation(message) {
+    let cloned;
+    try {
+        cloned = result(await api([['Conversation/clone', { messageId: String(message.id) }, 'c']]), 'c');
+    } catch (error) {
+        window.Tallport.toast(error.description || label('error_occurred'), 'danger');
+        return;
+    }
+    window.TallportInbox && window.TallportInbox.changed();
+    openConversation(cloned.id);
 }
 
 /**
@@ -720,10 +736,7 @@ function MessageActions({ message, conversation, isDraft, onEdit }) {
         ${message.mayEdit ? html`<${MenuItem} class="thread-edit-trigger" onClick=${onEdit}>${label('edit')}<//>` : null}
         ${message.mayDelete ? html`<${MenuItem} class="thread-delete-trigger" onClick=${() => deleteNote(message)}>${label('delete')}<//>` : null}
         <${MenuLink} href=${url('new_conversation', { mailbox: conversation.mailboxId }) + '?from_thread_id=' + message.id} class="new-conv">${label('new_conversation')}<//>
-        ${message.type === CUSTOMER ? html`<form method="POST" action=${url('clone_conversation', { mailbox: conversation.mailboxId, thread: message.id })}>
-            <input type="hidden" name="_token" value=${window.Tallport && window.Tallport.csrf ? window.Tallport.csrf() : ''} />
-            <button type="submit" role="menuitem" tabindex="-1" class="f-menu-item new-conv">${label('clone_conversation')}</button>
-        </form>` : null}
+        ${message.type === CUSTOMER ? html`<${MenuItem} class="clone-conv" onClick=${() => cloneConversation(message)}>${label('clone_conversation')}<//>` : null}
         <${MenuItem} class="thread-copy-link" onClick=${() => {
             const address = actions.shareUrl(conversation.id) + '/' + message.id;
             Promise.resolve(window.copyToClipboard ? window.copyToClipboard(address) : navigator.clipboard.writeText(address)).then(() => toast(label('copied')));

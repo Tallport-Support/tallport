@@ -76,8 +76,7 @@ class AttachmentsControllerTest extends FeatureTestCase
         $bare = $this->threadWithFiles([]);
 
         $this->actingAs($this->agent)->get(route('attachments.download_all', ['thread_id' => $bare->id]))->assertNotFound();
-        $this->postAjax($this->agent, route('attachments.delete', ['id' => 999999]), [])
-            ->assertJson(['status' => 'error', 'msg' => 'Attachment not found']);
+        $this->assertSame(['error' => 'notFound'], $this->mailboxApi($this->agent, 'Message/deleteAttachment', ['id' => '999999']));
 
         // Not an email: no email page.
         $this->get(route('attachments.email', ['id' => $thread->attachments()->first()->id]))->assertNotFound();

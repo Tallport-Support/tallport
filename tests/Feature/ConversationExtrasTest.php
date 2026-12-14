@@ -106,47 +106,30 @@ class ConversationExtrasTest extends FeatureTestCase
     {
         $conversation = $this->receiveConversation(['body' => 'Two questions in one email.']);
         $thread = $conversation->threads()->first();
-        \Session::start();
 
-        // Its menu posts to the address the page gives for it (public/js/app/pane.js).
-        $page = $this->actingAs($this->agent)->get($conversation->url())->assertOk();
-        $this->assertSame(1, preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page->getContent(), $match));
-        $address = str_replace([':mailbox', ':thread'], [$this->mailbox->id, $thread->id], json_decode($match[1], true)['urls']['clone_conversation']);
-        $this->assertSame(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]), $address);
+        $cloned = $this->mailboxApi($this->agent, 'Conversation/clone', ['messageId' => (string) $thread->id]);
 
-        $this->actingAs($this->agent)->get(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]).'?_token='.csrf_token())->assertStatus(405);
-        $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
-
-        $response = $this->actingAs($this->agent)->post(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]), ['_token' => csrf_token()]);
-
-        $response->assertRedirect();
-        $clone = Conversation::where('mailbox_id', $this->mailbox->id)->where('id', '!=', $conversation->id)->first();
+        $clone = Conversation::find($cloned['id']);
         $this->assertNotNull($clone, 'No clone was created.');
+        $this->assertNotEquals($conversation->id, $clone->id);
         $this->assertSame('Question about my order', $clone->subject);
+        $this->assertEquals($this->mailbox->id, $clone->mailbox_id);
         $this->assertEquals($conversation->customer_id, $clone->customer_id);
         $this->assertStringContainsString('Two questions in one email.', $clone->threads()->first()->body);
         $this->assertSame(1, $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->count(), 'The original keeps its thread.');
     }
 
-    public function testCloneNeedsValidToken()
+    public function testCloneNeedsAMessageTheUserSees()
     {
         $conversation = $this->receiveConversation();
+        $thread = $conversation->threads()->first();
+        $this->sendReply($this->agent, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>A note</p>', 'is_note' => 1]);
+        $note = $conversation->threads()->where('type', Thread::TYPE_NOTE)->first();
 
-        \Session::start();
-        $this->actingAs($this->agent)->post(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $conversation->threads()->first()->id]), ['_token' => 'wrong-token'])->assertStatus(419);
-
-        $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
-    }
-
-    public function testUserOutsideMailboxCannotCloneConversation()
-    {
-        $conversation = $this->receiveConversation();
-        $outsider = $this->createUser();
-
-        $this->actingAs($outsider)->post(route('conversations.clone_conversation.submit', [
-            'mailbox_id' => $this->mailbox->id,
-            'from_thread_id' => $conversation->threads()->first()->id,
-        ]), ['_token' => csrf_token()])->assertForbidden();
+        $clone = fn ($user, $id) => $this->mailboxApi($user, 'Conversation/clone', ['messageId' => (string) $id]);
+        $this->assertSame(['error' => 'notFound'], $clone($this->createUser(), $thread->id), 'Not outside the mailbox.');
+        $this->assertSame(['error' => 'notFound'], $clone($this->agent, 999999));
+        $this->assertSame(['error' => 'notFound'], $clone($this->agent, $note->id), 'Not a note.');
 
         $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
     }

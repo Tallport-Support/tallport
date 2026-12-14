@@ -702,21 +702,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "attachments/{id}/delete",
-        "name": "attachments.delete",
-        "action": "AttachmentsController@delete",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "attachments/{id}/email",
@@ -2083,21 +2068,6 @@
             "folder_id": "[a-z]+|-?\\d+",
             "number": "\\d+",
             "thread_id": "\\d+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "mailbox/{mailbox_id}/clone-ticket/{from_thread_id}",
-        "name": "conversations.clone_conversation.submit",
-        "action": "ConversationsController@cloneConversation",
-        "middleware": [
-            "web",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
         }
     },
     {

@@ -8,7 +8,7 @@ use App\User;
 use Illuminate\Http\Request;
 
 /**
- * Attachments of conversations: deleting one, all of a message as a zip,
+ * Attachments of conversations: all of a message as a zip,
  * an attached email shown as a page.
  */
 class AttachmentsController extends Controller
@@ -24,41 +24,6 @@ class AttachmentsController extends Controller
     public static function canDelete(User $user)
     {
         return $user->isAdmin() || $user->hasPermission(User::PERM_DELETE_CONVERSATIONS);
-    }
-
-    /**
-     * POST: delete an attachment; the conversation gets a line saying so.
-     */
-    public function delete($id)
-    {
-        $user = auth()->user();
-        $attachment = Attachment::find($id);
-        $thread = $attachment ? $attachment->thread : null;
-        if (!$thread || !$thread->conversation) {
-            return \Response::json(['status' => 'error', 'msg' => __('Attachment not found')]);
-        }
-        $conversation = $thread->conversation;
-        if (!$user->can('view', $conversation) || !self::canDelete($user)) {
-            return \Response::json(['status' => 'error', 'msg' => __('Not enough permissions')]);
-        }
-        $file_name = $attachment->file_name;
-        Attachment::deleteAttachments([$attachment]);
-
-        $line = new Thread();
-        $line->conversation_id = $conversation->id;
-        $line->user_id = $conversation->user_id;
-        $line->type = Thread::TYPE_LINEITEM;
-        $line->state = Thread::STATE_PUBLISHED;
-        $line->status = Thread::STATUS_NOCHANGE;
-        $line->action_type = Thread::ACTION_TYPE_ATTACHMENT_DELETED;
-        $line->action_data = mb_substr($file_name, 0, 255);
-        $line->source_via = Thread::PERSON_USER;
-        $line->source_type = Thread::SOURCE_TYPE_WEB;
-        $line->customer_id = $conversation->customer_id;
-        $line->created_by_user_id = $user->id;
-        $line->save();
-
-        return \Response::json(['status' => 'success']);
     }
 
     /**

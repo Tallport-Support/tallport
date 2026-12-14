@@ -36,7 +36,9 @@ use App\Thread;
  * Message/changes. The composer saves a reply's or a forward's draft and discards it (/set), and
  * sends a reply, a note or a forward (Message/send); a note is edited or deleted (/set), a reply
  * that failed is sent again (Message/retry) and a message translated on request
- * (Message/translate).
+ * (Message/translate). Its send log and the email as it came in are read (Message/sendLog,
+ * Message/original), its images from other servers shown (Message/showImages) and an attachment
+ * deleted (Message/deleteAttachment).
  *
  * What the composer writes (a draft, or a message to send): kind (reply, note or forward),
  * bodyHtml, or bodyMarkdown for text written in Markdown (made HTML here, with the formats the
@@ -890,6 +892,46 @@ class Messages extends Type
         $thread->save();
 
         return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $thread->id];
+    }
+
+    /**
+     * An attachment deleted (id: its ID) by those who may delete conversations: the conversation
+     * gets a line saying so. Answers the message it was on (messageId).
+     */
+    public function deleteAttachment(array $arguments)
+    {
+        $id = $arguments['id'] ?? null;
+        $attachment = is_string($id) && ctype_digit($id) ? \App\Attachment::find((int) $id) : null;
+        try {
+            $thread = $attachment ? $this->thread((string) $attachment->thread_id) : null;
+        } catch (SetError $e) {
+            $thread = null;
+        }
+        if (!$thread) {
+            throw new MethodError('notFound', __('Attachment not found'));
+        }
+        if (!AttachmentsController::canDelete($this->user)) {
+            throw new MethodError('forbidden', __('Not enough permissions'));
+        }
+        $conversation = $thread->conversation;
+        $file_name = $attachment->file_name;
+        \App\Attachment::deleteAttachments([$attachment]);
+
+        $line = new Thread();
+        $line->conversation_id = $conversation->id;
+        $line->user_id = $conversation->user_id;
+        $line->type = Thread::TYPE_LINEITEM;
+        $line->state = Thread::STATE_PUBLISHED;
+        $line->status = Thread::STATUS_NOCHANGE;
+        $line->action_type = Thread::ACTION_TYPE_ATTACHMENT_DELETED;
+        $line->action_data = mb_substr($file_name, 0, 255);
+        $line->source_via = Thread::PERSON_USER;
+        $line->source_type = Thread::SOURCE_TYPE_WEB;
+        $line->customer_id = $conversation->customer_id;
+        $line->created_by_user_id = $this->user->id;
+        $line->save();
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => $id, 'messageId' => (string) $thread->id];
     }
 
     /**

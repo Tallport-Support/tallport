@@ -16,10 +16,6 @@
         "name": "conversations.view"
     },
     {
-        "uri": "attachments\/{id}\/delete",
-        "name": "attachments.delete"
-    },
-    {
         "uri": "conversation\/upload",
         "name": "conversations.upload"
     },

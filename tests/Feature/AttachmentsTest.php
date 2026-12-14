@@ -77,12 +77,14 @@ class AttachmentsTest extends FeatureTestCase
         [$conversation, $thread] = $this->conversationWithFiles(['invoice.pdf' => ['application/pdf', '%PDF']]);
         $attachment = $thread->attachments()->first();
 
-        $this->postAjax($this->agent, route('attachments.delete', ['id' => $attachment->id]), [])->assertJsonPath('status', 'error');
+        $delete = fn ($user) => $this->mailboxApi($user, 'Message/deleteAttachment', ['id' => (string) $attachment->id]);
+        $this->assertSame(['error' => 'forbidden'], $delete($this->agent));
         $this->assertNotNull(Attachment::find($attachment->id), 'Not without the permission to delete conversations.');
+        $this->assertSame(['error' => 'notFound'], $delete($this->createUser(['permissions' => [User::PERM_DELETE_CONVERSATIONS => true]])), 'Not in a conversation they can\'t see.');
 
         $this->agent->permissions = [User::PERM_DELETE_CONVERSATIONS => true];
         $this->agent->save();
-        $this->postAjax($this->agent->fresh(), route('attachments.delete', ['id' => $attachment->id]), [])->assertJsonPath('status', 'success');
+        $this->assertSame((string) $thread->id, $delete($this->agent->fresh())['messageId']);
 
         $this->assertNull(Attachment::find($attachment->id));
         $this->assertFalse((bool) $thread->fresh()->has_attachments);

@@ -416,6 +416,66 @@ class Conversations extends Type
     }
 
     /**
+     * Clone Conversation (a message's menu, messageId: a customer's message or a reply): a new
+     * conversation in the same mailbox for the same customer and assignee, with a copy of the
+     * message and its attachments. Answers the new conversation's ID.
+     */
+    public function cloneMessage(array $arguments)
+    {
+        $id = $arguments['messageId'] ?? null;
+        $original_thread = is_string($id) && ctype_digit($id) ? \App\Thread::find((int) $id) : null;
+        if (!$original_thread || !in_array($original_thread->type, [\App\Thread::TYPE_CUSTOMER, \App\Thread::TYPE_MESSAGE])
+            || $original_thread->state != \App\Thread::STATE_PUBLISHED
+        ) {
+            throw new MethodError('notFound', __('Thread not found'));
+        }
+        $original = $this->seen((string) $original_thread->conversation_id);
+
+        $conversation = new Conversation();
+        $conversation->type = $original->type;
+        $conversation->subject = $original->subject;
+        $conversation->mailbox_id = $original->mailbox_id;
+        $conversation->preview = '';
+        // Set before saving: PostgreSQL wants it.
+        $conversation->source_via = $original->source_via;
+        $conversation->source_type = $original->source_type;
+        $conversation->customer_id = $original->customer_id;
+        $conversation->customer_email = $original->customer ? $original->customer->getMainEmail() : $original->customer_email;
+        $conversation->status = Conversation::STATUS_ACTIVE;
+        $conversation->state = Conversation::STATE_PUBLISHED;
+        $conversation->cc = $original_thread->cc;
+        $conversation->bcc = $original_thread->bcc;
+        $conversation->user_id = $original->user_id;
+        $conversation->updateFolder();
+        $conversation->save();
+
+        $thread = \App\Thread::createExtended([
+            'conversation_id'        => $conversation->id,
+            'user_id'                => $original_thread->user_id,
+            'type'                   => $original_thread->type,
+            'status'                 => $conversation->status,
+            'state'                  => $conversation->state,
+            'body'                   => $original_thread->body,
+            'headers'                => $original_thread->headers,
+            'from'                   => $original_thread->from,
+            'to'                     => $original_thread->to,
+            'cc'                     => $original_thread->getCcArray(),
+            'bcc'                    => $original_thread->getBccArray(),
+            'has_attachments'        => $original_thread->has_attachments,
+            'message_id'             => 'clone'.crc32(microtime()).'-'.$original_thread->message_id,
+            'source_via'             => $original_thread->source_via,
+            'source_type'            => $original_thread->source_type,
+            'customer_id'            => $original_thread->customer_id,
+            'created_by_customer_id' => $original_thread->created_by_customer_id,
+        ], $conversation);
+        foreach (\App\Attachment::where('thread_id', $original_thread->id)->get() as $attachment) {
+            $attachment->duplicate($thread->id);
+        }
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $conversation->id];
+    }
+
+    /**
      * A conversation the user sees (id), else notFound.
      */
     protected function seen($id)

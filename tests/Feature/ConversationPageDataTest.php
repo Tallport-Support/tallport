@@ -382,23 +382,11 @@ class ConversationPageDataTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $thread = $conversation->threads()->first();
         $this->storedAttachment($thread);
-        \Session::start();
 
-        $this->actingAs($this->agent)->post(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => $thread->id]), ['_token' => csrf_token()])->assertRedirect();
+        $this->assertArrayNotHasKey('error', $this->mailboxApi($this->agent, 'Conversation/clone', ['messageId' => (string) $thread->id]));
 
         $this->assertSame(2, Attachment::where('file_name', 'notes.txt')->count());
         $copy = Attachment::where('file_name', 'notes.txt')->where('thread_id', '!=', $thread->id)->first();
         $this->assertNotNull(Thread::find($copy->thread_id));
-    }
-
-    public function testCloneOfAMissingThreadGoesToTheMailbox()
-    {
-        \Session::start();
-
-        $this->actingAs($this->agent)->post(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => 999999]), ['_token' => csrf_token()])
-            ->assertRedirect($this->mailbox->url());
-        $this->actingAs($this->agent)->post(route('conversations.clone_conversation.submit', ['mailbox_id' => $this->mailbox->id, 'from_thread_id' => 0]), ['_token' => csrf_token()])
-            ->assertRedirect($this->mailbox->url());
-        $this->assertSame(0, Conversation::count());
     }
 }

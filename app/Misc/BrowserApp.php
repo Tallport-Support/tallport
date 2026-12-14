@@ -111,7 +111,6 @@ class BrowserApp
             'urls'      => [
                 'conversation'       => route('conversations.view', ['id' => ':id']),
                 'new_conversation'   => route('conversations.create', ['mailbox_id' => ':mailbox']),
-                'clone_conversation' => route('conversations.clone_conversation.submit', ['mailbox_id' => ':mailbox', 'from_thread_id' => ':thread']),
                 // The composer's (js/app/composer.js).
                 'upload'             => route('conversations.upload'),
                 'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),

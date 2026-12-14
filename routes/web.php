@@ -91,12 +91,10 @@ Route::post('/jmap/upload/{accountId}', 'JmapController@upload')->middleware('th
 
 // Conversations
 Route::get('/conversation/{id}/{thread_id?}', ['uses' => 'ConversationsController@view', 'laroute' => true])->where(['id' => '\d+', 'thread_id' => '\d+'])->name('conversations.view');
-Route::post('/attachments/{id}/delete', ['uses' => 'AttachmentsController@delete', 'laroute' => true])->name('attachments.delete');
 Route::get('/attachments/{id}/email', 'AttachmentsController@email')->name('attachments.email');
 Route::get('/thread/{thread_id}/attachments', 'AttachmentsController@download')->name('attachments.download_all');
 Route::post('/conversation/upload', ['uses' => 'ConversationsController@upload', 'laroute' => true])->middleware('throttle:100,1')->name('conversations.upload');
 Route::get('/mailbox/{mailbox_id}/new-ticket', 'ConversationsController@create')->name('conversations.create');
-Route::post('/mailbox/{mailbox_id}/clone-ticket/{from_thread_id}', 'ConversationsController@cloneConversation')->name('conversations.clone_conversation.submit');
 //Route::get('/conversation/draft/{id}', 'ConversationsController@draft')->name('conversations.draft');
 // No extension in the address: web servers may serve those as files (the name comes with the download).
 Route::get('/thread/{thread_id}/original', 'ConversationsController@originalEml')->name('threads.original_eml');
