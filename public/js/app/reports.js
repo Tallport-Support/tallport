@@ -4,25 +4,17 @@ import { Card, DateField, Segment, Segmented, Select, Skeleton, Table, Tooltip }
 import { Icon } from './icons.js';
 import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
+import { go, route, seed } from './router.js';
 
 /*
- * A report (the Reports pages, App\Misc\BrowserApp::reportData()): its filters at once, then its
- * figures, chart and tables (Report/run), counted anew when a filter, the chart or its grouping
- * changes. The address keeps the filters (as the old form named them), so Back, reloading and
- * the other report keep them too.
+ * A report (the Reports pages, App\Misc\BrowserApp::reportData()), drawn by router.js (routes()):
+ * its filters at once, then its figures, chart and tables (Report/run), counted anew when a filter,
+ * the chart or its grouping changes. The address keeps the filters (as the old form named them):
+ * a change is a new address, drawn in place, so Back, reloading and the other report keep them too.
  */
 
 /** The filter's address names. */
 const PARAMS = { period: 'period', from: 'from', to: 'to', mailboxId: 'mailbox', type: 'type', userId: 'user' };
-
-function pageData() {
-    const element = document.querySelector('.app-report-data');
-    try {
-        return element ? JSON.parse(element.textContent) : null;
-    } catch (error) {
-        return null;
-    }
-}
 
 /** The filter as the address has it: from and to only for a custom period. */
 function filterParams(filter) {
@@ -47,8 +39,9 @@ function address(filter, chart) {
     return window.location.pathname + (query ? '?' + query : '');
 }
 
-function fromAddress() {
-    const params = new URLSearchParams(window.location.search);
+/** The filter and chart an address's query (search) has. */
+function fromSearch(search) {
+    const params = new URLSearchParams(search);
     const filter = {};
     for (const [key, name] of Object.entries(PARAMS)) {
         if (params.get(name)) {
@@ -65,14 +58,48 @@ function fromAddress() {
     return { filter, chart };
 }
 
-/** The other reports' links (reports/sidebar_menu) keep the filter, not the chart. */
-function linkReports(filter) {
-    const query = filterParams(filter).toString();
-    for (const link of document.querySelectorAll('[data-app-report-link]')) {
-        const url = new URL(link.href, window.location.href);
-        url.search = query;
-        link.href = url.toString();
+const searchOf = address => new URL(address, window.location.href).searchParams.toString();
+
+/** Each report's first answer (its filter's choices), as its page came with it or as asked for. */
+const firsts = {};
+
+/**
+ * A report (name) for an address's query (params), in place of the other and of itself with
+ * other filters; tabs for both, keeping the filter, not the chart.
+ */
+async function reportPage(name, params) {
+    addLabels('report');
+    const seeded = seed('.app-report-data');
+    if (seeded && seeded.name === name) {
+        try {
+            firsts[name] = result(byId(seeded.methodResponses), 'report');
+        } catch (error) {
+            // Asked for below.
+        }
     }
+    const search = new URLSearchParams(params).toString();
+    const wanted = fromSearch(search);
+    if (!firsts[name]) {
+        const answers = await api([['Report/run', { name, filter: given(wanted.filter), chart: given(wanted.chart), figures: false }, 'report']]);
+        firsts[name] = result(answers, 'report');
+    }
+    const urls = appConfig().urls;
+    const query = filterParams(wanted.filter).toString();
+    const tab = other => ({ href: urls['report_' + other] + (query ? '?' + query : ''), text: label('tab_' + other), current: other === name });
+    return {
+        title: label(name + '_report'),
+        pane: {
+            key: 'report:' + name, title: label('reports'), width: 'wide', tabs: [tab('conversations'), tab('productivity')], tabsLabel: label('reports'),
+            content: html`<div class="page-content rpt-report"><${Report} name=${name} first=${firsts[name]} search=${search} /></div>`,
+        },
+    };
+}
+
+/** The addresses drawn here: the reports. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.report_conversations, params => reportPage('conversations', params), null, () => 'reports');
+    route(urls.report_productivity, params => reportPage('productivity', params), null, () => 'reports');
 }
 
 /** What a filter or chart sends: what has a value. */
@@ -319,34 +346,31 @@ function Filters({ filter, choices, change }) {
     </form>`;
 }
 
-export function Report() {
-    const data = useRef(pageData()).current;
-    const [state, setState] = useState(() => {
-        addLabels('report');
-        const first = data ? result(byId(data.methodResponses), 'report') : null;
-        return { filter: first ? first.filter : {}, choices: first ? first.choices : null, chart: data ? data.chart : {}, figures: null };
-    });
+/** A report for its address's query (search): counted anew when that changes. */
+function Report({ name, first, search }) {
+    const [state, setState] = useState(() => ({ filter: first.filter, choices: first.choices, chart: fromSearch(search).chart, figures: null }));
     const [busy, setBusy] = useState(true);
     const asked = useRef(0);
+    const ran = useRef(null);
 
-    /** The report counted for this filter and chart; the address follows (push: a new entry). */
-    async function run(filter, chart, push) {
+    /** The report counted for this filter and chart. */
+    async function run(filter, chart) {
         const ask = ++asked.current;
-        if (push) {
-            history.pushState(null, '', address(filter, chart));
-        }
         setState(was => ({ ...was, filter, chart }));
         setBusy(true);
         try {
-            const answer = await api([['Report/run', { name: data.name, filter: given(filter), chart: given(chart) }, 'report']]);
+            const answer = await api([['Report/run', { name, filter: given(filter), chart: given(chart) }, 'report']]);
             if (ask !== asked.current) {
                 return;
             }
             const report = result(answer, 'report');
-            // As applied: a period's dates, a mailbox not theirs dropped.
             setState({ filter: report.filter, choices: report.choices, chart, figures: report });
-            history.replaceState(history.state, '', address(report.filter, chart));
-            linkReports(report.filter);
+            // As applied (a mailbox not theirs dropped): the address and the tabs follow.
+            const applied = address(report.filter, chart);
+            if (searchOf(applied) !== ran.current) {
+                ran.current = searchOf(applied);
+                go(applied, { replace: true });
+            }
         } catch (error) {
             if (ask === asked.current) {
                 window.Tallport.toast(label('error'), 'danger');
@@ -358,27 +382,23 @@ export function Report() {
         }
     }
 
+    // Its address, the first or a new one (a change, Back or Forward): counted for it.
     useEffect(() => {
-        if (!data) {
-            return undefined;
+        if (ran.current === search) {
+            return;
         }
-        run(state.filter, state.chart, false);
-        // Back and Forward: that report.
-        const back = () => {
-            const wanted = fromAddress();
-            run(wanted.filter, wanted.chart, false);
-        };
-        window.addEventListener('popstate', back);
-        return () => window.removeEventListener('popstate', back);
-    }, []);
+        ran.current = search;
+        const wanted = fromSearch(search);
+        run(wanted.filter, wanted.chart);
+    }, [search]);
 
-    if (!data || !state.choices) {
+    if (!state.choices) {
         return null;
     }
     const { filter, choices, chart, figures } = state;
-    // A filter changed: the chart keeps its type, its grouping chosen anew.
-    const change = values => run({ ...filter, ...values }, { type: chart.type }, true);
-    const setChart = values => run(filter, { ...chart, ...values }, true);
+    // A filter changed (a new address): the chart keeps its type, its grouping chosen anew.
+    const change = values => go(address({ ...filter, ...values }, { type: chart.type }));
+    const setChart = values => go(address(filter, { ...chart, ...values }));
     const links = { filter, chart: { type: chart.type }, onFilter: change };
     return html`
         <${Filters} filter=${filter} choices=${choices} change=${change} />
@@ -386,7 +406,7 @@ export function Report() {
             ${figures ? html`
                 <${Metrics} metrics=${figures.metrics} />
                 <${ChartBox} chart=${figures.chart} setChart=${setChart} />
-                ${data.name === 'conversations'
+                ${name === 'conversations'
                     ? html`<${ConversationsTables} tables=${figures.tables} links=${links} />`
                     : html`<${ProductivityTables} tables=${figures.tables} links=${links} />`}`
             : html`<${Skeleton} lines=${8} />`}

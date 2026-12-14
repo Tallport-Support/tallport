@@ -16,7 +16,7 @@ import { Search } from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
 import { Notifications } from './notifications.js';
 import { TeamDetails, TeamRoom, TeamToolbar } from './teamchat.js';
-import { Report } from './reports.js';
+import * as reports from './reports.js';
 import * as system from './system.js';
 import * as logs from './logs.js';
 import * as modules from './modules.js';
@@ -207,7 +207,6 @@ function mountAll() {
     mountPart('[data-app-team-toolbar]', TeamToolbar, false);
     mountPart('[data-app-team-room]', TeamRoom, false);
     mountPart('[data-app-team-details]', TeamDetails, false);
-    mountPart('[data-app-report]', Report, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
     mountPart('[data-app-kb]', KnowledgeBase, false);
 }
@@ -228,6 +227,7 @@ if (appConfig()) {
     mailboxAi.routes();
     savedReplies.routes();
     workflows.routes();
+    reports.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

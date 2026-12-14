@@ -4,12 +4,16 @@
 
 @section('main_class', 'fruit-ui')
 
+@section('page_width', 'wide')
+
+{{-- The reports open in place of one another, and of themselves with other filters (js/app/router.js). --}}
+@section('app_routes', 'reports')
+
 @section('sidebar')
     @include('reports/sidebar_menu')
 @endsection
 
 @section('content')
     {{-- Drawn in the browser (js/app/reports.js): the filters at once, then the figures. --}}
-    <div class="page-content rpt-report" data-app-report></div>
     <script type="application/json" class="app-report-data">{!! json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
 @endsection

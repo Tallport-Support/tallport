@@ -138,16 +138,20 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame([], $report['choices']['users'], 'No user filter here.');
 
         $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
-            ->assertSee('Conversations Report')->assertSee('data-app-report', false)
+            ->assertSee('Conversations Report')->assertSee('data-app-routes="reports"', false)
             ->assertSee(route('reports.productivity', ['period' => 'last_7']), false);
         $this->assertSame('last_7', $this->pageReport($page)['filter']['period']);
+        // Both reports open in place of each other (js/app/reports.js).
+        $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
+        $this->assertSame([route('reports.conversations'), route('reports.productivity')], [$urls['report_conversations'], $urls['report_productivity']]);
 
         // Users need the permission, and see their mailboxes.
         $this->actingAs($this->agent)->get(route('reports.conversations'))->assertForbidden();
         $this->assertSame('forbidden', $this->failure('Report/run', ['name' => 'conversations'], $this->agent));
-        $this->actingAs($this->agent)->get('/?dashboard=1')->assertDontSee(route('reports.conversations'), false);
+        $this->actingAs($this->agent)->get('/?dashboard=1')->assertDontSee('href="'.route('reports.conversations').'"', false);
         $this->agent->permissions = [User::PERM_ACCESS_REPORTS => true];
         $this->agent->save();
+        $this->actingAs($this->agent->fresh())->get('/?dashboard=1')->assertSee('href="'.route('reports.conversations').'"', false);
         $report = $this->pageReport($this->actingAs($this->agent->fresh())->get(route('reports.conversations', ['period' => 'last_7', 'mailbox' => $this->sales->id]))->assertOk());
         $this->assertNull($report['filter']['mailboxId'], 'Not a mailbox they can view.');
         $this->assertSame([], $report['choices']['mailboxes'], 'One mailbox: nothing to choose.');

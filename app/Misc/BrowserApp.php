@@ -178,6 +178,8 @@ class BrowserApp
                 'workflows'              => route('workflows'),
                 'workflow_new'           => route('workflows.create'),
                 'workflow'               => route('workflows.update', ['id' => ':workflow']),
+                'report_conversations'   => route('reports.conversations'),
+                'report_productivity'    => route('reports.productivity'),
                 'web_chat_examples'      => \App\WebChat\WebChat::EXAMPLES_URL,
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
@@ -376,6 +378,8 @@ class BrowserApp
      */
     const PAGE_LABELS = [
         'report' => [
+            'reports' => 'Reports', 'tab_conversations' => 'Conversations', 'tab_productivity' => 'Productivity',
+            'conversations_report' => 'Conversations Report', 'productivity_report' => 'Productivity Report',
             'period' => 'Period', 'from' => 'From', 'to' => 'To', 'report_mailbox' => 'Mailbox', 'all_mailboxes' => 'All Mailboxes',
             'type' => 'Type', 'all_types' => 'All Types', 'user' => 'User', 'all_users' => 'All Users',
             'metric_total' => 'Conversations', 'metric_total_help' => 'Conversations with messages from customers or replies in this period.',
