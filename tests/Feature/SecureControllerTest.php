@@ -101,8 +101,7 @@ class SecureControllerTest extends FeatureTestCase
 
     public function testUploadWithoutAFile()
     {
-        $response = $this->actingAs($this->admin)->post('/uploads/upload', [], ['X-Requested-With' => 'XMLHttpRequest'])->json();
-
-        $this->assertSame(['status' => 'error', 'msg' => 'Error occurred uploading file'], $response);
+        $this->assertSame(['error' => 'blobNotFound'], $this->mailboxApi($this->admin, 'EditorImage/upload', ['blobId' => 'Bnothing', 'name' => 'photo.png']));
+        $this->assertSame(['error' => 'invalidArguments'], $this->mailboxApi($this->admin, 'EditorImage/upload', ['name' => 'photo.png']));
     }
 }

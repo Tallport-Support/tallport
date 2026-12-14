@@ -135,6 +135,8 @@ class Api
         'Message/original'     => [Types\Messages::class, 'original', Session::TALLPORT],
         'Message/showImages'   => [Types\Messages::class, 'showImages', Session::TALLPORT],
         'Message/deleteAttachment' => [Types\Messages::class, 'deleteAttachment', Session::TALLPORT],
+        'Message/upload'       => [Types\Messages::class, 'upload', Session::TALLPORT],
+        'EditorImage/upload'   => [Types\EditorImages::class, 'upload', Session::TALLPORT],
         'User/get'             => [Types\Users::class, 'get', Session::TALLPORT],
         'Presence/get'         => [Types\Presence::class, 'get', Session::TALLPORT],
         'Report/run'           => [Types\Reports::class, 'run', Session::TALLPORT],

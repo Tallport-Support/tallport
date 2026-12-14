@@ -201,12 +201,8 @@ class ConversationPagesTest extends FeatureTestCase
         Storage::fake('local_app');
         $conversation = $this->receiveCustomerEmail();
 
-        $upload = $this->actingAs($this->agent)->post('/conversation/upload', [
-            '_token' => csrf_token(),
-            'attach' => 1,
-            'file'   => $this->uploadedFile('invoice.txt', 'Invoice #42'),
-        ], ['X-Requested-With' => 'XMLHttpRequest']);
-        $this->assertSame('success', $upload->json()['status'], json_encode($upload->json()));
+        $upload = $this->mailboxApi($this->agent, 'Message/upload', ['blobId' => $this->uploadBlob($this->agent, 'Invoice #42', 'text/plain'), 'name' => 'invoice.txt', 'attach' => true]);
+        $this->assertArrayHasKey('attachmentId', $upload, json_encode($upload));
 
         $response = $this->sendReply($this->agent, [
             'mailbox_id'      => $this->mailbox->id,
@@ -214,8 +210,8 @@ class ConversationPagesTest extends FeatureTestCase
             'body'            => '<p>Attached.</p>',
             // The editor sends every file uploaded while composing, and the
             // ones still attached; the difference gets deleted.
-            'attachments_all' => [$upload->json()['attachment_id']],
-            'attachments'     => [$upload->json()['attachment_id']],
+            'attachments_all' => [$upload['attachmentId']],
+            'attachments'     => [$upload['attachmentId']],
         ]);
         $this->assertSame('success', $response['status'], json_encode($response));
 

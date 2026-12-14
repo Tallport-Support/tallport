@@ -843,8 +843,8 @@ function MessageEditor({ message, editing, done }) {
         await refresh(message.conversationId).catch(() => {});
         done();
     };
-    // Pasted images are uploaded (public/js/editor.js: the closest upload address).
-    return html`<div class="thread-editor-container" data-upload-url=${urls().upload} onKeyDown=${event => {
+    // Pasted images are uploaded (js/app/uploads.js).
+    return html`<div class="thread-editor-container" data-upload="message" onKeyDown=${event => {
         if (event.key === 'Escape' && !event.defaultPrevented) {
             done();
         }

@@ -10,7 +10,6 @@ use App\Livewire\ConversationList;
 use App\SendLog;
 use App\Thread;
 use App\User;
-use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 use Tests\Concerns\CallsJmap;
 use Tests\FeatureTestCase;
@@ -115,25 +114,27 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
 
     public function testUploadWithoutAFile()
     {
-        $response = $this->postAjax($this->agent, '/conversation/upload', [])->json();
-
-        $this->assertError('Error occurred uploading file', $response);
+        $this->assertSame('blobNotFound', $this->failure('Message/upload', ['blobId' => 'Bnothing', 'name' => 'notes.txt']));
+        $this->assertSame('invalidArguments', $this->failure('Message/upload', ['blobId' => $this->uploadBlob($this->agent, 'Some notes'), 'name' => ' ']));
+        // Someone else's upload.
+        $this->assertSame('blobNotFound', $this->failure('Message/upload', ['blobId' => $this->uploadBlob($this->createUser(), 'Some notes'), 'name' => 'notes.txt']));
     }
 
     public function testUploadAsAnAttachment()
     {
-        $path = tempnam(sys_get_temp_dir(), 'upload');
-        file_put_contents($path, 'Some notes');
+        $blob_id = $this->uploadBlob($this->agent, 'Some notes', 'text/plain');
 
-        $response = $this->postAjax($this->agent, '/conversation/upload', [
-            'file'   => new UploadedFile($path, 'notes.txt', 'text/plain', null, true),
-            'attach' => 1,
-        ])->json();
+        $response = $this->result('Message/upload', ['blobId' => $blob_id, 'name' => 'notes.txt', 'attach' => true]);
 
-        $this->assertSuccess($response);
-        $attachment = Attachment::find(decrypt($response['attachment_id']));
-        $this->assertFalse((bool) $attachment->embedded);
+        $attachment = Attachment::find(decrypt($response['attachmentId']));
+        $this->assertSame(['notes.txt', 'text/plain', false], [$attachment->file_name, $attachment->mime_type, (bool) $attachment->embedded]);
         $this->assertEquals($this->agent->id, $attachment->user_id);
+        $this->assertSame($attachment->url(), $response['url']);
+        $this->assertNull(\App\Jmap\Blobs::get($this->agent, $blob_id), 'The upload is used up.');
+
+        // An image in the text (attach false) is embedded.
+        $image = $this->result('Message/upload', ['blobId' => $this->uploadBlob($this->agent, 'Some notes'), 'name' => 'pasted.txt']);
+        $this->assertTrue((bool) Attachment::find(decrypt($image['attachmentId']))->embedded);
     }
 
     // Customer.

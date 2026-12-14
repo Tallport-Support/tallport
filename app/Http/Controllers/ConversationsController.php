@@ -551,56 +551,6 @@ class ConversationsController extends Controller
     }
 
     /**
-     * Upload files and images.
-     */
-    public function upload(Request $request)
-    {
-        $response = [
-            'status' => 'error',
-            'msg'    => '', // this is error message
-        ];
-
-        $user = auth()->user();
-
-        if (!$user) {
-            $response['msg'] = __('Please login to upload file');
-        }
-
-        if (!$request->hasFile('file') || !$request->file('file')->isValid() || !$request->file) {
-            $response['msg'] = __('Error occurred uploading file');
-        }
-
-        if (!$response['msg']) {
-            $embedded = true;
-
-            if (!empty($request->attach) && (int) $request->attach) {
-                $embedded = false;
-            }
-
-            $attachment = Attachment::create(
-                $request->file->getClientOriginalName(),
-                $request->file->getMimeType(),
-                null,
-                '',
-                $request->file,
-                $embedded,
-                null,
-                $user->id
-            );
-
-            if ($attachment) {
-                $response['status'] = 'success';
-                $response['url'] = $attachment->url();
-                $response['attachment_id'] = encrypt($attachment->id);
-            } else {
-                $response['msg'] = __('Error occurred uploading file');
-            }
-        }
-
-        return \Response::json($response);
-    }
-
-    /**
      * The search page: drawn by the browser (js/app/search.js) from the API's answers given with it
      * (App\Misc\BrowserApp::searchData()). A conversation's number (#123, or the number alone when
      * it's the only one found) opens that conversation.

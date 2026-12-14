@@ -551,7 +551,7 @@ function Appearance() {
         error=${errors[name] || errors[name + 'Markdown'] || null}>
         <div aria-busy=${!Editor ? 'true' : undefined}>
             ${Editor && html`<${Editor} id=${'branding_' + name} value=${form[name]} mode=${markdown[name] ? 'markdown' : 'rich'} rows=${3}
-                messages=${editorMessages()} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }}
+                messages=${editorMessages()} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }}
                 aria-describedby=${description ? 'branding_' + name + '-description' : undefined} onInput=${event => set(name, event.currentTarget.value)} />`}
         </div>
     <//>

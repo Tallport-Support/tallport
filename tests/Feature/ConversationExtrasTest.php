@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Conversation;
 use App\Thread;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\FeatureTestCase;
 
@@ -139,30 +138,14 @@ class ConversationExtrasTest extends FeatureTestCase
     public function testUploadStoresFileAndRenamesExecutables()
     {
         Storage::fake('local');
-        $file = function ($name, $contents) {
-            $path = tempnam(sys_get_temp_dir(), 'upload');
-            file_put_contents($path, $contents);
-
-            return new UploadedFile($path, $name, null, null, true);
-        };
-        $upload = function ($name, $contents) use ($file) {
-            return $this->actingAs($this->agent)->post('/uploads/upload', [
-                'file' => $file($name, $contents),
-            ], ['X-Requested-With' => 'XMLHttpRequest'])->json();
-        };
+        $upload = fn ($name, $contents) => $this->mailboxApi($this->agent, 'EditorImage/upload', ['blobId' => $this->uploadBlob($this->agent, $contents), 'name' => $name]);
 
         $image = $upload('photo.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
-        $this->assertSame('success', $image['status'], json_encode($image));
+        $this->assertArrayHasKey('url', $image, json_encode($image));
         $this->assertMatchesRegularExpression('#/uploads/[A-Za-z0-9]{25}\.png$#', $image['url']);
 
         $script = $upload('shell.php', '<?php echo "pwned";');
-        $this->assertSame('success', $script['status']);
         $this->assertStringEndsWith('.php_', $script['url'], 'Executables are renamed so they cannot run.');
         $this->assertCount(2, Storage::disk('local')->files('uploads'));
-    }
-
-    public function testUploadNeedsLogin()
-    {
-        $this->post('/uploads/upload', [])->assertRedirect('/login');
     }
 }

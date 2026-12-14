@@ -93,7 +93,6 @@ Route::post('/jmap/upload/{accountId}', 'JmapController@upload')->middleware('th
 Route::get('/conversation/{id}/{thread_id?}', ['uses' => 'ConversationsController@view', 'laroute' => true])->where(['id' => '\d+', 'thread_id' => '\d+'])->name('conversations.view');
 Route::get('/attachments/{id}/email', 'AttachmentsController@email')->name('attachments.email');
 Route::get('/thread/{thread_id}/attachments', 'AttachmentsController@download')->name('attachments.download_all');
-Route::post('/conversation/upload', ['uses' => 'ConversationsController@upload', 'laroute' => true])->middleware('throttle:100,1')->name('conversations.upload');
 Route::get('/mailbox/{mailbox_id}/new-ticket', 'ConversationsController@create')->name('conversations.create');
 //Route::get('/conversation/draft/{id}', 'ConversationsController@draft')->name('conversations.draft');
 // No extension in the address: web servers may serve those as files (the name comes with the download).
@@ -202,7 +201,6 @@ Route::get('/system/tools', ['uses' => 'SystemController@tools', 'middleware' =>
 Route::post('/system/ajax', ['uses' => 'SystemController@ajax', 'laroute' => true, 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.ajax');
 
 // Uploads
-Route::post('/uploads/upload', ['uses' => 'SecureController@upload', 'laroute' => true])->middleware('throttle:100,1')->name('uploads.upload');
 
 // A mailbox's folders, and conversations beside their lists (App\Misc\Addresses), by its short
 // name or (older addresses) its ID: last, so the app's other /mailbox/... addresses match first.

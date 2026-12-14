@@ -68,7 +68,7 @@ class Markdown
     }
 
     /**
-     * What an editor posted (x-editor) as [html, markdown]: in Markdown, its name
+     * What an editor wrote as [html, markdown]: in Markdown, its name
      * ends in _markdown and the HTML is rendered from it; in rich text, the HTML
      * as written and no Markdown. Null when the field wasn't posted.
      */

@@ -370,7 +370,6 @@ class AppSettings extends Type
             'imageTypes'      => array_map(fn ($option) => Branding::IMAGES[$option], self::IMAGES),
             'logoMark'        => asset('img/logo-brand.svg'),
             'favicon'         => asset('favicon.ico'),
-            'uploadUrl'       => route('uploads.upload'),
         ];
     }
 

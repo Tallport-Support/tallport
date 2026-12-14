@@ -10,6 +10,7 @@ import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
 import * as navigate from './navigate.js';
+import * as uploads from './uploads.js';
 import { NewConversation, NewCustomer } from './new.js';
 import { Search } from './search.js';
 import { CustomerCard, CustomerFooter, CustomerPage, CustomerTabs, seedCustomerPage } from './customer.js';
@@ -245,5 +246,6 @@ function mountAll() {
 
 // On every page: one opened later with wire:navigate may have the app.
 navigate.listen();
+uploads.listen();
 mountAll();
 document.addEventListener('livewire:navigated', mountAll);

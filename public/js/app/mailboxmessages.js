@@ -377,7 +377,7 @@ function Version({ group, version, choices, Editor, errors, disabled, nameOf, ch
                     description=${markdown ? label('markdown_vars') : label('vars_filled')}>
                     <div aria-busy=${!Editor ? 'true' : undefined}>
                         ${Editor && html`<${Editor} id=${messageId} value=${version.message} mode=${version.markdown ? 'markdown' : 'rich'} rows=${8}
-                            messages=${editorMessages()} extras=${vars} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }} disabled=${disabled}
+                            messages=${editorMessages()} extras=${vars} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }} disabled=${disabled}
                             aria-invalid=${messageError ? 'true' : undefined} aria-describedby=${described(messageId, true, messageError)}
                             onInput=${event => set({ message: event.currentTarget.value })} />`}
                     </div>

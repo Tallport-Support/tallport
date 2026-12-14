@@ -474,7 +474,7 @@ function EmailFields({ row, choices, change }) {
         <${Field} label=${label('message')} for=${id + '-body'}>
             <div aria-busy=${!Editor ? 'true' : undefined}>
                 ${Editor && html`<${Editor} id=${id + '-body'} value=${email.text} mode=${email.markdown ? 'markdown' : 'rich'} rows=${6}
-                    messages=${editorMessages()} extras=${varsMenu(choices.editorVars, id + '-body')} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }}
+                    messages=${editorMessages()} extras=${varsMenu(choices.editorVars, id + '-body')} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }}
                     onInput=${event => set({ text: event.currentTarget.value })} />`}
             </div>
         <//>

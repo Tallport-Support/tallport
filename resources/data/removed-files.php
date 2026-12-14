@@ -79,6 +79,7 @@ return [
     'public/js/datatables/datatables.js' => ['3361ce6f7cc2a51e46b59e82797d3c88aad829fb'],
     'public/js/datatables/datatables.min.css' => ['21b379e3dd4abbf174d6b3559233a88adf83ea80'],
     'public/js/datatables/datatables.min.js' => ['b706c55328aaf51946df3511891fd9aaaa051c36'],
+    'public/js/editor.js' => ['01abc4b2458f0e88cc924b76110006fffce3b3ab', '081728e04e9008e443d82af0bccbf7dd0587ff46', '44f821860717fd1075cbffe51a0fef7468bcb097', 'fda6e105af4b9c974052ecb46880e23fbfb3609f'],
     'public/js/featherlight/featherlight.gallery.min.css' => ['d4e71ce39b10e238ef6772643125d3b983206701'],
     'public/js/featherlight/featherlight.gallery.min.js' => ['cbf4e45c3b9bdc09d09bc1fba97c32fcd2893f81'],
     'public/js/featherlight/featherlight.min.css' => ['058487f916816cd2ea1b4aa0998d98494effb09d'],

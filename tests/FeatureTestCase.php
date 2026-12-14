@@ -452,6 +452,15 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * A file uploaded as the user (jmap.upload) for a later API call: its blobId.
+     */
+    protected function uploadBlob($user, $contents, $type = 'application/octet-stream')
+    {
+        return $this->actingAs($user)->call('POST', route('jmap.upload', ['accountId' => \App\Jmap\Session::ACCOUNT_ID]), [], [], [], ['CONTENT_TYPE' => $type, 'HTTP_ACCEPT' => 'application/json'], $contents)
+            ->assertCreated()->json('blobId');
+    }
+
+    /**
      * A change to a mailbox's settings (MailboxSettings/set) as the user: null when it's saved, else
      * why not (its SetError).
      */

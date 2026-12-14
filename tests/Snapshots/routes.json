@@ -776,22 +776,6 @@
     },
     {
         "methods": [
-            "POST"
-        ],
-        "uri": "conversation/upload",
-        "name": "conversations.upload",
-        "action": "ConversationsController@upload",
-        "middleware": [
-            "web",
-            "throttle:100,1",
-            "auth"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
             "GET"
         ],
         "uri": "conversation/{id}/{thread_id?}",
@@ -2773,22 +2757,6 @@
             "web",
             "guest",
             "throttle:two-factor"
-        ],
-        "where": {
-            "id": "[0-9]+"
-        }
-    },
-    {
-        "methods": [
-            "POST"
-        ],
-        "uri": "uploads/upload",
-        "name": "uploads.upload",
-        "action": "SecureController@upload",
-        "middleware": [
-            "web",
-            "throttle:100,1",
-            "auth"
         ],
         "where": {
             "id": "[0-9]+"

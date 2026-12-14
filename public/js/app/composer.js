@@ -11,6 +11,7 @@ import { api, result } from './api.js';
 import * as store from './store.js';
 import * as messages from './messages.js';
 import { openConversation, openFolder } from './navigate.js';
+import { uploadForMessage } from './uploads.js';
 
 /*
  * The open conversation's composer: a reply, a note or a forward, its recipients, files and
@@ -111,7 +112,6 @@ function whenEditor(generation) {
         look();
     });
 }
-const post = (url, data) => window.Tallport.post(url, data);
 
 /** A size as people read it: 12 KB, 3.4 MB. */
 export function size(bytes) {
@@ -128,17 +128,16 @@ export function size(bytes) {
 /** Simple Markdown (paragraphs, lists, bold, italic) as HTML, escaped: an AI draft's. */
 /** A file uploaded for a composer: { url, attachment } (the file as the composer holds it, if kept), or null when refused (said). */
 export async function uploadFile(file, attach) {
-    const data = new FormData();
-    data.append('file', file);
-    data.append('attach', attach ? 1 : 0);
-    const response = await post(urls().upload, data);
-    if (!window.Tallport.isSuccess(response) || !response.url) {
-        window.Tallport.result(response);
+    let kept;
+    try {
+        kept = await uploadForMessage(file, attach);
+    } catch (error) {
+        window.Tallport.toast(error.description || label('error_occurred'), 'danger');
         return null;
     }
     return {
-        url: response.url,
-        attachment: response.attachment_id ? { id: String(response.attachment_id), name: file.name, size: file.size, url: response.url, embed: !attach } : null,
+        url: kept.url,
+        attachment: { id: String(kept.attachmentId), name: file.name, size: file.size, url: kept.url, embed: !attach },
     };
 }
 

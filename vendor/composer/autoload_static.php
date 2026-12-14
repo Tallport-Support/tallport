@@ -1054,6 +1054,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Jmap\\Types\\Conversations' => __DIR__ . '/../..' . '/app/Jmap/Types/Conversations.php',
         'App\\Jmap\\Types\\Customers' => __DIR__ . '/../..' . '/app/Jmap/Types/Customers.php',
         'App\\Jmap\\Types\\Details' => __DIR__ . '/../..' . '/app/Jmap/Types/Details.php',
+        'App\\Jmap\\Types\\EditorImages' => __DIR__ . '/../..' . '/app/Jmap/Types/EditorImages.php',
         'App\\Jmap\\Types\\Folders' => __DIR__ . '/../..' . '/app/Jmap/Types/Folders.php',
         'App\\Jmap\\Types\\KbArticles' => __DIR__ . '/../..' . '/app/Jmap/Types/KbArticles.php',
         'App\\Jmap\\Types\\Logs' => __DIR__ . '/../..' . '/app/Jmap/Types/Logs.php',

@@ -226,7 +226,7 @@ function AddressTab({ choices }) {
                     <${Field} label=${label('email_signature')} for="signature" class="signature-editor" error=${signatureError}>
                         <div aria-busy=${!Editor ? 'true' : undefined}>
                             ${Editor && html`<${Editor} id="signature" value=${signature.current} mode=${markdown ? 'markdown' : 'rich'} rows=${8}
-                                messages=${editorMessages()} extras=${vars} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }}
+                                messages=${editorMessages()} extras=${vars} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }}
                                 aria-invalid=${signatureError ? 'true' : undefined} aria-describedby=${signatureError ? 'signature-error' : undefined} />`}
                         </div>
                     <//>

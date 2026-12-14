@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\ActivityLog;
 use App\Misc\BrowserApp;
-use App\Misc\Helper;
-use App\User;
 use Illuminate\Http\Request;
 
 class SecureController extends Controller
@@ -50,52 +48,5 @@ class SecureController extends Controller
     public function logs(Request $request)
     {
         return view('secure/log', ['log' => BrowserApp::logData(auth()->user(), $request->name ?: ActivityLog::NAME_OUT_EMAILS, $request->query())]);
-    }
-
-    /**
-     * Upload files and images.
-     */
-    public function upload(Request $request)
-    {
-        // 'jpg','gif','png'
-        $response = [
-            'status' => 'error',
-            'msg'    => '', // this is error message
-        ];
-
-        $user = auth()->user();
-
-        if (!$user) {
-            $response['msg'] = __('Please login to upload file');
-        }
-
-        if (!$request->hasFile('file') || !$request->file('file')->isValid() || !$request->file) {
-            $response['msg'] = __('Error occurred uploading file');
-        }
-
-        if (!$response['msg']) {
-
-            $uploaded_file_path = '';
-            try {
-                $uploaded_file_path = Helper::uploadFile($request->file);
-            } catch (\Exception $e) {
-                if ($e->getCode() == \Helper::EXCEPTION_NOT_ALLOWED_FILE_EXTENSION) {
-                    $response['msg'] = $e->getMessage();
-                }
-            }
-
-            if (!$response['msg']) {
-                $filename = basename($uploaded_file_path);
-
-                if ($uploaded_file_path) {
-                    $response['status'] = 'success';
-                    $response['url'] = Helper::uploadedFileUrl($filename);
-                } else {
-                    $response['msg'] = __('Error occurred uploading file');
-                }
-            }
-        }
-
-        return \Response::json($response);
     }
 }

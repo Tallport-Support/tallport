@@ -16,20 +16,12 @@
         "name": "conversations.view"
     },
     {
-        "uri": "conversation\/upload",
-        "name": "conversations.upload"
-    },
-    {
         "uri": "mailboxes",
         "name": "mailboxes"
     },
     {
         "uri": "system\/ajax",
         "name": "system.ajax"
-    },
-    {
-        "uri": "uploads\/upload",
-        "name": "uploads.upload"
     }
 ],
             prefix: '',

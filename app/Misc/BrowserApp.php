@@ -112,7 +112,6 @@ class BrowserApp
                 'conversation'       => route('conversations.view', ['id' => ':id']),
                 'new_conversation'   => route('conversations.create', ['mailbox_id' => ':mailbox']),
                 // The composer's (js/app/composer.js).
-                'upload'             => route('conversations.upload'),
                 'ai_draft'           => route('ai.drafts.store', ['id' => ':id']),
                 'reply_translation'  => route('ai.translations.reply', ['id' => ':id']),
                 // The customer inspector's and the list's toolbar (js/app/inspector.js, listbar.js).
@@ -1135,7 +1134,6 @@ class BrowserApp
                 'index'   => route('kb'),
                 'article' => route('kb.article', ['id' => ':id']),
                 'edit'    => route('kb.edit', ['id' => ':id']),
-                'upload'  => route('uploads.upload'),
             ],
             'labels'          => self::pageLabels('kb'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
@@ -1253,7 +1251,7 @@ class BrowserApp
 
     /**
      * What a mailbox's email tabs offer: sending services and their regions, OAuth providers,
-     * incoming protocols, the signature's variables, and where its images are uploaded.
+     * incoming protocols and the signature's variables (its images: EditorImage/upload).
      */
     protected static function emailChoices()
     {
@@ -1272,14 +1270,12 @@ class BrowserApp
             'protocols'       => $protocols,
             'startTls'        => (bool) config('app.new_fetching_library'),
             'editorVars'      => self::editorVars(),
-            'uploadUrl'       => route('uploads.upload'),
         ];
     }
 
     /**
      * What the Greeting and Auto Reply pages offer: the languages a version can be in (by their
-     * names in the user's language), the editor's variables (no user's: no one writes them) and
-     * where its images are uploaded.
+     * names in the user's language) and the editor's variables (no user's: no one writes them).
      */
     protected static function messageChoices()
     {
@@ -1288,17 +1284,17 @@ class BrowserApp
             $languages[] = ['code' => $code, 'name' => $name, 'option' => \App\Ai\Settings::optionName($code)];
         }
 
-        return ['languages' => $languages, 'editorVars' => self::editorVars(['user.']), 'uploadUrl' => route('uploads.upload')];
+        return ['languages' => $languages, 'editorVars' => self::editorVars(['user.'])];
     }
 
     /**
      * A saved reply's page's choices: the editor's variables (all of them: a saved reply is put in
-     * by someone), where its images are uploaded, and the largest file.
+     * by someone) and the largest file.
      */
     protected static function savedReplyChoices()
     {
 
-        return ['editorVars' => self::editorVars(), 'uploadUrl' => route('uploads.upload'), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
+        return ['editorVars' => self::editorVars(), 'maxFileSize' => \App\Jmap\Blobs::maxSize()];
     }
 
     /**
@@ -1353,8 +1349,8 @@ class BrowserApp
 
     /**
      * What a workflows page offers: the list, how many of all mailboxes' run first (and where they
-     * are, for admins); the editor, the conditions and actions there are, the variables of its
-     * emails and where their images are uploaded.
+     * are, for admins); the editor, the conditions and actions there are and the variables of its
+     * emails.
      */
     protected static function workflowChoices(User $user, ?Mailbox $mailbox, $page)
     {
@@ -1370,7 +1366,6 @@ class BrowserApp
             'conditions' => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Conditions::config($mailbox_id)),
             'actions'    => \App\Jmap\Types\Workflows::editorConfig(\App\Workflows\Actions::config($mailbox_id)),
             'editorVars' => self::editorVars(),
-            'uploadUrl'  => route('uploads.upload'),
         ];
     }
 

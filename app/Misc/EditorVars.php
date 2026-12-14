@@ -4,7 +4,7 @@ namespace App\Misc;
 
 /**
  * The variables an editor's Insert Variable menu offers ({%customer.fullName%} and the like), by
- * group (x-editor, js/app/mailboxemail.js); modules add theirs through the editor.vars filter.
+ * group (js/app/mailboxemail.js and the other editors); modules add theirs through the editor.vars filter.
  */
 class EditorVars
 {

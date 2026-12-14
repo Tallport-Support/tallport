@@ -266,7 +266,7 @@ function ArticleForm({ data }) {
             <${Field} label=${label('article')} for=${bodyId}>
                 <div aria-busy=${!Editor ? 'true' : undefined}>
                     ${Editor && html`<${Editor} id=${bodyId} value=${body} mode=${markdown ? 'markdown' : 'rich'} rows=${14}
-                        messages=${editorMessages()} wrapper=${{ class: 'tallport-editor', 'data-upload-url': data.urls.upload }}
+                        messages=${editorMessages()} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }}
                         onInput=${event => setBody(event.currentTarget.value)} />`}
                 </div>
             <//>

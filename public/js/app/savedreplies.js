@@ -246,7 +246,7 @@ function SavedReplyForm({ mailboxId, current, choices }) {
             <${Field} label=${label('reply_text')} for=${textId} description=${label('reply_text_help')}>
                 <div aria-busy=${!Editor ? 'true' : undefined}>
                     ${Editor && html`<${Editor} id=${textId} value=${text} mode=${markdown ? 'markdown' : 'rich'} rows=${8}
-                        messages=${editorMessages()} extras=${varsMenu(choices.editorVars, textId)} wrapper=${{ class: 'tallport-editor', 'data-upload-url': choices.uploadUrl }}
+                        messages=${editorMessages()} extras=${varsMenu(choices.editorVars, textId)} wrapper=${{ class: 'tallport-editor', 'data-upload': 'page' }}
                         aria-describedby=${textId + '-description'} onInput=${event => setText(event.currentTarget.value)} />`}
                 </div>
             <//>

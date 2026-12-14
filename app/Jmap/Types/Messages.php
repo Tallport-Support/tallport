@@ -38,7 +38,7 @@ use App\Thread;
  * that failed is sent again (Message/retry) and a message translated on request
  * (Message/translate). Its send log and the email as it came in are read (Message/sendLog,
  * Message/original), its images from other servers shown (Message/showImages) and an attachment
- * deleted (Message/deleteAttachment).
+ * deleted (Message/deleteAttachment). The composer's files are uploaded, then kept (Message/upload).
  *
  * What the composer writes (a draft, or a message to send): kind (reply, note or forward),
  * bodyHtml, or bodyMarkdown for text written in Markdown (made HTML here, with the formats the
@@ -932,6 +932,44 @@ class Messages extends Type
         $line->save();
 
         return ['accountId' => Session::ACCOUNT_ID, 'id' => $id, 'messageId' => (string) $thread->id];
+    }
+
+    /**
+     * A file for the composer (blobId: uploaded, name): an attachment (attach true) or an image in
+     * its text, kept for the reply, note or draft that names it. Answers its ID as Message/send and
+     * drafts take it (attachmentId) and its address (url).
+     */
+    public function upload(array $arguments)
+    {
+        $file = self::uploaded($this->user, $arguments);
+        try {
+            $attachment = \App\Attachment::create($file->getClientOriginalName(), $file->getMimeType(), null, '', $file, empty($arguments['attach']), null, $this->user->id);
+        } finally {
+            @unlink($file->getPathname());
+        }
+        if (!$attachment) {
+            throw new MethodError('invalidArguments', __('Error occurred uploading file'));
+        }
+        \App\Jmap\Blobs::delete($this->user, $arguments['blobId']);
+
+        return ['accountId' => Session::ACCOUNT_ID, 'attachmentId' => encrypt($attachment->id), 'url' => $attachment->url()];
+    }
+
+    /**
+     * An uploaded file (blobId, name: a file name) as an upload, else invalidArguments or blobNotFound.
+     */
+    public static function uploaded(\App\User $user, array $arguments)
+    {
+        $name = $arguments['name'] ?? null;
+        if (!is_string($arguments['blobId'] ?? null) || !is_string($name) || trim($name) === '') {
+            throw new MethodError('invalidArguments', 'blobId is an uploaded file, name its file name.');
+        }
+        $file = \App\Jmap\Blobs::file($user, $arguments['blobId'], trim($name));
+        if (!$file) {
+            throw new MethodError('blobNotFound', 'No such blob: '.$arguments['blobId'].'.');
+        }
+
+        return $file;
     }
 
     /**

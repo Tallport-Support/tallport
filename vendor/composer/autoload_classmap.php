@@ -228,6 +228,7 @@ return array(
     'App\\Jmap\\Types\\Conversations' => $baseDir . '/app/Jmap/Types/Conversations.php',
     'App\\Jmap\\Types\\Customers' => $baseDir . '/app/Jmap/Types/Customers.php',
     'App\\Jmap\\Types\\Details' => $baseDir . '/app/Jmap/Types/Details.php',
+    'App\\Jmap\\Types\\EditorImages' => $baseDir . '/app/Jmap/Types/EditorImages.php',
     'App\\Jmap\\Types\\Folders' => $baseDir . '/app/Jmap/Types/Folders.php',
     'App\\Jmap\\Types\\KbArticles' => $baseDir . '/app/Jmap/Types/KbArticles.php',
     'App\\Jmap\\Types\\Logs' => $baseDir . '/app/Jmap/Types/Logs.php',

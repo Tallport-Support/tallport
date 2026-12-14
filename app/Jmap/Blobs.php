@@ -49,6 +49,22 @@ class Blobs
         }
     }
 
+    /**
+     * The blob as an uploaded file named $name (a temporary copy, for code that takes uploads: delete
+     * it after), or null when the user has no such blob.
+     */
+    public static function file(User $user, $id, $name)
+    {
+        $contents = self::get($user, $id);
+        if ($contents === null) {
+            return null;
+        }
+        $path = tempnam(sys_get_temp_dir(), 'blob');
+        file_put_contents($path, $contents);
+
+        return new \Illuminate\Http\UploadedFile($path, (string) $name, null, null, true);
+    }
+
     public static function delete(User $user, $id)
     {
         if (self::valid($id)) {
