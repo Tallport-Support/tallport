@@ -7,7 +7,7 @@ import { go } from './router.js';
 /*
  * Conversations and folders opened from the app's parts (Newer and Older, after a change, after
  * sending), at their addresses: the router draws them in place (inboxpage.js). And what every page
- * does: offline, it says so; printed, it prints.
+ * does: offline, it says so.
  */
 
 // The app's codes (App\Conversation).
@@ -88,9 +88,6 @@ export function listen() {
     window.addEventListener('offline', notice);
     window.addEventListener('online', notice);
 
-    // The page loaded; a conversation printed (conversations/view).
+    // The page loaded.
     notice();
-    if (document.querySelector('[data-app-pane]') && new URLSearchParams(window.location.search).get('print')) {
-        setTimeout(() => window.print(), 300);
-    }
 }

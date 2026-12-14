@@ -93,9 +93,9 @@ class NewConversationTest extends FeatureTestCase
         $this->saveNew(['bodyHtml' => '<p>Draft, longer</p>', 'to' => ['casey@customer.example.org'], 'subject' => 'Draft order'], $made['id']);
         $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
 
-        // Opened again: its own page, the draft as written (the server's: not drawn in place of another).
+        // Opened again: at its own address, the draft as written (drawn by the browser, in place of another too).
         $page = $this->newData($this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()->assertViewIs('conversations.create')
-            ->assertSee('data-app-new', false)->assertDontSee('data-app-routes', false));
+            ->assertSee('data-app-routes', false));
         $draft = $page['composer']['draft'];
         $this->assertSame((string) $conversation->id, $page['composer']['id']);
         $this->assertSame([$made['id'], 'email', 'Draft order', ['casey@customer.example.org'], '<p>Draft, longer</p>', null],

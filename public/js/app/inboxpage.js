@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import { Alert, Search } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, result } from './api.js';
+import { api, byId, result } from './api.js';
 import * as store from './store.js';
 import { List, current, view, openFolder as showFolder, refreshSoon, seedList, whenKnown } from './list.js';
 import { Pane } from './pane.js';
@@ -15,6 +15,7 @@ import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
 import { route, seed } from './router.js';
+import { draftPage } from './new.js';
 import { conversationTitle, conversationUrl, remembered, unavailable } from './navigate.js';
 import { sidebarFolders, unreadIn } from './sidebar.js';
 
@@ -26,7 +27,8 @@ import { sidebarFolders, unreadIn } from './sidebar.js';
  * (App\Misc\Addresses): a folder's, a conversation's beside it (perhaps at a message), and the link
  * to share (beside the conversation's own folder). The server's page brings its first data
  * (BrowserApp::inboxData()); then what the app knows, else the API. The server hears what's opened
- * (Conversation/open, Folder/select). A draft is written on its own page (the server's).
+ * (Conversation/open, Folder/select). A draft conversation opens in its composer (new.js); a
+ * conversation printed or embedded (?print=1, ?x_embed=1) alone, in the window without the app.
  */
 
 const DRAFT = 1;
@@ -106,10 +108,18 @@ async function byNumber(number, folder) {
     return list[0] || null;
 }
 
+/** The Drafts folder a draft conversation is in (its mailbox's), as the app knows it. */
+function draftsOf(conversation) {
+    const type = appConfig().folder_types.drafts;
+    const folder = Object.keys(conversation.folderIds || {}).map(id => store.folders.value[id])
+        .find(known => known && known.type === type && String(known.mailboxId) === String(conversation.mailboxId));
+    return folder ? folder.id : null;
+}
+
 /**
- * What an address opens: { folderId, id, threadId, opened } (opened: the server heard of it), or
- * null for the server's page (a draft, one that isn't theirs, an address the app doesn't know),
- * or { stay } offline when it's not kept here.
+ * What an address opens: { folderId, id, threadId, opened } (opened: the server heard of it), a
+ * draft conversation ({ draft, folderId }), or null for the server's page (one that isn't theirs,
+ * an address the app doesn't know), or { stay } offline when it's not kept here.
  */
 async function target(params, url) {
     const hash = /^#thread-(\d+)$/.exec(url.hash || '');
@@ -128,8 +138,11 @@ async function target(params, url) {
             await store.refresh([params.id]);
             conversation = store.conversation(params.id);
         }
-        if (!conversation || conversation.state === DRAFT) {
+        if (!conversation) {
             return null;
+        }
+        if (conversation.state === DRAFT) {
+            return { draft: conversation, folderId: draftsOf(conversation) };
         }
         const opened = result(await api([['Conversation/open', { id: params.id, folderId: null, notificationId: params.mark_as_read || null }, 'open']]), 'open');
         if (opened.wasUnread) {
@@ -150,8 +163,11 @@ async function target(params, url) {
     if (!conversation) {
         return offline() ? { stay: true } : null;
     }
-    if (conversation.state === DRAFT || (offline() && !(await messages.available(conversation.id)))) {
-        return conversation.state === DRAFT ? null : { stay: true };
+    if (offline() && (conversation.state === DRAFT || !(await messages.available(conversation.id)))) {
+        return { stay: true };
+    }
+    if (conversation.state === DRAFT) {
+        return { draft: conversation, folderId: folder.id };
     }
     return { folderId: folder.id, id: conversation.id, threadId, opened: false };
 }
@@ -278,6 +294,26 @@ function InboxPane() {
     return html`<div class="conv-app-pane"><${Pane} /></div>`;
 }
 
+/** A conversation alone (printed: as printed, with the page's print styles). */
+function AlonePane({ conversation, printing }) {
+    useLayoutEffect(() => {
+        const body = document.body;
+        current.value = conversation.id;
+        body.setAttribute('data-conversation_id', conversation.id);
+        body.setAttribute('data-mailbox_id', conversation.mailboxId);
+        body.classList.toggle('print', printing);
+        return () => {
+            // Another page now (one that opens a conversation has said which already).
+            if (current.value === conversation.id) {
+                current.value = null;
+            }
+            body.classList.remove('print');
+            ['data-conversation_id', 'data-mailbox_id'].forEach(name => body.removeAttribute(name));
+        };
+    }, [conversation.id]);
+    return html`<div class="conv-app-pane"><${Pane} /></div>`;
+}
+
 /** The list pane: the search (the folder's mailbox), the alerts, the list. */
 function ListPane() {
     const folder = store.folders.value[view.value.folderId] || null;
@@ -329,6 +365,10 @@ async function inboxPage(params, url) {
             unavailable();
         }
         return { stay: true };
+    }
+    if (found.draft) {
+        const drafts = found.folderId ? store.folders.value[found.folderId] : null;
+        return draftPage(found.draft, { address: url.href, folder: drafts ? drafts.url : null });
     }
     const { folderId, threadId, opened } = found;
     const folder = store.folders.value[folderId];
@@ -396,15 +436,74 @@ async function inboxPage(params, url) {
 }
 
 /**
+ * A conversation printed or embedded (its address with ?print=1 or ?x_embed=1): alone, in the
+ * window without the app (frame 'bare'), as the server's page gives it (BrowserApp::paneData()),
+ * else from what the app knows and the API; printed, the browser's print dialog once it shows.
+ */
+async function alonePage(params, url) {
+    starting();
+    const given = seed('.app-pane-data');
+    let id = null;
+    if (given) {
+        try {
+            messages.seed(given);
+            composer.seed(given);
+            details.seed(given);
+            id = String(result(byId(given), 'c').list[0].id);
+        } catch (error) {
+            id = null;
+        }
+    }
+    if (!id) {
+        let found;
+        try {
+            found = await target(params, url);
+        } catch (error) {
+            found = offline() ? { stay: true } : null;
+        }
+        if (found && found.stay) {
+            unavailable();
+            return { stay: true };
+        }
+        if (!found || found.draft || !found.id) {
+            return null;
+        }
+        id = String(found.id);
+    }
+    if (!store.conversation(id) && !offline()) {
+        await store.refresh([id]);
+    }
+    const conversation = store.conversation(id);
+    if (!conversation) {
+        return null;
+    }
+    const printing = !!params.print;
+    return {
+        frame: 'bare',
+        fullTitle: conversationTitle(conversation),
+        main: { key: 'alone-' + id, content: html`<${AlonePane} conversation=${conversation} printing=${printing} />` },
+        enter() {
+            current.value = id;
+        },
+        shown() {
+            if (printing) {
+                setTimeout(() => window.print(), 300);
+            }
+        },
+    };
+}
+
+/**
  * The inbox's addresses (App\Misc\Addresses): All Mailboxes' folders and a mailbox's, a
- * conversation beside one (perhaps at a message), and the link to share; not printed or embedded
- * (the server's page), nor another page under /mailbox (a module's, Settings').
+ * conversation beside one (perhaps at a message), and the link to share; printed or embedded, a
+ * conversation alone (alonePage()). Not another page under /mailbox (a module's, Settings').
  */
 export function routes(start) {
     starting = start;
     const mailbox = urls().mailbox;
     const all = mailbox.replace(':id', 'all');
-    const plain = params => !params.print && !params.x_embed;
+    // Printed or embedded, or the server's page gave the conversation alone (it has no folder): alonePage().
+    const plain = params => !params.print && !params.x_embed && !document.querySelector('.app-pane-data');
     const number = params => !params.number || /^\d+$/.test(params.number);
     const thread = params => !params.thread || /^\d+$/.test(params.thread);
     const known = prefix => params => plain(params) && number(params) && thread(params)
@@ -426,4 +525,14 @@ export function routes(start) {
     const shareWhere = params => plain(params) && /^\d+$/.test(params.id) && thread(params);
     route(share, inboxPage, shareWhere);
     route(share + '/:thread', inboxPage, shareWhere);
+    // Printed or embedded: a conversation's addresses (a folder's lead to it).
+    const alone = where => params => !plain(params) && where(params);
+    route(share, alonePage, alone(params => /^\d+$/.test(params.id) && thread(params)));
+    route(share + '/:thread', alonePage, alone(params => /^\d+$/.test(params.id) && thread(params)));
+    for (const tail of ['/:folder/:number', '/:folder/:number/:thread']) {
+        route(all + tail, alonePage, alone(params => number(params) && thread(params)
+            && !!(document.querySelector('.app-pane-data') || folderAt(allPrefix() + '/' + params.folder))));
+        route(bare + tail, alonePage, alone(params => params.mailbox !== 'all' && number(params) && thread(params)
+            && !!(document.querySelector('.app-pane-data') || folderAt(mailboxPrefix(params) + '/' + params.folder))));
+    }
 }

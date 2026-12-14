@@ -125,16 +125,19 @@ class JmapMessageTest extends FeatureTestCase
 
     /**
      * The page draws the conversation at once from the history it carries
-     * (BrowserApp::paneData()), with its toolbar and customer; printed, the conversation alone.
+     * (BrowserApp::paneData()), with its toolbar and customer; printed or embedded, the
+     * conversation alone (drawn by the browser without the app around it).
      */
     public function testTheConversationsPageCarriesItsHistory()
     {
         $conversation = $this->conversation();
         $page = $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()
-            ->assertSee('app-inbox-data', false)->assertDontSee('data-app-pane', false)->assertDontSee('id="conv-layout-main"', false);
-        $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, 'print' => 1]))->assertOk()
-            ->assertSee('data-app-pane', false)->assertSee('data-app-toolbar', false)->assertSee('data-app-inspector', false)
-            ->assertSee('app-pane-data', false)->assertDontSee('app-inbox-data', false);
+            ->assertSee('app-inbox-data', false)->assertDontSee('app-pane-data', false)->assertDontSee('id="conv-layout-main"', false);
+        foreach (['print', 'x_embed'] as $alone) {
+            $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, $alone => 1]))->assertOk()
+                ->assertSee('app-pane-data', false)->assertSee('data-app-routes', false)->assertDontSee('app-inbox-data', false)
+                ->assertDontSee('id="app-sidebar"', false);
+        }
 
         $responses = array_column($this->inboxData($page)['pane'], null, 2);
         $this->assertSame((string) $conversation->id, $responses['c'][1]['list'][0]['id']);

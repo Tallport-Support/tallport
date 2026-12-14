@@ -50,7 +50,8 @@
 <div id="app">
 
         @php
-            $app_shell = Auth::user() && empty(app('request')->x_embed) && empty($__env->yieldContent('guest_mode'));
+            // Embedded in another page (x_embed), or printed: the page alone, without the app around it.
+            $app_shell = Auth::user() && empty(app('request')->x_embed) && empty(app('request')->input('print')) && empty($__env->yieldContent('guest_mode'));
         @endphp
         @if ($app_shell)
             {{-- One FruitUI workspace, composed as in FruitUI's Support example: the
@@ -180,7 +181,8 @@
             @if (($browser_check = \Helper::checkBrowser()) && $browser_check['msg'])
                 <x-fruit::alert tone="danger">{{ $browser_check["msg"] }}</x-fruit::alert>
             @endif
-            <div class="content @yield('content_class')">
+            {{-- Which may be drawn by the browser (js/app/router.js, shell.js's window without the app). --}}
+            <div class="content @yield('content_class')" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
                 @yield('content')
             </div>
         @include('partials/app_footer')

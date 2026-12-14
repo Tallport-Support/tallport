@@ -2,12 +2,8 @@ import { render } from 'preact';
 import { html } from 'htm/preact';
 import * as store from './store.js';
 import { current, start, rowIds } from './list.js';
-import { Pane } from './pane.js';
-import { Toolbar } from './toolbar.js';
-import { Inspector } from './inspector.js';
 import * as messages from './messages.js';
 import * as composer from './composer.js';
-import * as details from './details.js';
 import * as navigate from './navigate.js';
 import * as uploads from './uploads.js';
 import * as newConversation from './new.js';
@@ -44,10 +40,9 @@ import * as push from './push.js';
  * the open conversation beside it, inboxpage.js), Settings, the search, a customer's pages, a new
  * conversation, a team chat and the app's other pages, drawn area by area (router.js) beside the
  * sidebar (sidebar.js, Settings' settingssidebar.js) in the window that fits them (shell.js); and
- * the server's pages that aren't yet: a conversation printed or embedded, a draft continued (new.js).
+ * on a module's page (the server's), a mailbox's settings menu.
  */
 
-let paneMounted = null;
 const parts = new Map();
 let started = false;
 let aheadTimer = null;
@@ -87,38 +82,8 @@ function once() {
     document.addEventListener('tallport:conversation-opened', aheadSoon);
 }
 
-/** A conversation printed or embedded, from the page's answers (BrowserApp::paneData()) at once. */
-function mountPane() {
-    const host = document.querySelector('[data-app-pane]');
-    if (paneMounted && paneMounted !== host) {
-        render(null, paneMounted);
-        paneMounted = null;
-    }
-    if (!host || host === paneMounted) {
-        return;
-    }
-    once();
-    const data = document.querySelector('.app-pane-data');
-    try {
-        const responses = data ? JSON.parse(data.textContent) : [];
-        messages.seed(responses);
-        composer.seed(responses);
-        details.seed(responses);
-    } catch (error) {
-        // The messages come from the copy or the API.
-    }
-    current.value = document.body.getAttribute('data-conversation_id') || null;
-    host.textContent = '';
-    render(html`<${Pane} />`, host);
-    paneMounted = host;
-    aheadSoon();
-}
-
-/**
- * A part of the page drawn here (the toolbars and the customer, a draft conversation), on each page
- * that has its element; with start, the app's lists and conversations kept current too.
- */
-function mountPart(selector, component, start = true) {
+/** A part of a server's page drawn here (a mailbox's settings menu), on each page that has its element. */
+function mountPart(selector, component) {
     const host = document.querySelector(selector);
     const was = parts.get(selector);
     if (was && was !== host) {
@@ -128,9 +93,6 @@ function mountPart(selector, component, start = true) {
     if (!host || host === was) {
         return;
     }
-    if (start) {
-        once();
-    }
     host.textContent = '';
     render(html`<${component} />`, host);
     parts.set(selector, host);
@@ -139,12 +101,7 @@ function mountPart(selector, component, start = true) {
 function mountAll() {
     sidebar.mount();
     settingsSidebar.mount();
-    mountPane();
-    mountPart('[data-app-toolbar]', Toolbar);
-    mountPart('[data-app-inspector]', Inspector);
-    mountPart('[data-app-new]', newConversation.NewConversation, false);
-    mountPart('[data-app-new-customer]', newConversation.NewCustomer, false);
-    mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
+    mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu);
 }
 
 // The pages drawn here (router.js), by area.

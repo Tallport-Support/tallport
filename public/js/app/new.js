@@ -20,8 +20,9 @@ import {
  * the Drafts folder then, with a number and an address of its own) and sent with Message/send (kind
  * new); the customer it goes to shows in the inspector (NewCustomer). What it needs comes from
  * Composer/get (new-<mailbox ID>, or the draft conversation's ID) and Mailbox/get, given with the
- * page (BrowserApp::newData()); another mailbox's from the API. A new one is drawn by the router in
- * place of the app's other pages; a draft one continued is the server's page.
+ * page (BrowserApp::newData()); another mailbox's from the API. Drawn by the router in place of the
+ * app's other pages: a new one at its own address, a draft one continued at its conversation's
+ * (inboxpage.js opens it here, draftPage()).
  */
 
 const CLOSED = 3;
@@ -38,17 +39,6 @@ const recipient = signal(null);
 
 /** Composers fetched, by ID (new-<mailbox ID>). */
 const contexts = new Map();
-
-/** The page's data (BrowserApp::newData()): its answers by call, what it starts with and where Discard goes. */
-function pageData() {
-    const element = document.querySelector('.app-new-data');
-    try {
-        const data = element ? JSON.parse(element.textContent) : {};
-        return { ...data, responses: byId(data.methodResponses) };
-    } catch (error) {
-        return { responses: {} };
-    }
-}
 
 const composerOf = responses => {
     try {
@@ -86,6 +76,38 @@ async function newPage({ mailbox }) {
     return {
         title: label('new_conversation'),
         main: { key: 'new-' + mailbox, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
+        inspector: { label: label('customer'), toolbar: html`<${InspectorBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
+    };
+}
+
+/**
+ * A draft conversation continued (conversation: as the store has it), at its address: the server's
+ * page's data (BrowserApp::newData()), else the API's. Discard goes back to where it was opened
+ * from; opened at its own address (the page loaded, Back or Forward), to back.folder.
+ */
+export async function draftPage(conversation, back) {
+    const id = String(conversation.id);
+    const from = window.location.href;
+    const seeded = seed('.app-new-data');
+    let data = seeded ? { ...seeded, responses: byId(seeded.methodResponses) } : null;
+    const composer = data && composerOf(data.responses);
+    if (!composer || composer.id !== id) {
+        data = {
+            responses: await api([
+                ['Composer/get', { ids: [id] }, 'composer'],
+                ['Mailbox/get', { ids: null, properties: ['id', 'name', 'email'] }, 'mailboxes'],
+            ]),
+            prefill: null,
+            back: new URL(from).pathname === new URL(back.address, from).pathname ? back.folder : from,
+        };
+    }
+    if (!composerOf(data.responses)) {
+        return null;
+    }
+    return {
+        title: label('new_conversation'),
+        current: back.folder ? [back.folder, 'true'] : null,
+        main: { key: 'draft-' + id, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
         inspector: { label: label('customer'), toolbar: html`<${InspectorBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
     };
 }
@@ -143,9 +165,9 @@ function fresh(context, prefill, mailbox) {
     };
 }
 
-/** A new conversation: the page's (a draft's: pageData()), or as the router gives it (data). */
-export function NewConversation({ data: given = null }) {
-    const [data] = useState(() => given || pageData());
+/** A new conversation, or a draft one continued, from what its page brought (data). */
+export function NewConversation({ data: given }) {
+    const [data] = useState(given);
     const [context, setContext] = useState(() => composerOf(data.responses));
     if (!context) {
         return html`<div id="conv-layout-main" class="conv-new-form"><${Alert} tone="danger">${label('error')}<//></div>`;
@@ -501,6 +523,10 @@ function NewForm({ data, context, setContext, mailboxes }) {
             left.current = false;
             toast(label('error'), { tone: 'danger' });
             return;
+        }
+        // The draft conversation went with it: not in the lists any more.
+        if (formRef.current.conversationId) {
+            store.remove([String(formRef.current.conversationId)]);
         }
         window.TallportInbox && window.TallportInbox.changed();
         go(data.back, { text: label('deleted_draft') });

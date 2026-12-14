@@ -272,7 +272,9 @@ export function openFolder(folderId, { wanted = null, remembered = null, onlyKno
     if (!known) {
         return null;
     }
-    const opened = rows.find(conversation => conversation.id === String(remembered)) || rows[0];
+    // Not a draft conversation: that opens in its composer (new.js), from its row.
+    const pickable = rows.filter(conversation => conversation.state !== 1);
+    const opened = pickable.find(conversation => conversation.id === String(remembered)) || pickable[0];
     current.value = opened ? opened.id : null;
     return opened ? { id: opened.id, url: url(opened) } : { id: 0, url: folder.url };
 }

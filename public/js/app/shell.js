@@ -10,8 +10,9 @@ import { SettingsSidebar, renew } from './settingssidebar.js';
 
 /*
  * The window around the pages the browser draws (layouts/app's, drawn here): the app's workspace
- * (its sidebar, a page's list, toolbar, content and inspector, with their splitters) or Settings'
- * drill-down (its sidebar, then a column per level). The router draws the one a page needs in place
+ * (its sidebar, a page's list, toolbar, content and inspector, with their splitters), Settings'
+ * drill-down (its sidebar, then a column per level), or the page alone (printed, or embedded in
+ * another page). The router draws the one a page needs in place
  * of the window's (current(), draw()), so Settings and the inbox open in place of each other; what
  * it draws in them is the router's (router.js). The columns keep the widths the user gave them.
  */
@@ -98,19 +99,22 @@ function SettingsFrame() {
     <//>`;
 }
 
+/** A page alone (a conversation printed), or any page embedded in another (?x_embed=1): the window without the app. */
+function BareFrame() {
+    return html`<div class="app-bare" data-app-frame="bare"><div class="content" data-app-routes=""></div></div>`;
+}
+
 /**
  * The frame the window shows: 'app' (the app's workspace, the browser's or the server's), 'settings'
- * (the browser's drill-down), or null (one of the server's the browser doesn't draw in).
+ * (the browser's drill-down), 'bare', or null (one of the server's the browser doesn't draw in).
  */
 export function current() {
+    const own = document.querySelector('#app > [data-app-frame]');
+    if (own) {
+        return own.getAttribute('data-app-frame');
+    }
     const frame = document.querySelector('#app > .f-workspace');
-    if (!frame) {
-        return null;
-    }
-    if (frame.hasAttribute('data-app-frame')) {
-        return frame.getAttribute('data-app-frame');
-    }
-    return frame.classList.contains('app-workspace') && !frame.querySelector(':scope > .settings-toolbar') ? 'app' : null;
+    return frame && frame.classList.contains('app-workspace') && !frame.querySelector(':scope > .settings-toolbar') ? 'app' : null;
 }
 
 let drawn = false;
@@ -123,5 +127,6 @@ export function draw(kind) {
         drawn = true;
     }
     document.body.classList.remove('app-sidebar-open');
-    render(kind === 'settings' ? html`<${SettingsFrame} />` : html`<${AppFrame} />`, app);
+    const Frame = { settings: SettingsFrame, bare: BareFrame }[kind] || AppFrame;
+    render(html`<${Frame} />`, app);
 }

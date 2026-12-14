@@ -37,7 +37,8 @@ const TOAST_KEY = 'tallport:toast';
  * content } }. params has the address's parts and its query (a name given twice: the last; the
  * whole URL is open's second argument). A page may bring its own nav in place of the way back, title
  * and tabs (nav), and a save bar (footer: it says there are unsaved changes once something in the page
- * changed, until saved()); plain content may have a card beside it (aside: a customer's). A page
+ * changed, until saved()); plain content may have a card beside it (aside: a customer's), or be
+ * shown alone, without the app around it (frame: 'bare', a conversation printed). A page
  * beside the app's sidebar may bring the workspace's list (list: { label, toolbar, content }), toolbar
  * (toolbar) and inspector (inspector: { label, toolbar, content }), and hide the footer (noFooter; it's
  * hidden beside a list); what's to be done as it's drawn (it is the page now), enter(), and once it
@@ -107,8 +108,8 @@ function fits(found) {
 }
 
 /**
- * The window around the pages (shell.js): current() says the frame it shows ('app', 'settings' or
- * null: the server's), draw(kind) draws the one a page needs in its place.
+ * The window around the pages (shell.js): current() says the frame it shows ('app', 'settings',
+ * 'bare' or null: the server's), draw(kind) draws the one a page needs in its place.
  */
 let frames = null;
 
@@ -462,12 +463,16 @@ function showRegions(page) {
     }
 }
 
+/** Whether the window is embedded in another page (?x_embed=1): its pages without the app around them. */
+const embedded = () => new URLSearchParams(window.location.search).get('x_embed') === '1';
+
 /**
  * The page in its place (levels, a page column or plain content), in the frame it needs (Settings'
- * for levels, else the app's); the title and the sidebar's current row follow.
+ * for levels; for a page alone, frame 'bare', or any embedded, the window without the app; else the
+ * app's); the title and the sidebar's current row follow.
  */
 function show(page) {
-    const kind = page.levels ? 'settings' : 'app';
+    const kind = page.levels ? 'settings' : page.frame === 'bare' || embedded() ? 'bare' : 'app';
     if (frames && frames.current() !== kind) {
         frames.draw(kind);
     }
