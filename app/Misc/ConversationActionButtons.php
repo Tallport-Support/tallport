@@ -93,13 +93,6 @@ class ConversationActionButtons
                                     return ! $conversation->hasChannel();
                             },
                             'class'          => '',
-                            'url'            => function ($conversation) {
-                                    return route('conversations.ajax_html', [ 'action' => 'merge_conv', 'folder_id' => request()->input('folder_id'), 'conversation_id' => $conversation->id ]);
-                            },
-                            'attrs'          => [
-                                    'data-fruit-dialog-url'   => '',
-                                    'data-fruit-dialog-title' => __('Merge Conversations'),
-                            ],
                             'fixed_location' => true,
                     ],
                     'move'          => [
@@ -110,13 +103,6 @@ class ConversationActionButtons
                                     return $user->can('move', \App\Conversation::class);
                             },
                             'class'          => '',
-                            'url'            => function ($conversation) {
-                                    return route('conversations.ajax_html', [ 'action' => 'move_conv', 'folder_id' => request()->input('folder_id'), 'conversation_id' => $conversation->id ]);
-                            },
-                            'attrs'          => [
-                                    'data-fruit-dialog-url'   => '',
-                                    'data-fruit-dialog-title' => __('Move Conversation'),
-                            ],
                             'fixed_location' => true,
                     ],
                     'print'         => [

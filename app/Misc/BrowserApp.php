@@ -110,7 +110,6 @@ class BrowserApp
             // Addresses with :name for each value.
             'urls'      => [
                 'conversation'       => route('conversations.view', ['id' => ':id']),
-                'ajax_html'          => route('conversations.ajax_html', ['action' => ':action']),
                 'new_conversation'   => route('conversations.create', ['mailbox_id' => ':mailbox']),
                 'clone_conversation' => route('conversations.clone_conversation.submit', ['mailbox_id' => ':mailbox', 'from_thread_id' => ':thread']),
                 // The composer's (js/app/composer.js).
@@ -273,6 +272,13 @@ class BrowserApp
         'team_help' => 'Enter to send, Shift+Enter for a new line, @ to mention a teammate.', 'people' => 'People', 'you_label' => 'You',
         'pinned' => 'Pinned', 'pin_help' => 'Pin a message from its actions to keep it here.', 'recent_files' => 'Recent Files',
         'files_help' => 'Files shared here appear in this list.',
+        // Outgoing Emails and Show Original (js/app/messagedialogs.js).
+        'emails_to_customers' => 'Emails to Customers', 'notification_emails_to_users' => 'Notification Emails to Users', 'remarks' => 'Remarks',
+        'auto_reply_remark' => 'auto reply', 'no_send_attempts' => 'There were no send attempts yet', 'headers' => 'Headers',
+        'original_not_stored' => 'The original email was not stored, below is the shortened copy saved in the database.',
+        'copy_source' => 'Copy Source', 'copy_headers' => 'Copy Headers', 'authentication' => 'Authentication', 'not_checked' => 'Not checked',
+        'delivered_via' => 'Delivered via', 'all_headers' => 'All Headers (:count)', 'download_eml' => 'Download .eml', 'done' => 'Done',
+        'copy_failed' => 'Could not copy', 'error_occurred' => 'Error occurred',
     ];
 
     protected static function labels()

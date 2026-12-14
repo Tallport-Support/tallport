@@ -75,27 +75,28 @@ class ExternalImagesTest extends FeatureTestCase
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
 
         $message = fn () => $this->paneMessage($this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk(), $thread->id);
-        $this->assertSame(['count' => 1, 'customerName' => 'Casey'], $message()['externalImages'], 'Images from other servers are not shown.');
+        $this->assertSame(['count' => 1, 'customerName' => 'Casey', 'customerId' => (string) $conversation->customer_id], $message()['externalImages'], 'Images from other servers are not shown.');
         $this->assertStringContainsString('data-blocked-src="https://tracker.example/p.gif"', $message()['bodyHtml']);
         $this->assertStringNotContainsString('<img src="https://tracker.example/p.gif"', $message()['bodyHtml']);
 
         // This message.
-        $response = $this->postAjax($agent, route('conversations.external_images'), ['action' => 'display', 'thread_id' => $thread->id]);
-        $response->assertJsonPath('status', 'success');
-        $this->assertStringContainsString('src="https://tracker.example/p.gif"', $response->json('html'));
+        $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'id' => (string) $thread->id], $this->mailboxApi($agent, 'Message/showImages', ['id' => (string) $thread->id]));
         $this->assertNull($message()['externalImages']);
+        $this->assertStringContainsString('src="https://tracker.example/p.gif"', $message()['bodyHtml']);
 
         // Always for the customer, and hidden again.
-        $this->postAjax($agent, route('conversations.external_images'), ['action' => 'display_customer', 'thread_id' => $thread->id])->assertJsonPath('reload', true);
+        $set = fn ($value) => $this->mailboxApi($agent, 'Customer/set', ['update' => [(string) $conversation->customer_id => ['showsExternalImages' => $value]]]);
+        $this->assertArrayHasKey((string) $conversation->customer_id, $set(true)['updated']);
         $this->assertSame(1, $conversation->customer->fresh()->getMeta(ExternalImages::META_KEY));
         // The models' query cache lasts for the request; this test makes several.
         \Cache::store('array')->flush();
         $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertSee('Hide images from other servers');
-        $this->postAjax($agent, route('conversations.external_images'), ['action' => 'block_customer', 'customer_id' => $conversation->customer_id]);
+        $set(false);
         $this->assertSame(0, $conversation->customer->fresh()->getMeta(ExternalImages::META_KEY));
+        $this->assertSame(['showsExternalImages'], $set('yes')['notUpdated'][(string) $conversation->customer_id]['properties']);
 
         // Not someone else's conversation.
         $other = $this->createUser();
-        $this->postAjax($other, route('conversations.external_images'), ['action' => 'display', 'thread_id' => $thread->id])->assertJsonPath('status', 'error');
+        $this->assertSame(['error' => 'notFound'], $this->mailboxApi($other, 'Message/showImages', ['id' => (string) $thread->id]));
     }
 }

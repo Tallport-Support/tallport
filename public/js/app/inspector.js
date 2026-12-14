@@ -7,7 +7,7 @@ import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
 import { current } from './list.js';
-import { messagesOf } from './messages.js';
+import { messagesOf, refresh } from './messages.js';
 import { ChangeCustomerDialog } from './convdialogs.js';
 import { customerOf, detailsOf, ensureDetails, refreshCustomer } from './details.js';
 
@@ -90,12 +90,28 @@ function CustomerMenu({ customer, conversation }) {
         window.TallportInbox && window.TallportInbox.changed();
         store.refresh([conversation.id]);
     };
+    // Images from other servers in their emails asked about again (Customer/set showsExternalImages).
+    const hideImages = async () => {
+        try {
+            const answer = result(await api([['Customer/set', { update: { [customer.id]: { showsExternalImages: false } } }, 'c']]), 'c');
+            if (answer.notUpdated) {
+                throw Object.values(answer.notUpdated)[0];
+            }
+        } catch (error) {
+            window.Tallport.toast(error.description || label('error_occurred'), 'danger');
+            return;
+        }
+        refreshCustomer(customer.id);
+        if (conversation) {
+            refresh(conversation.id);
+        }
+    };
     return html`<${Menu} title=${label('settings')} class="customer-trigger"
         trigger=${html`<${Icon} name="settings" />`}
         triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('settings') }}>
         <${MenuLink} href=${url('customer', { id: customer.id })}>${label('edit_profile')}<//>
         ${conversation && !conversation.channel && html`<${MenuItem} class="change-customer" onClick=${() => setChanging(conversation.id)}>${label('change_customer')}<//>`}
-        ${customer.showsExternalImages && html`<${MenuItem} class="external-images-block" data-customer-id=${customer.id}>${label('hide_external_images')}<//>`}
+        ${customer.showsExternalImages && html`<${MenuItem} class="external-images-block" onClick=${hideImages}>${label('hide_external_images')}<//>`}
     <//>
     ${conversation && changing === conversation.id && html`<${ChangeCustomerDialog} conversation=${conversation} close=${() => setChanging(null)} done=${changed} />`}`;
 }

@@ -2404,7 +2404,7 @@ h1.settings-toolbar__title {
     display: grid;
     gap: 12px;
 }
-/* Show Original (conversations/ajax_html/show_original): the message at the panel's width,
+/* Show Original (js/app/messagedialogs.js): the message at the panel's width,
    the source and headers wrapped so nothing scrolls sideways (a DKIM signature is one long word). */
 .show-original__preview {
     display: block;

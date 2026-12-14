@@ -786,6 +786,125 @@ class Messages extends Type
     }
 
     /**
+     * Outgoing Emails (a message's menu): the emails sent for it to customers (customers) and the
+     * notifications to users (users), each address's tries newest first ({date, status, tone,
+     * message}, emails also smtpQueueId and isAutoReply); a chat reply's tries on its channel
+     * (channel: {title, entries}) and, not sent, why (notSent).
+     */
+    public function sendLog(array $arguments)
+    {
+        $thread = $this->one($arguments);
+        $groups = ['customers' => [], 'users' => []];
+        $logs = \App\SendLog::where('thread_id', $thread->id)->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
+        foreach ($logs as $log) {
+            $to_user = (bool) $log->user_id;
+            $entry = [
+                'date'    => \App\User::dateFormat($log->created_at, $to_user ? 'M j, Y H:i' : 'M j, Y H:i:s'),
+                'status'  => $log->getStatusName(),
+                'tone'    => $log->isErrorStatus() ? 'danger' : ($log->isSuccessStatus() ? 'success' : 'neutral'),
+                'message' => (string) $log->status_message,
+            ];
+            if (!$to_user) {
+                $entry['smtpQueueId'] = (string) $log->smtp_queue_id;
+                $entry['isAutoReply'] = $log->mail_type == \App\SendLog::MAIL_TYPE_AUTO_REPLY;
+            }
+            $groups[$to_user ? 'users' : 'customers'][$log->email][] = $entry;
+        }
+        $list = fn ($group) => array_map(fn ($email, $entries) => ['email' => (string) $email, 'entries' => $entries], array_keys($group), $group);
+        $channel = null;
+        if ($thread->conversation->hasChannel()) {
+            [$name, $entries] = \App\Misc\ChatLog::reply($thread);
+            if ($entries) {
+                $channel = ['title' => \App\ActivityLog::getLogTitle('out_'.$name), 'entries' => array_map(fn ($entry) => [
+                    'date'    => \App\User::dateFormat($entry['date'], 'M j, Y H:i:s'),
+                    'status'  => (string) $entry['status'],
+                    'tone'    => $entry['tone'],
+                    'message' => (string) $entry['message'],
+                    'details' => array_values(array_map(fn ($label, $value) => $label.': '.$value, array_keys(array_filter($entry['details'])), array_filter($entry['details']))),
+                ], $entries)];
+            }
+        }
+
+        return [
+            'accountId' => Session::ACCOUNT_ID,
+            'id'        => (string) $thread->id,
+            'customers' => $list($groups['customers']),
+            'users'     => $list($groups['users']),
+            'channel'   => $channel,
+            'notSent'   => $thread->conversation->hasChannel() && $thread->isSendStatusError() ? (string) ($thread->getSendStatusData()['msg'] ?? '') : '',
+        ];
+    }
+
+    /**
+     * Show Original: the email as it came in (App\Incoming\RawSources), else as saved (isFetched
+     * false): how it reads (bodyHtml, for a sandboxed frame), its source, and its headers: those an
+     * agent looks at first (summary), authentication results, the server it came through
+     * (deliveredVia) and all of them; the .eml to download (emlUrl) when it's kept.
+     */
+    public function original(array $arguments)
+    {
+        $thread = $this->one($arguments);
+        $fetched = true;
+        $body = $thread->body;
+        $source = $thread->getBodyOriginal();
+        $raw = \App\Incoming\RawSources::get($thread);
+        if ($thread->isCustomerMessage()) {
+            $fetched = false;
+            if ($raw !== null) {
+                try {
+                    $message = \App\Incoming\Parser::parse($raw);
+                    $body = $message->htmlBody() ?: nl2br(e((string) $message->textBody()));
+                    $source = $raw;
+                    $fetched = true;
+                } catch (\Throwable $e) {
+                    // As saved.
+                }
+            }
+        }
+        $headers = $thread->headers ?: null;
+        $authentication = $headers ? \App\Incoming\OriginalHeaders::authentication($headers) : null;
+
+        return [
+            'accountId'      => Session::ACCOUNT_ID,
+            'id'             => (string) $thread->id,
+            'isFetched'      => $fetched,
+            'bodyHtml'       => safe_raw_html($body),
+            'source'         => (string) $source,
+            'headers'        => $headers,
+            'summary'        => $headers ? array_map(fn ($name, $value) => [$name, (string) $value], array_keys(\App\Incoming\OriginalHeaders::summary($headers)), \App\Incoming\OriginalHeaders::summary($headers)) : [],
+            'authentication' => $authentication === null ? null : array_values(array_map(fn ($method, $result) => ['method' => strtoupper($method), 'result' => $result, 'tone' => \App\Incoming\OriginalHeaders::tone($result)], array_keys(array_filter($authentication, fn ($result) => $result !== null)), array_filter($authentication, fn ($result) => $result !== null))),
+            'deliveredVia'   => $headers ? \App\Incoming\OriginalHeaders::deliveredVia($headers) : null,
+            'allHeaders'     => $headers ? array_map(fn ($header) => [(string) $header[0], (string) $header[1]], \App\Incoming\OriginalHeaders::all($headers)) : [],
+            'emlUrl'         => $raw !== null ? route('threads.original_eml', ['thread_id' => $thread->id]) : null,
+        ];
+    }
+
+    /**
+     * A message's images from other servers shown (its notice's Show Images: App\Misc\ExternalImages);
+     * always for its customer is the customer's (Customer/set showsExternalImages).
+     */
+    public function showImages(array $arguments)
+    {
+        $thread = $this->one($arguments);
+        $thread->setMeta(ExternalImages::META_KEY, 1);
+        $thread->save();
+
+        return ['accountId' => Session::ACCOUNT_ID, 'id' => (string) $thread->id];
+    }
+
+    /**
+     * The message one of these methods is for (id), or notFound.
+     */
+    protected function one(array $arguments)
+    {
+        try {
+            return $this->thread($arguments['id'] ?? null);
+        } catch (SetError $e) {
+            throw new MethodError('notFound', __('Thread not found'));
+        }
+    }
+
+    /**
      * Called now and then while a method waits for the AI (App\Jmap\Api::handle()).
      */
     protected $keep_alive = null;
@@ -975,7 +1094,12 @@ class Messages extends Type
             ];
         }
         if (!$report && ($blocked = ExternalImages::blockedCount($thread))) {
-            $object['externalImages'] = ['count' => $blocked, 'customerName' => $thread->customer_cached ? $thread->customer_cached->getFullName(true) : null];
+            // Their customer's (customerId) to show always.
+            $object['externalImages'] = [
+                'count'        => $blocked,
+                'customerName' => $thread->customer_cached ? $thread->customer_cached->getFullName(true) : null,
+                'customerId'   => $thread->customer_cached ? (string) $thread->customer_cached->id : null,
+            ];
         }
         if ($workflow_id = $thread->getMeta(\App\Workflows\Actions::META_WORKFLOW)) {
             $workflow = \App\Workflow::find($workflow_id);

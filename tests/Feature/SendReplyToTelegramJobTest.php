@@ -301,16 +301,20 @@ class SendReplyToTelegramJobTest extends FeatureTestCase
         }
         $this->assertTrue($reply->fresh()->isSendStatusError());
 
-        $this->actingAs($this->agent)->get('/conversation/ajax-html/send_log?thread_id='.$reply->id)->assertOk()
-            ->assertSeeInOrder(['Telegram</h3>', 'Failed, Will Retry', 'Bad Gateway', 'Attempt: 3', 'Failed, Will Retry', 'Attempt: 2'])
-            ->assertDontSee('There were no send attempts yet');
+        $log = $this->mailboxApi($this->agent, 'Message/sendLog', ['id' => (string) $reply->id]);
+        $this->assertStringEndsWith('Telegram', $log['channel']['title']);
+        $this->assertSame(['Failed, Will Retry', 'Bad Gateway', 'warning'], [$log['channel']['entries'][0]['status'], $log['channel']['entries'][0]['message'], $log['channel']['entries'][0]['tone']]);
+        $this->assertContains('Attempt: 3', $log['channel']['entries'][0]['details']);
+        $this->assertContains('Attempt: 2', $log['channel']['entries'][1]['details']);
+        $this->assertSame([[], []], [$log['customers'], $log['users']], 'A chat reply has no Outgoing Emails entries.');
 
         $this->reply();
         $unsent = Thread::where('type', Thread::TYPE_MESSAGE)->orderBy('id', 'desc')->first();
         $unsent->updateSendStatusData(['msg' => 'Not sent: no job is sending this reply (found by tallport:check-outgoing).']);
         $unsent->send_status = SendLog::STATUS_SEND_ERROR;
         $unsent->save();
-        $this->get('/conversation/ajax-html/send_log?thread_id='.$unsent->id)->assertOk()
-            ->assertSee('Not sent: no job is sending this reply (found by tallport:check-outgoing).');
+        $log = $this->mailboxApi($this->agent, 'Message/sendLog', ['id' => (string) $unsent->id]);
+        $this->assertNull($log['channel']);
+        $this->assertSame('Not sent: no job is sending this reply (found by tallport:check-outgoing).', $log['notSent']);
     }
 }

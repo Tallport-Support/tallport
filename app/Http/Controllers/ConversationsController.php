@@ -7,7 +7,6 @@ use App\Conversation;
 use App\Customer;
 use App\Folder;
 use App\Mailbox;
-use App\SendLog;
 use App\Thread;
 use App\User;
 use Illuminate\Http\Request;
@@ -616,120 +615,6 @@ class ConversationsController extends Controller
     //         'folders'      => $conversation->mailbox->getAssesibleFolders(),
     //     ]);
     // }
-
-    /**
-     * A message's dialogs: its send log and the original email.
-     */
-    public function ajaxHtml(Request $request)
-    {
-        switch ($request->action) {
-            case 'send_log':
-                return $this->ajaxHtmlSendLog();
-            case 'show_original':
-                return $this->ajaxHtmlShowOriginal();
-        }
-
-        abort(404);
-    }
-
-    /**
-     * Send log.
-     */
-    public function ajaxHtmlSendLog()
-    {
-        $thread_id = request()->input('thread_id');
-        if (!$thread_id) {
-            abort(404);
-        }
-
-        $thread = Thread::find($thread_id);
-        if (!$thread) {
-            abort(404);
-        }
-
-        $user = auth()->user();
-
-        if (!$user->can('view', $thread->conversation)) {
-            abort(403);
-        }
-
-        // Get send log
-        $log_records = SendLog::where('thread_id', $thread_id)
-            ->orderBy('created_at', 'desc')->orderBy('id', 'desc')
-            ->get();
-
-        $customers_log = [];
-        $users_log = [];
-        foreach ($log_records as $log_record) {
-            if ($log_record->user_id) {
-                $users_log[$log_record->email][] = $log_record;
-            } else {
-                $customers_log[$log_record->email][] = $log_record;
-            }
-        }
-
-        // A chat reply: its tries on the channel, else why it wasn't sent (tallport:check-outgoing).
-        [$channel, $channel_log] = $thread->conversation->hasChannel() ? \App\Misc\ChatLog::reply($thread) : [null, []];
-
-        return view('conversations/ajax_html/send_log', [
-            'customers_log' => $customers_log,
-            'users_log'     => $users_log,
-            'channel'       => $channel,
-            'channel_log'   => $channel_log,
-            'send_message'  => $thread->conversation->hasChannel() && $thread->isSendStatusError() ? (string) ($thread->getSendStatusData()['msg'] ?? '') : '',
-        ]);
-    }
-
-    /**
-     * Show original message headers.
-     */
-    public function ajaxHtmlShowOriginal()
-    {
-        $thread_id = request()->input('thread_id');
-        if (!$thread_id) {
-            abort(404);
-        }
-
-        $thread = Thread::find($thread_id);
-        if (!$thread) {
-            abort(404);
-        }
-
-        $user = auth()->user();
-
-        if (!$user->can('view', $thread->conversation)) {
-            abort(403);
-        }
-
-        $fetched = true;
-        $body_preview = $thread->body;
-        $source = $thread->getBodyOriginal();
-        // The email as it came in (App\Incoming\RawSources): its body, and the whole
-        // email as the source.
-        $raw = \App\Incoming\RawSources::get($thread);
-
-        if ($thread->isCustomerMessage()) {
-            $fetched = false;
-            if ($raw !== null) {
-                try {
-                    $message = \App\Incoming\Parser::parse($raw);
-                    $body_preview = $message->htmlBody() ?: nl2br(e((string) $message->textBody()));
-                    $source = $raw;
-                    $fetched = true;
-                } catch (\Throwable $e) {
-                    // Shown from the database below.
-                }
-            }
-        }
-
-        return view('conversations/ajax_html/show_original', [
-            'thread' => $thread,
-            'body_preview' => $body_preview,
-            'source' => $source,
-            'fetched' => $fetched,
-            'raw_kept' => $raw !== null,
-        ]);
-    }
 
     /**
      * Show Original's Download .eml: the email as it came in (App\Incoming\RawSources).

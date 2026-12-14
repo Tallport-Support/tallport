@@ -2068,7 +2068,6 @@
         "name": "thread.body_output",
         "arguments": 4,
         "files": [
-            "app/Http/Controllers/ExternalImagesController.php",
             "app/Jmap/Types/Messages.php",
             "app/Misc/MessageBody.php"
         ]

@@ -36,7 +36,7 @@ class Customers extends Type
      */
     const WRITABLE = [
         'firstName', 'lastName', 'company', 'jobTitle', 'notes', 'language', 'languages', 'emails', 'phones', 'websites',
-        'socialProfiles', 'country', 'state', 'city', 'address', 'zip', 'legalHold',
+        'socialProfiles', 'country', 'state', 'city', 'address', 'zip', 'legalHold', 'showsExternalImages',
     ];
 
     /**
@@ -263,6 +263,9 @@ class Customers extends Type
         if (array_key_exists('legalHold', $patch) && (!$this->user->isAdmin() || !in_array($patch['legalHold'], [true, false, null], true))) {
             throw new SetError($this->user->isAdmin() ? 'invalidProperties' : 'forbidden', 'legalHold is true or false, set by administrators.', ['legalHold']);
         }
+        if (array_key_exists('showsExternalImages', $patch) && !is_bool($patch['showsExternalImages'])) {
+            throw new SetError('invalidProperties', 'showsExternalImages is true or false.', ['showsExternalImages']);
+        }
         $columns = [
             'firstName' => 'first_name', 'lastName' => 'last_name', 'company' => 'company', 'jobTitle' => 'job_title', 'notes' => 'notes',
             'country' => 'country', 'state' => 'state', 'city' => 'city', 'address' => 'address', 'zip' => 'zip',
@@ -391,6 +394,10 @@ class Customers extends Type
         }
         if (array_key_exists('languages', $patch)) {
             $customer->languages = array_values(array_unique($patch['languages'])) ?: null;
+        }
+        if (array_key_exists('showsExternalImages', $patch)) {
+            // Images from other servers in their emails: shown always, or asked about (App\Misc\ExternalImages).
+            $customer->setMeta(\App\Misc\ExternalImages::META_KEY, $patch['showsExternalImages'] ? 1 : 0);
         }
         $customer->save();
         if (isset($data['emails'])) {

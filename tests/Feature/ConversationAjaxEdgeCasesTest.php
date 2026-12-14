@@ -309,18 +309,14 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
 
     // Dialogs.
 
-    public function testDialogsNeedAnExistingThreadOrConversation()
+    public function testDialogsNeedAnExistingThread()
     {
-        $conversation = $this->receiveConversation();
-        $base = '/conversation/ajax-html/';
-        $this->actingAs($this->agent);
-
-        foreach (['send_log', 'show_original'] as $dialog) {
-            $this->get($base.$dialog)->assertNotFound();
-            $this->get($base.$dialog.'?thread_id=999999')->assertNotFound();
+        foreach (['Message/sendLog', 'Message/original', 'Message/showImages'] as $method) {
+            $this->assertSame('notFound', $this->failure($method, []), $method);
+            $this->assertSame('notFound', $this->failure($method, ['id' => '999999']), $method);
+            $this->assertSame('notFound', $this->failure($method, ['id' => 'abc']), $method);
         }
-        $this->get($base.'merge_conv?conversation_id='.$conversation->id)->assertNotFound();
-        $this->get('/thread/999999/original')->assertNotFound();
+        $this->actingAs($this->agent)->get('/thread/999999/original')->assertNotFound();
     }
 
     public function testSendLogListsUserNotificationsApart()
@@ -328,12 +324,19 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $thread = $conversation->threads()->first();
         SendLog::log($thread->id, 'notification-1@example.org', $this->agent->email, SendLog::MAIL_TYPE_USER_NOTIFICATION, SendLog::STATUS_ACCEPTED, null, $this->agent->id);
+        SendLog::log($thread->id, 'reply-1@example.org', 'casey@customer.example.org', SendLog::MAIL_TYPE_AUTO_REPLY, SendLog::STATUS_SEND_ERROR, null, null, 'Mailbox full', 'QUEUE1');
 
-        $response = $this->actingAs($this->agent)->get('/conversation/ajax-html/send_log?thread_id='.$thread->id);
+        $log = $this->result('Message/sendLog', ['id' => (string) $thread->id]);
 
-        $response->assertOk()->assertSee($this->agent->email);
-        $this->assertSame([$this->agent->email], array_keys($response->viewData('users_log')));
-        $this->assertSame([], $response->viewData('customers_log'));
+        $this->assertSame([$this->agent->email], array_column($log['users'], 'email'));
+        $this->assertSame(['neutral', false], [$log['users'][0]['entries'][0]['tone'], isset($log['users'][0]['entries'][0]['smtpQueueId'])]);
+        $this->assertSame('casey@customer.example.org', $log['customers'][0]['email']);
+        $this->assertSame(
+            ['tone' => 'danger', 'message' => 'Mailbox full', 'smtpQueueId' => 'QUEUE1', 'isAutoReply' => true],
+            array_intersect_key($log['customers'][0]['entries'][0], array_flip(['tone', 'message', 'smtpQueueId', 'isAutoReply']))
+        );
+        $this->assertNull($log['channel']);
+        $this->assertSame('', $log['notSent']);
     }
 
     public function testShowOriginalOfACustomerMessageWithoutTheEmailShowsTheSavedBody()
@@ -343,10 +346,10 @@ class ConversationAjaxEdgeCasesTest extends FeatureTestCase
         // Received before sources were stored.
         \App\Incoming\RawSources::deleteByThreadIds([$thread->id]);
 
-        $response = $this->actingAs($this->agent)->get('/conversation/ajax-html/show_original?thread_id='.$thread->id);
+        $original = $this->result('Message/original', ['id' => (string) $thread->id]);
 
-        $response->assertOk()->assertSee('Saved body text')->assertSee('The original email was not stored');
-        $this->assertFalse($response->viewData('fetched'));
-        $this->assertFalse($response->viewData('raw_kept'));
+        $this->assertStringContainsString('Saved body text', $original['bodyHtml']);
+        $this->assertFalse($original['isFetched']);
+        $this->assertNull($original['emlUrl']);
     }
 }

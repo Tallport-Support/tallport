@@ -1,5 +1,5 @@
 /**
- * The conversation page: links in messages, images from other servers. And the search page's list and its row menu.
+ * The conversation page: links in messages. And the search page's list and its row menu.
  * (The rest is the browser app's: public/js/app.)
  */
 
@@ -9,36 +9,6 @@ document.addEventListener('click', function (e) {
 	if (link) {
 		link.target = '_blank';
 	}
-});
-
-// Images from other servers (App\Misc\ExternalImages): shown in this message, always for
-// the customer (reloads), or hidden again for the customer (its sidebar menu).
-document.addEventListener('click', function (e) {
-	var button = e.target.closest && e.target.closest('.external-images-show, .external-images-block');
-	if (!button) {
-		return;
-	}
-	e.preventDefault();
-	var notice = button.closest('.external-images-notice');
-	Tallport.busy(button, true);
-	Tallport.post(laroute.route('conversations.external_images'), {
-		action: button.classList.contains('external-images-block') ? 'block_customer' : button.getAttribute('data-action'),
-		thread_id: notice ? notice.getAttribute('data-thread-id') : '',
-		customer_id: button.getAttribute('data-customer-id') || ''
-	}).then(function (response) {
-		Tallport.busy(button, false);
-		if (!Tallport.isSuccess(response)) {
-			Tallport.result(response);
-		} else if (response.reload) {
-			window.location.reload();
-		} else {
-			var content = notice.parentElement.querySelector('.thread-content');
-			if (content) {
-				content.innerHTML = response.html;
-			}
-			notice.remove();
-		}
-	});
 });
 
 /**

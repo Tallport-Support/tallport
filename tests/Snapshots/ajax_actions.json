@@ -1,13 +1,4 @@
 {
-    "ConversationsController@ajaxHtml": [
-        "send_log",
-        "show_original"
-    ],
-    "ExternalImagesController@ajax": [
-        "block_customer",
-        "display",
-        "display_customer"
-    ],
     "SystemController@ajax": [
         "check_updates",
         "update",

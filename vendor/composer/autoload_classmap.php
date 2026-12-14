@@ -143,7 +143,6 @@ return array(
     'App\\Http\\Controllers\\Controller' => $baseDir . '/app/Http/Controllers/Controller.php',
     'App\\Http\\Controllers\\ConversationsController' => $baseDir . '/app/Http/Controllers/ConversationsController.php',
     'App\\Http\\Controllers\\CustomersController' => $baseDir . '/app/Http/Controllers/CustomersController.php',
-    'App\\Http\\Controllers\\ExternalImagesController' => $baseDir . '/app/Http/Controllers/ExternalImagesController.php',
     'App\\Http\\Controllers\\Install\\DatabaseController' => $baseDir . '/app/Http/Controllers/Install/DatabaseController.php',
     'App\\Http\\Controllers\\Install\\EnvironmentController' => $baseDir . '/app/Http/Controllers/Install/EnvironmentController.php',
     'App\\Http\\Controllers\\Install\\FinalController' => $baseDir . '/app/Http/Controllers/Install/FinalController.php',

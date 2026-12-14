@@ -94,12 +94,13 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $this->sendReply($this->agent, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Visible reply</p>']);
         $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
-        $base = '/conversation/ajax-html/';
-
-        $this->actingAs($this->agent)->get($base.'show_original?thread_id='.$reply->id)->assertStatus(200)->assertSee('Visible reply');
+        $original = $this->mailboxApi($this->agent, 'Message/original', ['id' => (string) $reply->id]);
+        $this->assertStringContainsString('Visible reply', $original['bodyHtml']);
+        $this->assertTrue($original['isFetched'], 'A reply is the copy it was sent as.');
 
         $outsider = $this->createUser();
-        $this->actingAs($outsider)->get($base.'show_original?thread_id='.$reply->id)->assertStatus(403);
+        $this->assertSame(['error' => 'notFound'], $this->mailboxApi($outsider, 'Message/original', ['id' => (string) $reply->id]));
+        $this->assertSame(['error' => 'notFound'], $this->mailboxApi($this->agent, 'Message/original', ['id' => '999999']));
     }
 
     public function testShowOriginalSummarisesHeadersAndOffersTheEml()
@@ -111,16 +112,18 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $this->receiveEmail($this->mailbox, $raw);
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->orderBy('id', 'desc')->first();
         $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->first();
-        $base = '/conversation/ajax-html/';
+        $original = fn () => $this->mailboxApi($this->agent, 'Message/original', ['id' => (string) $thread->id]);
 
         // Message, Source, Headers: a summary, then every header; Download .eml.
-        $this->actingAs($this->agent)->get($base.'show_original?thread_id='.$thread->id)->assertOk()
-            ->assertSeeInOrder(['Message', 'Source', 'Headers'])
-            ->assertSee('<th scope="row">Subject</th><td>Original question</td>', false)
-            ->assertSee('Not checked')->assertSee('All Headers (')->assertSee('Copy Headers')
-            ->assertSee(route('threads.original_eml', ['thread_id' => $thread->id]), false)
-            // From the stored email: the whole source, and no "not stored" notice.
-            ->assertSee('Subject: Original question')->assertDontSee('The original email was not stored');
+        $shown = $original();
+        $this->assertContains(['Subject', 'Original question'], $shown['summary']);
+        $this->assertNull($shown['authentication'], 'Not checked.');
+        $this->assertContains(['Subject', 'Original question'], $shown['allHeaders']);
+        $this->assertStringContainsString('Subject: Original question', $shown['headers']);
+        $this->assertSame(route('threads.original_eml', ['thread_id' => $thread->id]), $shown['emlUrl']);
+        // From the stored email: the whole source, and no "not stored" notice.
+        $this->assertSame($raw, $shown['source']);
+        $this->assertTrue($shown['isFetched']);
         $this->assertStringEndsWith('/thread/'.$thread->id.'/original', route('threads.original_eml', ['thread_id' => $thread->id]));
 
         // The email exactly as it came in.
@@ -133,8 +136,9 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         // Not stored (older threads): no download, the saved copy with a notice.
         \App\Incoming\RawSources::deleteByThreadIds([$thread->id]);
         $this->actingAs($this->agent)->get(route('threads.original_eml', ['thread_id' => $thread->id]))->assertNotFound();
-        $this->actingAs($this->agent)->get($base.'show_original?thread_id='.$thread->id)->assertOk()
-            ->assertDontSee('Download .eml')->assertSee('The original email was not stored');
+        $shown = $original();
+        $this->assertNull($shown['emlUrl']);
+        $this->assertFalse($shown['isFetched'], 'The original email was not stored.');
     }
 
     // Users.

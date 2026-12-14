@@ -2,7 +2,7 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
     Alert, Attachment, Avatar, Badge, Button, Disclosure, Divider, EmptyState, History, Menu, MenuGroup, MenuItem, MenuLink,
-    MenuSeparator, Message, MessageEvent, More, Spinner, Thread, confirm, dialog, toast,
+    MenuSeparator, Message, MessageEvent, More, Spinner, Thread, confirm, toast,
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
@@ -13,6 +13,8 @@ import * as actions from './actions.js';
 import { current } from './list.js';
 import { messagesOf, ensure, fetching, patch, refresh, translating } from './messages.js';
 import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEditorModule } from './composer.js';
+import { openOriginal, openSendLog } from './messagedialogs.js';
+import { refreshCustomer } from './details.js';
 
 /*
  * The open conversation beside the list: its heading, history and composer (composer.js), drawn
@@ -379,10 +381,8 @@ function Time({ message }) {
 }
 
 function OutgoingEmailsItem({ message }) {
-    return html`<${MenuItem} onClick=${() => dialog({ title: label('outgoing_emails'), url: logUrl(message), size: 'large' })}>${label('outgoing_emails')}<//>`;
+    return html`<${MenuItem} onClick=${() => openSendLog(message)}>${label('outgoing_emails')}<//>`;
 }
-
-const logUrl = message => url('ajax_html', { action: 'send_log' }) + '?thread_id=' + encodeURIComponent(message.id);
 
 function AdminMenu({ message, small }) {
     if (!isAdmin() || printing()) {
@@ -487,11 +487,11 @@ function MessageEntry({ message, older, oldest, conversation, chat, continued = 
             ? html` (${fill('bounced', { link: conversationLink(message.sendError.bouncedBy) })})`
             : message.sendError.problemHtml ? html` (<span dangerouslySetInnerHTML=${raw(message.sendError.problemHtml)}></span>)` : null}
             ${message.sendError.canRetry && !printing() ? html`<${Button} variant="ghost" class="btn-thread-retry" onClick=${event => retry(message, event.currentTarget)}>${label('retry')}<//>` : null}
-            ${!printing() ? html`<${Button} variant="ghost" onClick=${() => dialog({ title: conversation.channel ? label('log') : label('outgoing_emails'), url: logUrl(message), size: 'large' })}>${label('view_log')}<//>` : null}`;
+            ${!printing() ? html`<${Button} variant="ghost" onClick=${() => openSendLog(message, conversation.channel ? label('log') : label('outgoing_emails'))}>${label('view_log')}<//>` : null}`;
     } else if (message.deliveryNotice) {
         slots.status = { tone: message.deliveryNotice.kind === 'delivered' ? 'neutral' : 'warning', class: 'thread-delivery-notice', 'data-kind': message.deliveryNotice.kind };
         status = html`${message.deliveryNotice.text}${message.deliveryNotice.detailsHtml ? html` (<span dangerouslySetInnerHTML=${raw(message.deliveryNotice.detailsHtml)}></span>)` : null}
-            ${!printing() ? html`<${Button} variant="ghost" onClick=${() => dialog({ title: label('outgoing_emails'), url: logUrl(message), size: 'large' })}>${label('view_log')}<//>` : null}`;
+            ${!printing() ? html`<${Button} variant="ghost" onClick=${() => openSendLog(message)}>${label('view_log')}<//>` : null}`;
     }
 
     const footer = message.isTranslating || message.openedAt
@@ -633,26 +633,36 @@ async function deleteAttachment(message, attachment) {
     refresh(message.conversationId);
 }
 
-/** Images from other servers aren't shown: shown for this message, or always for the customer. */
+/**
+ * Images from other servers aren't shown: shown for this message (Message/showImages), or always
+ * for the customer (Customer/set showsExternalImages), then the messages again with them.
+ */
 function ExternalImages({ message }) {
-    const show = async (action, button) => {
+    const show = async (always, button) => {
         window.Tallport.busy(button, true);
-        const response = await window.Tallport.post(window.laroute.route('conversations.external_images'), {
-            action, thread_id: message.id, customer_id: '',
-        });
-        window.Tallport.busy(button, false);
-        if (!window.Tallport.isSuccess(response)) {
-            window.Tallport.result(response);
+        try {
+            if (always) {
+                const responses = await api([['Customer/set', { update: { [message.externalImages.customerId]: { showsExternalImages: true } } }, 'c']]);
+                const answer = result(responses, 'c');
+                if (answer.notUpdated) {
+                    throw Object.values(answer.notUpdated)[0];
+                }
+                refreshCustomer(message.externalImages.customerId);
+            } else {
+                result(await api([['Message/showImages', { id: String(message.id) }, 'm']]), 'm');
+            }
+        } catch (error) {
+            window.Tallport.busy(button, false);
+            window.Tallport.toast(error.description || label('error_occurred'), 'danger');
             return;
         }
-        patch({ [message.id]: { externalImages: null, bodyHtml: response.html || message.bodyHtml } });
         refresh(message.conversationId);
     };
     return html`<${Alert}
         tone="warning"
         class="external-images-notice"
-        actions=${html`<${Button} variant="ghost" size="small" onClick=${event => show('display', event.currentTarget)}>${label('show_images')}<//>${message.externalImages.customerName
-            ? html`<${Button} variant="ghost" size="small" onClick=${event => show('display_customer', event.currentTarget)}>${label('always_show_images', { customer: message.externalImages.customerName })}<//>`
+        actions=${html`<${Button} variant="ghost" size="small" class="external-images-show" onClick=${event => show(false, event.currentTarget)}>${label('show_images')}<//>${message.externalImages.customerId
+            ? html`<${Button} variant="ghost" size="small" class="external-images-always" onClick=${event => show(true, event.currentTarget)}>${label('always_show_images', { customer: message.externalImages.customerName })}<//>`
             : null}`}
     >${label('images_not_shown')}<//>`;
 }
@@ -719,7 +729,7 @@ function MessageActions({ message, conversation, isDraft, onEdit }) {
             Promise.resolve(window.copyToClipboard ? window.copyToClipboard(address) : navigator.clipboard.writeText(address)).then(() => toast(label('copied')));
         }}>${label('copy_link')}<//>
         ${isAdmin() ? html`<${OutgoingEmailsItem} message=${message} />` : null}
-        ${isReply ? html`<${MenuItem} onClick=${() => dialog({ title: label('original_message'), url: url('ajax_html', { action: 'show_original' }) + '?thread_id=' + encodeURIComponent(message.id), size: 'large' })}>${label('show_original')}<//>` : null}
+        ${isReply ? html`<${MenuItem} onClick=${() => openOriginal(message)}>${label('show_original')}<//>` : null}
         ${isReply || message.type === NOTE ? html`<${MenuLink} href=${url('conversation', { id: conversation.id }) + '?print_thread_id=' + message.id + '&print=1'} target="_blank">${label('print')}<//>` : null}
     <//>`;
 }

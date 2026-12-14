@@ -969,7 +969,6 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Http\\Controllers\\Controller' => __DIR__ . '/../..' . '/app/Http/Controllers/Controller.php',
         'App\\Http\\Controllers\\ConversationsController' => __DIR__ . '/../..' . '/app/Http/Controllers/ConversationsController.php',
         'App\\Http\\Controllers\\CustomersController' => __DIR__ . '/../..' . '/app/Http/Controllers/CustomersController.php',
-        'App\\Http\\Controllers\\ExternalImagesController' => __DIR__ . '/../..' . '/app/Http/Controllers/ExternalImagesController.php',
         'App\\Http\\Controllers\\Install\\DatabaseController' => __DIR__ . '/../..' . '/app/Http/Controllers/Install/DatabaseController.php',
         'App\\Http\\Controllers\\Install\\EnvironmentController' => __DIR__ . '/../..' . '/app/Http/Controllers/Install/EnvironmentController.php',
         'App\\Http\\Controllers\\Install\\FinalController' => __DIR__ . '/../..' . '/app/Http/Controllers/Install/FinalController.php',

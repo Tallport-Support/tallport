@@ -20,16 +20,8 @@
         "name": "attachments.delete"
     },
     {
-        "uri": "conversation\/external-images",
-        "name": "conversations.external_images"
-    },
-    {
         "uri": "conversation\/upload",
         "name": "conversations.upload"
-    },
-    {
-        "uri": "conversation\/ajax-html\/{action}",
-        "name": "conversations.ajax_html"
     },
     {
         "uri": "mailboxes",

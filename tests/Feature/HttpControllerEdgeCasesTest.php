@@ -85,14 +85,6 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
             ->assertSee('data-conversation_id="'.$conversation->id.'"', false);
     }
 
-    // External images.
-
-    public function testBlockingImagesOfAnUnknownCustomer()
-    {
-        $this->postAjax($this->agent, route('conversations.external_images'), ['action' => 'block_customer', 'customer_id' => 999999])
-            ->assertJson(['status' => 'error', 'msg' => 'Not enough permissions']);
-    }
-
     // Telegram.
 
     public function testTelegramUpdateWithoutAnIdIsAcknowledged()

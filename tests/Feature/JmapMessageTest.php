@@ -108,7 +108,7 @@ class JmapMessageTest extends FeatureTestCase
         $question = $this->history($conversation)[0];
         $this->assertStringContainsString('data-blocked-src="https://images.example.net/box.jpg"', $question['bodyHtml']);
         $this->assertDoesNotMatchRegularExpression('/\ssrc="https:/', $question['bodyHtml']);
-        $this->assertSame(['count' => 1, 'customerName' => 'Casey Customer'], $question['externalImages']);
+        $this->assertSame(['count' => 1, 'customerName' => 'Casey Customer', 'customerId' => (string) $conversation->customer_id], $question['externalImages']);
     }
 
     public function testOnlyConversationsTheUserSeesHaveAHistoryForThem()

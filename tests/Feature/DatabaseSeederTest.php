@@ -446,10 +446,10 @@ class DatabaseSeederTest extends FeatureTestCase
             }
         }
         $thread = Thread::where('type', Thread::TYPE_CUSTOMER)->whereNotNull('headers')->first();
-        $this->actingAs(User::where('role', User::ROLE_ADMIN)->first())
-            ->get('/conversation/ajax-html/show_original?thread_id='.$thread->id)->assertOk()
-            ->assertSee('Headers')->assertSee('Authentication-Results')->assertSee('Download .eml')
-            ->assertDontSee('The original email was not stored');
+        $original = $this->mailboxApi(User::where('role', User::ROLE_ADMIN)->first(), 'Message/original', ['id' => (string) $thread->id]);
+        $this->assertStringContainsString('Authentication-Results', $original['headers']);
+        $this->assertNotNull($original['emlUrl'], 'Download .eml');
+        $this->assertTrue($original['isFetched']);
         $this->get(route('threads.original_eml', ['thread_id' => $thread->id]))->assertOk()
             ->assertDownload('message-'.$thread->id.'.eml')->assertHeader('Content-Type', 'message/rfc822');
         Queue::assertNothingPushed();

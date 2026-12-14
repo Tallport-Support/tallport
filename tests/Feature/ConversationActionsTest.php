@@ -676,7 +676,6 @@ class ConversationActionsTest extends FeatureTestCase
         $conversation = $this->receiveConversation();
         $this->sendReply($this->agent, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Hi</p>']);
         $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first();
-        $base = '/conversation/ajax-html/';
 
         // Move's choices (js/app/convdialogs.js): the user's mailboxes (it leaves out the conversation's own).
         $mailboxes = $this->result('Mailbox/get', ['ids' => null, 'properties' => ['name', 'mayMoveInto']])['list'];
@@ -686,8 +685,8 @@ class ConversationActionsTest extends FeatureTestCase
         $mailboxes = $this->result('Mailbox/get', ['ids' => [(string) $other_mailbox->id], 'properties' => ['mayMoveInto']])['list'];
         \Eventy::removeAllFilters('conversations.move_conv.mailboxes');
         $this->assertFalse($mailboxes[0]['mayMoveInto']);
-        $this->actingAs($this->agent)->get($base.'send_log?thread_id='.$reply->id)
-            ->assertStatus(200)->assertSee('casey@customer.example.org');
+        // Outgoing Emails (js/app/messagedialogs.js): the reply to the customer.
+        $this->assertSame(['casey@customer.example.org'], array_column($this->result('Message/sendLog', ['id' => (string) $reply->id])['customers'], 'email'));
         // Merge: the customer's earlier conversations in the mailbox, as the dialog asks for them.
         $previous = $this->result('Conversation/query', [
             'filter' => ['operator' => 'AND', 'conditions' => [
@@ -700,7 +699,6 @@ class ConversationActionsTest extends FeatureTestCase
 
         $outsider = $this->createUser();
         $this->assertSame('notFound', $this->failure('Conversation/move', ['id' => (string) $conversation->id, 'mailboxId' => (string) $other_mailbox->id], $outsider));
-        $this->actingAs($outsider)->get($base.'send_log?thread_id='.$reply->id)->assertStatus(403);
-        $this->actingAs($this->agent)->get($base.'no_such_dialog')->assertStatus(404);
+        $this->assertSame('notFound', $this->failure('Message/sendLog', ['id' => (string) $reply->id], $outsider));
     }
 }
