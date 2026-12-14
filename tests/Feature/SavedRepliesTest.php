@@ -59,7 +59,7 @@ class SavedRepliesTest extends FeatureTestCase
     {
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id])));
         $this->assertSame(['list', []], [$page['savedReplyPage'], $page['savedReplies']['list']]);
-        $this->assertSame('New Saved Reply', $page['labels']['new_saved_reply']);
+        $this->assertSame('New Saved Reply', $this->words('mailboxes')['new_saved_reply']);
         $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-saved-reply', false);
 
         $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => ' Shipping ', 'text' => '<p>Shipping</p>']));

@@ -171,13 +171,13 @@ class WorkflowsTest extends FeatureTestCase
 
         // Drawn in the browser (js/app/workflows.js): the list, a new one.
         $page = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
-        $this->assertSame(['list', [], 'New Workflow'], [$page['workflowPage'], $page['workflows']['list'], $page['labels']['new_workflow']]);
+        $this->assertSame(['list', [], 'New Workflow'], [$page['workflowPage'], $page['workflows']['list'], $this->words('workflows')['new_workflow']]);
         $page = $this->mailboxesPage($this->get(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id])));
         $this->assertSame('new', $page['workflowPage']);
         $this->assertArrayHasKey('subject', $page['workflowChoices']['conditions']['conversation']['items']);
         $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['workflowChoices']['actions']['dummy']['items']['assign']['values']);
         $page = $this->mailboxesPage($this->get(route('workflows')), 'app-workflows-data');
-        $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $page['labels']['all_mailboxes']]);
+        $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $this->words('workflows')['all_mailboxes']]);
         $this->assertSame('new', $this->mailboxesPage($this->get(route('workflows.create')), 'app-workflows-data')['workflowPage']);
 
         // Incomplete: not saved.

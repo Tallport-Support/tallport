@@ -347,7 +347,7 @@ function useUpdates(ajax, refresh) {
 export function SystemStatus() {
     const data = useRef(pageData()).current;
     const [status, setStatus] = useState(() => {
-        addLabels(data && data.labels);
+        addLabels('system');
         return null;
     });
     const [output, setOutput] = useState(null);

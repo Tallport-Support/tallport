@@ -16,8 +16,8 @@ class RequireTwoFactor
     const ALLOWED_ROUTES = [
         'users.security', 'own.security', 'two-factor.*', 'password.confirmation',
         'passkey.*', 'logout',
-        // Only their own security, there (App\Jmap\Api::BEFORE_TWO_FACTOR).
-        'jmap.api',
+        // Only their own security, there (App\Jmap\Api::BEFORE_TWO_FACTOR), and the words it shows.
+        'jmap.api', 'app.labels',
     ];
 
     public function handle($request, Closure $next)

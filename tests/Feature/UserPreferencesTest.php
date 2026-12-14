@@ -26,7 +26,7 @@ class UserPreferencesTest extends FeatureTestCase
         $conversation = Conversation::where('mailbox_id', $mailbox->id)->first();
 
         $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.preferences')));
-        $this->assertSame(['Status After a Reply', 'When a Conversation Moves', 'Stay in Folder'], [$page['labels']['reply_status'], $page['labels']['stay'], $page['labels']['stay_in_folder']]);
+        $this->assertSame(['Status After a Reply', 'When a Conversation Moves', 'Stay in Folder'], array_map(fn ($key) => $this->words('preferences')[$key], ['reply_status', 'stay', 'stay_in_folder']));
         $this->assertSame(['pending', false], [$page['preferences']['list'][0]['replyStatus'], $page['preferences']['list'][0]['stayInConversation']]);
         $this->actingAs($agent)->get(route('users.preferences', ['id' => $this->createUser()->id]))->assertForbidden();
 
@@ -128,7 +128,8 @@ class UserPreferencesTest extends FeatureTestCase
         // The new language right away.
         $this->assertSame('nl', session('user_locale'));
         $this->actingAs($agent->fresh())->get(route('own.preferences'))->assertSee('Voorkeuren');
-        $this->assertSame('Taal', $this->preferencesPage($this->actingAs($agent->fresh())->get(route('own.preferences')))['labels']['language']);
+        $this->actingAs($agent->fresh())->get(route('own.preferences'))->assertSee(route('app.labels', ['locale' => 'nl']).'?v=', false);
+        $this->assertSame('Taal', $this->words('preferences', 'nl')['language']);
 
         // Only what there is: a known language, a real timezone, 12 or 24.
         $refused = $this->changePreferences($agent, ['language' => 'xx', 'timeFormat' => 7, 'timezone' => 'Mars/Olympus']);

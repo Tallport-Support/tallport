@@ -1,6 +1,9 @@
+import words from 'tallport/labels';
+
 /**
  * What the page says about the user and their language (App\Misc\BrowserApp::config()): who they
- * are, their time zone, the words the app shows and where the API is.
+ * are, their time zone and where the API is; and the words the app shows, from their module
+ * (App\Misc\BrowserApp::words()).
  */
 let config = null;
 
@@ -8,13 +11,18 @@ export function appConfig() {
     if (!config) {
         const element = document.getElementById('app-config');
         config = element ? JSON.parse(element.textContent) : null;
+        if (config) {
+            config.labels = { ...words.app };
+        }
     }
     return config;
 }
 
-/** A page's own words (App\Misc\BrowserApp::pageLabels()), added to the app's. */
-export function addLabels(labels) {
-    Object.assign(appConfig().labels, labels || {});
+/** A page's own words, by its name in App\Misc\BrowserApp::PAGE_LABELS, added to the app's (the last given wins). */
+export function addLabels(...pages) {
+    for (const page of pages) {
+        Object.assign(appConfig().labels, words.pages[page] || {});
+    }
 }
 
 /** A word the app shows, with :name values put in. */

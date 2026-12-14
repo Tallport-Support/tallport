@@ -27,6 +27,7 @@ class BrowserAppTest extends FeatureTestCase
         $this->assertSame(asset('js/app/list.js').'?v='.filemtime(public_path('js/app/list.js')), $imports[asset('js/app/list.js')]);
         $this->assertStringContainsString('<link rel="modulepreload" href="'.$imports['preact'].'"', $page);
         $this->assertStringContainsString('<script type="module" src="'.BrowserApp::entry().'"', $page);
+        $this->assertSame(BrowserApp::wordsUrl(), $imports['tallport/labels'], 'Its words, a module of their own.');
 
         // Who the user is, their words, the API.
         $this->assertTrue((bool) preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $page, $match));
@@ -59,7 +60,30 @@ class BrowserAppTest extends FeatureTestCase
             }
         }
         app()->setLocale('nl');
-        $this->assertSame(__('Undo'), BrowserApp::config($this->createUser())['labels']['undo']);
+        $this->assertSame(__('Undo'), BrowserApp::words()['app']['undo']);
+    }
+
+    /**
+     * Its words come as a module, the same for everyone with the language (no login needed), kept
+     * by the browser until they change: their address changes with them.
+     */
+    public function testItsWordsAreAModuleKeptUntilTheyChange()
+    {
+        $response = $this->get(route('app.labels', ['locale' => 'nl']))->assertOk();
+        $this->assertStringStartsWith('text/javascript', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('immutable', $response->headers->get('Cache-Control'));
+        $this->assertStringStartsWith('export default {"app":{', $response->getContent());
+        $this->assertSame(__('Undo', [], 'nl'), $this->words(null, 'nl')['undo']);
+        $this->get(route('app.labels', ['locale' => 'xx']))->assertNotFound();
+
+        // This installation's name and sizes in them.
+        config(['app.name' => 'Helpdesk Test', 'app.user_photo_size' => 64]);
+        $this->assertSame('Image will be re-sized to 64x64. JPG, GIF, PNG accepted.', $this->words('users')['photo_help']);
+        $this->assertSame('Notify me when another Helpdesk Test user replies or adds a note…', $this->words('preferences')['notify_user']);
+        $this->assertStringNotContainsString('<', $this->words('mailboxes')['from_name_help']);
+        $address = BrowserApp::wordsUrl();
+        config(['app.name' => 'Another Name']);
+        $this->assertNotSame($address, BrowserApp::wordsUrl(), 'Changed: another address.');
     }
 
     /**

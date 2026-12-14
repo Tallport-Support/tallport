@@ -46,7 +46,7 @@ export function KnowledgeBase() {
     const data = useRef(null);
     if (data.current === null) {
         data.current = pageData() || false;
-        addLabels(data.current && data.current.labels);
+        addLabels('kb');
     }
     if (!data.current) {
         return null;

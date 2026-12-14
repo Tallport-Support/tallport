@@ -73,7 +73,7 @@ class MarkdownTextsTest extends FeatureTestCase
         // ...with Switch to Markdown on its page (js/app/savedreplies.js).
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $saved_reply->id])));
         $this->assertSame([false, '<p style="color:red">Red</p>', null], [$page['savedReply']['list'][0]['isMarkdown'], $page['savedReply']['list'][0]['text'], $page['savedReply']['list'][0]['textMarkdown']]);
-        $this->assertSame('Switch to Markdown', $page['labels']['switch_markdown']);
+        $this->assertSame('Switch to Markdown', $this->words('mailboxes')['switch_markdown']);
         $this->assertNull($this->savedReplies($this->admin, $this->mailbox, 'render', ['id' => (string) $saved_reply->id])['textMarkdown']);
 
         // Switched and saved: Markdown from then on.

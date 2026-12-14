@@ -140,8 +140,8 @@ PHP;
         $this->assertTrue($mailboxes['Worked Box']['isArchived']);
         $this->assertSame(route('mailboxes.update', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['settings']));
         $this->assertSame(route('mailboxes.view', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['mailbox']));
-        $this->assertSame('A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.', $data['labels']['list_footer']);
-        $this->assertSame('Delete the :mailbox_name mailbox?', $data['labels']['delete_title']);
+        $this->assertSame('A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.', $this->words('mailboxes')['list_footer']);
+        $this->assertSame('Delete the :mailbox_name mailbox?', $this->words('mailboxes')['delete_title']);
         // Deleting asks for the password; New Mailbox is closed until asked for.
         $this->assertTrue($data['askPassword']);
         $this->assertFalse($data['openNew']);
@@ -197,7 +197,7 @@ PHP;
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
         $this->assertSame(15, $data['settings']['undoSeconds']);
         $this->assertSame(Mailbox::UNDO_CHOICES, $data['undoChoices']);
-        $this->assertSame('Undo Send', $data['labels']['undo_send']);
+        $this->assertSame('Undo Send', $this->words('mailboxes')['undo_send']);
 
         $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['undoSeconds' => 5]));
         $this->assertSame(5, $mailbox->fresh()->undoSeconds());
@@ -335,7 +335,7 @@ PHP;
         $this->assertFalse($data['email']['canSend']);
         $this->assertTrue($data['email']['tabs'][1]['needsAttention']);
         $this->assertSame(route('mailboxes.connection', ['id' => $mailbox->getSlug()]), $data['email']['tabs'][1]['url']);
-        $this->assertSame('Set Up Sending', $data['labels']['set_up_sending']);
+        $this->assertSame('Set Up Sending', $this->words('mailboxes')['set_up_sending']);
         $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => $mailbox->id])))['email'];
         $this->assertSame('tls', $email['smtpEncryption']);
     }

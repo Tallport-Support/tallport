@@ -452,6 +452,18 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * The words a page of the app adds to the app's ($page: its name in BrowserApp::PAGE_LABELS),
+     * else the app's own, as the browser loads them (app.labels), in English unless $locale.
+     */
+    protected function words($page = null, $locale = 'en')
+    {
+        $module = $this->get(route('app.labels', ['locale' => $locale]))->assertOk()->getContent();
+        $words = json_decode(substr($module, strlen('export default '), -2), true);
+
+        return $page === null ? $words['app'] : $words['pages'][$page];
+    }
+
+    /**
      * A message the user sent taken back (Message/undo, the toast's Undo): its answer, or
      * ['error' => type] when refused.
      */

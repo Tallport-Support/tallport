@@ -31,7 +31,7 @@ function load() {
         } catch (error) {
             data = null;
         }
-        addLabels(data && data.labels);
+        addLabels('users');
         const answers = data ? byId(data.methodResponses) : {};
         const got = attempt(() => result(answers, 'accounts'));
         accounts.value = new Map((got ? got.list : []).map(account => [account.id, account]));

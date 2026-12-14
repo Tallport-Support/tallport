@@ -26,9 +26,9 @@ class ExternalImagesTest extends FeatureTestCase
         $thread->body_original = $thread->body;
         $thread->saveQuietly();
 
-        $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
-            ->assertSee('Images from other servers are not shown.')
+        $response = $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertOk()
             ->assertDontSee('<img src="https://tracker.example/p.gif"', false);
+        $this->assertSame(1, $this->paneMessage($response, $thread->id)['externalImages']['count'], 'Images from other servers are not shown.');
 
         // Shown for the message: in the original too.
         $thread->setMeta(\App\Misc\ExternalImages::META_KEY, 1);
@@ -90,7 +90,7 @@ class ExternalImagesTest extends FeatureTestCase
         $this->assertSame(1, $conversation->customer->fresh()->getMeta(ExternalImages::META_KEY));
         // The models' query cache lasts for the request; this test makes several.
         \Cache::store('array')->flush();
-        $this->actingAs($agent)->followingRedirects()->get('/conversation/'.$conversation->id)->assertSee('Hide images from other servers');
+        $this->assertTrue($this->mailboxApi($agent, 'Customer/get', ['ids' => [(string) $conversation->customer_id], 'properties' => ['showsExternalImages']])['list'][0]['showsExternalImages'], 'Hide images from other servers.');
         $set(false);
         $this->assertSame(0, $conversation->customer->fresh()->getMeta(ExternalImages::META_KEY));
         $this->assertSame(['showsExternalImages'], $set('yes')['notUpdated'][(string) $conversation->customer_id]['properties']);

@@ -32,8 +32,8 @@ class ResponseHeaders
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
         }
 
-        // Disable caching.
-        if (method_exists($response, 'header')) {
+        // Disable caching, but for what is kept until its address changes (the app's words).
+        if (method_exists($response, 'header') && !str_contains((string) $response->headers->get('Cache-Control'), 'immutable')) {
             $response->header('Pragma', 'no-cache');
             $response->header('Cache-Control', 'no-cache, max-age=0, must-revalidate, no-store');
         }

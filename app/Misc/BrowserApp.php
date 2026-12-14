@@ -13,8 +13,8 @@ use App\User;
 
 /**
  * The app the browser runs (public/js/app, ES modules with Preact): its import map, what it needs
- * to know (the user, their language, the words it shows) and, for a folder's page, the API's
- * answers it draws the list from at once (layouts/app, conversations/partials/app_list).
+ * to know (the user, their language), the words it shows (words()) and, for a page, the API's
+ * answers it draws from at once (layouts/app, conversations/partials/app_list).
  */
 class BrowserApp
 {
@@ -30,6 +30,8 @@ class BrowserApp
         $imports['fruitui/preact'] = self::versioned('vendor/fruitui/preact.js');
         // The rich editor (TipTap), loaded when a composer shows.
         $imports['fruitui/preact-editor'] = self::versioned('vendor/fruitui/preact-editor.js');
+        // The words it shows, in the user's language (words()).
+        $imports['tallport/labels'] = self::wordsUrl();
         foreach (self::modules() as $path) {
             $imports[asset($path)] = self::versioned($path);
         }
@@ -66,8 +68,8 @@ class BrowserApp
     }
 
     /**
-     * What the app needs to know besides the API: who the user is, their language and time zone,
-     * and the words it shows, in their language.
+     * What the app needs to know besides the API: who the user is, their language and time zone
+     * (the words it shows come as a module of their own: words()).
      */
     public static function config(User $user)
     {
@@ -126,7 +128,6 @@ class BrowserApp
                 'team_chat'              => route('mailboxes.team_chat', ['id' => ':id']),
                 'own_notifications'      => route('own.notifications'),
             ],
-            'labels'    => self::labels(),
         ];
     }
 
@@ -278,18 +279,46 @@ class BrowserApp
         'copy_failed' => 'Could not copy', 'error_occurred' => 'Error occurred',
     ];
 
-    protected static function labels()
+    /**
+     * The words the app shows, in the current language: its own (app) and each page's (pages, by
+     * PAGE_LABELS' names), which a page adds to the app's (js/app/config.js addLabels()). The
+     * browser loads them as a module (LabelsController), kept until they change (wordsUrl()).
+     */
+    public static function words()
     {
-        return array_map(fn ($text) => __($text), self::LABELS) + [
+        $app = array_map(fn ($text) => __($text), self::LABELS) + [
             // Laravel's own (lang/<locale>/validation.php): a file too large, too many files.
             'file_too_large' => __('validation.max.file'),
             'too_many_files' => __('validation.max.array'),
         ];
+        $pages = [];
+        foreach (array_keys(self::PAGE_LABELS) as $page) {
+            $pages[$page] = self::pageLabels($page);
+        }
+        // With this installation's name and sizes in them.
+        $app_name = ['app_name' => config('app.name')];
+        $pages['users']['photo_help'] = __('Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.', ['dimensions' => config('app.user_photo_size').'x'.config('app.user_photo_size')]);
+        $pages['preferences']['notify_user'] = __(self::PAGE_LABELS['preferences']['notify_user'], $app_name);
+        $pages['settings']['next_number_help'] = __(self::PAGE_LABELS['settings']['next_number_help'], $app_name);
+        $pages['settings']['spread_word_help'] = __(self::PAGE_LABELS['settings']['spread_word_help'], $app_name);
+        $pages['mailboxes']['from_name_help'] = strip_tags($pages['mailboxes']['from_name_help']);
+
+        return ['app' => $app, 'pages' => $pages];
     }
 
     /**
-     * Words only some pages show (key => English), sent with those pages' data (pageLabels()),
-     * for the browser to add to the labels.
+     * Where the browser loads words() from: versioned by what they say, so a browser keeps them
+     * until a translation, the language or the installation's name changes.
+     */
+    public static function wordsUrl()
+    {
+        $locale = app()->getLocale();
+
+        return route('app.labels', ['locale' => $locale]).'?v='.substr(sha1(json_encode(self::words())), 0, 12);
+    }
+
+    /**
+     * Words only some pages show (key => English), by page (words()).
      */
     const PAGE_LABELS = [
         'report' => [
@@ -884,15 +913,10 @@ class BrowserApp
         return [
             'name'            => $name,
             'chart'           => $chart,
-            'labels'          => self::pageLabels('report'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
 
-    /**
-     * System Status (js/app/system.js): its words and where updates are asked for; the status
-     * follows (System/status: some checks take a while).
-     */
     /**
      * A log's page (js/app/logs.js): its first page as Log/query answers it, to draw at once. The
      * address keeps the old forms' names (page, feature, outcome, model, mailbox_id, level, q,
@@ -915,7 +939,6 @@ class BrowserApp
 
         return [
             'name'            => $name,
-            'labels'          => self::pageLabels('logs'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -935,7 +958,6 @@ class BrowserApp
             'alias'           => $alias,
             'url'             => route('modules'),
             'moduleUrl'       => route('modules.module', ['alias' => ':alias']),
-            'labels'          => self::pageLabels('modules'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -954,8 +976,6 @@ class BrowserApp
                 ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
             ],
         ]));
-        $labels = self::pageLabels('users');
-        $labels['photo_help'] = __('Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.', ['dimensions' => config('app.user_photo_size').'x'.config('app.user_photo_size')]);
 
         return [
             'userId'          => $id === null ? null : (string) $id,
@@ -969,7 +989,6 @@ class BrowserApp
                 'ownProfile'  => route('own.profile'),
                 'ownPassword' => route('own.password'),
             ],
-            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -987,13 +1006,10 @@ class BrowserApp
                 'methodCalls' => [['Preferences/get', ['accountId' => Session::ACCOUNT_ID], 'preferences']],
             ]));
         }
-        $labels = self::pageLabels('preferences');
-        $labels['notify_user'] = __('Notify me when another :app_name user replies or adds a note…', ['app_name' => config('app.name')]);
 
         return [
             'page'            => $page,
             'urls'            => ['ownProfile' => route('own.profile'), 'enablePush' => asset('img/enable-push.png')],
-            'labels'          => $labels,
             'methodResponses' => $response['methodResponses'] ?? [],
         ];
     }
@@ -1014,7 +1030,6 @@ class BrowserApp
             'userId'          => (string) $person->id,
             'own'             => $user->id == $person->id,
             'email'           => $user->email,
-            'labels'          => self::pageLabels('security'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1036,7 +1051,6 @@ class BrowserApp
         return [
             'page'            => 'apiKeys',
             'email'           => $user->email,
-            'labels'          => self::pageLabels('security'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1062,18 +1076,12 @@ class BrowserApp
             'using'       => [Session::CORE, Session::TALLPORT],
             'methodCalls' => $calls,
         ]));
-        $app_name = ['app_name' => config('app.name')];
-        $labels = self::pageLabels('settings') + array_filter(self::pageLabels('preferences'), fn ($key) => preg_match('/^(event_|notify_|email$|browser$|notifications$)/', $key), ARRAY_FILTER_USE_KEY);
-        $labels['next_number_help'] = __(self::PAGE_LABELS['settings']['next_number_help'], $app_name);
-        $labels['spread_word_help'] = __(self::PAGE_LABELS['settings']['spread_word_help'], $app_name);
-        $labels['notify_user'] = __(self::PAGE_LABELS['preferences']['notify_user'], $app_name);
 
         return [
             'page'            => $section,
             'type'            => $type,
             'operator'        => $user->can('operate'),
             'urls'            => ['webhook' => route('settings.api.webhook', ['id' => ':id'])],
-            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1094,7 +1102,6 @@ class BrowserApp
             'page'            => 'webhook',
             'id'              => $id ? (string) $id : null,
             'urls'            => ['section' => route('settings', ['section' => 'api']), 'webhook' => route('settings.api.webhook', ['id' => ':id'])],
-            'labels'          => self::pageLabels('settings'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1134,7 +1141,6 @@ class BrowserApp
                 'article' => route('kb.article', ['id' => ':id']),
                 'edit'    => route('kb.edit', ['id' => ':id']),
             ],
-            'labels'          => self::pageLabels('kb'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1163,7 +1169,6 @@ class BrowserApp
                 'general'   => route('mailboxes.general', ['id' => ':slug']),
                 'mailbox'   => route('mailboxes.view', ['id' => ':slug']),
             ],
-            'labels'          => self::pageLabels('mailboxes'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1223,8 +1228,6 @@ class BrowserApp
             $calls = array_merge($calls, self::workflowCalls($mailbox, $workflow_page == 'edit' ? request()->route('id') : null));
         }
         [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
-        $labels = self::pageLabels('mailboxes') + ($workflow_page ? self::pageLabels('workflows') : []);
-        $labels['from_name_help'] = strip_tags($labels['from_name_help']);
 
         return [
             'page'            => 'mailboxSettings',
@@ -1243,7 +1246,6 @@ class BrowserApp
             'workflowPage'    => $workflow_page,
             'workflowChoices' => $workflow_page ? self::workflowChoices($user, $mailbox, $workflow_page) : null,
             'workflowsUrl'    => $workflow_page ? route('mailboxes.workflows', ['mailbox_id' => $mailbox->getSlug()]) : null,
-            'labels'          => $labels,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1327,7 +1329,6 @@ class BrowserApp
             'workflowPage'    => $page,
             'workflowChoices' => self::workflowChoices($user, null, $page),
             'workflowsUrl'    => route('workflows'),
-            'labels'          => self::pageLabels('workflows'),
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
     }
@@ -1382,9 +1383,13 @@ class BrowserApp
         return ['languages' => $languages, 'signatureHeaders' => \App\Ai\CustomerContext::HEADERS, 'setUpUrl' => route('settings', ['section' => 'ai'])];
     }
 
+    /**
+     * System Status (js/app/system.js): where updates are asked for; the status follows
+     * (System/status: some checks take a while).
+     */
     public static function systemData()
     {
-        return ['labels' => self::pageLabels('system'), 'ajax' => route('system.ajax')];
+        return ['ajax' => route('system.ajax')];
     }
 
     /**

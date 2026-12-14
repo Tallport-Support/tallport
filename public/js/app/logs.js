@@ -133,7 +133,7 @@ function Bar({ log, filter, change, clear }) {
 export function Log() {
     const data = useRef(pageData()).current;
     const [state, setState] = useState(() => {
-        addLabels(data && data.labels);
+        addLabels('logs');
         let first = null;
         try {
             first = data ? result(byId(data.methodResponses), 'log') : null;

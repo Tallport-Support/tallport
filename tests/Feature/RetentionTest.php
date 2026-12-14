@@ -266,7 +266,7 @@ class RetentionTest extends FeatureTestCase
         $this->assertContains([24, '2 years'], $periods['retentionKeepMonths']);
         $this->assertContains([18, '18 months'], $periods['retentionKeepMonths']);
         $this->assertSame([0, 'Off'], $periods['retentionMaxAgeYears'][0]);
-        $this->assertSame('Keep Closed Conversations For', $data['labels']['keep_closed']);
+        $this->assertSame('Keep Closed Conversations For', $this->words('settings')['keep_closed']);
 
         $this->assertNull($this->changeAppSettings($this->admin, ['retentionEnabled' => false, 'retentionKeepMonths' => 36]));
         $this->assertSame(['retentionGraceDays'], $this->changeAppSettings($this->admin, ['retentionGraceDays' => 13])['properties'], 'Not one of the choices.');

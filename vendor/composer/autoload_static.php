@@ -977,6 +977,7 @@ class ComposerStaticInitdee371ad91e7f635574f9612da37c87f
         'App\\Http\\Controllers\\Install\\WelcomeController' => __DIR__ . '/../..' . '/app/Http/Controllers/Install/WelcomeController.php',
         'App\\Http\\Controllers\\JmapController' => __DIR__ . '/../..' . '/app/Http/Controllers/JmapController.php',
         'App\\Http\\Controllers\\KnowledgeBaseController' => __DIR__ . '/../..' . '/app/Http/Controllers/KnowledgeBaseController.php',
+        'App\\Http\\Controllers\\LabelsController' => __DIR__ . '/../..' . '/app/Http/Controllers/LabelsController.php',
         'App\\Http\\Controllers\\MailWebhooksController' => __DIR__ . '/../..' . '/app/Http/Controllers/MailWebhooksController.php',
         'App\\Http\\Controllers\\MailboxesController' => __DIR__ . '/../..' . '/app/Http/Controllers/MailboxesController.php',
         'App\\Http\\Controllers\\MatrixController' => __DIR__ . '/../..' . '/app/Http/Controllers/MatrixController.php',

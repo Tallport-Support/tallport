@@ -37,7 +37,7 @@ function load() {
             } catch (error) {
                 globalPage = { methodResponses: [] };
             }
-            addLabels(globalPage.labels);
+            addLabels('workflows');
         }
         data = globalPage;
     } else {

@@ -133,10 +133,12 @@ class AppSettingsTest extends FeatureTestCase
         $this->assertSame('alerts', $data['page']);
         $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::ALERTS, 'locked'], array_keys($data['settings']));
         $this->assertSame(\App\Jmap\Types\Preferences::EVENTS, $this->appSettings($this->admin)['choices']['events']);
-        $this->assertSame('Default Subscriptions For New Users', $data['labels']['default_subscriptions']);
-        $this->assertSame('There is a new conversation', $data['labels']['event_1']);
-        $this->assertStringContainsString(config('app.name'), $data['labels']['notify_user']);
-        $this->assertStringNotContainsString(':app_name', $data['labels']['spread_word_help']);
+        // Its words: the settings', with the notifications' (js/app/appsettings.js).
+        $labels = array_merge($this->words('preferences'), $this->words('settings'));
+        $this->assertSame('Default Subscriptions For New Users', $labels['default_subscriptions']);
+        $this->assertSame('There is a new conversation', $labels['event_1']);
+        $this->assertStringContainsString(config('app.name'), $labels['notify_user']);
+        $this->assertStringNotContainsString(':app_name', $labels['spread_word_help']);
         $this->assertNotContains(\App\ActivityLog::NAME_APP_LOGS, array_column($this->appSettings($this->admin)['choices']['logs'], 0), 'Not monitored.');
     }
 }

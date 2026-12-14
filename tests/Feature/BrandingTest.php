@@ -60,7 +60,8 @@ class BrandingTest extends FeatureTestCase
         \Cache::put('latest_version', '99.0.0', 15);
 
         $admin = $this->createAdmin();
-        $this->actingAs($admin)->get('/system/status')->assertSee('A new version is available');
+        $this->actingAs($admin)->get('/system/status')->assertOk();
+        $this->assertContains('A new version is available', $this->words('system'));
 
         $this->assertSame(['available' => '99.0.0', 'url' => config('app.tallport_url').'/releases', 'error' => null], $this->systemStatus($admin)['updates']);
         $this->assertStringNotContainsString('freescout.net/github/releases', $this->systemStatusText($admin));

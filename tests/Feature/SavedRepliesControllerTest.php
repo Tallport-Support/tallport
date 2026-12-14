@@ -50,7 +50,8 @@ class SavedRepliesControllerTest extends FeatureTestCase
      */
     public function testDontTranslate()
     {
-        $labels = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id])))['labels'];
+        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk();
+        $labels = $this->words('mailboxes');
         $this->assertSame(['Don’t Translate', 'Sent as written where replies are translated, for a reply already in several languages'], [$labels['dont_translate'], $labels['dont_translate_help']]);
 
         $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => 'Opening Hours', 'asWritten' => true]));

@@ -51,7 +51,7 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         $email = collect($this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.general', ['id' => 'chats'])))['settings']['pages'])->firstWhere('label', 'Email');
         $this->assertSame(['channels', 'Not set up', false], [$email['group'], $email['value'], $email['problem']]);
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'chats']))->assertOk());
-        $this->assertSame('Without one, this mailbox doesn’t send or receive email.', $data['labels']['email_address_help']);
+        $this->assertSame('Without one, this mailbox doesn’t send or receive email.', $this->words('mailboxes')['email_address_help']);
         $this->assertSame([null, ['address']], [$data['email']['email'], array_column($data['email']['tabs'], 'id')]);
         $this->assertNull($data['email']['automaticMessages'], 'No email, no automatic messages by email.');
         foreach (['mailboxes.connection', 'mailboxes.connection.incoming'] as $tab) {
@@ -62,7 +62,7 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         $this->assertSame([false, []], [$auto_reply['hasSubject'], $auto_reply['channels']]);
         $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
         $this->assertSame('', collect($list['mailboxes']['list'])->firstWhere('slug', 'chats')['email']);
-        $this->assertSame('No email address', $list['labels']['no_email']);
+        $this->assertSame('No email address', $this->words('mailboxes')['no_email']);
 
         // An address: email, with its tabs; cleared: none again.
         $this->assertNull($this->changeEmail($this->admin, $mailbox, ['email' => 'chats@example.org']));

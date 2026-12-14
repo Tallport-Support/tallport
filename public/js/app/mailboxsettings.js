@@ -38,7 +38,7 @@ function read(selector, from) {
     } catch (error) {
         data = null;
     }
-    addLabels(data && data.labels);
+    addLabels(...(data && data.workflowPage ? ['workflows'] : []), 'mailboxes');
     return { element, data: data || { methodResponses: [] } };
 }
 

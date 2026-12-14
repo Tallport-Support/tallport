@@ -95,8 +95,9 @@ class MailWebhooksTest extends FeatureTestCase
         $this->assertSame('unknown_address', $reply->getSendStatusData()['delivery_problem']['reason']);
         $this->assertSame('bounce', Email::where('email', 'casey@customer.example.org')->first()->delivery_problem['kind']);
         $this->assertSame(1, SendLog::where('thread_id', $reply->id)->where('status', SendLog::STATUS_DELIVERY_ERROR)->count());
-        $this->actingAs($this->agent)->followingRedirects()->get($this->conversation->url())->assertOk()
-            ->assertSee('Message not sent to customer')->assertSee('Not delivered to')->assertSee('The address does not exist.');
+        $problem = $this->replyAsShown($reply)['sendError']['problemHtml'];
+        $this->assertStringContainsString('Not delivered to', $problem, 'Message not sent to customer.');
+        $this->assertStringContainsString('The address does not exist.', $problem);
 
         // Sent again: recorded once.
         $this->postWebhook('mailgun', $this->mailgunBounce($reply->getMessageId(), 'signing-key'))->assertOk();

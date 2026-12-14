@@ -174,7 +174,7 @@ class MailboxesTest extends FeatureTestCase
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
         $this->assertSame('green', $data['settings']['accent']);
         $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['accents']);
-        $this->assertStringStartsWith('Marks this mailbox\'s conversations', $data['labels']['color_help']);
+        $this->assertStringStartsWith('Marks this mailbox\'s conversations', $this->words('mailboxes')['color_help']);
         $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
             ->assertSee('data-fruit-mark="green"', false);
     }

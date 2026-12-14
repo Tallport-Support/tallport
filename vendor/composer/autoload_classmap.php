@@ -151,6 +151,7 @@ return array(
     'App\\Http\\Controllers\\Install\\WelcomeController' => $baseDir . '/app/Http/Controllers/Install/WelcomeController.php',
     'App\\Http\\Controllers\\JmapController' => $baseDir . '/app/Http/Controllers/JmapController.php',
     'App\\Http\\Controllers\\KnowledgeBaseController' => $baseDir . '/app/Http/Controllers/KnowledgeBaseController.php',
+    'App\\Http\\Controllers\\LabelsController' => $baseDir . '/app/Http/Controllers/LabelsController.php',
     'App\\Http\\Controllers\\MailWebhooksController' => $baseDir . '/app/Http/Controllers/MailWebhooksController.php',
     'App\\Http\\Controllers\\MailboxesController' => $baseDir . '/app/Http/Controllers/MailboxesController.php',
     'App\\Http\\Controllers\\MatrixController' => $baseDir . '/app/Http/Controllers/MatrixController.php',

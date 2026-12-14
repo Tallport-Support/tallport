@@ -690,6 +690,20 @@
         "methods": [
             "GET"
         ],
+        "uri": "app/labels/{locale}",
+        "name": "app.labels",
+        "action": "LabelsController@show",
+        "middleware": [
+            "web"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "attachments/{id}/converted",
         "name": "attachments.converted",
         "action": "OpenController@attachmentConverted",

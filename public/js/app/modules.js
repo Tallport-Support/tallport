@@ -159,7 +159,7 @@ function BrokenLinks({ links, command }) {
 export function ModuleList() {
     const data = useRef(pageData()).current;
     const [answer] = useState(() => {
-        addLabels(data && data.labels);
+        addLabels('modules');
         return modules(data);
     });
     const [shown] = useState(() => kept(''));
@@ -198,7 +198,7 @@ export function ModuleList() {
 export function ModuleDetails() {
     const data = useRef(pageData()).current;
     const [answer] = useState(() => {
-        addLabels(data && data.labels);
+        addLabels('modules');
         return modules(data);
     });
     const module = answer && answer.list.find(item => item.id === data.alias);

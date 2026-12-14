@@ -196,7 +196,7 @@ class TwoFactorTest extends FeatureTestCase
         // The page opens and asks for the password in place: the API gives nothing before.
         $page = $this->securityPage($this->actingAs($user)->get(route('own.security')));
         $this->assertSame(['error' => 'passwordRequired'], $page['security']);
-        $this->assertSame(__('Confirm Your Password'), $page['labels']['confirm_title']);
+        $this->assertSame(__('Confirm Your Password'), $this->words('security')['confirm_title']);
         $page = $this->securityPage($this->get(route('own.api_keys')));
         $this->assertSame(['error' => 'passwordRequired'], $page['keys']);
         foreach (['Security/turnOnTwoFactor', 'Security/passkeyOptions', 'Security/forgetDevices', 'ApiKey/get'] as $method) {
@@ -230,7 +230,7 @@ class TwoFactorTest extends FeatureTestCase
 
         $page = $this->securityPage($this->actingAs($admin)->get(route('users.security', ['id' => $user->id])));
         $this->assertFalse($page['own']);
-        $this->assertSame(__('Reset Two-Factor Authentication and Passkeys'), $page['labels']['reset']);
+        $this->assertSame(__('Reset Two-Factor Authentication and Passkeys'), $this->words('security')['reset']);
         $security = $page['security']['list'][0];
         $this->assertSame(['on', true, false], [$security['twoFactor'], $security['mayReset'], $security['mustTurnOn']]);
         $this->assertArrayNotHasKey('error', $this->securityApi($admin, 'Security/reset', ['userId' => (string) $user->id]));

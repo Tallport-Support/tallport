@@ -47,7 +47,7 @@ class BrandingSettingsTest extends FeatureTestCase
     {
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'branding'])), 'app-settings-data');
         $this->assertSame([null, 'blue', true], [$data['settings']['logoUrl'], $data['settings']['accent'], $data['settings']['widgetPoweredBy']]);
-        $this->assertSame('Header Logo', $data['labels']['header_logo']);
+        $this->assertSame('Header Logo', $this->words('settings')['header_logo']);
 
         $php = Blobs::store($this->admin, '<?php echo 1;', 'text/plain')['blobId'];
         $refused = $this->changeAppSettings($this->admin, ['logoBlobId' => $this->image('logo.png', 22, 22), 'faviconBlobId' => $php, 'accent' => 'purple']);

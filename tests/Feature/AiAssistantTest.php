@@ -104,7 +104,7 @@ class AiAssistantTest extends FeatureTestCase
     public function testSettingsPageRenders()
     {
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/ai'), 'app-settings-data');
-        $this->assertSame(['ai', 'AiSettings', 'Embedding Provider'], [$data['page'], $data['type'], $data['labels']['ai_embedding_provider']]);
+        $this->assertSame(['ai', 'AiSettings', 'Embedding Provider'], [$data['page'], $data['type'], $this->words('settings')['ai_embedding_provider']]);
         $this->assertSame(['p1'], array_column($data['settings']['providers'], 'id'));
         $this->assertArrayNotHasKey('hostProviders', $data['settings']);
         $this->actingAs($this->agent)->get('/app-settings/ai')->assertStatus(403);
@@ -181,7 +181,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame(['summaries' => true, 'translations' => true, 'drafts' => true, 'closing' => true], $ai['features']);
         $this->assertSame(['url' => '', 'secretKey' => '', 'signatureHeader' => 'X-FREESCOUT-SIGNATURE', 'guidance' => ''], $ai['customerContext']);
         $this->assertContains(['code' => 'de', 'option' => 'German (Deutsch)'], $data['aiChoices']['languages']);
-        $this->assertSame('Default (:language)', $data['labels']['default_language']);
+        $this->assertSame('Default (:language)', $this->words('mailboxes')['default_language']);
         $this->actingAs($this->agent)->get($page)->assertForbidden();
         $this->assertSame([], $this->mailboxApi($this->agent, 'MailboxAi/get', ['ids' => [(string) $this->mailbox->id]])['list']);
         $this->assertSame('notFound', $this->changeAi($this->agent, $this->mailbox, ['glossary' => 'Hijacked'])['type']);
@@ -434,7 +434,7 @@ class AiAssistantTest extends FeatureTestCase
     {
         // Their own preference; the limit is the admin's, on the profile.
         $page = $this->preferencesPage($this->actingAs($this->agent)->get(route('own.preferences'))->assertDontSee('AI Language'));
-        $this->assertSame('No Translation Needed', $page['labels']['untranslated']);
+        $this->assertSame('No Translation Needed', $this->words('preferences')['untranslated']);
         $this->assertContains(['zh-Hans', Settings::optionName('zh-Hans')], $page['preferences']['choices']['untranslatedLanguages']);
         $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile'))->assertDontSee('app-preferences-data', false));
         $this->assertFalse($own['accounts']['list'][0]['myRights']['mayManage'], 'No limit of their own to set.');

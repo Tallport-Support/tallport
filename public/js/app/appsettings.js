@@ -41,7 +41,7 @@ function load() {
         } catch (error) {
             data = null;
         }
-        addLabels(data && data.labels);
+        addLabels('preferences', 'settings');
         let got = null;
         try {
             got = data ? result(byId(data.methodResponses), 'settings') : null;

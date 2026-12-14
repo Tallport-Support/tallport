@@ -192,11 +192,12 @@ class SettingsAndSystemTest extends FeatureTestCase
 
     public function testSystemStatusChecksLoadAfterThePage()
     {
-        // The page brings the browser its words; the checks (running commands and more) come from System/status after it.
+        // The page starts the browser's app (its words a module: BrowserApp::words()); the checks (running commands and more) come from System/status after it.
         $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('data-app-system-status', false)->assertSee('Background Tasks')->assertDontSee('tallport:fetch-emails')
+            ->assertSee('data-app-system-status', false)->assertDontSee('tallport:fetch-emails')
             // Settings' search finds it by its sections and rows.
             ->assertSee('data-search="'.e(\App\Misc\Sidebar::pageKeywords('system')).'"', false);
+        $this->assertContains('Background Tasks', $this->words('system'));
         $this->assertStringContainsString('clear cache', \App\Misc\Sidebar::pageKeywords('system'));
 
         // Fetching is listed while a mailbox is fetched.
@@ -240,8 +241,8 @@ class SettingsAndSystemTest extends FeatureTestCase
         $this->systemRun($this->admin, 'clearCache');
         $this->assertCommandCalled('tallport:clear-cache');
 
-        $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('Maintenance')->assertSee('Clear Cache')->assertSee('Sign Out Everyone…');
+        $this->actingAs($this->admin)->get(route('system'))->assertOk();
+        $this->assertEmpty(array_diff(['Maintenance', 'Clear Cache', 'Sign Out Everyone…'], $this->words('system')));
         $this->systemRun($this->admin, 'fetchEmails', ['days' => 2, 'unseen' => false, 'debug' => true]);
         $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'fetchEmails', ['days' => 0]));
         $this->assertSame(['error' => 'invalidArguments'], $this->systemRun($this->admin, 'fetchEmails', ['unseen' => 'no']));

@@ -309,7 +309,7 @@ class UsersTest extends FeatureTestCase
         // Profile › Change Your Password: Profile leads there.
         $this->assertMatchesRegularExpression($current(route('own.profile'), 'true'), $this->actingAs($this->admin)->get(route('own.password'))->getContent());
         $this->assertMatchesRegularExpression($current(route('own.profile'), 'page'), $this->actingAs($this->admin)->get(route('own.profile'))->getContent());
-        $labels = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $this->admin->id])))['labels'];
+        $labels = $this->words('users');
         $this->assertSame(["You can't change your own role.", "You can't turn off your own sign-in.", "You can't remove yourself."], [$labels['own_role'], $labels['own_sign_in'], $labels['not_yourself']]);
     }
 
@@ -382,7 +382,7 @@ class UsersTest extends FeatureTestCase
         $other = $this->createAdmin(['first_name' => 'Robin', 'email' => 'robin@example.org']);
 
         $page = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $other->id])));
-        $this->assertSame("You can't change another administrator's account.", $page['labels']['other_admin']);
+        $this->assertSame("You can't change another administrator's account.", $this->words('users')['other_admin']);
         $robin = collect($page['accounts']['list'])->firstWhere('id', (string) $other->id);
         $this->assertSame(['mayChange' => false, 'mayManage' => true, 'mayChangeAccount' => false], $robin['myRights']);
         foreach (['email' => 'taken@example.org', 'firstName' => 'Mallory', 'role' => 'user', 'disabled' => true, 'photoBlobId' => null] as $property => $value) {
@@ -632,8 +632,8 @@ class UsersTest extends FeatureTestCase
         // The page: the table's rows in their groups, its words; no Users level.
         $page = $this->preferencesPage($this->actingAs($agent)->get(route('own.notifications'))->assertDontSee('>Users</h2>', false));
         $this->assertSame([Subscription::EVENT_NEW_CONVERSATION, Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CONVERSATION_ASSIGNED, Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED], $page['preferences']['choices']['events']['general']);
-        $this->assertSame('There is a new conversation', $page['labels']['event_'.Subscription::EVENT_NEW_CONVERSATION]);
-        $this->assertSame('Notify me when another '.config('app.name').' user replies or adds a note…', $page['labels']['notify_user']);
+        $this->assertSame('There is a new conversation', $this->words('preferences')['event_'.Subscription::EVENT_NEW_CONVERSATION]);
+        $this->assertSame('Notify me when another '.config('app.name').' user replies or adds a note…', $this->words('preferences')['notify_user']);
         $this->assertSame(asset('img/enable-push.png'), $page['urls']['enablePush']);
 
         // Nobody sets another person's.

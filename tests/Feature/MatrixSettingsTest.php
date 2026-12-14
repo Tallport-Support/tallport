@@ -127,7 +127,7 @@ class MatrixSettingsTest extends FeatureTestCase
         $data = $this->mailboxesPage($this->actingAs($admin)->get($url)->assertSee('data-app-mailbox-matrix', false));
         $this->assertSame(['id' => (string) $mailbox->id, 'account' => null, 'problem' => null, 'homeserver' => '', 'matrixUser' => '', 'verification' => null,
             'reviews' => [], 'automaticMessages' => null], $data['channel']['list'][0]);
-        $this->assertSame('Homeserver URL', $data['labels']['homeserver_url']);
+        $this->assertSame('Homeserver URL', $this->words('mailboxes')['homeserver_url']);
         $pages = \App\Misc\MailboxSettings::pages($mailbox, $admin);
         $matrix = collect($pages)->firstWhere('label', 'Matrix');
         $this->assertSame('channels', $matrix['group']);

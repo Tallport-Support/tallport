@@ -322,7 +322,7 @@ function Filters({ filter, choices, change }) {
 export function Report() {
     const data = useRef(pageData()).current;
     const [state, setState] = useState(() => {
-        addLabels(data && data.labels);
+        addLabels('report');
         const first = data ? result(byId(data.methodResponses), 'report') : null;
         return { filter: first ? first.filter : {}, choices: first ? first.choices : null, chart: data ? data.chart : {}, figures: null };
     });

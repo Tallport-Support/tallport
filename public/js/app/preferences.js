@@ -30,7 +30,7 @@ function load() {
         } catch (error) {
             data = null;
         }
-        addLabels(data && data.labels);
+        addLabels('preferences');
         let got = null;
         try {
             got = data && data.page !== 'password' ? result(byId(data.methodResponses), 'preferences') : null;

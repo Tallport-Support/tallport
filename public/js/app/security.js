@@ -30,7 +30,7 @@ function load() {
         } catch (error) {
             data = null;
         }
-        addLabels(data && data.labels);
+        addLabels('security');
         const responses = byId(data && data.methodResponses);
         security.value = data && data.page === 'security' ? read(responses, 'security', got => got.list[0]) : null;
         keys.value = data && data.page === 'apiKeys' ? read(responses, 'keys', got => got.list) : null;

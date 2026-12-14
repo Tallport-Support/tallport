@@ -160,7 +160,7 @@ function loadLevel() {
         } catch (error) {
             data = null;
         }
-        addLabels(data && data.labels);
+        addLabels('settings');
         let got = null;
         try {
             got = data ? result(byId(data.methodResponses), 'webhook') : null;
