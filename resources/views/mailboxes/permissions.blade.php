@@ -5,11 +5,6 @@
 @section('title_full', __('Mailbox Permissions').' - '.$mailbox->name)
 
 {{-- Who opens the mailbox and what they may do in it, saved as it changes, drawn in the browser
-     (js/app/mailboxsettings.js). --}}
+     (js/app/mailboxsettings.js) from the settings the list of its pages comes with. --}}
 @section('content')
-    <div class="page-content">
-        <div class="settings-form settings-form--wide">
-            <div class="mailbox-settings-host" data-app-mailbox-permissions></div>
-        </div>
-    </div>
 @endsection

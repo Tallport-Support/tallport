@@ -103,6 +103,8 @@ class BrowserApp
             // The operator's settings (HOSTING.md).
             'is_operator' => $user->can('operate'),
             'email'     => (string) $user->email,
+            // Deleting a mailbox asks for one's password, if one has one of one's own (js/app/mailboxsettings.js).
+            'has_own_password' => !$user->isDummyPassword(),
             // After changing a conversation's status or assignee: stay in it, else on to the next.
             'stay_in_conversation' => (bool) $user->stay_in_conversation,
             // New Conversation from All Mailboxes: in the mailbox used last (App\Misc\Sidebar).
@@ -152,6 +154,10 @@ class BrowserApp
                 'modules'                => route('modules'),
                 'module'                 => route('modules.module', ['alias' => ':alias']),
                 'system'                 => route('system'),
+                'mailboxes'              => route('mailboxes'),
+                'mailbox'                => route('mailboxes.view', ['id' => ':id']),
+                'mailbox_general'        => route('mailboxes.general', ['id' => ':id']),
+                'mailbox_permissions'    => route('mailboxes.permissions', ['id' => ':id']),
                 // Updating Tallport (SystemController::ajax(), js/app/system.js).
                 'system_ajax'            => route('system.ajax'),
             ],
@@ -494,7 +500,7 @@ class BrowserApp
             'copy_failed' => 'Could not copy', 'security' => 'Security',
         ],
         'mailboxes' => [
-            'mailboxes' => 'Mailboxes', 'new_mailbox' => 'New Mailbox', 'mailbox_name' => 'Mailbox Name', 'create' => 'Create', 'cancel' => 'Cancel',
+            'mailboxes' => 'Mailboxes', 'mailbox_permissions' => 'Mailbox Permissions', 'new_mailbox' => 'New Mailbox', 'mailbox_name' => 'Mailbox Name', 'create' => 'Create', 'cancel' => 'Cancel',
             'mailbox_settings' => 'Mailbox Settings', 'open_mailbox' => 'Open Mailbox', 'delete_mailbox_menu' => 'Delete Mailbox…',
             'delete_mailbox' => 'Delete Mailbox', 'delete_title' => 'Delete the :mailbox_name mailbox?',
             'delete_help' => 'Deleting this mailbox will remove all historical data and deactivate related workflows and reports.',
@@ -1109,25 +1115,10 @@ class BrowserApp
     public static function mailboxesData(User $user)
     {
         $ids = MailboxSettings::listFor($user)->map(fn ($mailbox) => (string) $mailbox->id)->values()->all();
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $ids, 'properties' => ['id', 'name', 'slug', 'email', 'accent', 'isArchived']], 'mailboxes'],
-            ],
-        ]));
 
-        return [
-            'page'            => 'mailboxes',
-            'openNew'         => request()->has('new'),
-            'askPassword'     => !$user->isDummyPassword(),
-            'urls'            => [
-                'mailboxes' => route('mailboxes'),
-                'settings'  => route('mailboxes.update', ['id' => ':slug']),
-                'general'   => route('mailboxes.general', ['id' => ':slug']),
-                'mailbox'   => route('mailboxes.view', ['id' => ':slug']),
-            ],
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
+        return self::answers($user, [
+            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $ids, 'properties' => ['id', 'name', 'slug', 'email', 'accent', 'isArchived']], 'mailboxes'],
+        ]);
     }
 
     /**
@@ -1191,8 +1182,6 @@ class BrowserApp
             'mailboxId'       => (string) $mailbox->id,
             'current'         => $current,
             'currentModule'   => $module['url'] ?? null,
-            'undoChoices'     => Mailbox::UNDO_CHOICES,
-            'accents'         => \FruitUI\Fruit::ACCENTS,
             'emailTab'        => $tab,
             'emailChoices'    => $tab ? self::emailChoices() : null,
             'examplesUrl'     => $current == 'mailboxes.web_chat' ? \App\WebChat\WebChat::EXAMPLES_URL : null,

@@ -179,7 +179,7 @@ class MarkdownTextsTest extends FeatureTestCase
         $forms = '#<form id="page-form" class="settings-form" onSubmit=\$\{submit\}>.*?<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s';
         $this->assertSame(2, preg_match_all($forms, file_get_contents(public_path('js/app/appsettings.js'))));
         // A mailbox's General (its name and image) is drawn in the browser: its form, saved with its button.
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-mailbox-general', false);
+        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-routes="mailbox:'.$this->mailbox->id.' mailbox:'.$this->mailbox->getSlug().'"', false);
         $this->assertMatchesRegularExpression(
             '#<form id="mailbox-form" class="settings-form" onSubmit=\$\{submit\}>.*<\$\{Button\} type="submit" variant="primary"[^>]*>\$\{label\(\'save\'\)\}<//>\s*</footer>\s*</form>#s',
             file_get_contents(public_path('js/app/mailboxsettings.js'))

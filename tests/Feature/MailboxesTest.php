@@ -173,7 +173,7 @@ class MailboxesTest extends FeatureTestCase
 
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
         $this->assertSame('green', $data['settings']['accent']);
-        $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['accents']);
+        $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['settingsChoices']['accents']);
         $this->assertStringStartsWith('Marks this mailbox\'s conversations', $this->words('mailboxes')['color_help']);
         $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
             ->assertSee('data-fruit-mark="green"', false);
@@ -227,10 +227,11 @@ class MailboxesTest extends FeatureTestCase
 
         $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
         $this->assertContains(['id' => (string) $mailbox->id, 'name' => 'Support', 'slug' => 'support', 'email' => $mailbox->email, 'accent' => $mailbox->accent, 'isArchived' => false], $list['mailboxes']['list']);
-        $this->assertSame(route('mailboxes.update', ['id' => 'support']), str_replace(':slug', 'support', $list['urls']['settings']));
+        $this->assertSame(route('mailboxes.update', ['id' => 'support']), str_replace(':id', 'support', \App\Misc\BrowserApp::config($this->admin)['urls']['mailbox_settings']));
 
         $response = $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()
-            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', '>General</h1>', 'data-app-mailbox-general'], false)
+            // The page beside the list drawn in the browser (js/app/router.js), in place of the mailbox's other pages.
+            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', 'data-app-routes="mailbox:'.$mailbox->id.' mailbox:support"', '>General</h1>'], false)
             ->assertDontSee('Connection Settings')->assertDontSee('This mailbox can&#039;t receive email yet.', false)
             // The inbox sidebar, not Settings'.
             ->assertSee('app-sidebar__mailbox', false)->assertDontSee('id="settings-search"', false);

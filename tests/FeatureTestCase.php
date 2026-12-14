@@ -671,6 +671,7 @@ abstract class FeatureTestCase extends TestCase
             $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
             $data[$id] = $answer;
         }
+        $data['settingsChoices'] = $data['settings']['choices'] ?? null;
         foreach (['settings', 'email'] as $id) {
             if (isset($data[$id])) {
                 $data[$id] = $data[$id]['list'][0] ?? null;

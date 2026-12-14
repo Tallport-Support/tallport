@@ -7,6 +7,9 @@
 
 @section('page_width', 'narrow')
 
+{{-- Its pages the browser draws open in place of one another, by its ID or short name (js/app/router.js). --}}
+@section('app_routes', 'mailbox:'.$mailbox->id.' mailbox:'.$mailbox->getSlug())
+
 @section('sidebar')
     @include('mailboxes/sidebar_menu')
 @endsection

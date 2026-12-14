@@ -40,7 +40,7 @@
     <p class="f-sidebar__heading">{{ __('Manage') }}</p>
     {{-- Admins': creating and deleting mailboxes. A mailbox's settings are in the mailbox (found there). --}}
     @if ($sidebar_user->isAdmin())
-        <x-fruit::sidebar-item wire:navigate :data-search="App\Misc\Sidebar::pageKeywords('mailboxes')" :href="route('mailboxes')" :current="$settings_route == 'mailboxes'"><x-slot:icon><x-icon.inbox class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Mailboxes') }}</x-fruit::sidebar-item>
+        <x-fruit::sidebar-item :data-search="App\Misc\Sidebar::pageKeywords('mailboxes')" :href="route('mailboxes')" :current="$settings_route == 'mailboxes'"><x-slot:icon><x-icon.inbox class="f-icon" aria-hidden="true" /></x-slot:icon>{{ __('Mailboxes') }}</x-fruit::sidebar-item>
     @endif
     <ul class="app-sidebar__module-items">@action('menu.manage.after_mailboxes')</ul>
     @if ($sidebar_user->isAdmin() || $sidebar_user->hasPermission(App\User::PERM_EDIT_USERS))

@@ -25,7 +25,7 @@ import * as preferences from './preferences.js';
 import * as security from './security.js';
 import * as router from './router.js';
 import { appConfig } from './config.js';
-import { MailboxGeneral, MailboxList, MailboxPermissions, NewMailbox, SettingsMenu } from './mailboxsettings.js';
+import * as mailboxSettings from './mailboxsettings.js';
 import { MailboxEmail } from './mailboxemail.js';
 import { MailboxMatrix, MailboxNostr, MailboxTelegram, MailboxWebChat } from './mailboxchannels.js';
 import { MailboxAutoReply, MailboxGreeting } from './mailboxmessages.js';
@@ -208,11 +208,7 @@ function mountAll() {
     mountPart('[data-app-team-room]', TeamRoom, false);
     mountPart('[data-app-team-details]', TeamDetails, false);
     mountPart('[data-app-report]', Report, false);
-    mountPart('[data-app-mailboxes]', MailboxList, false);
-    mountPart('[data-app-mailbox-new]', NewMailbox, false);
-    mountPart('[data-app-mailbox-menu]', SettingsMenu, false);
-    mountPart('[data-app-mailbox-general]', MailboxGeneral, false);
-    mountPart('[data-app-mailbox-permissions]', MailboxPermissions, false);
+    mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
     mountPart('[data-app-mailbox-email]', MailboxEmail, false);
     mountPart('[data-app-mailbox-web-chat]', MailboxWebChat, false);
     mountPart('[data-app-mailbox-telegram]', MailboxTelegram, false);
@@ -238,6 +234,7 @@ if (appConfig()) {
     logs.routes();
     modules.routes();
     system.routes();
+    mailboxSettings.routes();
 }
 
 // On every page: one opened later with wire:navigate may have the app.

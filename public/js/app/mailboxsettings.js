@@ -2,28 +2,34 @@ import { html } from 'htm/preact';
 import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { AccentPicker, Avatar, Badge, Button, Checkbox, Dialog, Field, FormSection, Menu, MenuItem, MenuLink, MenuSeparator, Select, Switch, Table } from 'fruitui/preact';
-import { addLabels, choice, label } from './config.js';
+import { addLabels, appConfig, choice, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
 import { Icon } from './icons.js';
-import { go as goTo } from './router.js';
+import { go as goTo, load, route, seed } from './router.js';
 
 /*
  * Settings › Mailboxes and a mailbox's settings (App\Misc\BrowserApp::mailboxesData() and
  * mailboxSettingsData()): the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
  * mailbox the list of its pages, General (saved with its button: its name and image go to customers)
- * and Permissions (saved as they change), with MailboxSettings/get and /set. Its Email is in
- * mailboxemail.js, Website Chat, Telegram, Matrix and Nostr in mailboxchannels.js; its other pages are still the server's.
+ * and Permissions (saved as they change), with MailboxSettings/get and /set; the list, General and
+ * Permissions drawn by router.js. Its Email is in mailboxemail.js, Website Chat, Telegram, Matrix
+ * and Nostr in mailboxchannels.js; its other pages are still the server's.
  */
 
-/** Settings › Mailboxes: its data and the mailboxes, in its order. */
-const listPage = signal(null);
+/** Settings › Mailboxes: the mailboxes, in its order. */
 const mailboxes = signal([]);
-let listFrom = null;
 
-/** A mailbox's settings: its data and the settings (MailboxSettings/get). */
+/** A mailbox's settings: its page's data with their choices, and the settings (MailboxSettings/get). */
 const settingsPage = signal(null);
 export const settings = signal(null);
 let settingsFrom = null;
+
+/** What every page of a mailbox's settings shows (the list of its pages), and General's and Permissions' own. */
+const PAGE_PROPERTIES = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
+const PAGES = {
+    'mailboxes.general': { properties: ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays'], width: 'narrow' },
+    'mailboxes.permissions': { properties: ['access', 'people', 'permissionList'], width: 'wide' },
+};
 
 /** Where the focus goes once the list loads again after a delete: a row's mailbox ID, or 'new'. */
 let focusAfter = null;
@@ -43,24 +49,96 @@ function read(selector, from) {
     return { element, data: data || { methodResponses: [] } };
 }
 
-function loadList() {
-    const got = read('.app-mailboxes-data', listFrom);
-    if (got) {
-        listFrom = got.element;
-        mailboxes.value = attempt(() => result(byId(got.data.methodResponses), 'mailboxes').list) || [];
-        listPage.value = got.data;
-    }
-    return listPage.value;
-}
-
 export function loadSettings() {
     const got = read('.app-mailbox-settings-data', settingsFrom);
     if (got) {
         settingsFrom = got.element;
-        settings.value = attempt(() => result(byId(got.data.methodResponses), 'settings').list[0]) || null;
-        settingsPage.value = got.data;
+        useSettings(got.data);
     }
     return settingsPage.value;
+}
+
+/** A mailbox's settings as a page came with them or as asked for: the page's data, the settings and their choices. */
+function useSettings(data) {
+    const answer = attempt(() => result(byId(data.methodResponses), 'settings'));
+    settings.value = (answer && answer.list[0]) || null;
+    settingsPage.value = { ...data, choices: (answer && answer.choices) || {} };
+}
+
+/** Settings › Mailboxes (New Mailbox open with ?new): admins'. */
+async function listPage(params) {
+    const config = appConfig();
+    if (!config.is_admin) {
+        return null;
+    }
+    addLabels('mailboxes');
+    const seeded = seed('.app-mailboxes-data');
+    const answers = seeded ? byId(seeded.methodResponses) : await api([['Mailbox/get', { properties: ['id', 'name', 'slug', 'email', 'accent', 'isArchived'] }, 'mailboxes']]);
+    mailboxes.value = result(answers, 'mailboxes').list;
+    const openNew = 'new' in params;
+    return {
+        title: label('mailboxes'),
+        current: [config.urls.mailboxes, 'page'],
+        levels: [{
+            key: 'mailboxes', title: label('mailboxes'), width: 'narrow', back: { href: config.urls.settings, text: label('settings') },
+            actions: html`<${NewMailbox} openNew=${openNew} />`, content: html`<${MailboxList} />`,
+        }],
+    };
+}
+
+/**
+ * A page of a mailbox's settings beside the list of its pages (slug: the address's), in place of
+ * another of the same mailbox's: its settings as the page came with them, else asked for. Another
+ * mailbox's, or one the user may not open, is the server's.
+ */
+async function mailboxPage(slug, current, listFirst = false) {
+    addLabels('mailboxes');
+    // A page of the server's comes with the settings of its own page (another, back from one it draws).
+    const seeded = seed('.app-mailbox-settings-data');
+    if (seeded) {
+        settingsFrom = null;
+        useSettings(seeded);
+    }
+    const open = settings.value && (settings.value.slug === slug || settings.value.id === slug) ? settings.value.id : null;
+    if (!open) {
+        return null;
+    }
+    if (!seeded || seeded.current !== current) {
+        const answers = await api([['MailboxSettings/get', { ids: [open], properties: [...PAGE_PROPERTIES, ...PAGES[current].properties] }, 'settings']]);
+        useSettings({ mailboxId: open, current, currentModule: null, methodResponses: Object.values(answers) });
+    }
+    const mailbox = settings.value;
+    const page = mailbox && settingsPage.value.current === current && mailbox.pages.find(item => item.id === current);
+    if (!page) {
+        return null;
+    }
+    const content = current === 'mailboxes.general'
+        ? html`<div class="mailbox-settings-host"><${MailboxGeneral} /></div>`
+        : html`<div class="page-content"><div class="settings-form settings-form--wide"><${MailboxPermissions} /></div></div>`;
+    return {
+        title: page.label + ' - ' + mailbox.name,
+        fullTitle: current === 'mailboxes.permissions' ? label('mailbox_permissions') + ' - ' + mailbox.name : null,
+        pane: {
+            key: current, title: page.label, width: PAGES[current].width, navClass: 'mailbox-settings-nav', listFirst, content,
+            back: { href: appConfig().urls.mailbox_settings.replace(':id', encodeURIComponent(mailbox.slug)), text: label('settings') },
+        },
+    };
+}
+
+/** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */
+function narrow() {
+    return /(^|;\s*)tallport_narrow=1/.test(document.cookie);
+}
+
+/** The addresses drawn here. */
+export function routes() {
+    const urls = appConfig().urls;
+    route(urls.mailboxes, params => listPage(params));
+    // A mailbox's pages open in place of the same mailbox's (mailboxes/layout_page).
+    const place = ({ id }) => 'mailbox:' + id;
+    route(urls.mailbox_settings, ({ id }) => mailboxPage(id, 'mailboxes.general', narrow()), null, place);
+    route(urls.mailbox_general, ({ id }) => mailboxPage(id, 'mailboxes.general'), null, place);
+    route(urls.mailbox_permissions, ({ id }) => mailboxPage(id, 'mailboxes.permissions'), null, place);
 }
 
 function attempt(read) {
@@ -72,7 +150,7 @@ function attempt(read) {
 }
 
 function url(name, mailbox) {
-    return listPage.value.urls[name].replace(':slug', encodeURIComponent(mailbox.slug));
+    return appConfig().urls[{ settings: 'mailbox_settings', general: 'mailbox_general', mailbox: 'mailbox' }[name]].replace(':id', encodeURIComponent(mailbox.slug));
 }
 
 export function toast(message, tone = 'success') {
@@ -128,7 +206,7 @@ async function save(patch, properties) {
 
 /** Deleting a mailbox, with the password (unless the user has none of their own yet). */
 function DeleteDialog({ mailbox, close }) {
-    const data = listPage.value;
+    const askPassword = appConfig().has_own_password;
     const [password, setPassword] = useState('');
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -142,7 +220,8 @@ function DeleteDialog({ mailbox, close }) {
                 const next = mailboxes.value[at + 1] || mailboxes.value[at - 1];
                 focusAfter = next ? next.id : 'new';
                 close(true);
-                navigate(data.urls.mailboxes, label('mailbox_deleted'));
+                mailboxes.value = mailboxes.value.filter(item => item.id !== mailbox.id);
+                toast(label('mailbox_deleted'));
                 return;
             }
             const refused = answer.notDestroyed && answer.notDestroyed[mailbox.id];
@@ -161,7 +240,7 @@ function DeleteDialog({ mailbox, close }) {
             <header class="f-dialog__header"><h2 id="delete-mailbox-title">${label('delete_title', { mailbox_name: mailbox.name })}</h2></header>
             <div class="f-dialog__body f-stack">
                 <p>${label('delete_help')}</p>
-                ${data.askPassword && html`<${Field} label=${label('confirm_password')} for="delete_mailbox_password" error=${error}>
+                ${askPassword && html`<${Field} label=${label('confirm_password')} for="delete_mailbox_password" error=${error}>
                     <input type="password" class="f-input" id="delete_mailbox_password" autocomplete="current-password" value=${password} autoFocus
                         aria-invalid=${error ? 'true' : undefined} aria-describedby=${described('delete_mailbox_password', null, error)}
                         onInput=${event => setPassword(event.currentTarget.value)} />
@@ -176,9 +255,9 @@ function DeleteDialog({ mailbox, close }) {
 }
 
 /** Settings › Mailboxes: a row per mailbox leading to its settings, with a menu (its settings, the mailbox, Delete Mailbox). */
-export function MailboxList() {
-    const data = loadList();
+function MailboxList() {
     const [deleting, setDeleting] = useState(null);
+    // A mailbox deleted: the focus on the row after it (or New Mailbox).
     useEffect(() => {
         if (focusAfter) {
             const target = focusAfter === 'new' ? document.getElementById('mailboxes-new')
@@ -186,10 +265,7 @@ export function MailboxList() {
             focusAfter = null;
             target && target.focus();
         }
-    }, []);
-    if (!data) {
-        return null;
-    }
+    }, [mailboxes.value]);
     // Closed, the focus goes back to the row's menu button once the dialog has gone (deleted: the
     // list loads again).
     const close = deleted => {
@@ -222,15 +298,11 @@ export function MailboxList() {
 }
 
 /** New Mailbox: asks for its name, then opens its General settings (its email and other channels are set up there). */
-export function NewMailbox() {
-    const data = loadList();
-    const [open, setOpen] = useState(!!(data && data.openNew));
+function NewMailbox({ openNew }) {
+    const [open, setOpen] = useState(openNew);
     const [name, setName] = useState('');
     const [error, setError] = useState(null);
     const [busy, setBusy] = useState(false);
-    if (!data) {
-        return null;
-    }
     const submit = async event => {
         event.preventDefault();
         setBusy(true);
@@ -309,7 +381,7 @@ export function SettingsMenu() {
 const GENERAL = ['name', 'isArchived', 'accent', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays'];
 
 /** A mailbox's General settings, saved with its button: name, archived, color and image; default assignee, Undo Send; chat. */
-export function MailboxGeneral() {
+function MailboxGeneral() {
     const data = loadSettings();
     const mailbox = settings.value;
     const [form, setForm] = useState(() => (mailbox ? Object.fromEntries(GENERAL.map(name => [name, mailbox[name]])) : null));
@@ -358,8 +430,8 @@ export function MailboxGeneral() {
         }
         const refused = await save(patch, [...GENERAL, 'photoUrl']);
         if (!refused) {
-            // Its name, color and state show elsewhere on the page too.
-            navigate(window.location.href, label('settings_saved'));
+            // Its name, color and state show elsewhere on the page too: the server's page anew.
+            load(window.location.href, { message: label('settings_saved') });
             return;
         }
         setErrors(refused.messages || {});
@@ -371,7 +443,7 @@ export function MailboxGeneral() {
     const error = name => errors[name] || null;
     const input = (name, id, more = {}) => html`<input class="f-input" id=${id} value=${form[name] ?? ''} aria-invalid=${error(name) ? 'true' : undefined}
         aria-describedby=${described(id, more.description, error(name))} onInput=${event => set(name, event.currentTarget.value)} ...${more.attributes} />`;
-    const accents = data.accents || [];
+    const accents = data.choices.accents || [];
     return html`<form id="mailbox-form" class="settings-form" onSubmit=${submit}>
         <${FormSection} title=${label('mailbox_section')} level=${3}>
             ${rights.mayRename ? html`
@@ -414,7 +486,7 @@ export function MailboxGeneral() {
             <${Field} label=${label('undo_send')} for="undo_seconds" layout="row" description=${label('undo_help')} error=${error('undoSeconds')}>
                 <${Select} id="undo_seconds" value=${String(form.undoSeconds)} required aria-describedby=${described('undo_seconds', true, error('undoSeconds'))}
                     onChange=${event => set('undoSeconds', Number(event.currentTarget.value))}>
-                    ${(data.undoChoices || []).map(seconds => html`<option key=${seconds} value=${String(seconds)}>${seconds ? choice('seconds', seconds, { count: seconds }) : label('off')}</option>`)}
+                    ${(data.choices.undoSeconds || []).map(seconds => html`<option key=${seconds} value=${String(seconds)}>${seconds ? choice('seconds', seconds, { count: seconds }) : label('off')}</option>`)}
                 <//>
             <//>
         <//>
@@ -435,7 +507,7 @@ export function MailboxGeneral() {
  * everyone's Hide from Assign list and permissions in it. Someone with the Permissions permission
  * doesn't change their own.
  */
-export function MailboxPermissions() {
+function MailboxPermissions() {
     const data = loadSettings();
     const mailbox = settings.value;
     if (!data || !mailbox || !mailbox.people) {

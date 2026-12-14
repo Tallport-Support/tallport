@@ -21,7 +21,8 @@ use Illuminate\Validation\Rule;
  * General (name, isArchived, accent, photoUrl, defaultAssignee, undoSeconds, chatStartNew,
  * chatReopenDays), Permissions (access: the users who open it, admins aside; people: everyone's
  * hideFromAssign and permissions in it) and what the user may change (myRights). What the user may
- * not open is null. MailboxSettings/set changes General and Permissions.
+ * not open is null; with them, the choices General offers (choices: undoSeconds, accents).
+ * MailboxSettings/set changes General and Permissions.
  */
 class MailboxSettings extends Type
 {
@@ -62,7 +63,8 @@ class MailboxSettings extends Type
             }
         }
 
-        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16));
+        return $this->found($objects, $ids, $properties, substr(sha1(json_encode($objects)), 0, 16))
+            + ['choices' => ['undoSeconds' => Mailbox::UNDO_CHOICES, 'accents' => \FruitUI\Fruit::ACCENTS]];
     }
 
     public function set(array $arguments)

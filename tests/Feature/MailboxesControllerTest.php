@@ -131,24 +131,25 @@ PHP;
         $this->actingAs($agent)->get(route('mailboxes'))->assertForbidden();
         $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('href="'.route('mailboxes').'"', false);
 
-        $response = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()->assertSee('data-app-mailboxes', false)->assertSee('data-app-mailbox-new', false);
+        // Drawn in the browser (js/app/mailboxsettings.js).
+        $response = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()->assertSee('<title>Manage Mailboxes', false)->assertSee('data-app-routes', false);
         // No Danger Zone (the words, among the settings pages' labels, aside).
         $this->assertStringNotContainsString('Danger Zone', preg_replace('#<script type="application/json".*?</script>#s', '', $response->getContent()));
         $data = $this->mailboxesPage($response, 'app-mailboxes-data');
         $mailboxes = collect($data['mailboxes']['list'])->keyBy('name');
         $this->assertSame(['managed-box', $managed->email, false], [$mailboxes['Managed Box']['slug'], $mailboxes['Managed Box']['email'], $mailboxes['Managed Box']['isArchived']]);
         $this->assertTrue($mailboxes['Worked Box']['isArchived']);
-        $this->assertSame(route('mailboxes.update', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['settings']));
-        $this->assertSame(route('mailboxes.view', ['id' => 'managed-box']), str_replace(':slug', 'managed-box', $data['urls']['mailbox']));
+        $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
+        $this->assertSame(route('mailboxes.update', ['id' => 'managed-box']), str_replace(':id', 'managed-box', $urls['mailbox_settings']));
+        $this->assertSame(route('mailboxes.view', ['id' => 'managed-box']), str_replace(':id', 'managed-box', $urls['mailbox']));
         $this->assertSame('A mailbox’s address, signature, connection and people are in its own settings, in the mailbox.', $this->words('mailboxes')['list_footer']);
         $this->assertSame('Delete the :mailbox_name mailbox?', $this->words('mailboxes')['delete_title']);
-        // Deleting asks for the password; New Mailbox is closed until asked for.
-        $this->assertTrue($data['askPassword']);
-        $this->assertFalse($data['openNew']);
+        // Deleting asks for the password.
+        $this->assertTrue(\App\Misc\BrowserApp::config($this->admin)['has_own_password']);
 
-        // The older New Mailbox address: the dialog, open.
+        // The older New Mailbox address: the list with the dialog open (?new, js/app/mailboxsettings.js).
         $this->actingAs($this->admin)->get(route('mailboxes.create'))->assertRedirect(route('mailboxes', ['new' => 1]));
-        $this->assertTrue($this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1])), 'app-mailboxes-data')['openNew']);
+        $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1])), 'app-mailboxes-data');
     }
 
     /**
@@ -196,7 +197,7 @@ PHP;
         $this->assertSame(\App\Conversation::UNDO_TIMOUT, $mailbox->undoSeconds());
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $mailbox->id])));
         $this->assertSame(15, $data['settings']['undoSeconds']);
-        $this->assertSame(Mailbox::UNDO_CHOICES, $data['undoChoices']);
+        $this->assertSame(Mailbox::UNDO_CHOICES, $data['settingsChoices']['undoSeconds']);
         $this->assertSame('Undo Send', $this->words('mailboxes')['undo_send']);
 
         $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['undoSeconds' => 5]));

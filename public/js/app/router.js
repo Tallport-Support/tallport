@@ -4,11 +4,12 @@ import { appUpdated } from './api.js';
 import { appConfig } from './config.js';
 
 /*
- * Settings pages the browser draws itself, area by area: an address an area knows (route()) is
- * drawn beside the settings sidebar, a column per level, its data from the API (the server's page
- * brings only its first data, seed()). From a page drawn here the others open in place, Back and
- * Forward too; other pages load as before (Livewire). A page that can't be drawn here (not theirs
- * to see) loads from the server, which says why.
+ * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
+ * the settings sidebar, a column per level, or as a mailbox's settings page beside the list of its
+ * pages; its data from the API (the server's page brings only its first data, seed()). From a page
+ * drawn here the others of the same place (Settings, or that mailbox's settings) open in place,
+ * Back and Forward too; other pages load as before (Livewire). A page that can't be drawn here
+ * (not theirs to see) loads from the server, which says why.
  *
  * Livewire keeps a copy of each page it showed, for Back, under the entry it last made or went
  * back to. Pages open in place only from one drawn here (or from Back and Forward), so whatever
@@ -17,7 +18,7 @@ import { appConfig } from './config.js';
 
 const routes = [];
 let seq = 0;
-/** The levels drawn ({ key, element }, in order) and the drill-down they're in. */
+/** The levels drawn ({ key, element }, in order; a page: the one), and where (root()). */
 let shown = [];
 let shownIn = null;
 /** The page drawn or being drawn: its drill-down and address. */
@@ -30,12 +31,15 @@ let passing = false;
 /**
  * An address the app draws (its path, :name for each part, as the app's urls give it) and how:
  * open(params) gives the page, or null to load it from the server: { title, fullTitle (the
- * window's, else the title's), current: [the sidebar row's address, 'page' or 'true'], levels:
- * [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text }, actions, content }] }.
- * params has the address's parts and its query; where(params), when given, says which addresses
- * of the pattern are drawn here (the others are the server's).
+ * window's, else the title's), then for Settings current: [the sidebar row's address, 'page' or
+ * 'true'] and levels: [{ key, title, width ('narrow', 'medium' or 'wide'), back: { href, text },
+ * actions, content }], or for a page beside a list: pane: { key, title, width, back, navClass,
+ * listFirst (the list shows first in a narrow window), content } }. params has the address's parts
+ * and its query; where(params), when given, says which addresses of the pattern are drawn here (the
+ * others are the server's); place(params) where it's drawn (one of root()'s data-app-routes; none:
+ * Settings'), as only a page of the same place opens in place of another.
  */
-export function route(pattern, open, where = null) {
+export function route(pattern, open, where = null, place = null) {
     const keys = [];
     const path = new URL(pattern, window.location.href).pathname
         .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -43,7 +47,7 @@ export function route(pattern, open, where = null) {
             keys.push(key);
             return '([^/]+)';
         });
-    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open, where });
+    routes.push({ regex: new RegExp('^' + path + '/?$'), keys, open, where, place });
 }
 
 /** The route an address is drawn by, with its params; null when the server draws it. */
@@ -62,7 +66,7 @@ export function match(address) {
             if (candidate.where && !candidate.where(params)) {
                 continue;
             }
-            return { route: candidate, params };
+            return { route: candidate, params, place: candidate.place ? candidate.place(params) : '' };
         }
     }
     return null;
@@ -85,15 +89,21 @@ export function seed(selector) {
     }
 }
 
-/** The settings' drill-down (layouts/app), where pages are drawn. */
-function drilldown() {
-    return document.querySelector('.f-drilldown[data-app-routes]');
+/** Where pages are drawn (layouts/app): the settings' drill-down, or a mailbox's settings page. */
+function root() {
+    return document.querySelector('[data-app-routes]');
+}
+
+/** Whether a page (match()) is of the place root() draws: '' Settings', 'mailbox:ID mailbox:slug' a mailbox's settings. */
+function fits(found) {
+    const target = root();
+    return !!found && !!target && (target.getAttribute('data-app-routes') || '').split(' ').includes(found.place);
 }
 
 /** Whether the page is one drawn here. */
 function drawn() {
-    const root = drilldown();
-    return !!root && root === shownIn && shown.length > 0;
+    const target = root();
+    return !!target && target === shownIn && shown.length > 0;
 }
 
 function toast(message, tone) {
@@ -130,11 +140,12 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     const found = match(address);
     let page = null;
     try {
-        page = found ? await found.route.open(found.params) : null;
+        // Another place's page (another mailbox's, Settings' from a mailbox): the server's.
+        page = fits(found) ? await found.route.open(found.params) : null;
     } catch (error) {
         page = null;
     }
-    if (mine !== seq || !drilldown()) {
+    if (mine !== seq || !root()) {
         return;
     }
     if (!page) {
@@ -159,7 +170,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
  * With a message, says what happened (a toast) once there.
  */
 export function go(address, { replace = false, message = null, tone = 'success' } = {}) {
-    if (drawn() && !appUpdated() && match(address)) {
+    if (drawn() && !appUpdated() && fits(match(address))) {
         return draw(address, { history: replace ? 'replace' : 'push', message, tone });
     }
     ++seq;
@@ -173,25 +184,36 @@ export function load(address, { message = null, tone = 'success' } = {}) {
     away(address, { message, tone });
 }
 
+const BACK_ICON = html`<svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
+
 /** A level: its title row (the way back, the title, its actions) above its own scrolling page. */
 function Level({ level, titleId }) {
     const width = level.width === 'wide' ? ' f-page--wide' : level.width === 'medium' ? '' : ' f-page--narrow';
     return html`<header class="f-drilldown__header">
-            ${level.back && html`<a class="f-button f-button--ghost f-back" href=${level.back.href}><svg class="f-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>${level.back.text}</span></a>`}
+            ${level.back && html`<a class="f-button f-button--ghost f-back" href=${level.back.href}>${BACK_ICON}<span>${level.back.text}</span></a>`}
             <h2 class="f-drilldown__title" id=${titleId} tabindex="-1">${level.title}</h2>
             ${level.actions && html`<div class="f-drilldown__actions">${level.actions}</div>`}
         </header>
         <div class="f-pane__scroll"><div class=${'f-page' + width}><div class="f-page__body">${level.content}</div></div></div>`;
 }
 
+/** A page beside a list (x-page-nav's markup): its way back and title above its content. */
+function Pane({ pane }) {
+    return html`<div class="f-page__nav"><div class=${'fruit-ui page-nav' + (pane.navClass ? ' ' + pane.navClass : '')}>
+            <div class="page-nav__header">
+                ${pane.back && html`<div class="page-nav__back"><a class="f-button f-button--ghost f-back" href=${pane.back.href}>${BACK_ICON}<span>${pane.back.text}</span></a></div>`}
+                <div class="page-nav__title"><h1 class="app-pane-title" tabindex="-1">${pane.title}</h1></div>
+            </div>
+        </div></div>
+        <div class="f-page__body"><div class="content">${pane.content}</div></div>`;
+}
+
 /**
  * The page's levels after the sidebar's: a level the page had already stays as it is (its state
  * too), the others are drawn anew and what else was there goes (the server's levels, those of a
- * copy Livewire kept); the title and the sidebar's current row follow.
+ * copy Livewire kept).
  */
-function show(page) {
-    const root = drilldown();
-    forget(root);
+function showLevels(target, levels) {
     const drop = from => {
         shown.slice(from).forEach(old => {
             render(null, old.element);
@@ -199,7 +221,7 @@ function show(page) {
         });
         shown = shown.slice(0, from);
     };
-    page.levels.forEach((level, index) => {
+    levels.forEach((level, index) => {
         if (shown[index] && shown[index].key !== level.key) {
             drop(index);
         }
@@ -209,48 +231,92 @@ function show(page) {
             element.id = 'level-' + level.key;
             element.setAttribute('data-app-level', level.key);
             element.setAttribute('aria-labelledby', 'level-' + level.key + '-title');
-            root.appendChild(element);
+            target.appendChild(element);
             shown.push({ key: level.key, element });
         }
         render(html`<${Level} level=${level} titleId=${'level-' + level.key + '-title'} />`, shown[index].element);
     });
-    drop(page.levels.length);
+    drop(levels.length);
     const live = new Set(shown.map(level => level.element));
-    root.querySelectorAll(':scope > .f-drilldown__column:not(.f-sidebar)').forEach(element => live.has(element) || element.remove());
-    at = { root, address: window.location.href };
+    target.querySelectorAll(':scope > .f-drilldown__column:not(.f-sidebar)').forEach(element => live.has(element) || element.remove());
+}
+
+/**
+ * A page beside a list, in place of the one there (the server's, or another drawn here: its state
+ * goes); in a narrow window the list or the page shows, as the page says.
+ */
+function showPane(target, pane) {
+    const same = shown.length && shown[0].key === pane.key;
+    if (!shown.length) {
+        target.textContent = '';
+    }
+    shown = [{ key: pane.key, element: target }];
+    target.classList.remove('f-page--narrow', 'f-page--wide');
+    if (pane.width !== 'medium') {
+        target.classList.add(pane.width === 'wide' ? 'f-page--wide' : 'f-page--narrow');
+    }
+    render(html`<${Pane} key=${pane.key} pane=${pane} />`, target);
+    const workspace = target.closest('.app-workspace');
+    if (workspace) {
+        workspace.classList.toggle('split-view--open', !pane.listFirst);
+    }
+    if (!same) {
+        const scroller = target.closest('.f-pane__scroll');
+        if (scroller) {
+            scroller.scrollTop = 0;
+        }
+        // The focus was in the page that went: on to this one's title.
+        if (!document.activeElement || document.activeElement === document.body) {
+            target.querySelector('.app-pane-title').focus({ preventScroll: true });
+        }
+    }
+}
+
+/** The page in its place (levels or a page beside a list); the title and the sidebar's current row follow. */
+function show(page) {
+    const target = root();
+    forget(target);
+    if (page.pane) {
+        showPane(target, page.pane);
+    } else {
+        showLevels(target, page.levels);
+    }
+    at = { root: target, address: window.location.href };
     document.title = page.fullTitle || page.title + ' - ' + appConfig().app_name;
     const heading = document.querySelector('.app-drilldown > h1');
     if (heading) {
         heading.textContent = page.title;
     }
-    root.querySelectorAll('.f-sidebar a.f-sidebar__item[aria-current]').forEach(link => link.removeAttribute('aria-current'));
-    const row = [...root.querySelectorAll('.f-sidebar a.f-sidebar__item:not(.app-sidebar__account-card)')]
-        .find(link => link.getAttribute('href') === page.current[0]);
-    if (row) {
-        row.setAttribute('aria-current', page.current[1]);
+    if (page.current) {
+        target.querySelectorAll('.f-sidebar a.f-sidebar__item[aria-current]').forEach(link => link.removeAttribute('aria-current'));
+        const row = [...target.querySelectorAll('.f-sidebar a.f-sidebar__item:not(.app-sidebar__account-card)')]
+            .find(link => link.getAttribute('href') === page.current[0]);
+        if (row) {
+            row.setAttribute('aria-current', page.current[1]);
+        }
     }
     document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
-/** Levels drawn in a page Livewire has since replaced (root is the page's drill-down now): unmounted. */
-function forget(root) {
-    if (shownIn !== root) {
+/** What was drawn in a page Livewire has since replaced (target is the page's root() now): unmounted. */
+function forget(target) {
+    if (shownIn !== target) {
         shown.forEach(old => render(null, old.element));
         shown = [];
-        shownIn = root;
+        shownIn = target;
     }
 }
 
 /** The page loaded (in full or by Livewire): drawn here when its address is one. */
 export function start() {
-    const root = drilldown();
+    const target = root();
     const full = first;
     first = false;
-    forget(root);
-    if (!root || (root === at.root && window.location.href === at.address) || !match(window.location.href)) {
+    forget(target);
+    if (!target || (target === at.root && window.location.href === at.address) || !fits(match(window.location.href))) {
         return;
     }
-    at = { root, address: window.location.href };
+    at = { root: target, address: window.location.href };
     // Loaded in full, the page stays as it is when it can't be drawn (rather than load again).
     draw(window.location.href, { history: 'replace', keep: full });
 }
@@ -281,7 +347,7 @@ export function listen() {
     document.addEventListener('alpine:navigate', event => {
         const detail = event.detail || {};
         const address = detail.url ? String(detail.url) : null;
-        if (passing || !address || appUpdated() || !match(address) || !drilldown() || !(detail.history || drawn())) {
+        if (passing || !address || appUpdated() || !fits(match(address)) || !(detail.history || drawn())) {
             return;
         }
         event.preventDefault();
@@ -297,7 +363,7 @@ export function listen() {
         if (!state.tallport_route || (state.alpine && state.alpine.snapshotIdx)) {
             return;
         }
-        if (drilldown() && !appUpdated()) {
+        if (root() && !appUpdated()) {
             draw(window.location.href, { history: null });
         } else {
             window.location.reload();

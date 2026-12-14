@@ -133,7 +133,7 @@ export function MailboxWebChat() {
             toast(why(refused), 'danger');
         }
     };
-    const accents = data.accents || [];
+    const accents = (data.choices && data.choices.accents) || [];
     return html`<div class="settings-form">
         <p class="f-help">${label('web_chat_help')}</p>
         <form id="page-form" class="settings-form" onSubmit=${submit}>
