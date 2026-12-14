@@ -191,6 +191,47 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * What a page's sidebar is drawn from (App\Misc\BrowserApp::sidebarData()): All Mailboxes' folders
+     * and each mailbox's, the unread counts, Team Chat's, and the row of the page shown.
+     */
+    protected function sidebarData($response)
+    {
+        $this->assertTrue(
+            (bool) preg_match('#<script type="application/json" class="app-sidebar-data">(.*?)</script>#s', $response->getContent(), $match),
+            'The page has the app\'s sidebar.'
+        );
+
+        return json_decode($match[1], true);
+    }
+
+    /**
+     * The page's account menu and bell (App\Misc\BrowserApp::config()'s account), drawn in the sidebar's footer.
+     */
+    protected function accountData($response)
+    {
+        $this->assertTrue((bool) preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $response->getContent(), $match));
+
+        return json_decode($match[1], true)['account'];
+    }
+
+    /**
+     * A sidebar's folder by its name, with its mailbox's id (All Mailboxes': -1).
+     */
+    protected function sidebarFolder(array $sidebar, $name, $mailbox_id = null)
+    {
+        $groups = array_merge($sidebar['all'] ? [['id' => '-1', 'folders' => $sidebar['all']]] : [], $sidebar['mailboxes']);
+        foreach ($groups as $group) {
+            foreach ($group['folders'] as $folder) {
+                if ($folder['name'] === $name && ($mailbox_id === null || $group['id'] === (string) $mailbox_id)) {
+                    return $folder + ['mailboxId' => $group['id']];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * What an inbox page's list is drawn from (App\Misc\BrowserApp::listData(): the API's answers the
      * browser draws it from): each call's result by its ID (folders, mailboxes, users, query,
      * conversations, presence).

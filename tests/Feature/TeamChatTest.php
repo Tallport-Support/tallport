@@ -72,8 +72,8 @@ class TeamChatTest extends FeatureTestCase
         $this->actingAs($this->ann)->get(route('team_chat'))->assertRedirect(route('mailboxes.team_chat', ['id' => $first->id]));
 
         // One entry in the sidebar, current in any room (read once the browser shows it); the switcher lists the rooms with their unread messages.
-        $this->get(route('mailboxes.team_chat', ['id' => $billing->id]))->assertOk()
-            ->assertSee('app-team-chat-link" data-label-unread="Team Chat, :count unread"  aria-label="Team Chat, 1 unread"   aria-current="page"', false);
+        $sidebar = $this->sidebarData($this->get(route('mailboxes.team_chat', ['id' => $billing->id]))->assertOk());
+        $this->assertSame([1, route('team_chat')], [$sidebar['teamUnread'], $sidebar['current']]);
         $rooms = $this->result('TeamRoom/get', ['ids' => null, 'properties' => ['name', 'unread']], $this->ann)['list'];
         $this->assertEqualsCanonicalizing([['Support', 0], ['Billing', 1]], array_map(fn ($room) => [$room['name'], $room['unread']], $rooms));
         $this->assertSame(['id', 'name', 'unread'], array_keys($rooms[0]));
@@ -215,8 +215,7 @@ class TeamChatTest extends FeatureTestCase
         // Others' messages count, not one's own.
         $this->assertSame([$this->mailbox->id => 2], TeamMessage::unreadCounts($this->bob, [$this->mailbox->id]));
         $this->assertSame([], TeamMessage::unreadCounts($this->ann, [$this->mailbox->id]));
-        $this->actingAs($this->bob)->get(route('mailboxes.view', ['id' => $this->mailbox->id]))->assertOk()
-            ->assertSee('aria-label="Team Chat, 2 unread"', false);
+        $this->assertSame(2, $this->sidebarData($this->actingAs($this->bob)->get(route('mailboxes.view', ['id' => $this->mailbox->id]))->assertOk())['teamUnread']);
 
         // Opening the room: the browser puts "New" after the last one read.
         $room = $this->result('TeamRoom/get', ['ids' => [(string) $this->mailbox->id]], $this->bob)['list'][0];

@@ -175,8 +175,8 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('green', $data['settings']['accent']);
         $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['settingsChoices']['accents']);
         $this->assertStringStartsWith('Marks this mailbox\'s conversations', $this->words('mailboxes')['color_help']);
-        $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee('data-fruit-mark="green"', false);
+        $sidebar = $this->sidebarData($this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk());
+        $this->assertSame('green', collect($sidebar['mailboxes'])->firstWhere('id', (string) $mailbox->id)['accent']);
     }
 
     /**
@@ -190,11 +190,12 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent, $signer], ['name' => 'Support']);
         $mailbox->users()->updateExistingPivot($signer->id, ['access' => json_encode([Mailbox::ACCESS_PERM_SIGNATURE])]);
 
-        $settings = 'href="'.route('mailboxes.update', ['id' => 'support']).'"';
-        $this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertSee($settings, false);
-        $this->actingAs($agent)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertDontSee($settings, false);
+        $settings = fn ($user) => collect($this->sidebarData($this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk())['mailboxes'])
+            ->firstWhere('id', (string) $mailbox->id)['settingsUrl'];
+        $this->assertSame(route('mailboxes.update', ['id' => 'support']), $settings($this->admin));
+        $this->assertNull($settings($agent));
 
-        $this->actingAs($signer)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertSee($settings, false);
+        $this->assertSame(route('mailboxes.update', ['id' => 'support']), $settings($signer));
         $this->actingAs($signer)->get(route('mailboxes.update', ['id' => $mailbox->id]))->assertRedirect(route('mailboxes.email', ['id' => $mailbox->id]));
         $email = $this->mailboxesPage($this->actingAs($signer)->get(route('mailboxes.email', ['id' => $mailbox->id])))['email'];
         $this->assertSame(['mayChangeAddress' => false, 'mayChangeSettings' => false, 'mayChangeSignature' => true, 'mayChangeConnection' => false], $email['myRights']);
@@ -234,7 +235,7 @@ class MailboxesTest extends FeatureTestCase
             ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', 'data-app-routes="mailbox:'.$mailbox->id.' mailbox:support"', '>General</h1>'], false)
             ->assertDontSee('Connection Settings')->assertDontSee('This mailbox can&#039;t receive email yet.', false)
             // The inbox sidebar, not Settings'.
-            ->assertSee('app-sidebar__mailbox', false)->assertDontSee('id="settings-search"', false);
+            ->assertSee('class="app-sidebar-data"', false)->assertDontSee('id="settings-search"', false);
         $data = $this->mailboxesPage($response);
         $pages = collect($data['settings']['pages'])->keyBy('label');
         $this->assertSame(['General', 'Permissions', 'Email', 'Website Chat', 'Telegram', 'Matrix', 'Nostr', 'Greeting', 'Auto Reply', 'AI', 'Documentation', 'Workflows', 'Saved Replies'], $pages->keys()->all());
@@ -307,7 +308,7 @@ class MailboxesTest extends FeatureTestCase
 
         // Only its permissions (and the channels anyone managing it sets up): its menu's Mailbox Settings
         // leads there, and the list holds no General or Auto Reply.
-        $this->actingAs($manager)->get(route('mailboxes.view', ['id' => 'support']))->assertOk()->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
+        $this->assertSame(route('mailboxes.update', ['id' => 'support']), $this->sidebarData($this->actingAs($manager)->get(route('mailboxes.view', ['id' => 'support']))->assertOk())['mailboxes'][0]['settingsUrl']);
         $response = $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']))->assertOk()->assertSee('>Permissions</h1>', false);
         $this->assertSame(['Permissions', 'Matrix', 'Nostr'], array_column($this->mailboxesPage($response)['settings']['pages'], 'label'));
         $this->actingAs($manager)->get(route('mailboxes.update', ['id' => 'support']))->assertRedirect();

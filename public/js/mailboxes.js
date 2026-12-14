@@ -1,59 +1,6 @@
 /**
- * Mailbox settings: translating its greeting and auto reply, muting a mailbox from the sidebar,
- * and the focus in the list of its settings pages.
+ * Mailbox settings: the focus in the list of its settings pages.
  */
-document.addEventListener('alpine:init', function () {
-	// Mute or unmute the user's notifications for a mailbox (mailboxes/partials/mailbox_menu: the list's
-	// toolbar, its row's context menu): a menu checkbox. Done, it says so (tallport-mute), and every
-	// one of its checkboxes, bells and rows follows.
-	window.Alpine.data('tallportMuteMailbox', function (mailbox_id, muted) {
-		return {
-			muted: muted,
-			busy: false,
-			init: function () {
-				var self = this;
-				var follow = function (event) {
-					if (event.detail.mailbox_id == mailbox_id) {
-						self.muted = event.detail.muted;
-					}
-				};
-				window.addEventListener('tallport-mute', follow);
-				this.unfollow = function () { window.removeEventListener('tallport-mute', follow); };
-			},
-			destroy: function () {
-				this.unfollow && this.unfollow();
-			},
-			toggle: function () {
-				var self = this;
-				if (self.busy) {
-					return;
-				}
-				self.busy = true;
-				Tallport.busy(self.$el, true);
-				// The app does it (js/app/listbar.js), and says so (tallport-mute).
-				window.TallportApp.mute(mailbox_id, !self.muted).then(function () {
-					self.busy = false;
-					Tallport.busy(self.$el, false);
-				});
-			}
-		};
-	});
-});
-
-// A mailbox's notifications muted or not (tallportMuteMailbox): its bells show or hide, and its sidebar row
-// says so to screen readers.
-window.addEventListener('tallport-mute', function (event) {
-	var id = CSS.escape(String(event.detail.mailbox_id));
-	document.querySelectorAll('[data-muted-mailbox="' + id + '"]').forEach(function (icon) {
-		// An SVG: the attribute, not a property.
-		icon.toggleAttribute('hidden', !event.detail.muted);
-	});
-	document.querySelectorAll('.app-sidebar__mailbox[data-mailbox_id="' + id + '"] > summary').forEach(function (row) {
-		row.setAttribute('data-muted', event.detail.muted ? 1 : 0);
-		window.tallportRowLabel(row);
-	});
-});
-
 // A mailbox's settings pages (mailboxes/settings_menu): opened from the list, the focus stays there,
 // on the page's row (current now); in a narrow window, where the page takes the list's place, on
 // the page's title. Opened from a page's tabs (Email's, mailboxes/email_menu): on the tab.

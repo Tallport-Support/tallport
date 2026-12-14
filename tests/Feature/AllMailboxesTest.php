@@ -53,18 +53,19 @@ class AllMailboxesTest extends FeatureTestCase
         $response = $this->get(route('mailboxes.all'))->assertOk()
             ->assertSee('Support question')->assertSee('Sales question')->assertDontSee('Hidden question')
             ->assertSee('All Mailboxes');
-        // Each mailbox below All Mailboxes, folded.
-        $html = $response->getContent();
-        $this->assertLessThan(strpos($html, 'data-mailbox_id="'.$this->support->id.'"'), strpos($html, 'data-mailbox_id="-1"'));
-        $this->assertMatchesRegularExpression('#data-folder_id="-1" data-mailbox_id="-1" data-unread-count="2">.*?<span class="f-badge active-count">2</span>#s', $html, 'Unassigned has two unread messages.');
-        $this->assertMatchesRegularExpression('#<details class="f-sidebar__group app-sidebar__mailbox" data-mailbox_id="'.$this->sales->id.'"\s*>#', $html);
+        // Each mailbox below All Mailboxes (js/app/sidebar.js), folded.
+        $sidebar = $this->sidebarData($response);
+        $this->assertSame('-1', $this->sidebarFolder($sidebar, 'Unassigned', -1)['id']);
+        $this->assertEqualsCanonicalizing([(string) $this->support->id, (string) $this->sales->id], array_column($sidebar['mailboxes'], 'id'));
+        $this->assertSame(2, $sidebar['counts']['folders'][-1], 'Unassigned has two unread messages.');
+        $this->assertSame('-1', $sidebar['open']);
 
         // Its list (Conversation/query): both mailboxes'.
         $listed = $this->result('Conversation/query', ['filter' => ['folderId' => (string) -Folder::TYPE_UNASSIGNED]])['ids'];
         $this->assertEqualsCanonicalizing(Conversation::whereIn('subject', ['Sales question', 'Support question'])->pluck('id')->map(fn ($id) => (string) $id)->all(), $listed);
 
         // In a mailbox, the tree has it open.
-        $this->assertMatchesRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open\s*>#', $this->get(route('mailboxes.view', ['id' => $this->sales->id]))->assertOk()->getContent());
+        $this->assertSame((string) $this->sales->id, $this->sidebarData($this->get(route('mailboxes.view', ['id' => $this->sales->id]))->assertOk())['open']);
     }
 
     /**
@@ -80,9 +81,9 @@ class AllMailboxesTest extends FeatureTestCase
         // Working in All Mailboxes (its folder selected), conversations stay there.
         $this->actingAs($this->agent)->get(route('mailboxes.all', ['folder_id' => $folder_id]))->assertOk();
         $page = $this->get($newer->url())->assertOk();
-        $html = $page->getContent();
-        $this->assertMatchesRegularExpression('#aria-current="page"[^>]*data-folder_id="'.$folder_id.'" data-mailbox_id="-1"#', $html);
-        $this->assertDoesNotMatchRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open#', $html);
+        $sidebar = $this->sidebarData($page);
+        $this->assertSame(url('/mailbox/all/unassigned'), $sidebar['current']);
+        $this->assertSame('-1', $sidebar['open']);
         // Older and newer across the mailboxes (the list's rows, public/js/app/toolbar.js), still in All Mailboxes.
         $this->assertSame([$newer->id, $older->id], $this->listedIds($page));
         $this->assertSame([$newer->id, $older->id], $this->listedIds($this->get($older->url())->assertOk()));
@@ -102,20 +103,25 @@ class AllMailboxesTest extends FeatureTestCase
         $support = $this->conversation($this->support, 'Support question');
         $sales = $this->conversation($this->sales, 'Sales question');
         $unassigned = -Folder::TYPE_UNASSIGNED;
-        $current = fn ($html, $folder_id, $mailbox_id) => $this->assertMatchesRegularExpression('#aria-current="page"[^>]*data-folder_id="'.$folder_id.'"( data-mailbox_id="'.$mailbox_id.'")?#', $html);
+        $current = function ($response, $folder_id) {
+            $sidebar = $this->sidebarData($response);
+            $folders = array_merge($sidebar['all'] ?: [], ...array_column($sidebar['mailboxes'], 'folders'));
+            $this->assertSame(collect($folders)->firstWhere('id', (string) $folder_id)['url'], $sidebar['current']);
+
+            return $sidebar;
+        };
 
         $this->actingAs($this->agent)->get(route('mailboxes.all', ['folder_id' => $unassigned]))->assertOk();
 
         // A conversation of a mailbox, opened from a link: All Mailboxes stays current.
-        $html = $this->get($sales->url())->assertOk()->getContent();
-        $current($html, $unassigned, -1);
+        $sidebar = $current($this->get($sales->url())->assertOk(), $unassigned);
         // Its folders at their addresses by word, as the app's (js/app/inboxpage.js marks the one shown by it).
-        $this->assertMatchesRegularExpression('#href="'.preg_quote(url('/mailbox/all/unassigned'), '#').'" class="f-sidebar__item app-folder-link"#', $html);
-        $this->assertDoesNotMatchRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open#', $html);
+        $this->assertSame(url('/mailbox/all/unassigned'), $this->sidebarFolder($sidebar, 'Unassigned', -1)['url']);
+        $this->assertSame('-1', $sidebar['open']);
 
         // Assigned to the user: All Mailboxes' Mine.
         $support->changeUser($this->agent->id, $this->agent);
-        $current($this->get($support->url())->assertOk()->getContent(), -Folder::TYPE_MINE, -1);
+        $current($this->get($support->url())->assertOk(), -Folder::TYPE_MINE);
 
         // Deleted: All Mailboxes stays (the browser opens the next conversation there).
         $this->agent->permissions = [User::PERM_DELETE_CONVERSATIONS => true];
@@ -127,10 +133,9 @@ class AllMailboxesTest extends FeatureTestCase
         $support_unassigned = $this->support->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
         $this->get($support_unassigned->url($this->support->id))->assertOk();
         $other = $this->conversation($this->sales, 'Another sales question');
-        $html = $this->get($other->url())->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#data-mailbox_id="'.$this->support->id.'"\s+open#', $html);
-        $this->assertDoesNotMatchRegularExpression('#data-mailbox_id="'.$this->sales->id.'"\s+open#', $html);
-        $this->assertDoesNotMatchRegularExpression('#class="f-sidebar__item app-folder-link"[^>]*aria-current="page"[^>]*data-folder_id="[0-9]+"#', $html, 'No folder of Support has it.');
+        $sidebar = $this->sidebarData($this->get($other->url())->assertOk());
+        $this->assertSame((string) $this->support->id, $sidebar['open']);
+        $this->assertNull($sidebar['current'], 'No folder of Support has it.');
 
         // Old links with a folder: without it.
         $this->get($other->url().'?folder_id='.$unassigned)->assertRedirect($other->url());
@@ -203,36 +208,32 @@ class AllMailboxesTest extends FeatureTestCase
     {
         $conversation = $this->conversation($this->support, 'Support question');
         $conversation->deleteToFolder($this->agent);
-        $html = $this->actingAs($this->agent)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
-        $sidebar = substr($html, strpos($html, 'id="app-sidebar"'));
-        $this->assertMatchesRegularExpression('#<details class="f-sidebar__group app-sidebar__more">\s*<summary[^>]*>.*?More</span>.*?</summary>.*?>Spam<.*?>Deleted<.*?</details>#s', $sidebar);
-        $footer = substr($sidebar, strpos($sidebar, 'app-sidebar__footer'));
-        $this->assertStringContainsString('href="'.route('kb').'"', $footer);
-        $this->assertStringContainsString('app-sidebar__settings', $footer);
-        $this->assertStringNotContainsString('href="'.route('kb').'"', substr($sidebar, 0, strpos($sidebar, 'app-sidebar__footer')));
+        $response = $this->actingAs($this->agent)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk();
+        $folders = collect($this->sidebarData($response)['mailboxes'])->firstWhere('id', (string) $this->support->id)['folders'];
+        $this->assertSame(['Deleted', 'Spam'], array_column(array_filter($folders, fn ($folder) => $folder['more']), 'name'));
+        $account = $this->accountData($response);
+        $this->assertSame(['Knowledge Base', route('kb')], [$account['app'][0]['label'], $account['app'][0]['url']]);
+        $this->assertSame(['Settings', 'app-sidebar__settings'], [end($account['app'])['label'], end($account['app'])['class']]);
 
+        // Spam current: More opens for it (js/app/sidebar.js).
         $spam = $this->support->folders()->where('type', Folder::TYPE_SPAM)->first();
-        $html = $this->get(route('mailboxes.view.folder', ['id' => $this->support->id, 'folder_id' => $spam->id]))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#<details class="f-sidebar__group app-sidebar__more" open="open">#', $html);
+        $response = $this->get(route('mailboxes.view.folder', ['id' => $this->support->id, 'folder_id' => $spam->id]))->assertOk();
+        $this->assertSame($spam->url($this->support->id), $this->sidebarData($response)['current']);
     }
 
     /**
-     * Drafts and Deleted are there when empty too, hidden, for the local inbox's sync to show
-     * when something is in them (tallportSidebarCounts(), public/js/tallport.js); open, shown.
+     * Drafts and Deleted are there when empty too, for the browser to show only when something is
+     * in them (the local inbox's syncs give their totals) or open (js/app/sidebar.js).
      */
     public function testEmptyDraftsAndDeletedAreHidden()
     {
         $this->actingAs($this->agent);
-        $html = $this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
-        foreach ([Folder::TYPE_DRAFTS, Folder::TYPE_DELETED] as $type) {
-            $folder = $this->support->folders()->where('type', $type)->first();
-            $this->assertMatchesRegularExpression('#data-hide-empty="1" hidden\s+data-folder_id="'.$folder->id.'"#', $html, 'Folder '.$type);
+        $sidebar = $this->sidebarData($this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk());
+        foreach (['Drafts', 'Deleted'] as $name) {
+            $folder = $this->sidebarFolder($sidebar, $name, $this->support->id);
+            $this->assertSame([true, 0], [$folder['hideEmpty'], $folder['total']], $name);
         }
-        $unassigned = $this->support->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
-        $this->assertMatchesRegularExpression('#all read" data-folder_id="'.$unassigned->id.'"#', $html);
-
-        $html = $this->get(route('mailboxes.view.folder', ['id' => $this->support->id, 'folder_id' => $folder->id]))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#data-hide-empty="1"\s+data-folder_id="'.$folder->id.'"#', $html);
+        $this->assertFalse($this->sidebarFolder($sidebar, 'Unassigned', $this->support->id)['hideEmpty']);
     }
 
     public function testSettingsPagesListTheSettingsInTheSidebar()
@@ -262,13 +263,13 @@ class AllMailboxesTest extends FeatureTestCase
         // Workflows and Saved Replies aren't settings: they're in the account menu. Logs is under Manage.
         $this->assertStringNotContainsString(route('workflows'), substr($sidebar, 0, strpos($sidebar, 'app-sidebar__footer')));
         $this->assertStringContainsString(route('logs'), $sidebar);
-        $html = $this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id]))->getContent();
-        $this->assertStringContainsString('href="'.route('workflows').'"', $html);
-        $this->assertMatchesRegularExpression('#href="'.preg_quote(url('/mailbox'), '#').'/[a-z0-9-]+/settings/saved-replies"#', $html);
+        $links = array_column($this->accountData($this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id])))['app'], 'url', 'label');
+        $this->assertSame(route('workflows'), $links['Workflows']);
+        $this->assertMatchesRegularExpression('#^'.preg_quote(url('/mailbox'), '#').'/[a-z0-9-]+/settings/saved-replies$#', $links['Saved Replies']);
         $this->assertStringNotContainsString('app-sidebar__back', $this->get(route('workflows'))->getContent());
         $this->assertMatchesRegularExpression('#<a (?=[^>]*href="'.preg_quote(route('logs'), '#').'")[^>]*aria-current="true"#', $this->get(route('logs'))->getContent());
         // An agent without the permission sees neither.
-        $this->assertStringNotContainsString('href="'.route('workflows').'"', $this->actingAs($this->agent)->get(route('mailboxes.view', ['id' => $this->support->id]))->getContent());
+        $this->assertNotContains(route('workflows'), array_column($this->accountData($this->actingAs($this->agent)->get(route('mailboxes.view', ['id' => $this->support->id])))['app'], 'url'));
 
         // Elsewhere the mailboxes, as ever.
         $this->assertStringNotContainsString('app-sidebar__back', $this->get(route('mailboxes.view', ['id' => $this->support->id]))->getContent());
@@ -284,13 +285,12 @@ class AllMailboxesTest extends FeatureTestCase
     public function testNewConversationAndMailboxCommandsInTheToolbar()
     {
         $admin = $this->createAdmin();
-        $html = $this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()->getContent();
-        $this->assertStringContainsString('app-workspace__list-toolbar', $html);
+        $response = $this->actingAs($admin)->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk();
+        $this->assertStringContainsString('app-workspace__list-toolbar', $response->getContent());
+        $mailboxes = collect($this->sidebarData($response)['mailboxes'])->keyBy('id');
         foreach ([$this->support, $this->sales] as $mailbox) {
-            $this->assertStringContainsString('details.app-sidebar__mailbox[data-mailbox_id=&#039;'.$mailbox->id.'&#039;] &gt; summary', $html);
-            $this->assertStringContainsString(route('mailboxes.update', ['id' => $mailbox->getSlug()]), $html);
+            $this->assertSame(route('mailboxes.update', ['id' => $mailbox->getSlug()]), $mailboxes[$mailbox->id]['settingsUrl']);
         }
-        $this->assertStringNotContainsString('app-sidebar__mailbox-actions', $html);
 
         // From All Mailboxes: the first, then the one used last.
         $first = \App\Misc\Sidebar::mailboxes($admin)[0][0];
@@ -310,9 +310,8 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertArrayHasKey((string) $this->support->id, $this->result('Mailbox/set', ['update' => [(string) $this->support->id => ['isMuted' => true]]], $admin)['updated']);
         // (Per-user mailbox settings are cached for the request: one app serves this test's requests.)
         \Cache::store('array')->flush();
-        $this->get(route('mailboxes.view', ['id' => $this->support->id]))
-            ->assertSee('aria-label="'.$this->support->name.', notifications muted"', false)
-            ->assertSee('data-muted="1"', false);
+        $mailboxes = collect($this->sidebarData($this->get(route('mailboxes.view', ['id' => $this->support->id])))['mailboxes'])->keyBy('id');
+        $this->assertSame([true, false], [$mailboxes[$this->support->id]['isMuted'], $mailboxes[$this->sales->id]['isMuted']]);
     }
 
     public function testOneMailboxNoTree()
@@ -322,8 +321,9 @@ class AllMailboxesTest extends FeatureTestCase
 
         $this->actingAs($single)->get('/')->assertOk();
         $this->get(route('mailboxes.all'))->assertRedirect();
-        $this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk()
-            ->assertDontSee('<p class="f-sidebar__heading">All Mailboxes</p>', false)->assertSee('<p class="f-sidebar__heading">Mailbox</p>', false);
+        $sidebar = $this->sidebarData($this->get(route('mailboxes.view', ['id' => $this->support->id]))->assertOk());
+        $this->assertNull($sidebar['all']);
+        $this->assertSame([(string) $this->support->id], array_column($sidebar['mailboxes'], 'id'));
     }
 
     public function testMailboxMenu()

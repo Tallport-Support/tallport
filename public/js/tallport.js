@@ -215,19 +215,9 @@ document.addEventListener('fruit-dialog-error', function (event) {
  * wire:navigate (the app's own links): the next page is swapped in, with
  * Livewire's progress bar; folders and conversations are fetched on hover
  * already (wire:navigate.hover), and brought up to date when shown later.
- * The sidebar keeps its scroll position.
+ * (The sidebar keeps its scroll position: js/app/sidebar.js.)
  */
 (function () {
-	var sidebar_scroll = 0;
-
-	function sidebar() {
-		return document.getElementById('app-sidebar');
-	}
-
-	document.addEventListener('livewire:navigate', function () {
-		sidebar_scroll = sidebar() ? sidebar().scrollTop : 0;
-	});
-
 	var first_page = true;
 	document.addEventListener('livewire:navigated', function () {
 		// A page prefetched on hover (wire:navigate.hover) a while before it was shown.
@@ -242,10 +232,6 @@ document.addEventListener('fruit-dialog-error', function (event) {
 		if (page_url && page_url + window.location.hash != window.location.href) {
 			history.replaceState(history.state, '', page_url + window.location.hash);
 		}
-		if (sidebar_scroll && sidebar()) {
-			sidebar().scrollTop = sidebar_scroll;
-		}
-		sidebar_scroll = 0;
 	});
 })();
 
@@ -286,82 +272,6 @@ document.addEventListener('submit', function (event) {
 		button.setAttribute('aria-busy', 'true');
 	}
 });
-// A sidebar row's name for screen readers, from its data: with its unread count, or its dot (all read),
-// and a mailbox's muted notifications (data-muted, partials/app_sidebar); its own text otherwise.
-window.tallportRowLabel = function (row) {
-	var count = parseInt(row.getAttribute('data-unread-count')) || 0;
-	var label = count ? row.getAttribute('data-label-unread').replace(':count', count)
-		: (row.getAttribute('data-for-you') == '1' ? row.getAttribute('data-label-read') : null);
-	if (row.getAttribute('data-muted') == '1') {
-		label = row.getAttribute('data-label-muted').replace(':label', label || row.getAttribute('data-label-name'));
-	}
-	if (label) {
-		row.setAttribute('aria-label', label);
-	} else {
-		row.removeAttribute('aria-label');
-	}
-};
-// Counts are per user: a new message, a read, or a star can change several folders. With nothing
-// unread, a dot where active conversations for the user are all read (counts.for_you). They come
-// from the local inbox's sync (inbox.js), the page's own until then; with the folders' totals,
-// Drafts and Deleted show only with something in them, or open (Sidebar::visibleFolders()).
-window.tallportSidebarCounts = function (counts) {
-	var for_you = counts.for_you || {};
-	// The bell's (js/app/notifications.js).
-	if (typeof counts.notifications == 'number') {
-		window.dispatchEvent(new CustomEvent('tallport:notifications-unread', {detail: counts.notifications}));
-	}
-	// A folder's or mailbox's row: its count, its dot, or nothing; and its name for screen readers.
-	function badge(row, selector, className, count, dot) {
-		var element = row.querySelector(selector);
-		row.setAttribute('data-unread-count', count);
-		row.setAttribute('data-for-you', dot ? 1 : 0);
-		window.tallportRowLabel(row);
-		if (!count && !dot) {
-			element && element.remove();
-			return;
-		}
-		if (!element) {
-			element = document.createElement('span');
-			row.insertBefore(element, row.querySelector('.f-sidebar__chevron'));
-		}
-		// The dot: an image with no text (FruitUI's dot badge).
-		element.className = className + (count ? '' : ' f-badge--dot');
-		element.textContent = count || '';
-		if (count) {
-			['role', 'aria-label', 'title'].forEach(function (name) {
-				element.removeAttribute(name);
-			});
-		} else {
-			element.setAttribute('role', 'img');
-			element.setAttribute('aria-label', row.getAttribute('data-dot'));
-			element.title = row.getAttribute('data-dot');
-		}
-	}
-	document.querySelectorAll('.app-folder-link[data-folder_id]').forEach(function (link) {
-		var id = link.getAttribute('data-folder_id');
-		badge(link, '.active-count', 'f-badge active-count', parseInt((counts.folders || {})[id] || 0), !!(for_you.folders || {})[id]);
-	});
-	document.querySelectorAll('.app-sidebar__mailbox[data-mailbox_id]').forEach(function (group) {
-		var id = group.getAttribute('data-mailbox_id');
-		badge(group.querySelector('summary'), '.app-sidebar__mailbox-count', 'f-badge app-sidebar__mailbox-count', parseInt((counts.mailboxes || {})[id] || 0), !!(for_you.mailboxes || {})[id]);
-	});
-	if (counts.totals) {
-		document.querySelectorAll('.app-folder-link[data-hide-empty]').forEach(function (link) {
-			var id = link.getAttribute('data-folder_id');
-			link.hidden = !counts.totals[id] && !parseInt((counts.folders || {})[id] || 0) && link.getAttribute('aria-current') != 'page';
-		});
-		document.querySelectorAll('.app-sidebar__more').forEach(function (more) {
-			more.hidden = !more.querySelector('.app-folder-link:not([hidden])');
-		});
-	}
-	var current = document.querySelector('.app-folder-link[aria-current="page"]');
-	if (current && !document.body.getAttribute('data-conversation_id')) {
-		var count = parseInt(current.getAttribute('data-unread-count') || 0);
-		document.title = (count ? '('+count+') ' : '')+document.title.replace(/^\(\d+\) /, '');
-	}
-};
-
 // Back to a page from the browser's cache: nothing is busy any more.
 window.addEventListener('pageshow', function (event) {
 	if (event.persisted) {

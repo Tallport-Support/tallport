@@ -1325,7 +1325,7 @@
         "name": "mailbox.after_sidebar_buttons",
         "arguments": 0,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1447,7 +1447,7 @@
         "name": "mailbox.sidebar.buttons",
         "arguments": 1,
         "files": [
-            "resources/views/mailboxes/partials/mailbox_menu.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1495,7 +1495,7 @@
         "name": "menu.append",
         "arguments": 0,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1503,7 +1503,7 @@
         "name": "menu.mailbox.after_name",
         "arguments": 1,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1511,7 +1511,7 @@
         "name": "menu.mailbox.before_name",
         "arguments": 1,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1519,7 +1519,7 @@
         "name": "menu.mailbox_single.after_name",
         "arguments": 1,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1527,7 +1527,7 @@
         "name": "menu.mailbox_single.before_name",
         "arguments": 1,
         "files": [
-            "resources/views/partials/app_sidebar.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1575,7 +1575,7 @@
         "name": "menu.user.name_append",
         "arguments": 1,
         "files": [
-            "resources/views/partials/app_sidebar_account.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1583,7 +1583,7 @@
         "name": "menu_right.user.after_profile",
         "arguments": 0,
         "files": [
-            "resources/views/partials/app_sidebar_account.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {

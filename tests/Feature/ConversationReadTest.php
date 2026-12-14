@@ -113,10 +113,10 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertSame(1, $counts['mailboxes'][$this->mailbox->id]);
         $this->assertSame(1, $counts['mailboxes'][$second_mailbox->id]);
 
-        $html = $this->actingAs($this->agent)->get('/?dashboard=1')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#aria-label="Unassigned, 1 unread"\s+data-label-unread="Unassigned, :count unread"#', $html);
-        $this->assertMatchesRegularExpression('#data-folder_id="'.$unassigned->id.'" data-unread-count="1">.*?<span class="f-badge active-count">1</span>#s', $html);
-        $this->assertMatchesRegularExpression('#data-folder_id="-1" data-mailbox_id="-1" data-unread-count="2">.*?<span class="f-badge active-count">2</span>#s', $html);
+        // The sidebar's, drawn by the browser (js/app/sidebar.js).
+        $sidebar = $this->sidebarData($this->actingAs($this->agent)->get('/?dashboard=1')->assertOk());
+        $this->assertSame(1, $sidebar['counts']['folders'][$unassigned->id]);
+        $this->assertSame(2, $sidebar['counts']['folders'][-Folder::TYPE_UNASSIGNED]);
 
         $this->get($conversation->url())->assertOk();
         $this->assertSame(0, Sidebar::unreadCounts($this->agent)['folders'][$unassigned->id]);
@@ -151,8 +151,11 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertSame(0, $counts['folders'][$folder_ids[Folder::TYPE_CLOSED]]);
         $this->assertSame(1, $counts['folders'][$folder_ids[Folder::TYPE_DELETED]]);
         $this->assertSame(1, $counts['folders'][$folder_ids[Folder::TYPE_STARRED]], 'The mailbox Starred list includes deleted conversations.');
+        // An unread folder stays visible before background totals catch up (js/app/sidebar.js: its count shows it).
         Folder::whereKey($folder_ids[Folder::TYPE_DELETED])->update(['total_count' => 0]);
-        $this->assertMatchesRegularExpression('#data-hide-empty="1"\s+data-folder_id="'.$folder_ids[Folder::TYPE_DELETED].'"#', $this->actingAs($this->agent)->get('/?dashboard=1')->assertOk()->getContent(), 'An unread folder stays visible (not hidden) before background totals catch up.');
+        $sidebar = $this->sidebarData($this->actingAs($this->agent)->get('/?dashboard=1')->assertOk());
+        $deleted = collect($sidebar['mailboxes'][0]['folders'])->firstWhere('id', (string) $folder_ids[Folder::TYPE_DELETED]);
+        $this->assertSame([true, 0, 1], [$deleted['hideEmpty'], $deleted['total'], $sidebar['counts']['folders'][$folder_ids[Folder::TYPE_DELETED]]]);
     }
 
     /**
@@ -196,9 +199,9 @@ class ConversationReadTest extends FeatureTestCase
         ConversationRead::markRead([$conversation->id], $this->agent);
         $this->assertTrue($for_you()['folders'][$folders[Folder::TYPE_UNASSIGNED]]);
         $this->assertTrue($for_you()['mailboxes'][$this->mailbox->id]);
-        $html = $this->actingAs($this->agent)->get('/?dashboard=1')->getContent();
-        $this->assertStringContainsString('f-badge f-badge--dot active-count', $html);
-        $this->assertStringContainsString('aria-label="Unassigned, conversations for you, all read"', $html);
+        $sidebar = $this->sidebarData($this->actingAs($this->agent)->get('/?dashboard=1'));
+        $this->assertSame(0, $sidebar['counts']['folders'][$folders[Folder::TYPE_UNASSIGNED]]);
+        $this->assertTrue($sidebar['counts']['for_you']['folders'][$folders[Folder::TYPE_UNASSIGNED]]);
 
         $conversation->changeUser($this->agent->id, $this->agent);
         $this->assertArrayHasKey($folders[Folder::TYPE_MINE], $for_you()['folders']);

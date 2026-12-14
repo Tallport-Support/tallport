@@ -148,10 +148,12 @@ class ReportsTest extends FeatureTestCase
         // Users need the permission, and see their mailboxes.
         $this->actingAs($this->agent)->get(route('reports.conversations'))->assertForbidden();
         $this->assertSame('forbidden', $this->failure('Report/run', ['name' => 'conversations'], $this->agent));
-        $this->actingAs($this->agent)->get('/?dashboard=1')->assertDontSee('href="'.route('reports.conversations').'"', false);
+        // The account menu's (js/app/sidebar.js).
+        $menu = fn () => array_column($this->accountData($this->actingAs($this->agent->fresh())->get('/?dashboard=1'))['app'], 'url');
+        $this->assertNotContains(route('reports.conversations'), $menu());
         $this->agent->permissions = [User::PERM_ACCESS_REPORTS => true];
         $this->agent->save();
-        $this->actingAs($this->agent->fresh())->get('/?dashboard=1')->assertSee('href="'.route('reports.conversations').'"', false);
+        $this->assertContains(route('reports.conversations'), $menu());
         $report = $this->pageReport($this->actingAs($this->agent->fresh())->get(route('reports.conversations', ['period' => 'last_7', 'mailbox' => $this->sales->id]))->assertOk());
         $this->assertNull($report['filter']['mailboxId'], 'Not a mailbox they can view.');
         $this->assertSame([], $report['choices']['mailboxes'], 'One mailbox: nothing to choose.');

@@ -304,9 +304,17 @@
         }
     }
 
+    /** The counts said: the sidebar's and the bell's (js/app/notifications.js). */
+    function counted(counts) {
+        if (typeof counts.notifications == 'number') {
+            window.dispatchEvent(new CustomEvent('tallport:notifications-unread', { detail: counts.notifications }));
+        }
+        window.dispatchEvent(new CustomEvent('tallport:sidebar-counts', { detail: counts }));
+    }
+
     /**
-     * The sidebar's counts (tallportSidebarCounts(), tallport.js) from the folders and mailboxes the
-     * API gave: unread, the dot, and the totals that show Drafts and Deleted; here and in the other
+     * The sidebar's counts (tallport:sidebar-counts, js/app/sidebar.js) from the folders and mailboxes
+     * the API gave: unread, the dot, and the totals that show Drafts and Deleted; here and in the other
      * tabs, which don't sync. Only from a sync, never from the copy: the page's are newer.
      */
     function sidebar(folders, mailboxes, notifications) {
@@ -320,7 +328,7 @@
             counts.mailboxes[id] = mailboxes[id].unreadConversations;
             counts.for_you.mailboxes[id] = mailboxes[id].hasActiveForUser;
         });
-        window.tallportSidebarCounts(counts);
+        counted(counts);
         if (channel) {
             channel.postMessage({ sidebar: counts });
         }
@@ -611,7 +619,7 @@
                 if (event.data === 'sync' && leading) {
                     changed();
                 } else if (event.data && event.data.sidebar) {
-                    window.tallportSidebarCounts(event.data.sidebar);
+                    counted(event.data.sidebar);
                 } else if (event.data && event.data.synced) {
                     window.dispatchEvent(new CustomEvent('tallport:inbox-synced', { detail: event.data.synced }));
                 }

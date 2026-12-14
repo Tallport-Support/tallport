@@ -5,7 +5,6 @@ import { current, refreshSoon, start, rowIds } from './list.js';
 import { Pane } from './pane.js';
 import { Toolbar } from './toolbar.js';
 import { Inspector } from './inspector.js';
-import { setMuted } from './listbar.js';
 import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as details from './details.js';
@@ -14,7 +13,7 @@ import * as uploads from './uploads.js';
 import * as newConversation from './new.js';
 import * as search from './search.js';
 import * as customer from './customer.js';
-import { Notifications } from './notifications.js';
+import * as sidebar from './sidebar.js';
 import * as teamChat from './teamchat.js';
 import * as reports from './reports.js';
 import * as system from './system.js';
@@ -39,8 +38,9 @@ import * as inbox from './inboxpage.js';
 /*
  * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
  * the open conversation beside it, inboxpage.js), Settings, the search, a customer's pages, a new
- * conversation, a team chat and the app's other pages, drawn area by area (router.js); and the
- * server's pages that aren't yet: a conversation printed or embedded, a draft continued (new.js).
+ * conversation, a team chat and the app's other pages, drawn area by area (router.js) beside the
+ * sidebar (sidebar.js); and the server's pages that aren't yet: a conversation printed or embedded,
+ * a draft continued (new.js).
  */
 
 let paneMounted = null;
@@ -149,17 +149,15 @@ function mountPart(selector, component, start = true) {
 window.TallportApp = {
     /** Conversations fetched anew (changed elsewhere). */
     refresh: ids => store.refresh(ids.map(String)),
-    /** A mailbox's notifications muted or not (the sidebar's menu): whether it's done. */
-    mute: setMuted,
 };
 
 function mountAll() {
+    sidebar.mount();
     mountPane();
     mountPart('[data-app-toolbar]', Toolbar);
     mountPart('[data-app-inspector]', Inspector);
     mountPart('[data-app-new]', newConversation.NewConversation, false);
     mountPart('[data-app-new-customer]', newConversation.NewCustomer, false);
-    mountPart('[data-app-notifications]', Notifications, false);
     mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu, false);
 }
 
@@ -191,6 +189,7 @@ if (appConfig()) {
 // On every page: one opened later with wire:navigate may have the app.
 navigate.listen();
 uploads.listen();
+sidebar.listen();
 router.listen();
 mountAll();
 router.start();

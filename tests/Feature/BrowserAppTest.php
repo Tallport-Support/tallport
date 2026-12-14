@@ -67,6 +67,45 @@ class BrowserAppTest extends FeatureTestCase
     }
 
     /**
+     * The sidebar (js/app/sidebar.js) as the server decides it: the mailboxes and folders modules
+     * leave (menu.mailboxes, mailbox.folders), and what their hooks print, each in its place; in
+     * Settings only its footer is drawn by the browser.
+     */
+    public function testTheSidebarCarriesWhatModulesAdd()
+    {
+        $agent = $this->createUser();
+        $support = $this->createMailbox([$agent], ['name' => 'Support']);
+        $sales = $this->createMailbox([$agent], ['name' => 'Sales']);
+        \Eventy::addFilter('menu.mailboxes', fn ($mailboxes) => $mailboxes->reject(fn ($mailbox) => $mailbox->id == $sales->id));
+        \Eventy::addFilter('mailbox.folders', fn ($folders) => $folders->reject(fn ($folder) => $folder->type == \App\Folder::TYPE_CLOSED));
+        $printed = [
+            'menu.mailbox_single.before_name' => '<b>before</b>', 'menu.mailbox_single.after_name' => '<b>after</b>',
+            'mailbox.sidebar.buttons' => '<li>button</li>', 'mailbox.after_sidebar_buttons' => '<p>below</p>', 'menu.append' => '<li>appended</li>',
+            'menu.user.name_append' => '<i>name</i>', 'menu_right.user.after_profile' => '<li>profile</li>',
+        ];
+        foreach ($printed as $hook => $html) {
+            \Eventy::addAction($hook, function () use ($html) {
+                echo $html;
+            });
+        }
+
+        $page = $this->actingAs($agent)->get('/mailbox/'.$support->id)->assertOk();
+        $sidebar = $this->sidebarData($page);
+        $this->assertSame([(string) $support->id], array_column($sidebar['mailboxes'], 'id'));
+        $mailbox = $sidebar['mailboxes'][0];
+        $this->assertNotContains('Closed', array_column($mailbox['folders'], 'name'));
+        $this->assertSame(['<b>before</b>', '<b>after</b>', '<li>button</li>'], [$mailbox['beforeName'], $mailbox['afterName'], $mailbox['buttons']]);
+        $this->assertSame(['<p>below</p>', '<li>appended</li>'], [$sidebar['afterButtons'], $sidebar['append']]);
+        $account = $this->accountData($page);
+        $this->assertSame(['<i>name</i>', '<li>profile</li>'], [$account['nameAppend'], $account['afterProfile']]);
+        $this->assertStringNotContainsString('<b>before</b>', $page->getContent(), 'Printed into the data only.');
+
+        // Settings: its own pages, the footer drawn by the browser.
+        $settings = $this->get(route('own.preferences'))->assertOk()->assertSee('data-app-sidebar-footer', false)->getContent();
+        $this->assertStringNotContainsString('app-sidebar-data', $settings);
+    }
+
+    /**
      * Its words in each language (the app's, or FruitUI's for its own components).
      */
     public function testItsWordsAreTranslated()

@@ -67,7 +67,7 @@ async function emptyFolder(button, folder) {
 
 /**
  * The user's notifications for a mailbox muted or not (Mailbox/set): its bells and sidebar row
- * follow (tallport-mute). Also the sidebar's (js/mailboxes.js, through window.TallportApp).
+ * follow (tallport-mute). Also the sidebar's row's menu (sidebar.js).
  */
 export async function setMuted(mailboxId, muted) {
     try {

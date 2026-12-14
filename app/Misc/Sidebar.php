@@ -90,37 +90,6 @@ class Sidebar
         AllMailboxes::TYPE_SENT => 'send',
     ];
 
-    public static function folderIcon(Folder $folder)
-    {
-        return 'icon.'.(self::FOLDER_ICONS[$folder->type] ?? 'folder');
-    }
-
-    /**
-     * The folders shown: Deleted only with something in it (or when open),
-     * Drafts only with drafts.
-     */
-    public static function visibleFolders($folders, $current_folder_id = null, $unread_counts = [])
-    {
-        return $folders->filter(function ($folder) use ($current_folder_id, $unread_counts) {
-            if ($folder->id == $current_folder_id) {
-                return true;
-            }
-            if ($folder->type == Folder::TYPE_DELETED || $folder->type == Folder::TYPE_DRAFTS) {
-                return (bool) ($folder->total_count || ($unread_counts[$folder->id] ?? 0));
-            }
-
-            return true;
-        });
-    }
-
-    /**
-     * The number next to a folder: active conversations (all in Spam).
-     */
-    public static function count(Folder $folder, $folders)
-    {
-        return $folder->type == Folder::TYPE_SPAM ? (int) $folder->total_count : (int) $folder->getCount($folders);
-    }
-
     /**
      * Unread conversations for the user's folders and mailbox headings: each conversation once,
      * however many of its messages are new (a chat's often several in a row).

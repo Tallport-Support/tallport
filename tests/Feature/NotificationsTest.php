@@ -176,8 +176,7 @@ class NotificationsTest extends FeatureTestCase
         $this->notification($conversation, now());
         $this->notification($conversation, now()->subMinute());
 
-        $this->actingAs($this->agent)->get(route('conversations.search'))->assertOk()
-            ->assertSee('data-app-notifications data-unread="2"', false)
-            ->assertSee('web-notifications-trigger has-unread', false);
+        // The bell (js/app/notifications.js), accented while some are unread.
+        $this->assertSame(2, $this->accountData($this->actingAs($this->agent)->get(route('conversations.search'))->assertOk())['notifications']);
     }
 }

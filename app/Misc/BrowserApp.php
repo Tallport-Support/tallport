@@ -9,6 +9,7 @@ use App\Jmap\Api;
 use App\Jmap\Session;
 use App\Jmap\Types\MailboxEmail;
 use App\Mailbox;
+use App\TeamMessage;
 use App\User;
 
 /**
@@ -114,6 +115,8 @@ class BrowserApp
             // what an admin should know above its list.
             'folder_words' => array_values(Addresses::FOLDER_WORDS),
             'alerts'       => self::alerts(),
+            // The sidebar's footer (js/app/sidebar.js), on every page: notifications and the account menu.
+            'account'      => self::account($user),
             'is_admin'  => $user->isAdmin(),
             // Settings › Users (UsersController::users()); the own email, for password managers.
             'may_manage_users' => $user->can('create', User::class),
@@ -223,6 +226,11 @@ class BrowserApp
         'mark_read' => 'Mark as Read', 'mark_unread' => 'Mark as Unread', 'clear_selection' => 'Clear Selection',
         'delete_confirm' => 'Delete the conversations?', 'select_conversation' => 'Select Conversation',
         'mailbox' => ':name mailbox', 'phone' => 'Phone', 'attachments' => 'Attachments',
+        // The sidebar (js/app/sidebar.js): its headings, and its rows' names for screen readers.
+        'mailboxes' => 'Mailboxes', 'mailbox_heading' => 'Mailbox', 'navigation' => 'Navigation', 'account' => 'Account',
+        'row_unread' => ':mailbox, :count unread', 'row_read' => ':mailbox, conversations for you, all read',
+        'row_muted' => ':label, notifications muted', 'for_you_read' => 'Conversations for you, all read',
+        'team_chat_unread' => 'Team Chat, :count unread', 'keyboard_shortcuts' => 'Keyboard Shortcuts', 'log_out' => 'Log Out',
         'expired' => 'Expired', 'expired_title' => 'Expired by retention: deleted for good unless restored or the customer writes again.',
         'spam' => 'Spam', 'drafts' => 'Drafts', 'replying' => ':user is replying', 'viewing' => ':user is viewing',
         'actions' => 'Conversation Actions', 'actions_for' => 'Actions for :count conversation|Actions for :count conversations',
@@ -1296,6 +1304,130 @@ class BrowserApp
             'list'           => self::listData($user, $folder),
             'pane'           => $conversation ? self::paneData($user, $conversation) : null,
         ];
+    }
+
+    /**
+     * The app's sidebar as the server decides it (App\Misc\Sidebar, with modules' filters), for the
+     * browser to draw (js/app/sidebar.js): All Mailboxes' folders and each mailbox's, in order (Spam
+     * and Deleted under More; Drafts and Deleted only with something in them), what modules add
+     * (their hooks' HTML), the unread counts until the inbox's syncs give them, Team Chat's unread
+     * messages, and the row of the page shown (current: its address) in the mailbox open
+     * (open: the one the user works in, Sidebar::current()); counts: the page's own, when it has them.
+     */
+    public static function sidebarData(User $user, $mailbox_id = null, $folder_id = null, $counts = null)
+    {
+        $mailboxes = Sidebar::mailboxes($user);
+        $single = count($mailboxes) == 1;
+        $data = [
+            'all'          => AllMailboxes::isAvailable($user) ? self::sidebarFolders(AllMailboxes::mailbox(), AllMailboxes::folders($user)) : null,
+            'mailboxes'    => [],
+            'open'         => $mailbox_id ? (string) $mailbox_id : null,
+            'current'      => null,
+            'teamUnread'   => $mailboxes ? TeamMessage::unreadTotal($user) : null,
+            'counts'       => $counts ?? Sidebar::unreadCounts($user),
+            'afterButtons' => self::printed(fn () => \Eventy::action('mailbox.after_sidebar_buttons')),
+            'append'       => self::printed(fn () => \Eventy::action('menu.append')),
+        ];
+        foreach ($mailboxes as [$mailbox, $folders]) {
+            $data['mailboxes'][] = [
+                'id'             => (string) $mailbox->id,
+                'name'           => (string) $mailbox->name,
+                'accent'         => $mailbox->accent ?: 'blue',
+                'isArchived'     => $mailbox->isArchived(),
+                'isMuted'        => (bool) $user->mailboxSettings($mailbox->id)->mute,
+                'settingsUrl'    => $user->can('updateSettings', $mailbox) || $user->can('updateEmailSignature', $mailbox) || $user->can('update', $mailbox)
+                    ? route('mailboxes.update', ['id' => $mailbox->getSlug()]) : null,
+                'beforeName'     => self::printed(fn () => $single ? \Eventy::action('menu.mailbox_single.before_name', $mailbox) : \Eventy::action('menu.mailbox.before_name', $mailbox)),
+                'afterName'      => self::printed(fn () => $single ? \Eventy::action('menu.mailbox_single.after_name', $mailbox) : \Eventy::action('menu.mailbox.after_name', $mailbox)),
+                'buttons'        => self::printed(fn () => \Eventy::action('mailbox.sidebar.buttons', $mailbox)),
+                'folders'        => self::sidebarFolders($mailbox, $folders),
+            ];
+        }
+        $all = $mailbox_id && AllMailboxes::isAllMailboxes($mailbox_id);
+        foreach ($all ? [['folders' => $data['all'] ?: []]] : $data['mailboxes'] as $group) {
+            foreach ($group['folders'] as $folder) {
+                if ($folder_id && $folder['id'] === (string) $folder_id) {
+                    $data['current'] = $folder['url'];
+                }
+            }
+        }
+        if (!$data['current'] && request()->route() && request()->route()->getName() == 'mailboxes.team_chat') {
+            $data['current'] = route('team_chat');
+        }
+
+        return $data;
+    }
+
+    /**
+     * A mailbox's folders in the sidebar (or All Mailboxes'): their names, addresses (with modules'
+     * folder.url) and icons; under More (Spam, Deleted); shown only with something in them (Drafts,
+     * Deleted: total, until the inbox's syncs give theirs).
+     */
+    protected static function sidebarFolders(Mailbox $mailbox, $folders)
+    {
+        return collect($folders)->map(fn ($folder) => [
+            'id'        => (string) $folder->id,
+            'name'      => (string) $folder->getTypeName(),
+            'url'       => $folder->url($mailbox->id),
+            'icon'      => Sidebar::FOLDER_ICONS[$folder->type] ?? 'folder',
+            'more'      => in_array($folder->type, [Folder::TYPE_SPAM, Folder::TYPE_DELETED]),
+            'hideEmpty' => in_array($folder->type, [Folder::TYPE_DRAFTS, Folder::TYPE_DELETED]),
+            'total'     => (int) $folder->total_count,
+        ])->values()->all();
+    }
+
+    /**
+     * The sidebar's footer: how many notifications are unread (the bell), and the account menu: the
+     * user, where they may go (the rest of the app, their account), what modules add.
+     */
+    protected static function account(User $user)
+    {
+        $mailboxes = collect(Sidebar::mailboxes($user))->pluck(0);
+        $link = fn ($label, $url) => ['label' => $label, 'url' => $url];
+        $app = [$link(__('Knowledge Base'), route('kb'))];
+        if (\App\Http\Controllers\ReportsController::canAccess($user)) {
+            $app[] = $link(__('Reports'), route('reports.conversations'));
+        }
+        // Builders people work in, not settings: workflows and saved replies (where the user may edit them).
+        $workflow_mailbox = $user->isAdmin() ? null : $mailboxes->first(fn ($mailbox) => \App\Workflow::canEdit($user, $mailbox));
+        if ($user->isAdmin() || $workflow_mailbox) {
+            $app[] = $link(__('Workflows'), $user->isAdmin() ? route('workflows') : route('mailboxes.workflows', ['mailbox_id' => $workflow_mailbox->getSlug()]));
+        }
+        $reply_mailbox = $mailboxes->first(fn ($mailbox) => \App\SavedReply::canManage($user, $mailbox));
+        if ($reply_mailbox) {
+            $app[] = $link(__('Saved Replies'), route('mailboxes.saved_replies', ['id' => $reply_mailbox->getSlug()]));
+        }
+        // Settings: the sidebar then lists them (partials/app_sidebar_settings).
+        $app[] = $link(__('Settings'), $user->isAdmin() ? route('settings') : ($user->hasPermission(User::PERM_EDIT_USERS) ? route('users') : route('own.profile'))) + ['class' => 'app-sidebar__settings'];
+        $own = [$link(__('Profile'), route('own.profile')), $link(__('Security'), route('own.security')), $link(__('Preferences'), route('own.preferences'))];
+        if ($user->can('updateNotifications', $user)) {
+            $own[] = $link(__('Notifications'), route('own.notifications'));
+        }
+        $own[] = $link(__('API Keys'), route('own.api_keys'));
+
+        return [
+            'name'          => (string) $user->getFullName(),
+            'photo'         => $user->photo_url ? $user->getPhotoUrl() : null,
+            'initials'      => mb_strtoupper(mb_substr((string) $user->first_name, 0, 1).mb_substr((string) $user->last_name, 0, 1)),
+            'nameAppend'    => self::printed(fn () => \Eventy::action('menu.user.name_append', $user)),
+            'app'           => $app,
+            'own'           => $own,
+            'afterProfile'  => self::printed(fn () => \Eventy::action('menu_right.user.after_profile')),
+            'shortcuts'     => (bool) $user->hasKeyboardShortcuts(),
+            'notifications' => (int) $user->unreadNotificationsCount(),
+            'logout'        => route('logout'),
+        ];
+    }
+
+    /**
+     * What a hook's listeners print (modules' HTML in the sidebar), for the browser to show as it is.
+     */
+    protected static function printed(\Closure $hook)
+    {
+        ob_start();
+        $hook();
+
+        return trim((string) ob_get_clean());
     }
 
     /**

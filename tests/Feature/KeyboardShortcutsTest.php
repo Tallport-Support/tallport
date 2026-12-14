@@ -16,8 +16,9 @@ class KeyboardShortcutsTest extends FeatureTestCase
 
         $this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
             ->assertSee('data-keyboard-shortcuts="1"', false)
-            ->assertSee('data-fruit-dialog="keyboard-shortcuts"', false)
-            ->assertSee('[data-fruit-dialog=keyboard-shortcuts]', false);
+            ->assertSee('data-fruit-dialog="keyboard-shortcuts"', false);
+        // The account menu's item opens it (js/app/sidebar.js).
+        $this->assertTrue($this->accountData($this->get(route('mailboxes.view', ['id' => $mailbox->id])))['shortcuts']);
 
         $this->assertTrue($this->preferencesPage($this->get(route('own.preferences')))['preferences']['list'][0]['keyboardShortcuts']);
         $this->assertNull($this->changePreferences($user, ['keyboardShortcuts' => false]));

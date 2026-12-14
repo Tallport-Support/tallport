@@ -229,22 +229,6 @@ export function refreshSoon() {
     }, 300);
 }
 
-/** The list's heading (the folder, its mailbox and how many), at once; the server's follows. */
-function heading(folder) {
-    const title = document.querySelector('.app-list-title');
-    const link = document.querySelector('.app-sidebar a[data-folder_id="' + folder.id + '"]');
-    if (!title || !link) {
-        return;
-    }
-    const group = link.closest('.app-sidebar__folders');
-    const mailbox = folder.mailboxId ? store.mailboxes.value[folder.mailboxId] : null;
-    const allName = group && group.previousElementSibling ? group.previousElementSibling.textContent.trim() : '';
-    title.querySelector('h1').textContent = folder.name;
-    if (folder.totalConversations !== null) {
-        title.querySelector('p').textContent = (mailbox ? mailbox.name : allName) + ' · ' + choice('count', folder.totalConversations);
-    }
-}
-
 /**
  * Another folder (or the same): its list at once when known. Returns the conversation it opens at
  * ({ id, url }; id 0: none, an empty folder), or null when not known yet (the server picks it).
@@ -275,7 +259,6 @@ export function openFolder(folderId, { wanted = null, remembered = null, onlyKno
         });
         return null;
     }
-    heading(folder);
     const scroll = document.querySelector('[data-app-list] .split-view__list');
     if (scroll) {
         scroll.scrollTop = 0;

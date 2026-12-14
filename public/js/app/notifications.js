@@ -8,11 +8,11 @@ import { api, ref, result } from './api.js';
 import { ago, dayKey, dayName, full } from './time.js';
 
 /*
- * The sidebar's notifications (partials/app_sidebar_account): the bell, accented while some are
+ * The sidebar's notifications (sidebar.js): the bell, accented while some are
  * unread, and its panel with the newest by day (Notification/query and /get, a page at a time). One
  * opened is read: Conversation/open reads it (its mark_as_read), the team chat a mention. Mark All
  * as Read reads them all (Notification/readAll). Kept while pages change: the page's count is taken
- * once, then the inbox's syncs keep it (tallport:notifications-unread, tallport.js); the panel is
+ * once (BrowserApp::config()), then the inbox's syncs keep it (tallport:notifications-unread, inbox.js); the panel is
  * fetched on each opening, and again when one comes (tallport:notification, realtime.js).
  */
 
@@ -177,11 +177,10 @@ function Panel() {
         ${body}`;
 }
 
-/** The bell and its panel ([data-app-notifications]). */
+/** The bell and its panel. */
 export function Notifications() {
     if (unread.value === null) {
-        const host = document.querySelector('[data-app-notifications]');
-        unread.value = host ? Number(host.getAttribute('data-unread')) || 0 : 0;
+        unread.value = appConfig().account.notifications;
     }
     // A page's panel starts closed.
     useEffect(() => {

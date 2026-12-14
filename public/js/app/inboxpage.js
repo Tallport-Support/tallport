@@ -16,6 +16,7 @@ import * as composer from './composer.js';
 import * as details from './details.js';
 import { route, seed } from './router.js';
 import { conversationTitle, conversationUrl, remembered, unavailable } from './navigate.js';
+import { sidebarFolders, unreadIn } from './sidebar.js';
 
 /*
  * The inbox: a folder's list of conversations (list.js) with its toolbar (listbar.js) and search,
@@ -45,15 +46,15 @@ let openTimer = null;
 /** Whether the inbox is the page shown. */
 let showing = false;
 
-/** The folder an address names (its path), as the app knows it: from the store, else the sidebar's links. */
+/** The folder an address names (its path), as the app knows it: from the store, else the sidebar's. */
 function folderAt(address) {
     const wanted = path(address);
     const known = Object.values(store.folders.value).find(folder => path(folder.url) === wanted);
     if (known) {
         return known.id;
     }
-    const link = [...document.querySelectorAll('#app-sidebar a.app-folder-link[data-folder_id]')].find(item => path(item.href) === wanted);
-    return link ? link.getAttribute('data-folder_id') : null;
+    const shown = sidebarFolders().find(folder => path(folder.url) === wanted);
+    return shown ? shown.id : null;
 }
 
 /** A mailbox's address without a folder (/mailbox/support, older /mailbox/1): its Unassigned. */
@@ -68,9 +69,8 @@ function unassignedOf(mailbox) {
     if (folder) {
         return folder.id;
     }
-    const link = [...document.querySelectorAll('.app-sidebar__folders[data-mailbox_id="' + mailbox + '"] a.app-folder-link[data-folder_id]')]
-        .find(item => path(item.href).endsWith('/' + word));
-    return link ? link.getAttribute('data-folder_id') : null;
+    const shown = sidebarFolders().find(item => item.mailboxId === mailbox && path(item.url).endsWith('/' + word));
+    return shown ? shown.id : null;
 }
 
 /** Folders, mailboxes and people, when the app doesn't know them yet (a page loaded without the inbox). */
@@ -210,8 +210,7 @@ function titleOf(folderId, id) {
     }
     const folder = store.folders.value[folderId];
     const mailbox = folder && folder.mailboxId ? store.mailboxes.value[folder.mailboxId] : null;
-    const link = document.querySelector('.app-folder-link[data-folder_id="' + folderId + '"]');
-    const count = Number(link ? link.getAttribute('data-unread-count') || 0 : 0);
+    const count = unreadIn(folderId);
     return (count ? '(' + count + ') ' : '') + (folder ? folder.name : '') + ' - ' + (mailbox ? mailbox.name : label('all_mailboxes')) + ' - ' + appConfig().app_name;
 }
 

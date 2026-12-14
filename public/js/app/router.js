@@ -237,6 +237,9 @@ function Level({ level, titleId }) {
 /** Whether something in the page with a save bar changed since it showed or was saved. */
 const unsaved = signal(false);
 
+/** The sidebar's row of the page drawn ({ path, kind }; path null: none), sidebar.js; null until one is. */
+export const sidebarRow = signal(null);
+
 /** The page's changes are saved: its save bar stops saying there are unsaved ones. */
 export function saved() {
     unsaved.value = false;
@@ -480,14 +483,7 @@ function showRegions(page) {
     if (footer) {
         footer.hidden = !!page.noFooter || !!listPane;
     }
-    const current = page.current ? new URL(page.current[0], window.location.href).pathname : null;
-    document.querySelectorAll('#app-sidebar a.f-sidebar__item').forEach(link => {
-        if (current && new URL(link.href, window.location.href).pathname === current) {
-            link.setAttribute('aria-current', page.current[1]);
-        } else {
-            link.removeAttribute('aria-current');
-        }
-    });
+    sidebarRow.value = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
 }
 
 /** The page in its place (levels, a page column or plain content); the title and the sidebar's current row follow. */

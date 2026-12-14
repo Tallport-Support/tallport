@@ -30,23 +30,12 @@ function maybeShowConnectionRestored()
 	var attr = function (name) {
 		return document.body.getAttribute('data-'+name);
 	};
+	// The sidebar's Team Chat badge (js/app/sidebar.js).
 	var setTeamChatUnread = function (unread) {
-		var link = document.querySelector('.app-team-chat-link');
-		var badge = link && link.querySelector('.app-team-chat-badge');
-		if (!badge || typeof unread == 'undefined') {
-			return;
-		}
-		badge.textContent = unread;
-		badge.hidden = !unread;
-		if (unread) {
-			link.setAttribute('aria-label', link.getAttribute('data-label-unread').replace(':count', unread));
-		} else {
-			link.removeAttribute('aria-label');
+		if (typeof unread == 'number') {
+			window.dispatchEvent(new CustomEvent('team-chat-unread', {detail: {unread: unread}}));
 		}
 	};
-	window.addEventListener('team-chat-unread', function (event) {
-		setTeamChatUnread(event.detail.unread);
-	});
 
 	// The tab's title blinks until the window gets focus (a new message in the open conversation).
 	var title_timer = null;
@@ -91,21 +80,9 @@ function maybeShowConnectionRestored()
 		if (document.querySelector('.table-conversations') && !document.querySelector('.table-conversations .conv-checkbox:checked')) {
 			Livewire.dispatch('conversations-changed');
 		}
-		// The sidebar's counts: the local inbox syncs (inbox.js).
+		// The sidebar's counts: the local inbox syncs (inbox.js); Team Chat's (js/app/sidebar.js).
 		window.dispatchEvent(new Event('tallport:inbox-changed'));
-		if (!document.querySelector('.app-team-chat-link')) {
-			return;
-		}
-		fetch(window.location.href, {credentials: 'same-origin', headers: {'X-Requested-With': 'fetch'}}).then(function (response) {
-			return response.ok ? response.text() : '';
-		}).then(function (html) {
-			var page = new DOMParser().parseFromString(html, 'text/html');
-			var fresh = page.querySelector('.app-team-chat-link');
-			var link = document.querySelector('.app-team-chat-link');
-			if (fresh && link) {
-				link.replaceWith(fresh);
-			}
-		}).catch(function () {});
+		window.dispatchEvent(new Event('tallport:catch-up'));
 	};
 
 	var connect = function () {
@@ -370,6 +347,8 @@ function maybeShowConnectionRestored()
 			});
 		};
 		subscribeMailboxes();
+		// Drawn by the app (js/app/sidebar.js), on the first page and the ones Livewire shows.
+		document.addEventListener('tallport:sidebar-drawn', subscribeMailboxes);
 		document.addEventListener('livewire:navigated', subscribeMailboxes);
 	};
 
