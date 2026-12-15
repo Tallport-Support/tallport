@@ -22,7 +22,7 @@ const email = signal(null);
 let choices = null;
 let emailFrom = null;
 
-/** Each tab's properties (App\Jmap\Types\MailboxEmail::TAB_PROPERTIES), besides those every tab shows. */
+/** Each tab's properties (App\Jmap\Types\MailboxEmail), besides those every tab shows. */
 const TAB_PROPERTIES = {
     address: ['email', 'aliases', 'aliasesReply', 'fromName', 'fromNameCustom', 'autoBcc', 'emailHeader', 'signature', 'signatureMarkdown', 'automaticMessages'],
     sending: ['email', 'sendingMethod', 'smtpServer', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'serviceSettings', 'webhookUrls', 'sendingOauth', 'sendTestTo'],

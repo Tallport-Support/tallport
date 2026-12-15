@@ -67,6 +67,6 @@ class TelegramController extends Controller
      */
     public function settings($id)
     {
-        return view('mailboxes/telegram', ['mailbox' => Mailbox::findOrFail($id)]);
+        return view('app', ['mailbox' => Mailbox::findOrFail($id)]);
     }
 }

@@ -79,7 +79,6 @@ class AutomaticMessagesTest extends FeatureTestCase
         $this->assertSame(['channels', 'messages', 'messages', null], [$pages['Nostr']['group'], $pages['Greeting']['group'], $pages['Auto Reply']['group'], $pages['AI']['group']]);
         $this->assertSame(['Tallport’s', 'Off'], [$pages['Greeting']['value'], $pages['Auto Reply']['value']]);
 
-        $this->actingAs($this->admin)->get($this->url('auto_reply'))->assertSee('data-app-routes="mailbox:', false)->assertSee('<title>Auto Reply - ', false);
         [$messages, $choices] = $this->page('auto_reply');
         $this->assertSame(['id', 'autoReply', 'canTranslate'], array_keys($messages));
         $this->assertSame([false, true, false], [$messages['autoReply']['isEnabled'], $messages['autoReply']['hasSubject'], $messages['canTranslate']]);
@@ -90,7 +89,6 @@ class AutomaticMessagesTest extends FeatureTestCase
         $this->assertContains(['code' => 'ja', 'name' => 'Japanese', 'option' => 'Japanese (日本語)'], $choices['languages']);
         $this->assertNotContains('user.', array_merge(...array_map(fn ($group) => array_map(fn ($var) => substr($var['name'], 0, 5), $group['vars']), $choices['editorVars'])));
 
-        $this->actingAs($this->admin)->get($this->url('greeting'))->assertSee('data-app-routes="mailbox:', false)->assertSee('<title>Greeting - ', false);
         [$messages] = $this->page('greeting');
         $this->assertSame(['mode' => 'tallport', 'texts' => ['default' => ''], 'channels' => [['key' => 'webchat', 'label' => 'Website Chat', 'mode' => 'mailbox', 'texts' => ['default' => '']]]],
             $messages['greeting']);

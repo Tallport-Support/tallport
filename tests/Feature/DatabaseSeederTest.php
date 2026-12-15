@@ -316,8 +316,8 @@ class DatabaseSeederTest extends FeatureTestCase
         $this->artisan('db:seed', ['--force' => true])->assertExitCode(0);
         $global = Workflow::whereNull('mailbox_id')->sole();
         $this->assertTrue($global->isGlobal());
-        $this->actingAs(User::where('role', User::ROLE_ADMIN)->first())
-            ->get(route('workflows'))->assertSee($global->name);
+        $page = $this->asks($this->actingAs(User::where('role', User::ROLE_ADMIN)->first())->get(route('workflows')), [['Workflow/get', ['mailboxId' => null], 'workflows']]);
+        $this->assertSame([$global->name], array_column($page['workflows']['list'], 'name'));
 
         foreach (Mailbox::all() as $mailbox) {
             $this->assertTrue(Workflow::activeFor($mailbox->id, Workflow::TYPE_MANUAL)->contains('id', $global->id));

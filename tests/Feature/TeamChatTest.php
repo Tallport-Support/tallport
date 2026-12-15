@@ -38,12 +38,8 @@ class TeamChatTest extends FeatureTestCase
     public function testTheRoomIsForThoseWhoSeeTheMailbox()
     {
         $id = (string) $this->mailbox->id;
-        // Drawn by the router in place of the app's other pages too, its toolbar and inspector there from the start; the
-        // sidebar as on any page (no search of its own), the footer hidden.
-        $this->actingAs($this->ann)->get(route('mailboxes.team_chat', ['id' => $id]))->assertOk()
-            ->assertSee('<title>Support Team', false)->assertSee('data-app-routes="app"', false)->assertSee('"mailboxId":"'.$id.'"', false)
-            ->assertSee('app-workspace__toolbar', false)->assertSee('app-workspace__inspector-toolbar', false)->assertSee('class="footer"  hidden', false)
-            ->assertDontSee('id="search-dt"', false);
+        // Drawn in the browser (js/app/teamchat.js).
+        $this->asks($this->actingAs($this->ann)->get(route('mailboxes.team_chat', ['id' => $id])), []);
         $config = \App\Misc\BrowserApp::config($this->ann);
         $this->assertSame([\App\Jmap\Types\TeamMessages::WINDOW, 100, Blobs::maxSize()], array_values($config['team_chat']));
         $this->assertSame([route('team_chat'), route('mailboxes.team_chat', ['id' => ':id'])], [$config['urls']['chat'], $config['urls']['team_chat']]);
@@ -77,10 +73,11 @@ class TeamChatTest extends FeatureTestCase
         $rooms = $this->result('TeamRoom/get', ['ids' => null, 'properties' => ['name', 'unread']], $this->ann)['list'];
         $this->assertEqualsCanonicalizing([['Support', 0], ['Billing', 1]], array_map(fn ($room) => [$room['name'], $room['unread']], $rooms));
         $this->assertSame(['id', 'name', 'unread'], array_keys($rooms[0]));
+
+        // A room opened (js/app/teamchat.js): the API makes it the one Team Chat opens.
+        $this->result('TeamRoom/set', ['update' => [(string) $billing->id => ['isCurrent' => true]]], $this->ann);
         $this->assertSame($billing->id, $this->ann->fresh()->team_chat_mailbox_id);
         $this->get(route('team_chat'))->assertRedirect(route('mailboxes.team_chat', ['id' => $billing->id]));
-
-        // A room opened in place (js/app/teamchat.js): the API makes it the one Team Chat opens.
         $current = fn () => array_column($this->result('TeamRoom/get', ['ids' => null, 'properties' => ['isCurrent']], $this->ann)['list'], 'isCurrent', 'id');
         $this->assertEquals([(string) $this->mailbox->id => false, (string) $billing->id => true], $current());
         $support = (string) $this->mailbox->id;

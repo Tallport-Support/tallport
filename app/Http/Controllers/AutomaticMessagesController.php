@@ -21,7 +21,7 @@ class AutomaticMessagesController extends Controller
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('updateAutoReply', $mailbox);
 
-        return view('mailboxes/greeting', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     public function autoReply($id)
@@ -29,6 +29,6 @@ class AutomaticMessagesController extends Controller
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('updateAutoReply', $mailbox);
 
-        return view('mailboxes/auto_reply', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 }

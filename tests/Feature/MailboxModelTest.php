@@ -71,8 +71,7 @@ class MailboxModelTest extends FeatureTestCase
         $this->assertSame([$user->id, $user->id], $folders->whereIn('type', Folder::$personal_types)->pluck('user_id')->values()->all(), 'Only the user\'s own Mine and Starred.');
 
         // The dashboard (drawn in the browser from Dashboard/get).
-        $this->actingAs($user)->get('/')->assertStatus(200)->assertSee('app-dashboard-data', false);
-        $dashboard = collect(\App\Misc\BrowserApp::dashboardData($user)['methodResponses'])->firstWhere(2, 'd')[1];
+        $dashboard = $this->asks($this->actingAs($user)->get('/'), [['Dashboard/get', [], 'd']])['d'];
         $this->assertSame(['Support'], array_column($dashboard['mailboxes'], 'name'));
         $folders = $dashboard['mailboxes'][0]['folders'];
         $this->assertSame(['Unassigned', 'Mine', 'Starred', 'Drafts', 'Assigned'], array_column($folders, 'name'));

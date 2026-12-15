@@ -183,10 +183,7 @@ class BrowserAppTest extends FeatureTestCase
         });
         \Eventy::addFilter('dashboard.after', fn () => '<p>after</p>');
 
-        $page = $this->actingAs($admin)->get(route('dashboard', ['dashboard' => 1]))->assertOk()->getContent();
-        $this->assertTrue((bool) preg_match('#<script type="application/json" class="app-dashboard-data">(.*?)</script>#s', $page, $match));
-        $dashboard = collect(json_decode($match[1], true)['methodResponses'])->firstWhere(2, 'd')[1];
-        $this->assertEquals($dashboard, $this->result('Dashboard/get', [], $admin));
+        $dashboard = $this->asks($this->actingAs($admin)->get(route('dashboard', ['dashboard' => 1])), [['Dashboard/get', [], 'd']])['d'];
         $this->assertSame(['Alpha', 'Bravo'], array_column($dashboard['mailboxes'], 'name'), 'By name.');
         $this->assertSame('<p>after</p>', $dashboard['after']);
         [$alpha, $bravo] = $dashboard['mailboxes'];

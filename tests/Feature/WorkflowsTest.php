@@ -171,21 +171,19 @@ class WorkflowsTest extends FeatureTestCase
 
         // Drawn in the browser (js/app/workflows.js): the list, a new one.
         $page = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
-        $this->assertSame(['list', [], 'New Workflow'], [$page['workflowPage'], $page['workflows']['list'], $this->words('workflows')['new_workflow']]);
+        $this->assertSame([[], 'New Workflow'], [$page['workflows']['list'], $this->words('workflows')['new_workflow']]);
         $page = $this->mailboxesPage($this->get(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id])));
         // What the editor offers (Workflow/editor): the mailbox's people to assign.
-        $this->assertSame('new', $page['workflowPage']);
         $this->assertArrayHasKey('subject', $page['editor']['conditions']['conversation']['items']);
         $this->assertContains([(string) $this->agent->id, 'Robin Reply'], $page['editor']['actions']['dummy']['items']['assign']['values']);
         $this->assertNotEmpty($page['editor']['editorVars']);
-        $response = $this->get(route('workflows'))->assertSee('data-app-routes="app"', false)->assertSee('<title>Workflows - All Mailboxes', false);
-        $page = $this->mailboxesPage($response, 'app-workflows-data');
-        $this->assertSame(['list', null, 'All Mailboxes'], [$page['workflowPage'], $page['mailboxId'], $this->words('workflows')['all_mailboxes']]);
+        $page = $this->asks($this->get(route('workflows')), [['Workflow/get', ['mailboxId' => null], 'workflows'], ['Mailbox/get', ['ids' => null, 'properties' => ['name', 'slug']], 'mailboxes']]);
+        $this->assertSame([[], 'All Mailboxes'], [$page['workflows']['list'], $this->words('workflows')['all_mailboxes']]);
         // A tab for each mailbox (its Workflows), drawn by the router at the server's addresses.
         $this->assertContains(['id' => (string) $this->mailbox->id, 'name' => $this->mailbox->name, 'slug' => $this->mailbox->getSlug()], $page['mailboxes']['list']);
         $urls = \App\Misc\BrowserApp::config($admin)['urls'];
         $this->assertSame([route('workflows.create'), route('workflows.update', ['id' => 7])], [$urls['workflow_new'], str_replace(':workflow', '7', $urls['workflow'])]);
-        $this->assertSame('new', $this->mailboxesPage($this->get(route('workflows.create')), 'app-workflows-data')['workflowPage']);
+        $this->assertArrayHasKey('conditions', $this->asks($this->get(route('workflows.create')), [['Workflow/editor', ['mailboxId' => null], 'editor']])['editor']);
 
         // Incomplete: not saved.
         $vip = ['name' => 'VIP', 'type' => 'automatic', 'isActive' => true, 'maxExecutions' => 1, 'conditions' => [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]];
@@ -203,13 +201,14 @@ class WorkflowsTest extends FeatureTestCase
         $urls = \App\Misc\BrowserApp::config($admin)['urls'];
         $this->assertSame($workflow->url(), str_replace([':id', ':workflow'], [$this->mailbox->id, $workflow->id], $urls['mailbox_workflow']));
         $this->assertSame(route('mailboxes.workflows.create', ['mailbox_id' => $this->mailbox->id]), str_replace(':id', $this->mailbox->id, $urls['mailbox_workflow_new']));
-        $this->assertSame(['edit', 'VIP', [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]], [$page['workflowPage'], $page['workflow']['list'][0]['name'], $page['workflow']['list'][0]['conditions']]);
+        $this->assertSame(['VIP', [[['type' => 'subject', 'operator' => 'contains', 'value' => 'vip']]]], [$page['workflow']['list'][0]['name'], $page['workflow']['list'][0]['conditions']]);
         $this->assertSame($this->agent->id, $this->conversation('VIP order')->user_id);
 
         $this->assertNull($this->saveWorkflow($admin, null, ['name' => 'Everywhere', 'type' => 'manual', 'actions' => [[['type' => 'status', 'value' => (string) Conversation::STATUS_CLOSED]]]]));
         $everywhere = Workflow::where('name', 'Everywhere')->first();
         $this->assertNull($everywhere->mailbox_id);
-        $this->assertSame('Everywhere', $this->mailboxesPage($this->get($everywhere->url()), 'app-workflows-data')['workflow']['list'][0]['name']);
+        $this->assertSame('Everywhere', $this->asks($this->get($everywhere->url()), [['Workflow/get', ['mailboxId' => null, 'ids' => [(string) $everywhere->id]], 'workflow']])['workflow']['list'][0]['name']);
+        $this->get(route('workflows.update', ['id' => $workflow->id]))->assertNotFound();
         // The mailbox's list says how many of all mailboxes' run first.
         $page = $this->mailboxesPage($this->get(route('mailboxes.workflows', ['mailbox_id' => $this->mailbox->id])));
         $this->assertSame(1, $page['workflows']['globalCount']);

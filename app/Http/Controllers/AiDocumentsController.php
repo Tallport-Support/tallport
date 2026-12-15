@@ -19,7 +19,7 @@ class AiDocumentsController extends Controller
 
     public function index($id)
     {
-        return view('mailboxes/documentation', ['mailbox' => Mailbox::findOrFail($id)]);
+        return view('app', ['mailbox' => Mailbox::findOrFail($id)]);
     }
 
     /**

@@ -22,20 +22,19 @@ class CustomersController extends Controller
      */
     public function update(Request $request, $id)
     {
-        return $this->profile($id, 'edit');
+        return $this->profile($id);
     }
 
     /**
-     * A customer's page, drawn by the browser (js/app/customer.js) from the API's answers given
-     * with it (App\Misc\BrowserApp::customerData()): conversations, edit, merge or nostr.
+     * A customer's page, drawn by the browser (js/app/customer.js), for those who may see them.
      */
-    public function profile($id, $tab)
+    public function profile($id)
     {
         $customer = Customer::findOrFail($id);
 
         $this->checkLimitVisibility($customer);
 
-        return view('customers/profile', ['customer' => $customer, 'tab' => $tab]);
+        return view('app');
     }
 
     public function checkLimitVisibility($customer, $return_result = false)
@@ -58,7 +57,7 @@ class CustomersController extends Controller
      */
     public function conversations($id)
     {
-        return $this->profile($id, 'conversations');
+        return $this->profile($id);
     }
 
     /**
@@ -67,6 +66,6 @@ class CustomersController extends Controller
      */
     public function merge(Request $request, $id)
     {
-        return $this->profile($id, 'merge');
+        return $this->profile($id);
     }
 }

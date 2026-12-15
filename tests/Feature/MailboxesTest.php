@@ -230,12 +230,9 @@ class MailboxesTest extends FeatureTestCase
         $this->assertContains(['id' => (string) $mailbox->id, 'name' => 'Support', 'slug' => 'support', 'email' => $mailbox->email, 'accent' => $mailbox->accent, 'isArchived' => false], $list);
         $this->assertSame(route('mailboxes.update', ['id' => 'support']), str_replace(':id', 'support', \App\Misc\BrowserApp::config($this->admin)['urls']['mailbox_settings']));
 
-        $response = $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()
-            // The page beside the list drawn in the browser (js/app/router.js), in place of the mailbox's other pages.
-            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', 'data-app-routes="mailbox:'.$mailbox->id.' mailbox:support"', '>General</h1>'], false)
-            ->assertDontSee('Connection Settings')->assertDontSee('This mailbox can&#039;t receive email yet.', false)
-            // The inbox sidebar, not Settings'.
-            ->assertSee('class="app-sidebar-data"', false)->assertDontSee('id="settings-search"', false);
+        $response = $this->actingAs($this->admin)->get('/mailbox/support/settings');
+        // The inbox sidebar with the mailbox open, not Settings'.
+        $this->assertSame((string) $mailbox->id, $this->sidebarData($response)['open']);
         $data = $this->mailboxesPage($response);
         $pages = collect($data['settings']['pages'])->keyBy('label');
         $this->assertSame(['General', 'Permissions', 'Email', 'Website Chat', 'Telegram', 'Matrix', 'Nostr', 'Greeting', 'Auto Reply', 'AI', 'Documentation', 'Workflows', 'Saved Replies'], $pages->keys()->all());
@@ -244,8 +241,7 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame(['Needs Attention', true], [$pages['Email']['value'], $pages['Email']['problem']]);
         $this->assertSame('Tallport’s', $pages['Greeting']['value']);
         $this->assertSame('On', $pages['Auto Reply']['value']);
-        $this->assertSame('mailboxes.general', $data['current']);
-        $this->assertSame(route('mailboxes.general', ['id' => 'support']), $pages['General']['url']);
+        $this->assertSame(['mailboxes.general', route('mailboxes.general', ['id' => 'support'])], [$pages['General']['id'], $pages['General']['url']]);
         // Those drawn in the browser, at their addresses in the list (js/app/mailboxsettings.js and the others).
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
         $routed = [
@@ -260,17 +256,12 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('replyingIfUnassigned', $data['settings']['defaultAssignee']);
         $this->assertTrue($data['settings']['myRights']['mayRename']);
 
-        // A further page, by its ID too (an older link): its row current, its title, its address.
-        $response = $this->actingAs($this->admin)->get(route('mailboxes.permissions', ['id' => $mailbox->id]))->assertOk()
-            ->assertSee('>Permissions</h1>', false)->assertSee('data-page-url="'.route('mailboxes.permissions', ['id' => 'support']).'"', false);
-        $this->assertSame('mailboxes.permissions', $this->mailboxesPage($response)['current']);
+        // A further page, by its ID too (an older link: the browser says its address).
+        $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.permissions', ['id' => $mailbox->id])));
 
-        // Email, a channel like the others: its tabs (address, sending, fetching), its row current on
-        // each; its auto reply is with the other channels'.
-        $response = $this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support']))->assertOk()
-            ->assertSeeInOrder(['data-app-routes="mailbox:'.$mailbox->id.' mailbox:support"', '>Email</h1>'], false);
-        $data = $this->mailboxesPage($response);
-        $this->assertSame(['mailboxes.email', 'address'], [$data['current'], $data['emailTab']]);
+        // Email, a channel like the others: its tabs (address, sending, fetching), its auto reply with
+        // the other channels'.
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.email', ['id' => 'support'])));
         $this->assertSame(['Address', 'Sending Emails', 'Fetching Emails'], array_column($data['email']['tabs'], 'label'));
         $this->assertSame(route('mailboxes.connection.incoming', ['id' => 'support']), $data['email']['tabs'][2]['url']);
         // Each tab drawn in the browser at its address (js/app/mailboxemail.js), with what the tabs offer.
@@ -278,22 +269,10 @@ class MailboxesTest extends FeatureTestCase
         $this->assertNotEmpty($data['emailChoices']['editorVars']);
         $this->assertSame([['label' => 'Auto Reply', 'value' => 'The Mailbox’s', 'url' => route('mailboxes.auto_reply', ['id' => 'support']).'#auto-reply-email']], $data['email']['automaticMessages']);
         $this->assertSame([$mailbox->email, 'mailbox', ''], [$data['email']['email'], $data['email']['fromName'], $data['email']['emailHeader']]);
-        foreach (['mailboxes.greeting', 'mailboxes.auto_reply'] as $page) {
-            $this->assertSame($page, $this->mailboxesPage($this->actingAs($this->admin)->get(route($page, ['id' => 'support'])))['current'], $page);
-        }
-        foreach (['mailboxes.connection' => 'sending', 'mailboxes.connection.incoming' => 'fetching'] as $route => $tab) {
-            $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route($route, ['id' => 'support']))->assertOk()->assertSee('>Email</h1>', false));
-            $this->assertSame(['mailboxes.email', $tab], [$data['current'], $data['emailTab']], $tab);
+        foreach (['mailboxes.greeting', 'mailboxes.auto_reply', 'mailboxes.connection', 'mailboxes.connection.incoming'] as $page) {
+            $this->mailboxesPage($this->actingAs($this->admin)->get(route($page, ['id' => 'support'])));
         }
         $this->actingAs($this->admin)->get('/mailbox/elsewhere/settings/auto-reply')->assertNotFound();
-
-        // In a narrow window the settings start with the list (the page under it, out of sight);
-        // a page shows with Back to it.
-        $this->withUnencryptedCookie('tallport_narrow', '1');
-        $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()->assertDontSee('split-view--open', false);
-        $this->actingAs($this->admin)->get('/mailbox/support/settings/general')->assertOk()->assertSee('split-view--open', false)
-            ->assertSee('href="'.route('mailboxes.update', ['id' => 'support']).'"', false);
-        $this->withUnencryptedCookie('tallport_narrow', '0');
 
         // Not connected: what it can't do yet (said with a way to set it up), and the tabs that need it.
         $email = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.connection', ['id' => 'support'])))['email'];
@@ -301,35 +280,40 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame([false, false, true], array_column($email['tabs'], 'needsAttention'));
 
         // Workflows and Saved Replies: pages of its settings too.
-        $response = $this->actingAs($this->admin)->get(route('mailboxes.workflows', ['mailbox_id' => 'support']))->assertOk()->assertSee('>Workflows</h1>', false);
-        $this->assertSame('mailboxes.workflows', $this->mailboxesPage($response)['current']);
-        $response = $this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => 'support']))->assertOk()->assertSee('>Saved Replies</h1>', false);
-        $this->assertSame('mailboxes.saved_replies', $this->mailboxesPage($response)['current']);
+        $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.workflows', ['mailbox_id' => 'support'])));
+        $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => 'support'])));
 
         // Only its permissions (and the channels anyone managing it sets up): its menu's Mailbox Settings
         // leads there, and the list holds no General or Auto Reply.
         $this->assertSame(route('mailboxes.update', ['id' => 'support']), $this->sidebarData($this->actingAs($manager)->get(route('mailboxes.view', ['id' => 'support']))->assertOk())['mailboxes'][0]['settingsUrl']);
-        $response = $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']))->assertOk()->assertSee('>Permissions</h1>', false);
+        $response = $this->actingAs($manager)->get(route('mailboxes.permissions', ['id' => 'support']));
         $this->assertSame(['Permissions', 'Matrix', 'Nostr'], array_column($this->mailboxesPage($response)['settings']['pages'], 'label'));
         $this->actingAs($manager)->get(route('mailboxes.update', ['id' => 'support']))->assertRedirect();
     }
 
     /**
-     * Modules' pages are in the list too (mailboxes.settings.menu), at its end; an open one marks its
-     * own row and gives the title, also when its route starts like one of ours (Nostr's announcements).
+     * Modules' pages are in the list too (mailboxes.settings.menu), at its end; an open one, the
+     * server's beside that list (mailboxes/sidebar_menu), marks its own row and gives the title.
      */
     public function testModulePagesInTheList()
     {
-        $this->createMailbox([], ['name' => 'Support']);
+        $mailbox = $this->createMailbox([], ['name' => 'Support']);
         \Eventy::addAction('mailboxes.settings.menu', function () {
             echo '<a href="https://tallport.test/mailbox/settings/1/nostr/announcements?a=1&amp;b=2" aria-current="page">Announcements &amp; News</a>';
         });
 
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.nostr', ['id' => 'support']))->assertSee('>Announcements &amp; News</h1>', false));
+        \Route::get('/module-page', fn () => \Blade::render("@extends('layouts.app') @section('sidebar') @include('mailboxes/sidebar_menu') @endsection @section('content') Theirs @endsection", ['mailbox' => $mailbox]))
+            ->middleware('web');
+
+        $page = $this->actingAs($this->admin)->get('/module-page')->assertOk()
+            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', 'href="'.route('mailboxes.update', ['id' => 'support']).'"', '>Announcements &amp; News</h1>', 'Theirs'], false);
+        $this->assertTrue((bool) preg_match('#<script type="application/json" class="app-mailbox-settings-data">(.*?)</script>#s', $page->getContent(), $match));
+        $data = json_decode($match[1], true);
         $url = 'https://tallport.test/mailbox/settings/1/nostr/announcements?a=1&b=2';
-        $this->assertSame([['label' => 'Announcements & News', 'url' => $url]], $data['settings']['modulePages']);
-        $this->assertSame($url, $data['currentModule']);
-        $this->assertNull($data['current']);
+        $this->assertSame([(string) $mailbox->id, null, $url], [$data['mailboxId'], $data['current'], $data['currentModule']]);
+        $settings = $data['methodResponses'][0][1]['list'][0];
+        $this->assertSame([['label' => 'Announcements & News', 'url' => $url]], $settings['modulePages']);
+        $this->assertContains('General', array_column($settings['pages'], 'label'));
     }
 
     /**

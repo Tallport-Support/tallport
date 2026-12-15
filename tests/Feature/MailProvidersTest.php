@@ -271,8 +271,8 @@ class MailProvidersTest extends FeatureTestCase
         $this->assertSame('ses-secret', MailProviders::mailboxSettings($this->mailbox)['ses_secret']);
         $this->assertTrue($this->mailbox->isOutActive());
 
-        $page = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/settings/email/sending')->assertOk()->assertDontSee('ses-secret');
-        $data = $this->mailboxesPage($page);
+        $data = $this->mailboxesPage($this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/settings/email/sending'));
+        $this->assertStringNotContainsString('ses-secret', json_encode($data));
         $this->assertSame(['AKIATEST', '**********', 'eu-west-1'], [
             $data['email']['serviceSettings']['ses_key'], $data['email']['serviceSettings']['ses_secret'], $data['email']['serviceSettings']['ses_region'],
         ]);

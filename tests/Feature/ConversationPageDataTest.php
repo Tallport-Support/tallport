@@ -287,7 +287,7 @@ class ConversationPageDataTest extends FeatureTestCase
 
         $page = $this->actingAs($this->agent)->get($conversation->url());
 
-        $page->assertOk()->assertViewIs('conversations.create');
+        $page->assertOk()->assertViewIs('app');
         $draft = $this->newData($this->agent, $conversation->id)['composer']['draft'];
         $this->assertSame(['Unfinished', ['robin@customer.example.org']], [$draft['subject'], $draft['to']]);
     }

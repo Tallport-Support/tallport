@@ -10,7 +10,7 @@ use Tests\FeatureTestCase;
 
 /**
  * Customer profiles: creating, viewing, editing, merging and searching. Their pages are drawn by the
- * browser (js/app/customer.js) from the API's answers given with them (BrowserApp::customerData()).
+ * browser (js/app/customer.js).
  */
 class CustomersTest extends FeatureTestCase
 {
@@ -73,15 +73,9 @@ class CustomersTest extends FeatureTestCase
         $this->receiveFrom('Sam Other <sam@customer.example.org>', 'Sam\'s question');
         $customer = Customer::getByEmail('robin@customer.example.org');
 
-        $response = $this->actingAs($this->agent)->get('/customers/'.$customer->id);
-
-        // Beside their card, drawn in place of the app's other pages (js/app/customer.js).
-        $response->assertStatus(200)->assertSee('Robin Buyer - ', false)->assertSee('class="layout-2col"', false)->assertSee('data-app-routes="app"', false);
-        $data = $this->pageData($response);
-        $this->assertSame('conversations', $data['tab']);
-        $this->assertSame([(string) $robins->id], $this->response($data, 'query')['ids']);
-        $this->assertSame('Robin Buyer', $this->response($data, 'customer')['list'][0]['name']);
-        $this->assertSame([(string) $robins->id], $this->result('Conversation/query', ['filter' => ['customerId' => (string) $customer->id], 'sort' => [['property' => 'createdAt', 'isAscending' => false]]])['ids']);
+        $data = $this->customerPage($this->actingAs($this->agent)->get('/customers/'.$customer->id));
+        $this->assertSame([(string) $robins->id], $data['conversations']['ids']);
+        $this->assertSame('Robin Buyer', $data['customer']['list'][0]['name']);
     }
 
     public function testProfileHidesConversationsFromInaccessibleMailboxes()
@@ -90,25 +84,19 @@ class CustomersTest extends FeatureTestCase
         $customer = Customer::getByEmail('robin@customer.example.org');
         $outsider = $this->createUser();
 
-        $response = $this->actingAs($outsider)->get('/customers/'.$customer->id)->assertStatus(200);
-
-        $this->assertSame([], $this->response($this->pageData($response), 'query')['ids']);
+        $this->assertSame([], $this->customerPage($this->actingAs($outsider)->get('/customers/'.$customer->id))['conversations']['ids']);
     }
 
     /**
-     * Each of a customer's pages: its tab, with what it shows.
+     * Each of a customer's pages, for a customer there is.
      */
     public function testProfilePages()
     {
         $customer = $this->createCustomer('robin@customer.example.org', ['first_name' => 'Robin']);
 
-        foreach (['edit' => '/edit', 'merge' => '/merge', 'nostr' => '/nostr', 'conversations' => ''] as $tab => $path) {
-            $response = $this->actingAs($this->agent)->get('/customers/'.$customer->id.$path)->assertOk()->assertSee('data-app-routes="app"', false);
-            $data = $this->pageData($response);
-            $this->assertSame($tab, $data['tab']);
-            $this->assertSame([], $this->response($data, 'keys')['list']);
-            // What Edit Profile's lists offer, with its page only.
-            $this->assertSame($tab == 'edit', collect($data['methodResponses'])->contains(fn ($answer) => $answer[2] == 'choices'), $tab);
+        foreach (['/edit', '/merge', '/nostr', ''] as $path) {
+            $data = $this->customerPage($this->actingAs($this->agent)->get('/customers/'.$customer->id.$path));
+            $this->assertSame([(string) $customer->id, []], [$data['customer']['list'][0]['id'], $data['keys']['ids']], $path);
         }
         $this->actingAs($this->agent)->get('/customers/999999/edit')->assertNotFound();
         // The Nostr tab shows for customers without keys only with Nostr in a mailbox.
@@ -116,8 +104,7 @@ class CustomersTest extends FeatureTestCase
     }
 
     /**
-     * What Edit Profile's lists offer (Customer/choices), asked for when it opens in place of
-     * another page.
+     * What Edit Profile's lists offer (Customer/choices).
      */
     public function testProfileChoices()
     {
@@ -173,24 +160,17 @@ class CustomersTest extends FeatureTestCase
     }
 
     /**
-     * The page's data (BrowserApp::customerData()).
+     * What a customer's page asks for (js/app/customer.js): them, their keys and their conversations.
      */
-    protected function pageData($response)
+    protected function customerPage($response)
     {
-        $this->assertSame(1, preg_match('#<script type="application/json" class="app-customer-data">(.*?)</script>#s', $response->getContent(), $match));
+        $id = (string) $response->baseRequest->route('id');
 
-        return json_decode($match[1], true);
-    }
-
-    /**
-     * One of the page's API answers.
-     */
-    protected function response(array $data, $id)
-    {
-        $found = collect($data['methodResponses'])->firstWhere(2, $id);
-        $this->assertNotNull($found, $id);
-
-        return $found[1];
+        return $this->asks($response, [
+            ['Customer/get', ['ids' => [$id]], 'customer'],
+            ['NostrKey/query', ['filter' => ['customerId' => $id]], 'keys'],
+            ['Conversation/query', ['filter' => ['customerId' => $id], 'sort' => [['property' => 'createdAt', 'isAscending' => false]], 'limit' => 50, 'calculateTotal' => true], 'conversations'],
+        ]);
     }
 
     public function testSearchByNameAndEmail()

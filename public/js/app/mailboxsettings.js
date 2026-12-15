@@ -5,15 +5,15 @@ import { AccentPicker, Avatar, Badge, Button, Checkbox, Dialog, Field, FormSecti
 import { addLabels, appConfig, choice, label } from './config.js';
 import { api, byId, result, upload } from './api.js';
 import { Icon } from './icons.js';
-import { go as goTo, load, route, seed } from './router.js';
+import { go as goTo, load, route } from './router.js';
 
 /*
- * Settings › Mailboxes and a mailbox's settings (App\Misc\BrowserApp::mailboxesData() and
- * mailboxSettingsData()): the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
+ * Settings › Mailboxes and a mailbox's settings: the list with New Mailbox and Delete Mailbox (Mailbox/set), and in the
  * mailbox the list of its pages, General (saved with its button: its name and image go to customers)
  * and Permissions (saved as they change), with MailboxSettings/get and /set; the list and these
  * pages drawn by router.js (mailboxPage()). Its Email is in mailboxemail.js, Website Chat, Telegram,
- * Matrix and Nostr in mailboxchannels.js, drawn the same way; its other pages are still the server's.
+ * Matrix and Nostr in mailboxchannels.js and so on, drawn the same way; a module's page among them is
+ * the server's, with the list beside it (SettingsMenu, BrowserApp::mailboxSettingsData()).
  */
 
 /** Settings › Mailboxes: the mailboxes, in its order. */
@@ -47,35 +47,21 @@ let asked = 0;
 /** Where the focus goes once the list loads again after a delete: a row's mailbox ID, or 'new'. */
 let focusAfter = null;
 
-function read(selector, from) {
-    const element = document.querySelector(selector);
-    if (!element || element === from) {
-        return null;
-    }
-    let data = null;
-    try {
-        data = JSON.parse(element.textContent);
-    } catch (error) {
-        data = null;
-    }
-    addLabels(...(data && data.workflowPage ? ['workflows'] : []), 'mailboxes');
-    return { element, data: data || { methodResponses: [] } };
-}
-
 /**
- * The open page's data with the settings (its page of the server's, or one drawn here); for a page
+ * The open page's data with the settings (a page drawn here, or a module's: the server's); for a page
  * (its ID in the list of its pages) only its own: another page's comes in just before it opens.
  */
 export function loadSettings(page = null) {
-    const got = read('.app-mailbox-settings-data', settingsFrom);
-    if (got) {
-        settingsFrom = got.element;
-        useSettings(got.data);
+    const element = document.querySelector('.app-mailbox-settings-data');
+    if (element && element !== settingsFrom) {
+        settingsFrom = element;
+        addLabels('mailboxes');
+        useSettings(attempt(() => JSON.parse(element.textContent)) || { methodResponses: [] });
     }
     return page && settingsPage.value && settingsPage.value.current !== page ? null : settingsPage.value;
 }
 
-/** A mailbox's settings as a page came with them or as asked for: the page's data, the settings and their choices. */
+/** A mailbox's settings as a module's page came with them or as asked for: the page's data, the settings and their choices. */
 function useSettings(data) {
     const answer = attempt(() => result(byId(data.methodResponses), 'settings'));
     settings.value = (answer && answer.list[0]) || null;
@@ -117,33 +103,24 @@ async function mailboxId(slug) {
  * any other: page.current (its ID in the list of its pages), its own MailboxSettings properties and
  * other calls (calls(id)), what else its page's data says (data), whether the user may open it
  * (allowed(), once its answers are in), its width (narrow unless it says), full title
- * (fullTitle(mailbox, its row)), key (its own: page.current) and content. Its settings as the page
- * came with them, else asked for. One the user may not open is the server's.
+ * (fullTitle(mailbox, its row)), key (its own: page.current) and content. One the user may not open
+ * is the server's.
  */
 export async function mailboxPage(slug, page, listFirst = false) {
     const mine = ++asked;
     addLabels('mailboxes');
-    // A page of the server's comes with the settings of its own page (another, back from one it draws).
-    const seeded = seed('.app-mailbox-settings-data');
-    if (seeded) {
-        settingsFrom = null;
-        useSettings(seeded);
-    }
     const open = await mailboxId(slug);
     if (!open || mine !== asked) {
         return null;
     }
-    const data = page.data || {};
-    if (!seeded || seeded.current !== page.current || Object.entries(data).some(([name, value]) => seeded[name] !== value)) {
-        const answers = await api([
-            ['MailboxSettings/get', { ids: [open], properties: [...PAGE_PROPERTIES, ...(page.properties || [])] }, 'settings'],
-            ...(page.calls ? page.calls(open) : []),
-        ]);
-        if (mine !== asked) {
-            return null;
-        }
-        useSettings({ mailboxId: open, current: page.current, currentModule: null, ...data, methodResponses: Object.values(answers) });
+    const answers = await api([
+        ['MailboxSettings/get', { ids: [open], properties: [...PAGE_PROPERTIES, ...(page.properties || [])] }, 'settings'],
+        ...(page.calls ? page.calls(open) : []),
+    ]);
+    if (mine !== asked) {
+        return null;
     }
+    useSettings({ mailboxId: open, current: page.current, currentModule: null, ...(page.data || {}), methodResponses: Object.values(answers) });
     const mailbox = settings.value;
     const item = mailbox && settingsPage.value.current === page.current && mailbox.pages.find(one => one.id === page.current);
     if (!item || (page.allowed && !page.allowed())) {
@@ -170,13 +147,20 @@ export async function mailboxPage(slug, page, listFirst = false) {
 }
 
 /**
- * A page of a mailbox's settings at an address (':id': the mailbox's ID or short name), drawn in
- * place of any other (mailboxes/layout_page), the list first where listFirst() says:
- * page, or page(params) for an address with more parts, where(params) saying which are drawn here.
+ * A page of a mailbox's settings at an address (':id': the mailbox's short name, or its ID in older
+ * links: its address is by the name), drawn in place of any other, the list first where listFirst()
+ * says: page, or page(params) for an address with more parts, where(params) saying which are drawn here.
  */
 export function mailboxRoute(pattern, page, listFirst = () => false, where = null) {
-    const open = params => mailboxPage(params.id, typeof page === 'function' ? page(params) : page, listFirst());
-    route(pattern, open, where);
+    const path = new URL(pattern, window.location.href).pathname;
+    route(pattern, async (params, url) => {
+        const opened = await mailboxPage(params.id, typeof page === 'function' ? page(params) : page, listFirst());
+        const slug = opened && settings.value.slug;
+        return opened && {
+            ...opened,
+            address: path.replace(/:(\w+)/g, (all, key) => encodeURIComponent(key === 'id' ? slug : params[key])) + url.search + url.hash,
+        };
+    }, where);
 }
 
 /** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */

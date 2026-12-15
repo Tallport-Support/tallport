@@ -173,8 +173,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame('On · Dutch', collect($pages)->firstWhere('label', 'AI')['value']);
         // Only in the mailbox's settings: the AI page doesn't lead to a mailbox's.
         $this->actingAs($this->admin)->get('/app-settings/ai')->assertDontSee('href="'.$page.'"', false);
-        $response = $this->actingAs($this->admin)->get($page)->assertOk()->assertDontSee('app-sidebar__back', false)->assertSeeInOrder(['data-app-routes="mailbox:', '>AI</h1>'], false);
-        $data = $this->mailboxesPage($response);
+        $data = $this->mailboxesPage($this->actingAs($this->admin)->get($page)->assertDontSee('app-sidebar__back', false));
         $ai = $data['ai']['list'][0];
         $this->assertSame([true, 'Dutch', ''], [$ai['isConfigured'], $ai['defaultLanguage'], $ai['language']]);
         $this->assertSame(['summaries' => true, 'translations' => true, 'drafts' => true, 'closing' => true], $ai['features']);

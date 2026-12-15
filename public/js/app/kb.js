@@ -2,18 +2,17 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, EmptyState, Field, FormSection, ItemLink, ItemList, Search, Select, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, ref, result } from './api.js';
-import { route, seed } from './router.js';
+import { api, ref, result } from './api.js';
+import { route } from './router.js';
 import { Icon } from './icons.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown } from './mailboxmessages.js';
 import { described, go, navigate, toast, why } from './mailboxsettings.js';
 
 /*
- * The knowledge base (App\Misc\BrowserApp::kbData(), KbArticle/*), drawn by router.js (routes()):
+ * The knowledge base (KbArticle/*), drawn by router.js (routes()):
  * the articles, found as you type (the address keeps the search, q, beside the category its tab
- * chose); an article; an article written or changed, saved with its button. The first page shown
- * comes with its data; the others ask for theirs.
+ * chose); an article; an article written or changed, saved with its button.
  */
 
 const LIST_PROPERTIES = ['title', 'category', 'mailboxName', 'updatedAt'];
@@ -35,7 +34,7 @@ function day(date) {
     return date ? new Intl.DateTimeFormat(config.locale, { timeZone: config.timezone, month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Date.parse(date))) : '';
 }
 
-/** What a page asks for (as App\Misc\BrowserApp::kbData() brings it): the articles found, or one. */
+/** What a page asks for: the articles found, or one. */
 function calls(data) {
     if (data.page !== 'index') {
         return [['KbArticle/get', { ids: data.id ? [data.id] : [] }, 'article']];
@@ -60,9 +59,7 @@ async function kbPage(page, params) {
         q: page === 'index' ? (params.q || '').trim() : '',
         category: page === 'index' || page === 'new' ? params.category || '' : '',
     };
-    const seeded = seed('.app-kb-data');
-    data.answers = seeded && ['page', 'id', 'q', 'category'].every(key => seeded[key] === data[key])
-        ? byId(seeded.methodResponses) : await api(calls(data));
+    data.answers = await api(calls(data));
     const answer = brought(data, page === 'index' ? 'articles' : 'article');
     const article = answer && ['article', 'edit'].includes(page) ? answer.list[0] || null : null;
     if (!answer || (['article', 'edit'].includes(page) && !article) || (['new', 'edit'].includes(page) && !answer.choices.canManage)

@@ -4,8 +4,8 @@ import { signal } from '@preact/signals';
 import { Alert, Button, Field, FormSection, Menu, MenuLink, Select, Switch, confirm, toast } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, ref, result, upload } from './api.js';
-import { go, route, saved, seed } from './router.js';
+import { api, ref, result, upload } from './api.js';
+import { go, route, saved } from './router.js';
 import * as store from './store.js';
 import { customerOf, detailsRevision, putCustomer } from './details.js';
 import { Snippet } from './inspector.js';
@@ -14,11 +14,10 @@ import { CustomerPicker } from './search.js';
 import { full } from './time.js';
 
 /*
- * A customer's pages (customers/profile): their conversations beside their card, Edit Profile
+ * A customer's pages: their conversations beside their card, Edit Profile
  * (saved with Customer/set, a new photo uploaded first), Merge (another customer into them,
  * Customer/merge) and their Nostr keys (NostrKey/set), each a page of its own with the tabs between
- * them, drawn by the router in place of the app's other pages. From the API's answers given with
- * the page (BrowserApp::customerData()), else asked for.
+ * them, drawn by the router in place of the app's other pages.
  */
 
 const urls = () => appConfig().urls;
@@ -33,7 +32,7 @@ const keys = signal([]);
 const saving = signal(false);
 const conversations = signal({ ids: [], total: 0, loading: false });
 
-/** The calls for a customer's page (BrowserApp::customerData() makes the same). */
+/** The calls for a customer's page. */
 function calls(tab, id) {
     return [
         ['Customer/get', { ids: [id] }, 'customer'],
@@ -50,12 +49,11 @@ function calls(tab, id) {
 }
 
 /**
- * A customer's page (a tab of theirs): from the answers given with the server's page when they're
- * its, else asked for; null when the customer isn't to be seen (the server's page says why).
+ * A customer's page (a tab of theirs); null when the customer isn't to be seen (the server's page
+ * says why).
  */
 async function customerPage(tab, { id }) {
-    const seeded = seed('.app-customer-data');
-    const responses = seeded && seeded.tab === tab && seeded.customerId === id ? byId(seeded.methodResponses) : await api(calls(tab, id));
+    const responses = await api(calls(tab, id));
     const take = (call, fallback) => {
         try {
             return result(responses, call);

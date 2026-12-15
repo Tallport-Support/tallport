@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Mailbox;
-use App\Misc\BrowserApp;
 use App\Workflow;
 
 /**
@@ -25,11 +24,7 @@ class WorkflowsController extends Controller
      */
     public function index($mailbox_id = null)
     {
-        $mailbox = $this->editable($mailbox_id);
-
-        return $mailbox
-            ? view('mailboxes/workflows', ['mailbox' => $mailbox])
-            : view('workflows/index', ['data' => BrowserApp::workflowsData(auth()->user(), (string) \Route::currentRouteName())]);
+        return view('app', ['mailbox' => $this->editable($mailbox_id)]);
     }
 
     public function globalIndex()
@@ -43,11 +38,11 @@ class WorkflowsController extends Controller
     public function edit($mailbox_id = null, $id = null)
     {
         $mailbox = $this->editable($mailbox_id);
-        $workflow = $id ? $this->workflow($mailbox, $id) : null;
+        if ($id) {
+            Workflow::where('mailbox_id', $mailbox ? $mailbox->id : null)->findOrFail($id);
+        }
 
-        return $mailbox
-            ? view('mailboxes/workflow', ['mailbox' => $mailbox, 'workflow' => $workflow])
-            : view('workflows/edit', ['workflow' => $workflow, 'data' => BrowserApp::workflowsData(auth()->user(), (string) \Route::currentRouteName())]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     public function globalEdit($id = null)
@@ -74,10 +69,5 @@ class WorkflowsController extends Controller
         }
 
         return $mailbox;
-    }
-
-    protected function workflow(?Mailbox $mailbox, $id)
-    {
-        return Workflow::where('mailbox_id', $mailbox ? $mailbox->id : null)->findOrFail($id);
     }
 }

@@ -651,7 +651,7 @@ class WebChatTest extends FeatureTestCase
     }
 
     /**
-     * Its Website Chat page's data (BrowserApp::mailboxSettingsData()), its settings as 'channel'.
+     * Its Website Chat page's data, its settings as 'channel'.
      */
     protected function webChatPage($mailbox = null)
     {

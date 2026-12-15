@@ -341,15 +341,17 @@ class SearchTest extends FeatureTestCase
         $casey = $this->conversation('Hello', 'Hi.', 'Casey Customer <casey@customer.example.org>');
         $this->conversation('Hello', 'Hi.', 'Casey Other <other@elsewhere.example.org>');
 
-        $data = $this->pageData($this->actingAs($this->agent)->get('/search?mode=customers&q=casey+customer')->assertOk());
-        $this->assertSame('customers', $data['mode']);
-        $this->assertSame([(string) $casey->customer_id], $this->response($data, 'customerQuery')['ids']);
-        $this->assertSame('casey@customer.example.org', $this->response($data, 'customers')['list'][0]['emails'][0]['email']);
+        $data = $this->asks($this->actingAs($this->agent)->get('/search?mode=customers&q=casey+customer'), [
+            ['Customer/query', ['filter' => ['text' => 'casey customer'], 'limit' => 50, 'calculateTotal' => true], 'query'],
+            ['Customer/get', ['#ids' => ['resultOf' => 'query', 'name' => 'Customer/query', 'path' => '/ids'], 'properties' => ['id', 'name', 'emails']], 'customers'],
+        ]);
+        $this->assertSame([(string) $casey->customer_id], $data['query']['ids']);
+        $this->assertSame('casey@customer.example.org', $data['customers']['list'][0]['emails'][0]['email']);
     }
 
     /**
-     * The page: drawn by the browser from the API's answers given with it, its filters (f[]) as
-     * Conversation/query's conditions; a conversation's number opens it.
+     * The page: drawn by the browser (js/app/search.js), what it asks for a search; it opens the
+     * conversation whose number is searched for, the one found.
      */
     public function testSearchPage()
     {
@@ -359,22 +361,21 @@ class SearchTest extends FeatureTestCase
         $robin->save();
         $this->ready();
 
-        $response = $this->actingAs($this->agent)->get('/search?q=jacket&f[status][]=3&f[status][]=99&f[assigned]=-1&f[mailbox]='.$this->mailbox->id.'&f[subject]=&f[attachments]=no&f[after]=2020-01-31&f[custom]=x');
-        $response->assertOk()->assertSee('<title>jacket - ', false);
-        $data = $this->pageData($response);
-        $this->assertEquals(['statuses' => [3], 'assigneeId' => null, 'mailboxId' => (string) $this->mailbox->id, 'hasAttachment' => false, 'after' => '2020-01-31'], $data['filter']);
-        $this->assertSame([(string) $robin->id], $this->response($data, 'query')['ids']);
-        $this->assertStringContainsString('<mark>jacket</mark>', $this->response($data, 'snippets')['list'][0]['preview']);
-        $this->assertTrue(\App\Misc\BrowserApp::config($this->agent)['search']['indexed']);
-        // Searches open in place of one another and of the app's other pages (js/app/search.js).
-        $response->assertSee('data-app-routes="app"', false);
+        $filter = ['text' => 'jacket', 'statuses' => [3], 'assigneeId' => null, 'mailboxId' => (string) $this->mailbox->id, 'hasAttachment' => false, 'after' => '2020-01-31'];
+        $ids = ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids'];
+        $data = $this->asks($this->actingAs($this->agent)->get('/search?q=jacket'), [
+            ['Conversation/query', ['filter' => $filter, 'limit' => 50, 'calculateTotal' => true], 'query'],
+            ['SearchSnippet/get', ['filter' => $filter, '#conversationIds' => $ids], 'snippets'],
+        ]);
+        $this->assertSame([(string) $robin->id], $data['query']['ids']);
+        $this->assertStringContainsString('<mark>jacket</mark>', $data['snippets']['list'][0]['preview']);
+        $this->assertSame([50, true], [\App\Misc\BrowserApp::config($this->agent)['search']['page'], \App\Misc\BrowserApp::config($this->agent)['search']['indexed']]);
         $this->assertSame(route('conversations.search'), \App\Misc\BrowserApp::config($this->agent)['urls']['search']);
 
-        // A number: that conversation (the number alone when it's the only one found).
-        $this->actingAs($this->agent)->get('/search?q=%23'.$casey->number)->assertRedirect($casey->url($casey->folder_id));
-        $this->actingAs($this->agent)->get('/search?q='.$robin->number)->assertRedirect();
-        $this->actingAs($this->agent)->get('/search?q=%23'.$casey->number.'&f[status][]=1')->assertOk();
-        $this->actingAs($this->createUser())->get('/search?q=%23'.$casey->number)->assertOk();
+        // A number: that conversation. Only those of their mailboxes.
+        $this->assertSame([(string) $casey->id], $this->found('#'.$casey->number));
+        $outsider = $this->createUser();
+        $this->assertSame([[], []], [$this->found('jacket', [], $outsider), $this->found('#'.$casey->number, [], $outsider)]);
     }
 
     /**
@@ -415,26 +416,5 @@ class SearchTest extends FeatureTestCase
         $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 'order', 'statuses' => [99]]]));
         $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 'order', 'after' => 'never']]));
         $this->assertSame('invalidArguments', $this->failure('Conversation/query', ['filter' => ['text' => 7]]));
-    }
-
-    /**
-     * The page's data (BrowserApp::searchData()).
-     */
-    protected function pageData($response)
-    {
-        $this->assertSame(1, preg_match('#<script type="application/json" class="app-search-data">(.*?)</script>#s', $response->getContent(), $match));
-
-        return json_decode($match[1], true);
-    }
-
-    /**
-     * One of the page's API answers.
-     */
-    protected function response(array $data, $id)
-    {
-        $found = collect($data['methodResponses'])->firstWhere(2, $id);
-        $this->assertNotNull($found, $id);
-
-        return $found[1];
     }
 }

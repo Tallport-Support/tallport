@@ -81,7 +81,7 @@ class BrandingSettingsTest extends FeatureTestCase
         $this->assertSame([\Helper::uploadedFileUrl($logo), 'Acme Support', null], [$settings['logoUrl'], $settings['title'], $settings['footerMarkdown']]);
 
         $page = $this->get(route('settings', ['section' => 'branding']))->assertOk();
-        $this->get('/?dashboard=1')->assertSee('Dashboard - Acme Support', false);
+        $this->get('/?dashboard=1')->assertSee('<title>Acme Support</title>', false);
         $page->assertSee(\Helper::uploadedFileUrl($logo), false)
             ->assertSee('data-fruit-accent="orange"', false)
             ->assertSee('Acme Inc.');

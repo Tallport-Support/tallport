@@ -3329,8 +3329,7 @@ h1.settings-toolbar__title {
   transition: box-shadow 0.6s;
 }
 
-/* Offline (public/js/app/navigate.js): the notice while it lasts. */
-/* A page on its way (app): its spinner shows once that takes a while. */
+/* A page on its way (app): its spinner shows once that takes a while; no footer until it's there. */
 .app-loading {
     display: grid;
     place-items: center;
@@ -3343,6 +3342,11 @@ h1.settings-toolbar__title {
         opacity: 0;
     }
 }
+.content:has(> .app-loading) ~ .footer {
+    display: none;
+}
+
+/* Offline (public/js/app/navigate.js): the notice while it lasts. */
 .app-offline[hidden] {
     display: none;
 }

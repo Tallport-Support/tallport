@@ -1,9 +1,9 @@
 import { html } from 'htm/preact';
 import { Badge, Card, EmptyState } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
+import { api, result } from './api.js';
 import { Icon } from './icons.js';
-import { route, seed } from './router.js';
+import { route } from './router.js';
 import { Raw } from './sidebar.js';
 
 /*
@@ -62,8 +62,7 @@ async function dashboardPage(params) {
         return { redirect: urls.start };
     }
     addLabels('dashboard');
-    const seeded = seed('.app-dashboard-data');
-    const data = result(seeded ? byId(seeded.methodResponses) : await api([['Dashboard/get', {}, 'd']]), 'd');
+    const data = result(await api([['Dashboard/get', {}, 'd']]), 'd');
     return { title: label('dashboard'), main: { key: 'dashboard', content: html`<${Dashboard} data=${data} />` } };
 }
 

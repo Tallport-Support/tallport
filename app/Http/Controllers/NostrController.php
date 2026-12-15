@@ -17,7 +17,7 @@ class NostrController extends Controller
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('update', $mailbox);
 
-        return view('nostr/mailbox_settings', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -25,7 +25,7 @@ class NostrController extends Controller
      */
     public function customerKeys($id)
     {
-        return app(\App\Http\Controllers\CustomersController::class)->profile($id, 'nostr');
+        return app(\App\Http\Controllers\CustomersController::class)->profile($id);
     }
 
     /**

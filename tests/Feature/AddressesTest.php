@@ -53,6 +53,13 @@ class AddressesTest extends FeatureTestCase
         $this->assertSame('customer-care', $this->mailbox->fresh()->slug);
         $this->assertSame($this->mailbox->id, \App\Misc\Addresses::findMailbox('support')->id);
         $this->assertSame(url('/mailbox/customer-care/unassigned'), $this->inboxData($this->page('/mailbox/support/unassigned'))['address']);
+
+        // Its settings' pages too, for those who may open them.
+        $admin = $this->createAdmin();
+        $this->actingAs($admin)->get('/mailbox/support/settings/workflows/new?a=1')->assertRedirect('/mailbox/customer-care/settings/workflows/new?a=1');
+        $this->actingAs($admin)->get('/mailbox/customer-care/settings/workflows/new')->assertOk();
+        $this->actingAs($admin)->get('/mailbox/'.$this->mailbox->id.'/settings/workflows/new')->assertOk();
+        $this->actingAs($this->agent)->get('/mailbox/support/settings/workflows/new')->assertForbidden();
     }
 
     /**

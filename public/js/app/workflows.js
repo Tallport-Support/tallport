@@ -4,7 +4,7 @@ import { signal } from '@preact/signals';
 import { Alert, Badge, Button, EmptyState, Field, FormSection, Menu, MenuItem, Select, Switch, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
 import { api, byId, result } from './api.js';
-import { route, seed } from './router.js';
+import { route } from './router.js';
 import { Icon } from './icons.js';
 import { editorMessages, useEditorModule } from './composer.js';
 import { switchToMarkdown, varsMenu } from './mailboxmessages.js';
@@ -12,8 +12,7 @@ import { described, go, loadSettings, mailboxRoute, navigate, settings, toast, w
 import { useOrder } from './order.js';
 
 /*
- * Workflows, all mailboxes' (App\Misc\BrowserApp::workflowsData(), with the mailboxes for its
- * tabs) or a mailbox's, a page of its settings, both drawn by router.js (routes()): which page as
+ * Workflows, all mailboxes' (with the mailboxes for its tabs) or a mailbox's, a page of its settings, both drawn by router.js (routes()): which page as
  * workflowPage, the list as 'workflows' (with how many of all mailboxes' run first), the one open
  * as 'workflow', what the editor offers as 'editor' (Workflow/editor), with Workflow/*. The list
  * is put in order by dragging a row by its handle, or with Move Up and Move Down in its menu,
@@ -92,29 +91,22 @@ function workflowsPage(kind, id = null) {
 
 /**
  * All mailboxes' list, a new workflow or one (id), in place of one another, with a tab for each
- * mailbox (its Workflows, a page of its settings): the page's data as the server's page came with
- * it, else asked for; null for one there isn't.
+ * mailbox (its Workflows, a page of its settings); null for one there isn't.
  */
 async function allPage(kind, id = null) {
     const mine = ++asked;
     addLabels('workflows');
-    const seeded = seed('.app-workflows-data');
-    let data = seeded && seeded.workflowPage === kind && seeded.workflowId === id ? seeded : null;
-    if (!data) {
-        const calls = [
-            ['Workflow/get', { mailboxId: null, properties: LIST_PROPERTIES }, 'workflows'],
-            ...(id ? [['Workflow/get', { mailboxId: null, ids: [id] }, 'workflow']] : []),
-            ...(kind !== 'list' ? [['Workflow/editor', { mailboxId: null }, 'editor']] : []),
-            ['Mailbox/get', { ids: null, properties: ['name', 'slug'] }, 'mailboxes'],
-        ];
-        const answers = await api(calls);
-        if (mine !== asked) {
-            return null;
-        }
-        data = { page: 'workflows', mailboxId: null, workflowPage: kind, workflowId: id, methodResponses: Object.values(answers) };
+    const answers = await api([
+        ['Workflow/get', { mailboxId: null, properties: LIST_PROPERTIES }, 'workflows'],
+        ...(id ? [['Workflow/get', { mailboxId: null, ids: [id] }, 'workflow']] : []),
+        ...(kind !== 'list' ? [['Workflow/editor', { mailboxId: null }, 'editor']] : []),
+        ['Mailbox/get', { ids: null, properties: ['name', 'slug'] }, 'mailboxes'],
+    ]);
+    if (mine !== asked) {
+        return null;
     }
     allOpen = true;
-    allData.value = data;
+    allData.value = { page: 'workflows', mailboxId: null, workflowPage: kind, workflowId: id, methodResponses: Object.values(answers) };
     load();
     if (!workflows.value || (kind !== 'list' && !editor) || (kind === 'edit' && !workflow.value)) {
         return null;
@@ -122,7 +114,7 @@ async function allPage(kind, id = null) {
     const urls = appConfig().urls;
     let mailboxes = [];
     try {
-        mailboxes = result(byId(data.methodResponses), 'mailboxes').list;
+        mailboxes = result(answers, 'mailboxes').list;
     } catch (error) {
         mailboxes = [];
     }

@@ -34,7 +34,7 @@ class SecureController extends Controller
         }
 
         // Drawn in the browser (js/app/dashboard.js, App\Jmap\Types\Dashboards).
-        return view('secure/dashboard');
+        return view('app');
     }
 
     /**

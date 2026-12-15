@@ -145,8 +145,8 @@ class TelegramTest extends FeatureTestCase
 
     public function testSettingsConnectTheBot()
     {
-        $bot = $this->telegramPage()->assertDontSee(self::TOKEN);
-        $bot = $this->mailboxesPage($bot)['channel']['list'][0];
+        $bot = $this->mailboxesPage($this->telegramPage())['channel']['list'][0];
+        $this->assertStringNotContainsString(self::TOKEN, json_encode($bot));
         $this->assertSame([true, str_repeat('*', strlen(self::TOKEN)), false], [$bot['isEnabled'], $bot['token'], $bot['ignoreStart']]);
         $this->assertSame(['username' => 'help_bot', 'url' => 'https://t.me/help_bot'], $bot['connection']['bot']);
         $this->assertSame([true, null], [$bot['connection']['receiving'], $bot['connection']['error']]);

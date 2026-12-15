@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Card, DateField, Segment, Segmented, Select, Skeleton, Table, Tooltip } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
-import { go, route, seed } from './router.js';
+import { api, result } from './api.js';
+import { go, route } from './router.js';
 
 /*
- * A report (the Reports pages, App\Misc\BrowserApp::reportData()), drawn by router.js (routes()):
+ * A report (the Reports pages), drawn by router.js (routes()):
  * its filters at once, then its figures, chart and tables (Report/run), counted anew when a filter,
  * the chart or its grouping changes. The address keeps the filters (as the old form named them):
  * a change is a new address, drawn in place, so Back, reloading and the other report keep them too.
@@ -60,7 +60,7 @@ function fromSearch(search) {
 
 const searchOf = address => new URL(address, window.location.href).searchParams.toString();
 
-/** Each report's first answer (its filter's choices), as its page came with it or as asked for. */
+/** Each report's first answer (its filter's choices), kept for the next time it's opened. */
 const firsts = {};
 
 /**
@@ -69,14 +69,6 @@ const firsts = {};
  */
 async function reportPage(name, params) {
     addLabels('report');
-    const seeded = seed('.app-report-data');
-    if (seeded && seeded.name === name) {
-        try {
-            firsts[name] = result(byId(seeded.methodResponses), 'report');
-        } catch (error) {
-            // Asked for below.
-        }
-    }
     const search = new URLSearchParams(params).toString();
     const wanted = fromSearch(search);
     if (!firsts[name]) {

@@ -159,8 +159,7 @@ class CustomersControllerTest extends FeatureTestCase
     {
         $customer = Customer::createWithoutEmail(['first_name' => 'Phone', 'last_name' => 'Caller']);
 
-        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')->assertStatus(200)->assertSee('Phone');
-
+        $this->actingAs($this->agent)->get('/customers/'.$customer->id.'/edit')->assertStatus(200);
         [, $refused] = $this->saveProfile($this->agent, $customer, ['firstName' => 'Phone', 'lastName' => 'Person', 'emails' => []]);
         $this->assertNull($refused);
         $this->assertSame('Person', $customer->fresh()->last_name);

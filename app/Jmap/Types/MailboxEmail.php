@@ -49,17 +49,8 @@ class MailboxEmail extends Type
     ];
 
     /**
-     * Each tab's properties (the page asks for its tab's).
+     * Each tab's page (its route).
      */
-    const TAB_PROPERTIES = [
-        'address'  => ['email', 'aliases', 'aliasesReply', 'fromName', 'fromNameCustom', 'autoBcc', 'emailHeader', 'signature', 'signatureMarkdown', 'automaticMessages'],
-        'sending'  => ['email', 'sendingMethod', 'smtpServer', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpEncryption', 'serviceSettings', 'webhookUrls', 'sendingOauth', 'sendTestTo'],
-        'fetching' => [
-            'email', 'fetchingProtocol', 'fetchingServer', 'fetchingPort', 'fetchingUsername', 'fetchingPassword', 'fetchingEncryption', 'imapFolders',
-            'validateCertificate', 'sentFolder', 'afterFetch', 'afterFetchFolder', 'fetchingOauth',
-        ],
-    ];
-
     const TABS = ['mailboxes.email' => 'address', 'mailboxes.connection' => 'sending', 'mailboxes.connection.incoming' => 'fetching'];
 
     const FROM_NAME = [Mailbox::FROM_NAME_MAILBOX => 'mailbox', Mailbox::FROM_NAME_USER => 'user', Mailbox::FROM_NAME_CUSTOM => 'custom'];

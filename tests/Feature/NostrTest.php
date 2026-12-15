@@ -75,7 +75,7 @@ class NostrTest extends FeatureTestCase
      */
     protected function nostrPage()
     {
-        return $this->mailboxesPage($this->actingAs($this->admin)->get($this->settingsUrl())->assertSee('data-app-routes="mailbox:', false))['channel']['list'][0];
+        return $this->mailboxesPage($this->actingAs($this->admin)->get($this->settingsUrl()))['channel']['list'][0];
     }
 
     /**

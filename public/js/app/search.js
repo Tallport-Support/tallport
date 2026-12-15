@@ -6,21 +6,20 @@ import {
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, ref, result } from './api.js';
+import { api, ref, result } from './api.js';
 import * as store from './store.js';
 import { selected } from './list.js';
 import { Results } from './results.js';
-import { go, route, seed } from './router.js';
+import { go, route } from './router.js';
 
 /*
- * The search page (conversations/search): what the user searches for (its operators too,
+ * The search page: what the user searches for (its operators too,
  * App\Search\SearchQuery), the filters chosen from the Filters menu, and what's found: the
  * conversations (a page at a time, the words found marked in their excerpts) and the customers,
  * each a tab with its count. Drawn by router.js (routes()): a search is an address
  * (/search?q=…&f[…]=…&mode=customers), drawn in place (Conversation/query with text,
- * SearchSnippet/get, Customer/query), so Back and a reload show the same; the first results come
- * with the page (BrowserApp::searchData()). A conversation's number (#123) opens it. The last
- * searches are kept in the browser (recent()).
+ * SearchSnippet/get, Customer/query), so Back and a reload show the same. A conversation's number
+ * (#123) opens it. The last searches are kept in the browser (recent()).
  */
 
 const RECENT_KEY = 'tallport.search.recent';
@@ -36,6 +35,8 @@ const FILTERS = [
 const SORTS = { activity: ['lastActivityAt', 'last_activity'], sent: ['lastSentAt', 'date_sent'], number: ['number', 'number'], subject: ['subject', 'conversation'] };
 /** Customers are filtered by mailbox only. */
 const CUSTOMER_FILTERS = ['mailbox'];
+/** Those several can be chosen of. */
+const LISTS = ['status', 'state'];
 const UNASSIGNED = '-1';
 
 /** The searches made last, newest first. */
@@ -58,28 +59,7 @@ function remember(text) {
     }
 }
 
-/**
- * The filters as the address has them (f[key]) from Conversation/query's conditions, and back
- * (as BrowserApp::searchFilter()): { key: value } with values as the fields hold them.
- */
-function fromConditions(conditions) {
-    const f = {};
-    for (const [name, value] of Object.entries(conditions)) {
-        switch (name) {
-            case 'assigneeId': f.assigned = value === null ? UNASSIGNED : value; break;
-            case 'customerId': f.customer = value; break;
-            case 'mailboxId': f.mailbox = value; break;
-            case 'statuses': f.status = value.map(String); break;
-            case 'states': f.state = value.map(String); break;
-            case 'attachmentName': f['attachment name'] = value; break;
-            case 'hasAttachment': f.attachments = value ? 'yes' : 'no'; break;
-            case 'isFollowing': f.following = 'yes'; break;
-            default: f[name] = String(value);
-        }
-    }
-    return f;
-}
-
+/** Conversation/query's conditions for the filters as the address has them (f[key]). */
 function toConditions(f, keys) {
     const conditions = {};
     for (const [key, value] of Object.entries(f)) {
@@ -135,11 +115,7 @@ function fromAddress(query) {
     for (const [name, value] of params) {
         const match = /^f\[([^\]]+)\](\[\])?$/.exec(name);
         if (match) {
-            if (match[2]) {
-                f[match[1]] = (f[match[1]] || []).concat([value]);
-            } else {
-                f[match[1]] = value;
-            }
+            f[match[1]] = LISTS.includes(match[1]) ? (f[match[1]] || []).concat([value]) : value;
         }
     }
     return { text: (params.get('q') || '').trim(), f, mode: params.get('mode') === 'customers' ? 'customers' : 'conversations' };
@@ -318,27 +294,41 @@ function Customers({ customers, onMore }) {
         ${customers.ids.length < customers.total && !customers.loading && html`<div class="conv-list__more" ref=${more} aria-hidden="true"></div>`}`;
 }
 
+/**
+ * The address of the conversation whose number was searched for (#123, or 123) when it's the one
+ * found (its ids), without filters; else null.
+ */
+function numbered({ text, f }, ids) {
+    const number = /^#?(\d+)$/.exec(text);
+    const conversation = number && ids.length === 1 ? store.conversation(ids[0]) : null;
+    return conversation && String(conversation.number) === number[1] && !Object.keys(toConditions(f, FILTERS.map(([key]) => key))).length
+        ? appConfig().urls.conversation.replace(':id', encodeURIComponent(conversation.id)) : null;
+}
+
 const normal = query => new URLSearchParams(query).toString();
 
 /** Whether the search is drawn (its component), which then searches for each address itself. */
 let searching = false;
 
 /**
- * The search for an address: its first results as the page came with them, else asked for (with
- * the mailboxes and users its filters name).
+ * The search for an address, with the mailboxes and users its filters name; a conversation's
+ * number opens that conversation (not embedded, where the search stays).
  */
 async function searchPage(params, url) {
     const query = normal(url.search);
     const wanted = fromAddress(query);
     let first = null;
     if (!searching) {
-        const seeded = seed('.app-search-data');
-        first = seeded ? byId(seeded.methodResponses) : await api([
+        first = await api([
             ['Mailbox/get', { ids: null }, 'mailboxes'],
             ['User/get', { ids: null }, 'users'],
             ...calls(wanted, appConfig().search.page),
             ...(wanted.f.customer ? [['Customer/get', { ids: [wanted.f.customer], properties: ['id', 'name', 'emails'] }, 'filterCustomer']] : []),
         ]);
+        const conversation = params.x_embed ? null : numbered(wanted, found(first).conversations.ids);
+        if (conversation) {
+            return { redirect: conversation };
+        }
     }
     return {
         title: (wanted.text ? wanted.text + ' - ' : '') + label('search'),
@@ -429,12 +419,10 @@ function Search({ first, query }) {
             const now = found(answer);
             setResults(now);
             remember(wanted.text);
-            // A conversation's number: that conversation.
-            if (/^#\d+$/.test(wanted.text) && now.conversations.ids.length === 1 && !Object.keys(toConditions(wanted.f, FILTERS.map(([key]) => key))).length) {
-                const conversation = store.conversation(now.conversations.ids[0]);
-                if (conversation && '#' + conversation.number === wanted.text) {
-                    window.location.href = appConfig().urls.conversation.replace(':id', conversation.id);
-                }
+            // A conversation's number: that conversation, in the search's place (Back leads to the one before).
+            const conversation = numbered(wanted, now.conversations.ids);
+            if (conversation) {
+                go(conversation, { replace: true });
             }
         } catch (error) {
             window.Tallport.toast(label('error'), 'danger');

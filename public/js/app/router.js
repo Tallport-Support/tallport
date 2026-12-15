@@ -8,8 +8,8 @@ import { appConfig, label } from './config.js';
 /*
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
  * the settings sidebar, a column per level, or beside the app's sidebar (a page column, or plain
- * content such as the search's); its data from the API (the server's page brings only its first
- * data, seed()). The window around them (shell.js) is drawn as the page needs it, so from a page
+ * content such as the search's); its data from the API (the inbox's page brings its first data,
+ * seed()). The window around them (shell.js) is drawn as the page needs it, so from a page
  * drawn here every other one opens in place, Back and Forward too; the server's pages load in full.
  * A page that can't be drawn here (not theirs to see) loads from the server, which says why.
  */
@@ -44,6 +44,7 @@ const TOAST_KEY = 'tallport:toast';
  * hidden beside a list); what's to be done as it's drawn (it is the page now), enter(), and once it
  * shows and has its address, shown(); that it's the page shown already (same: its entry stays). Or
  * it says where to go instead (redirect: an address), or that nothing changes (stay: it said why).
+ * A page whose address says it another way (a mailbox's ID for its short name) gives its own (address).
  * where(params), when given, says which addresses of the pattern are drawn here (the others are the
  * server's).
  */
@@ -186,7 +187,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     }
     if (page.redirect) {
         // Back or Forward to the address: the entry becomes the one it goes to.
-        return draw(page.redirect, { history: history || 'replace', message, tone, keep });
+        return draw(page.redirect, { history: history || 'replace', message, tone });
     }
     if (page.stay) {
         return;
@@ -197,7 +198,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     if (page.enter) {
         page.enter();
     }
-    const url = new URL(address, window.location.href);
+    const url = new URL(page.address || address, window.location.href);
     const path = url.pathname + url.search + url.hash;
     if (history === 'push') {
         window.history.pushState({ tallport_route: true }, '', path);
@@ -290,9 +291,10 @@ function showLevels(levels) {
 
 /**
  * A page beside a list, in place of the one there (the server's, or another drawn here: its state
- * goes); in a narrow window the list or the page shows, as the page says.
+ * goes); in a narrow window the list or the page shows, as the page says. Loaded in full (full), the
+ * focus stays where it is.
  */
-function showPane(target, pane) {
+function showPane(target, pane, full) {
     const same = shown.length && shown[0].key === pane.key;
     if (!shown.length) {
         target.textContent = '';
@@ -317,7 +319,7 @@ function showPane(target, pane) {
         }
         // The focus was in the page that went: on to this one's title.
         const title = target.querySelector('.app-pane-title');
-        if (title && (!document.activeElement || document.activeElement === document.body)) {
+        if (title && !full && (!document.activeElement || document.activeElement === document.body)) {
             title.focus({ preventScroll: true });
         }
     }
@@ -488,7 +490,7 @@ function show(page, full = false) {
     forget(target);
     if (page.pane) {
         target = shaped(target, 'column', page.pane.align);
-        showPane(target, page.pane);
+        showPane(target, page.pane, full);
     } else if (page.main) {
         target = shaped(target, page.main.aside ? 'split' : 'content');
         showMain(target, page.main);

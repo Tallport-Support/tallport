@@ -203,8 +203,8 @@ class AiDocumentsTest extends FeatureTestCase
     public function testPageRendersForAdminsOnly()
     {
         // A page of the mailbox's settings, its row in the list; Settings › AI doesn't list pages.
-        $this->actingAs($this->admin)->get($this->pageUrl())->assertStatus(200)
-            ->assertSeeInOrder(['>Settings</h1>', $this->mailbox->name, route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()]), '0 pages', 'data-app-routes="mailbox:'.$this->mailbox->id.' ', '>Documentation</h1>'], false);
+        $row = collect($this->mailboxesPage($this->actingAs($this->admin)->get($this->pageUrl()))['settings']['pages'])->firstWhere('id', 'mailboxes.documentation');
+        $this->assertSame(['Documentation', '0 pages', route('mailboxes.documentation', ['id' => $this->mailbox->getSlug()])], [$row['label'], $row['value'], $row['url']]);
         $this->assertSame(['documents' => [], 'githubTokens' => [], 'apiKey' => null], array_intersect_key($this->documentationPage(), array_flip(['documents', 'githubTokens', 'apiKey'])));
         $user = $this->createUser();
         $this->actingAs($user)->get($this->pageUrl())->assertStatus(403);
@@ -523,7 +523,7 @@ class AiDocumentsTest extends FeatureTestCase
         $this->assertSame(0, $folder->chunks()->count());
         $documents = $this->documentationPage()['documents'];
         $this->assertSame([['docs/guides', true, false, 2], ['Android', false, true, 1], ['Invoices', false, true, 1]], array_map(fn ($document) => [$document['title'], $document['isFolder'], $document['inFolder'], $document['chunks']], $documents));
-        $this->actingAs($this->admin)->get(route('mailboxes.update', ['id' => $this->mailbox->id]))->assertSee('2 pages');
+        $this->assertSame('2 pages', collect(\App\Misc\MailboxSettings::pages($this->mailbox, $this->admin))->firstWhere('id', 'mailboxes.documentation')['value']);
 
         // A file disabled stays so; one gone from the folder is deleted.
         $android = $folder->files()->firstWhere('title', 'Android');

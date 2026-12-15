@@ -8,8 +8,8 @@ import { api, result } from './api.js';
 import { route } from './router.js';
 
 /*
- * Manage › Logs and a log beside them (App\Misc\BrowserApp::logData(), drawn by router.js): the
- * logs (Log/get) and the log's page for the address (Log/query), the first with the page. A filter
+ * Manage › Logs and a log beside them (drawn by router.js): the logs (Log/get) and the log's page
+ * for the address (Log/query). A filter
  * or another page asks Log/query again; the address keeps them (as the old forms named them), so
  * Back and reloading show the same entries. Clear Log… and the log files' Delete go through
  * Log/clear.

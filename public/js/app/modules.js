@@ -8,10 +8,8 @@ import { Cell } from './logs.js';
 import { route } from './router.js';
 
 /*
- * Settings › Modules (App\Misc\BrowserApp::modulesData(), App\Jmap\Types\Modules), drawn by
- * router.js: the installed modules (with the page, else Module/get), their new versions asked
- * for once it's open (Module/checkUpdates)
- * and shared by the list and the module beside it. An action that changed what runs (activating,
+ * Settings › Modules (App\Jmap\Types\Modules), drawn by router.js: the installed modules
+ * (Module/get), their new versions asked for once it's open (Module/checkUpdates) and shared by the list and the module beside it. An action that changed what runs (activating,
  * deactivating, a new version) reloads the page, its reports kept for the reloaded page to show;
  * one that didn't shows them in place.
  */

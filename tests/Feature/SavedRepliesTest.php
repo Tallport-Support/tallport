@@ -58,10 +58,9 @@ class SavedRepliesTest extends FeatureTestCase
     public function testManage()
     {
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies', ['id' => $this->mailbox->id])));
-        $this->assertSame(['list', []], [$page['savedReplyPage'], $page['savedReplies']['list']]);
+        $this->assertSame([], $page['savedReplies']['list']);
         $this->assertSame('New Saved Reply', $this->words('mailboxes')['new_saved_reply']);
-        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk()->assertSee('data-app-routes="mailbox:'.$this->mailbox->id.' ', false)
-            ->assertSee('<title>New Saved Reply - ', false);
+        $this->actingAs($this->admin)->get(route('mailboxes.saved_replies.create', ['id' => $this->mailbox->id]))->assertOk();
 
         $this->assertNull($this->saveSavedReply($this->admin, $this->mailbox, ['name' => ' Shipping ', 'text' => '<p>Shipping</p>']));
         $category = SavedReply::where('name', 'Shipping')->first();
@@ -92,7 +91,6 @@ class SavedRepliesTest extends FeatureTestCase
 
         // The page has it all; the list its rows.
         $page = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.saved_replies.edit', ['id' => $this->mailbox->id, 'saved_reply_id' => $reply->id])));
-        $this->assertSame('edit', $page['savedReplyPage']);
         $open = $page['savedReply']['list'][0];
         $this->assertSame(['Where is my order', (string) $category->id, 1, true, true, false, false], [$open['name'], $open['parentId'], $open['depth'], $open['isGlobal'], $open['isDefault'], $open['asWritten'], $open['isMarkdown']]);
         $this->assertSame(['label.txt', 5], [$open['files'][0]['name'], $open['files'][0]['size']]);

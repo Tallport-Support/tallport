@@ -6,7 +6,7 @@ import { described, go } from './mailboxsettings.js';
 import { choices, fields, useAutoSave } from './appsettings.js';
 
 /*
- * Settings › AI and AI Provided by the Host (App\Misc\BrowserApp::appSettingsData(), App\Jmap\Types\AiSettings),
+ * Settings › AI and AI Provided by the Host (App\Jmap\Types\AiSettings),
  * saved as they change, as General is (js/app/appsettings.js). A set of keys: its providers, each
  * feature's primary and backup model (with how their last calls went), and the documentation's
  * embeddings. AI also has whether to use the installation's own keys when the host provides AI,

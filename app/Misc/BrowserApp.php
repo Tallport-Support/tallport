@@ -3,11 +3,9 @@
 namespace App\Misc;
 
 use App\Conversation;
-use App\Customer;
 use App\Folder;
 use App\Jmap\Api;
 use App\Jmap\Session;
-use App\Jmap\Types\MailboxEmail;
 use App\Mailbox;
 use App\TeamMessage;
 use App\User;
@@ -105,7 +103,7 @@ class BrowserApp
             // The search page's (js/app/search.js): results a page at a time, the states and types to
             // filter by, and whether the index is ready (its tips).
             'search'    => [
-                'page'    => self::SEARCH_PAGE,
+                'page'    => 50,
                 'indexed' => \App\Search\ConversationSearch::available(),
                 'states'  => array_map(fn ($code) => [$code, Conversation::stateCodeToName($code)], array_keys(Conversation::$states)),
                 'types'   => array_map(fn ($code) => [$code, Conversation::typeToName($code)], array_keys(Conversation::$types)),
@@ -1009,34 +1007,7 @@ class BrowserApp
     }
 
     /**
-     * A report's page (js/app/reports.js): its filter as applied and what each filter can be, to
-     * draw at once; the figures follow (Report/run). The address keeps the old form's names.
-     */
-    public static function reportData(User $user, $name, array $query)
-    {
-        $given = fn (array $values) => array_filter($values, fn ($value) => is_string($value) && $value !== '');
-        $filter = $given([
-            'period' => $query['period'] ?? null, 'from' => $query['from'] ?? null, 'to' => $query['to'] ?? null,
-            'mailboxId' => $query['mailbox'] ?? null, 'type' => $query['type'] ?? null, 'userId' => $query['user'] ?? null,
-        ]);
-        $chart = $given(['type' => $query['chart'] ?? null, 'groupBy' => $query['group_by'] ?? null]);
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Report/run', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'chart' => $chart, 'figures' => false], 'report'],
-            ],
-        ]));
-
-        return [
-            'name'            => $name,
-            'chart'           => $chart,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * What the API answers the user's method calls, as a page drawn in the browser (js/app/router.js)
-     * first gets them.
+     * What the API answers the user's method calls, for the browser to draw at once.
      */
     protected static function answers(User $user, array $calls)
     {
@@ -1046,159 +1017,19 @@ class BrowserApp
     }
 
     /**
-     * The dashboard's first data (js/app/dashboard.js): Dashboard/get.
+     * The list of a mailbox's settings beside a module's page among them (mailboxes/settings_menu):
+     * its pages (MailboxSettings/get), and the module's address (currentModule).
      */
-    public static function dashboardData(User $user)
+    public static function mailboxSettingsData(User $user, Mailbox $mailbox)
     {
-        return self::answers($user, [['Dashboard/get', ['accountId' => Session::ACCOUNT_ID], 'd']]);
-    }
-
-    /**
-     * The knowledge base (js/app/kb.js): its page (index, article, edit or new); the articles the
-     * address asks for (index: q, and category, - for those without one; KbArticle/query) or the one
-     * open (KbArticle/get), with what the editor offers.
-     */
-    public static function kbData(User $user, $page, $id = null, array $query = [])
-    {
-        $q = is_string($query['q'] ?? null) ? trim($query['q']) : '';
-        $category = is_string($query['category'] ?? null) ? $query['category'] : '';
-        if ($page == 'index') {
-            $filter = array_merge($q !== '' ? ['text' => $q] : [], $category !== '' ? ['category' => $category == '-' ? null : $category] : []);
-            $properties = ['title', 'category', 'mailboxName', 'updatedAt'];
-            $ids = ['resultOf' => 'query', 'name' => 'KbArticle/query', 'path' => '/ids'];
-            $calls = [
-                ['KbArticle/query', ['accountId' => Session::ACCOUNT_ID, 'filter' => $filter], 'query'],
-                ['KbArticle/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => $properties, '#ids' => $ids], 'articles'],
-            ];
-        } else {
-            $calls = [['KbArticle/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'article']];
-        }
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => $calls,
-        ]));
-
-        return [
-            'page'            => $page,
-            'id'              => $id ? (string) $id : null,
-            'q'               => $q,
-            'category'        => $category,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * A mailbox's settings on each of its pages (js/app/mailboxsettings.js): the list of its pages
-     * with the open one (its id, or a module's page's address), and General's or Permissions' values
-     * when that page is open (MailboxSettings/get).
-     */
-    public static function mailboxSettingsData(User $user, Mailbox $mailbox, $route)
-    {
-        $module = collect(MailboxSettings::moduleLinks($mailbox))->firstWhere('isCurrent', true);
-        $current = $module ? null : MailboxSettings::currentPage($mailbox, $user, $route);
         $properties = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
-        if ($current == 'mailboxes.general') {
-            $properties = array_merge($properties, ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays']);
-        } elseif ($current == 'mailboxes.permissions') {
-            $properties = array_merge($properties, ['access', 'people', 'permissionList']);
-        }
-        $account = ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id]];
-        $calls = [['MailboxSettings/get', $account + ['properties' => $properties], 'settings']];
-        // Its email's tab: Address, Sending or Fetching.
-        $tab = $current == 'mailboxes.email' ? (MailboxEmail::TABS[$route] ?? 'address') : null;
-        if ($tab) {
-            $calls[] = ['MailboxEmail/get', $account + ['properties' => array_merge(['tabs', 'canSend', 'canReceive', 'myRights'], MailboxEmail::TAB_PROPERTIES[$tab])], 'email'];
-        }
-        // A channel's page: its settings.
-        $channel = [
-            'mailboxes.web_chat' => 'MailboxWebChat', 'mailboxes.telegram' => 'MailboxTelegram', 'mailboxes.matrix' => 'MailboxMatrix', 'mailboxes.nostr' => 'MailboxNostr',
-        ][(string) $current] ?? null;
-        if ($channel) {
-            $calls[] = [$channel.'/get', $account, 'channel'];
-        }
-        // Greeting or Auto Reply: the mailbox's and its channels'.
-        $messages = ['mailboxes.greeting' => 'greeting', 'mailboxes.auto_reply' => 'autoReply'][(string) $current] ?? null;
-        if ($messages) {
-            $calls[] = ['AutomaticMessages/get', $account + ['properties' => [$messages, 'canTranslate']], 'messages'];
-        }
-        // AI, Documentation.
-        if ($current == 'mailboxes.ai') {
-            $calls[] = ['MailboxAi/get', $account, 'ai'];
-        } elseif ($current == 'mailboxes.documentation') {
-            $calls[] = ['MailboxDocumentation/get', $account, 'documentation'];
-        }
-        // Saved Replies: the list (without their texts), and the one open.
-        $saved_reply_id = $current == 'mailboxes.saved_replies' && $route == 'mailboxes.saved_replies.edit' ? (string) request()->route('saved_reply_id') : null;
-        if ($current == 'mailboxes.saved_replies') {
-            $saved_replies = ['accountId' => Session::ACCOUNT_ID, 'mailboxId' => (string) $mailbox->id];
-            $calls[] = ['SavedReply/get', $saved_replies + ['properties' => ['name', 'parentId', 'depth', 'isCategory', 'isGlobal', 'isDefault', 'files']], 'savedReplies'];
-            if ($saved_reply_id) {
-                $calls[] = ['SavedReply/get', $saved_replies + ['ids' => [$saved_reply_id]], 'savedReply'];
-            }
-        }
-        // Workflows: the list, and the one open.
-        $workflow_page = $current == 'mailboxes.workflows' ? (['mailboxes.workflows' => 'list', 'mailboxes.workflows.create' => 'new'][$route] ?? 'edit') : null;
-        $workflow_id = $workflow_page == 'edit' ? (string) request()->route('id') : null;
-        if ($workflow_page) {
-            $calls = array_merge($calls, self::workflowCalls($mailbox, $workflow_page, $workflow_id));
-        }
-        [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
+        $arguments = ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id], 'properties' => $properties];
 
         return [
-            'page'            => 'mailboxSettings',
-            'mailboxId'       => (string) $mailbox->id,
-            'current'         => $current,
-            'currentModule'   => $module['url'] ?? null,
-            'emailTab'        => $tab,
-            'savedReplyPage'  => $current == 'mailboxes.saved_replies' ? ($route == 'mailboxes.saved_replies' ? 'list' : ($saved_reply_id ? 'edit' : 'new')) : null,
-            'savedReplyId'    => $saved_reply_id,
-            'workflowPage'    => $workflow_page,
-            'workflowId'      => $workflow_id,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * All mailboxes' workflows (js/app/workflows.js), on the page of the route: the list, a new one
-     * or one ('id'), with the mailboxes for its tabs; a mailbox's are a page of its settings
-     * (mailboxSettingsData()).
-     */
-    public static function workflowsData(User $user, $route)
-    {
-        $page = ['workflows' => 'list', 'workflows.create' => 'new'][$route] ?? 'edit';
-        $id = $page == 'edit' ? (string) request()->route('id') : null;
-        // The mailboxes, for its tabs.
-        $mailboxes = ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => null, 'properties' => ['name', 'slug']], 'mailboxes'];
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => array_merge(self::workflowCalls(null, $page, $id), [$mailboxes]),
-        ]));
-
-        return [
-            'page'            => 'workflows',
-            'mailboxId'       => null,
-            'workflowPage'    => $page,
-            'workflowId'      => $id,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * The workflows' calls (a mailbox's; null: all mailboxes') for a page: the list, the one open
-     * ($id), and on a workflow's page what the editor offers.
-     */
-    protected static function workflowCalls(?Mailbox $mailbox, $page, $id)
-    {
-        $arguments = ['accountId' => Session::ACCOUNT_ID, 'mailboxId' => $mailbox ? (string) $mailbox->id : null];
-        $calls = [['Workflow/get', $arguments + ['properties' => ['name', 'type', 'isActive', 'isComplete', 'ranOn']], 'workflows']];
-        if ($id !== null) {
-            $calls[] = ['Workflow/get', $arguments + ['ids' => [(string) $id]], 'workflow'];
-        }
-        if ($page != 'list') {
-            $calls[] = ['Workflow/editor', $arguments, 'editor'];
-        }
-
-        return $calls;
+            'mailboxId'     => (string) $mailbox->id,
+            'current'       => null,
+            'currentModule' => collect(MailboxSettings::moduleLinks($mailbox))->firstWhere('isCurrent', true)['url'] ?? null,
+        ] + self::answers($user, [['MailboxSettings/get', $arguments, 'settings']]);
     }
 
     /**
@@ -1533,175 +1364,5 @@ class BrowserApp
         ]));
 
         return $status == 200 ? $response['methodResponses'] : [];
-    }
-
-    /**
-     * A search page's results to draw at once (js/app/search.js): the conversations found (a page,
-     * with their excerpts) and the customers, counted for the tabs, as the API gives them; the
-     * search (text, mode: conversations or customers, and the conditions its filters (f[]) give,
-     * searchFilter()). What the filters offer is in the config (config()'s search).
-     */
-    const SEARCH_PAGE = 50;
-
-    public static function searchData(User $user, $q, array $f, $mode)
-    {
-        $account = ['accountId' => Session::ACCOUNT_ID];
-        $filter = ['text' => (string) $q] + self::searchFilter($f);
-        $customers = ['text' => (string) $q] + (isset($filter['mailboxId']) ? ['mailboxId' => $filter['mailboxId']] : []);
-        $conversation_ids = ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids'];
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Mailbox/get', $account + ['ids' => null], 'mailboxes'],
-                ['User/get', $account + ['ids' => null], 'users'],
-                ['Conversation/query', $account + ['filter' => $filter, 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'query'],
-                ['Conversation/get', $account + ['#ids' => $conversation_ids], 'conversations'],
-                ['SearchSnippet/get', $account + ['filter' => $filter, '#conversationIds' => $conversation_ids], 'snippets'],
-                ['Customer/query', $account + ['filter' => $customers, 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'customerQuery'],
-                ['Customer/get', $account + ['#ids' => ['resultOf' => 'customerQuery', 'name' => 'Customer/query', 'path' => '/ids'], 'properties' => ['id', 'name', 'initials', 'photoUrl', 'emails', 'phones']], 'customers'],
-                // The customer filtered by, named.
-                ...(isset($filter['customerId']) ? [['Customer/get', $account + ['ids' => [$filter['customerId']], 'properties' => ['id', 'name', 'emails']], 'filterCustomer']] : []),
-            ],
-        ]));
-
-        return [
-            'text'            => (string) $q,
-            'mode'            => $mode == Conversation::SEARCH_MODE_CUSTOMERS ? 'customers' : 'conversations',
-            'filter'          => (object) array_diff_key($filter, ['text' => true]),
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * The search page's filters as its address has them (f[assigned], f[customer], f[mailbox],
-     * f[status][], f[state][], f[subject], f[body], f[attachments], f[attachment name], f[type],
-     * f[number], f[id], f[following], f[after], f[before]): Conversation/query's conditions. Those
-     * left empty or not understood are left out.
-     */
-    public static function searchFilter(array $f)
-    {
-        $id = fn ($value) => is_scalar($value) && ctype_digit((string) $value) ? (string) (int) $value : null;
-        $codes = fn ($value, $known) => is_array($value) ? array_values(array_unique(array_map('intval', array_filter($value, fn ($code) => is_scalar($code) && array_key_exists((int) $code, $known))))) : [];
-        $conditions = [];
-        foreach ($f as $name => $value) {
-            switch ($name) {
-                case 'assigned':
-                    if ((string) $value === (string) Conversation::USER_UNASSIGNED) {
-                        $conditions['assigneeId'] = null;
-                    } elseif ($id($value)) {
-                        $conditions['assigneeId'] = $id($value);
-                    }
-                    break;
-                case 'customer':
-                case 'mailbox':
-                    if ($id($value)) {
-                        $conditions[$name.'Id'] = $id($value);
-                    }
-                    break;
-                case 'status':
-                case 'state':
-                    if ($codes($value, $name == 'status' ? Conversation::$statuses : Conversation::$states)) {
-                        $conditions[$name == 'status' ? 'statuses' : 'states'] = $codes($value, $name == 'status' ? Conversation::$statuses : Conversation::$states);
-                    }
-                    break;
-                case 'subject':
-                case 'body':
-                case 'attachment name':
-                    if (is_string($value) && trim($value) !== '') {
-                        $conditions[$name == 'attachment name' ? 'attachmentName' : $name] = trim($value);
-                    }
-                    break;
-                case 'attachments':
-                    if (in_array($value, ['yes', 'no'], true)) {
-                        $conditions['hasAttachment'] = $value == 'yes';
-                    }
-                    break;
-                case 'type':
-                    if (is_scalar($value) && ctype_digit((string) $value) && array_key_exists((int) $value, Conversation::$types)) {
-                        $conditions['type'] = (int) $value;
-                    }
-                    break;
-                case 'number':
-                case 'id':
-                    if ($id(is_string($value) ? trim($value) : $value)) {
-                        $conditions[$name] = (int) trim((string) $value);
-                    }
-                    break;
-                case 'following':
-                    if ($value === 'yes') {
-                        $conditions['isFollowing'] = true;
-                    }
-                    break;
-                case 'after':
-                case 'before':
-                    if (is_string($value) && strtotime($value)) {
-                        $conditions[$name] = date('Y-m-d', strtotime($value));
-                    }
-                    break;
-            }
-        }
-
-        return $conditions;
-    }
-
-    /**
-     * A team chat room's first data (js/app/teamchat.js, which asks the API for it when it draws the
-     * room in place of another page): the rooms with their unread messages (the switcher), this one
-     * with its members and newest files, its newest messages (a window) and its pinned ones.
-     */
-    public static function teamChatData(User $user, Mailbox $mailbox)
-    {
-        $account = ['accountId' => Session::ACCOUNT_ID];
-        $id = (string) $mailbox->id;
-        $window = \App\Jmap\Types\TeamMessages::WINDOW;
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['TeamRoom/get', $account + ['ids' => null, 'properties' => ['name', 'unread']], 'rooms'],
-                ['TeamRoom/get', $account + ['ids' => [$id]], 'room'],
-                ['TeamMessage/query', $account + ['filter' => ['mailboxId' => $id], 'position' => -$window, 'limit' => $window, 'calculateTotal' => true], 'query'],
-                ['TeamMessage/get', $account + ['#ids' => ['resultOf' => 'query', 'name' => 'TeamMessage/query', 'path' => '/ids']], 'messages'],
-                ['TeamMessage/query', $account + ['filter' => ['mailboxId' => $id, 'isPinned' => true]], 'pinnedQuery'],
-                ['TeamMessage/get', $account + ['#ids' => ['resultOf' => 'pinnedQuery', 'name' => 'TeamMessage/query', 'path' => '/ids']], 'pinned'],
-            ],
-        ]));
-
-        return [
-            'mailboxId'       => $id,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
-    }
-
-    /**
-     * A customer's page's first data (js/app/customer.js, which asks the API for it when it draws the
-     * page in place of another): the customer and their Nostr keys; on Conversations their
-     * conversations (newest first, a page), on Edit Profile what its lists offer (Customer/choices).
-     */
-    public static function customerData(User $user, Customer $customer, $tab)
-    {
-        $account = ['accountId' => Session::ACCOUNT_ID];
-        $id = (string) $customer->id;
-        $conversations = $tab == 'conversations' ? [
-            ['Mailbox/get', $account + ['ids' => null], 'mailboxes'],
-            ['User/get', $account + ['ids' => null], 'users'],
-            ['Conversation/query', $account + ['filter' => ['customerId' => $id], 'sort' => [['property' => 'createdAt', 'isAscending' => false]], 'limit' => self::SEARCH_PAGE, 'calculateTotal' => true], 'query'],
-            ['Conversation/get', $account + ['#ids' => ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids']], 'conversations'],
-        ] : [];
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Customer/get', $account + ['ids' => [$id]], 'customer'],
-                ['NostrKey/query', $account + ['filter' => ['customerId' => $id]], 'keyQuery'],
-                ['NostrKey/get', $account + ['#ids' => ['resultOf' => 'keyQuery', 'name' => 'NostrKey/query', 'path' => '/ids']], 'keys'],
-                ...$conversations,
-                ...($tab == 'edit' ? [['Customer/choices', $account, 'choices']] : []),
-            ],
-        ]));
-
-        return [
-            'tab'             => $tab,
-            'customerId'      => $id,
-            'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
-        ];
     }
 }

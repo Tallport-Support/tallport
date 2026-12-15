@@ -164,8 +164,7 @@ class ConversationPagesTest extends FeatureTestCase
         // Drawn by the router (js/app/new.js), in place of the app's other pages too: no folder current in the sidebar.
         $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id.'/new-ticket')
             ->assertStatus(200)
-            ->assertSee('<title>New Conversation', false)
-            ->assertSee('data-app-routes="app"', false)
+            ->assertViewIs('app')
             ->assertDontSee('aria-current="page"', false);
     }
 
@@ -247,26 +246,5 @@ class ConversationPagesTest extends FeatureTestCase
         $attachment = $thread->attachments->first();
         $this->assertSame('notes.txt', $attachment->file_name);
         $this->assertSame('Some notes', $attachment->getFileContents());
-    }
-
-    public function testSearchFindsConversationBySubjectAndBody()
-    {
-        $this->receiveCustomerEmail(['subject' => 'Broken zipper', 'body' => 'The zipper on my jacket broke.']);
-        $this->receiveCustomerEmail(['subject' => 'Other topic', 'body' => 'Unrelated.', 'from' => 'other@customer.example.org']);
-
-        $by_subject = $this->getPage($this->agent, '/search?q=zipper');
-        $by_subject->assertStatus(200);
-        $by_subject->assertSee('Broken zipper');
-        $by_subject->assertDontSee('Other topic');
-
-        $this->getPage($this->agent, '/search?q=jacket')->assertSee('Broken zipper');
-    }
-
-    public function testSearchOnlyShowsAccessibleMailboxes()
-    {
-        $this->receiveCustomerEmail(['subject' => 'Broken zipper']);
-        $outsider = $this->createUser();
-
-        $this->getPage($outsider, '/search?q=zipper')->assertStatus(200)->assertDontSee('Broken zipper');
     }
 }

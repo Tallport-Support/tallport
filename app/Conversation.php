@@ -175,35 +175,6 @@ class Conversation extends Model
     const USER_UNASSIGNED = -1;
 
     /**
-     * Search filters.
-     */
-    public static $search_filters = [
-        'assigned',
-        'customer',
-        'mailbox',
-        'status',
-        'state',
-        'subject',
-        'attachments',
-        'attachment name',
-        'type',
-        'body',
-        'number',
-        'following',
-        'id',
-        'after',
-        'before',
-        //'between',
-        //'on',
-    ];
-
-    /**
-     * Search mode.
-     */
-    const SEARCH_MODE_CONV = 'conversations';
-    const SEARCH_MODE_CUSTOMERS = 'customers';
-
-    /**
      * Default size of the conversations table.
      */
     const DEFAULT_LIST_SIZE = 50;

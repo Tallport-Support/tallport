@@ -33,11 +33,23 @@ class KnowledgeBaseTest extends FeatureTestCase
     }
 
     /**
-     * What a knowledge base page draws from (js/app/kb.js): the API's answers it brings.
+     * What a knowledge base page draws from (js/app/kb.js): the 'articles' its address asks for, or
+     * the one open ('article'; a new one: what the editor offers).
      */
     protected function kbPage($response)
     {
-        return $this->mailboxesPage($response, 'app-kb-data');
+        $request = $response->baseRequest;
+        $id = $request->route('id');
+        if ($request->route()->getName() != 'kb') {
+            return $this->asks($response, [['KbArticle/get', ['ids' => $id ? [(string) $id] : []], 'article']]);
+        }
+        $category = $request->query('category');
+        $filter = array_filter(['text' => $request->query('q')]) + ($category !== null ? ['category' => $category == '-' ? null : $category] : []);
+
+        return $this->asks($response, [
+            ['KbArticle/query', ['filter' => (object) $filter], 'query'],
+            ['KbArticle/get', ['properties' => ['title', 'category', 'mailboxName', 'updatedAt'], '#ids' => ['resultOf' => 'query', 'name' => 'KbArticle/query', 'path' => '/ids']], 'articles'],
+        ]);
     }
 
     protected function titles(array $page)
@@ -49,13 +61,12 @@ class KnowledgeBaseTest extends FeatureTestCase
     {
         $page = $this->kbPage($this->actingAs($this->admin)->get(route('kb')));
         $this->assertSame([[], true, true], [$page['articles']['list'], $page['articles']['choices']['canManage'], $page['articles']['choices']['allMailboxes']]);
-        $this->get(route('kb'))->assertSee('href="'.route('kb.create').'"', false)->assertSee('data-app-routes="app"', false);
         // Its pages open in place of one another (js/app/kb.js).
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
         $this->assertSame([route('kb'), route('kb.create'), route('kb.article', ['id' => 7]), route('kb.edit', ['id' => 7])],
             [$urls['kb'], $urls['kb_new'], str_replace(':id', '7', $urls['kb_article']), str_replace(':id', '7', $urls['kb_edit'])]);
         $page = $this->kbPage($this->get(route('kb.create', ['category' => 'Billing'])));
-        $this->assertSame(['new', 'Billing', ['Sales', 'Support']], [$page['page'], $page['category'], array_column($page['article']['choices']['mailboxes'], 'name')]);
+        $this->assertSame(['Sales', 'Support'], array_column($page['article']['choices']['mailboxes'], 'name'));
 
         $this->assertNull($this->saveKbArticle($this->admin, ['title' => 'Refunds', 'category' => 'Billing', 'mailboxId' => null, 'body' => '<p>Refunds take 5 days.</p><script>x</script>']));
         $refunds = KbArticle::where('title', 'Refunds')->first();
@@ -78,7 +89,6 @@ class KnowledgeBaseTest extends FeatureTestCase
         // Agents read the articles of their mailboxes; writing needs the permission.
         $page = $this->kbPage($this->actingAs($this->agent)->get(route('kb')));
         $this->assertSame([['Refunds'], false], [$this->titles($page), $page['articles']['choices']['canManage']]);
-        $this->get(route('kb'))->assertDontSee('href="'.route('kb.create').'"', false);
         $this->get(route('kb.article', ['id' => $prices->id]))->assertNotFound();
         $this->get(route('kb.create'))->assertForbidden();
         $this->assertSame(['error' => 'forbidden'], $this->saveKbArticle($this->agent, ['title' => 'Mine', 'mailboxId' => (string) $this->support->id]));

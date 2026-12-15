@@ -11,6 +11,6 @@ class MatrixController extends Controller
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('update', $mailbox);
 
-        return view('matrix.mailbox_settings', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 }

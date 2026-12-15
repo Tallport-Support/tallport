@@ -66,7 +66,7 @@ class MailboxesController extends Controller
 
     /**
      * A mailbox's General settings; where its settings start (/settings), which in a narrow window
-     * is the list of its pages (mailboxes/sidebar_menu).
+     * is the list of its pages (js/app/mailboxsettings.js).
      */
     public function update($id)
     {
@@ -103,7 +103,7 @@ class MailboxesController extends Controller
             }
         }
 
-        return view('mailboxes/update', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -119,7 +119,7 @@ class MailboxesController extends Controller
             \Helper::denyAccess();
         }
 
-        return view('mailboxes/email', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -133,7 +133,7 @@ class MailboxesController extends Controller
             \Helper::denyAccess();
         }
 
-        return view('mailboxes/ai', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -145,7 +145,7 @@ class MailboxesController extends Controller
 
         $this->authorize('updatePermissions', $mailbox);
 
-        return view('mailboxes/permissions', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -161,7 +161,7 @@ class MailboxesController extends Controller
             return redirect()->route('mailboxes.email', ['id' => $mailbox->getSlug()]);
         }
 
-        return view('mailboxes/email', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**
@@ -177,15 +177,9 @@ class MailboxesController extends Controller
             return redirect()->route('mailboxes.email', ['id' => $mailbox->getSlug()]);
         }
 
-        return view('mailboxes/email', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
-    /**
-     * View mailbox.
-     */
-    /**
-     * The mailbox's team chat: a room for the users who work in it (js/app/teamchat.js).
-     */
     /**
      * Team Chat: the room the user opened last (App\TeamMessage::roomFor()).
      */
@@ -200,15 +194,15 @@ class MailboxesController extends Controller
     }
 
     /**
-     * A mailbox's team chat; Team Chat opens it next time.
+     * A mailbox's team chat: a room for the users who work in it, drawn in the browser
+     * (js/app/teamchat.js), which has Team Chat open it next time (TeamRoom/set).
      */
     public function teamChat($id)
     {
         $mailbox = Mailbox::findOrFail($id);
         $this->authorize('viewCached', $mailbox);
-        \App\TeamMessage::open(auth()->user(), $mailbox->id);
 
-        return view('mailboxes/team_chat', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**

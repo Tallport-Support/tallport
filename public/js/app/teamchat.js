@@ -7,18 +7,17 @@ import {
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, ref, result, upload } from './api.js';
+import { api, ref, result, upload } from './api.js';
 import { size } from './composer.js';
-import { go, route, seed } from './router.js';
+import { go, route } from './router.js';
 import { clock, dayKey, dayName, full } from './time.js';
 
 /*
- * A mailbox's team chat (mailboxes/team_chat): its toolbar (the room's name, the other rooms, its
+ * A mailbox's team chat: its toolbar (the room's name, the other rooms, its
  * members, a search of the messages shown), the room (a window of its messages, a divider for each
  * day and one at the first that was new when it opened, the composer docked below) and its details
  * where the inspector is (people, pinned messages, recent files). Drawn by the router in place of
- * the app's other pages (another room's too), from the API's answers given with the server's page
- * (BrowserApp::teamChatData()), else asked for; opening a room makes it the one Team Chat opens
+ * the app's other pages (another room's too); opening a room makes it the one Team Chat opens
  * (TeamRoom/set isCurrent). New and pinned messages come by push (push.js: tallport:team-message).
  * What the user sees at the bottom of the newest window is read (TeamRoom/set). Files are uploaded
  * as they're attached (upload()) and sent with the message.
@@ -58,7 +57,7 @@ const mailboxId = () => data.mailboxId;
 const me = () => String(appConfig().user);
 const newest = () => shownAt.value.position + messages.value.length >= shownAt.value.total;
 
-/** The calls for a room's page (BrowserApp::teamChatData() makes the same, but for isCurrent). */
+/** The calls for a room's page: Team Chat opens this room next time (isCurrent). */
 function calls(id) {
     const count = settings().window;
     return [
@@ -73,12 +72,10 @@ function calls(id) {
 }
 
 /**
- * A room's page: from the answers given with the server's page when they're its, else asked for;
- * null when the room isn't the user's (the server's page says why).
+ * A room's page; null when the room isn't the user's (the server's page says why).
  */
 async function teamPage({ id }) {
-    const seeded = seed('.app-team-data');
-    const responses = seeded && seeded.mailboxId === id ? byId(seeded.methodResponses) : await api(calls(id));
+    const responses = await api(calls(id));
     const take = (call, fallback) => {
         try {
             return result(responses, call);

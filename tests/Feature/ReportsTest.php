@@ -137,9 +137,7 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame(['Sales', 'Support'], array_column($report['choices']['mailboxes'], 1));
         $this->assertSame([], $report['choices']['users'], 'No user filter here.');
 
-        $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']))->assertOk()
-            ->assertSee('Conversations Report')->assertSee('data-app-routes="app"', false)
-            ->assertSee(route('reports.productivity', ['period' => 'last_7']), false);
+        $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'last_7']));
         $this->assertSame('last_7', $this->pageReport($page)['filter']['period']);
         // Both reports open in place of each other (js/app/reports.js).
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
@@ -181,14 +179,12 @@ class ReportsTest extends FeatureTestCase
     {
         $this->conversation($this->sales, Carbon::now('UTC')->subDays(1)->setTime(10, 0));
 
-        // The page has the filter as applied and what each can be, not the figures.
-        $page = $this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'custom', 'from' => '2026-02-10', 'to' => '2026-02-01', 'chart' => 'messages']))->assertOk();
-        $report = $this->pageReport($page);
+        // The page asks for the filter as applied and what each can be, not the figures.
+        $report = $this->pageReport($this->actingAs($this->admin)->get(route('reports.conversations', ['period' => 'custom', 'from' => '2026-02-10', 'to' => '2026-02-01'])));
         $this->assertSame(['period' => 'custom', 'from' => '2026-02-01', 'to' => '2026-02-10', 'mailboxId' => null, 'type' => null, 'userId' => null], $report['filter'], 'Dates in order.');
         $this->assertArrayNotHasKey('metrics', $report);
         $this->assertSame('last_30', $report['choices']['periods'][3][0]);
         $this->assertContains([(string) Conversation::TYPE_EMAIL, 'Email'], $report['choices']['types']);
-        $this->assertStringContainsString('"chart":{"type":"messages"}', $page->getContent());
 
         // The figures follow, for the chart asked for.
         $report = $this->result('Report/run', ['name' => 'conversations', 'filter' => ['period' => 'last_7'], 'chart' => ['type' => 'messages', 'groupBy' => 'd']], $this->admin);
@@ -246,7 +242,7 @@ class ReportsTest extends FeatureTestCase
         $report = $this->result('Report/run', ['name' => 'productivity', 'filter' => ['period' => 'last_7', 'userId' => (string) $colleague->id]], $this->admin);
         $this->assertSame((string) $colleague->id, $report['filter']['userId']);
         $this->assertSame(1, $report['metrics']['replies']['value']);
-        $this->actingAs($this->admin)->get(route('reports.productivity', ['period' => 'last_7']))->assertOk()->assertSee('Productivity Report');
+        $this->assertSame('last_7', $this->pageReport($this->actingAs($this->admin)->get(route('reports.productivity', ['period' => 'last_7'])))['filter']['period']);
     }
 
     public function testPeriodsAndChart()
@@ -365,19 +361,22 @@ class ReportsTest extends FeatureTestCase
         $this->assertSame([$reply->id], $rows->pluck('thread_id')->map('intval')->all());
         $this->assertSame(3600, (int) $rows[0]->response_time);
     }
+
     /**
-     * What a report's page draws at once (App\Misc\BrowserApp::reportData()): Report/run's answer
+     * What a report's page draws at once (js/app/reports.js): Report/run's answer for its address,
      * without figures.
      */
     protected function pageReport($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-report-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has a report.'
-        );
-        [$name, $result] = json_decode($match[1], true)['methodResponses'][0];
-        $this->assertSame('Report/run', $name, json_encode($result));
+        $request = $response->baseRequest;
+        $filter = array_filter([
+            'period' => $request->query('period'), 'from' => $request->query('from'), 'to' => $request->query('to'),
+            'mailboxId' => $request->query('mailbox'), 'type' => $request->query('type'), 'userId' => $request->query('user'),
+        ]);
+        $name = basename($request->path());
+        $report = $this->asks($response, [['Report/run', ['name' => $name, 'filter' => (object) $filter, 'figures' => false], 'report']])['report'];
+        $this->assertArrayNotHasKey('error', $report, json_encode($report));
 
-        return $result;
+        return $report;
     }
 }

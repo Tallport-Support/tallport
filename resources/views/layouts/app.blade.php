@@ -143,22 +143,10 @@
                             </x-fruit::page>
                         @else
                         @yield('sidebar')
-                        @if ($__env->yieldContent('aside'))
-                            {{-- A page beside its card (a customer's conversations), which may be drawn in place of the app's other pages too. --}}
-                            <div class="layout-2col" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
-                                <div class="sidebar-2col">
-                                    @yield('aside')
-                                </div>
-                                <div class="content-2col">
-                                    @yield('content')
-                                </div>
-                            </div>
-                        @else
-                            {{-- Plain content (Search), which may be drawn in place of the app's other pages (js/app/router.js). --}}
-                            <div class="content @yield('content_class')" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
-                                @yield('content')
-                            </div>
-                        @endif
+                        {{-- Where the app's pages are drawn (js/app/router.js), or a module's own content. --}}
+                        <div class="content @yield('content_class')" @if (trim($__env->yieldContent('app_routes')) !== '') data-app-routes="{{ trim($__env->yieldContent('app_routes')) }}" @endif>
+                            @yield('content')
+                        </div>
                         @endif
                         @include('partials/app_footer', ['footer_hidden' => $has_list])
                     </div>

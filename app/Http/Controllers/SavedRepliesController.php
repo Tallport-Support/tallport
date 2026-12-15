@@ -22,15 +22,17 @@ class SavedRepliesController extends Controller
      */
     public function index($id)
     {
-        return view('mailboxes/saved_replies', ['mailbox' => $this->manageable($id)]);
+        return view('app', ['mailbox' => $this->manageable($id)]);
     }
 
     public function edit($id, $saved_reply_id = null)
     {
         $mailbox = $this->manageable($id);
-        $saved_reply = $saved_reply_id ? SavedReply::where('mailbox_id', $mailbox->id)->findOrFail($saved_reply_id) : null;
+        if ($saved_reply_id) {
+            SavedReply::where('mailbox_id', $mailbox->id)->findOrFail($saved_reply_id);
+        }
 
-        return view('mailboxes/saved_reply', ['mailbox' => $mailbox, 'saved_reply' => $saved_reply]);
+        return view('app', ['mailbox' => $mailbox]);
     }
 
     /**

@@ -67,7 +67,8 @@ class ConversationsController extends Controller
 
         $template = 'conversations/view';
         if ($conversation->state == Conversation::STATE_DRAFT) {
-            $template = 'conversations/create';
+            // A draft continued, drawn by the browser (js/app/new.js).
+            $template = 'app';
         }
 
         // Other users see who is viewing (push), modules that it's opened.
@@ -415,25 +416,8 @@ class ConversationsController extends Controller
 
         // Drawn by the browser (js/app/new.js), with what its address asks it to start with
         // (Composer/prefill). No folder: none is current in the sidebar.
-        return view('conversations/create', ['mailbox' => $mailbox]);
+        return view('app', ['mailbox' => $mailbox]);
     }
-
-    /**
-     * Conversation draft.
-     */
-    // public function draft($id)
-    // {
-    //     $conversation = Conversation::findOrFail($id);
-
-    //     $this->authorize('view', $conversation);
-
-    //     return view('conversations/create', [
-    //         'conversation' => $conversation,
-    //         'mailbox'      => $conversation->mailbox,
-    //         'folder'       => $conversation->folder,
-    //         'folders'      => $conversation->mailbox->getAssesibleFolders(),
-    //     ]);
-    // }
 
     /**
      * Show Original's Download .eml: the email as it came in (App\Incoming\RawSources).
@@ -456,46 +440,11 @@ class ConversationsController extends Controller
     }
 
     /**
-     * The search page: drawn by the browser (js/app/search.js) from the API's answers given with it
-     * (App\Misc\BrowserApp::searchData()). A conversation's number (#123, or the number alone when
-     * it's the only one found) opens that conversation.
+     * The search page: drawn by the browser (js/app/search.js), which opens the conversation
+     * instead when its number was searched for.
      */
-    public function search(Request $request)
+    public function search()
     {
-        $user = auth()->user();
-        $mode = $this->getSearchMode($request);
-        $q = $this->getSearchQuery($request);
-        $f = is_array($request->f) ? $request->f : [];
-        $data = \App\Misc\BrowserApp::searchData($user, $q, $f, $mode);
-
-        if (preg_match('/^#?(\d+)$/', $q, $m) && !\App\Misc\BrowserApp::searchFilter($f) && !$request->x_embed) {
-            $conversation = Conversation::where(Conversation::numberFieldName(), $m[1])->first();
-            $found = collect($data['methodResponses'])->firstWhere(2, 'query')[1]['ids'] ?? [];
-            if ($conversation && $user->can('view', $conversation) && (str_starts_with($q, '#') || $found == [(string) $conversation->id])) {
-                return redirect()->away($conversation->url($conversation->folder_id));
-            }
-        }
-
-        return view('conversations/search', ['q' => $q, 'data' => $data]);
-    }
-
-    /**
-     * The search page's mode: conversations, or customers.
-     */
-    public function getSearchMode($request)
-    {
-        if (!empty($request->mode) && $request->mode == Conversation::SEARCH_MODE_CUSTOMERS) {
-            return Conversation::SEARCH_MODE_CUSTOMERS;
-        }
-
-        return Conversation::SEARCH_MODE_CONV;
-    }
-
-    /**
-     * The search page's text.
-     */
-    public function getSearchQuery($request)
-    {
-        return is_string($request->q) ? trim($request->q) : '';
+        return view('app');
     }
 }

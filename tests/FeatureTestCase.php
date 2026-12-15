@@ -325,13 +325,13 @@ abstract class FeatureTestCase extends TestCase
     /**
      * What the browser asks the API for a page it draws (the app's shell, app.blade.php) as it opens,
      * as the signed-in user: each call's ([name, arguments, id]) answer by its ID, a refused one's as
-     * ['error' => its type].
+     * ['error' => its type]. Without calls, only that it's the shell.
      */
-    private function asks($response, array $calls)
+    protected function asks($response, array $calls)
     {
         $response->assertOk()->assertSee('class="app-loading"', false)->assertSee('data-app-routes', false);
         $answers = [];
-        $responses = $this->postJson(route('jmap.api'), [
+        $responses = !$calls ? [] : $this->postJson(route('jmap.api'), [
             'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
             'methodCalls' => array_map(fn ($call) => [$call[0], ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $call[1], $call[2]], $calls),
         ])->assertOk()->json('methodResponses');
@@ -770,21 +770,48 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * A mailbox's settings page's data (app-mailbox-settings-data: the open page as 'current', its
-     * settings as 'settings', on its Email's tabs its Email as 'email'), which
-     * js/app/mailboxsettings.js and mailboxemail.js draw; or another page's ($class).
+     * A page of a mailbox's settings as js/app/mailboxsettings.js (mailboxPage()) opens it, one in the
+     * list of its pages: the mailbox's settings as 'settings', and what the page asks for besides, each
+     * answer by its ID (its Email's settings as 'email').
      */
-    protected function mailboxesPage($response, $class = 'app-mailbox-settings-data')
+    protected function mailboxesPage($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="'.$class.'">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has its data.'
-        );
-        $data = json_decode($match[1], true);
-        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
-            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
-            $data[$id] = $answer;
+        $route = $response->baseRequest->route();
+        $name = $route->getName();
+        $mailbox_id = (string) ($route->parameter('mailbox_id') ?? $route->parameter('id'));
+        $get = fn ($type, $id, array $arguments = []) => [$type.'/get', ['ids' => [$mailbox_id]] + $arguments, $id];
+        $in_mailbox = fn ($type, $id, array $arguments = []) => [$type.'/get', ['mailboxId' => $mailbox_id] + $arguments, $id];
+        // Its Email has a page per tab, its saved replies and workflows one each.
+        $current = isset(\App\Jmap\Types\MailboxEmail::TABS[$name]) ? 'mailboxes.email' : implode('.', array_slice(explode('.', $name == 'mailboxes.update' ? 'mailboxes.general' : $name), 0, 2));
+        $reply_id = $route->parameter('saved_reply_id');
+        $workflow_id = $current == 'mailboxes.workflows' ? $route->parameter('id') : null;
+        $properties = [
+            'mailboxes.general'     => ['isArchived', 'accent', 'photoUrl', 'defaultAssignee', 'undoSeconds', 'chatStartNew', 'chatReopenDays'],
+            'mailboxes.permissions' => ['access', 'people', 'permissionList'],
+        ][$current] ?? [];
+        $calls = [
+            'mailboxes.email'         => [$get('MailboxEmail', 'email')],
+            'mailboxes.web_chat'      => [$get('MailboxWebChat', 'channel')],
+            'mailboxes.telegram'      => [$get('MailboxTelegram', 'channel')],
+            'mailboxes.matrix'        => [$get('MailboxMatrix', 'channel')],
+            'mailboxes.nostr'         => [$get('MailboxNostr', 'channel')],
+            'mailboxes.greeting'      => [$get('AutomaticMessages', 'messages', ['properties' => ['greeting', 'canTranslate']])],
+            'mailboxes.auto_reply'    => [$get('AutomaticMessages', 'messages', ['properties' => ['autoReply', 'canTranslate']])],
+            'mailboxes.ai'            => [$get('MailboxAi', 'ai')],
+            'mailboxes.documentation' => [$get('MailboxDocumentation', 'documentation')],
+            'mailboxes.saved_replies' => array_filter([
+                $in_mailbox('SavedReply', 'savedReplies', ['properties' => ['name', 'parentId', 'depth', 'isCategory', 'isGlobal', 'isDefault', 'files']]),
+                $reply_id ? $in_mailbox('SavedReply', 'savedReply', ['ids' => [(string) $reply_id]]) : null,
+            ]),
+            'mailboxes.workflows'     => array_filter([
+                $in_mailbox('Workflow', 'workflows', ['properties' => ['name', 'type', 'isActive', 'isComplete', 'ranOn']]),
+                $workflow_id ? $in_mailbox('Workflow', 'workflow', ['ids' => [(string) $workflow_id]]) : null,
+                $name == 'mailboxes.workflows' ? null : ['Workflow/editor', ['mailboxId' => $mailbox_id], 'editor'],
+            ]),
+        ][$current] ?? [];
+        $data = $this->asks($response, [$get('MailboxSettings', 'settings', ['properties' => array_merge(['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'], $properties)]), ...array_values($calls)]);
+        foreach ($data as $id => $answer) {
+            $this->assertArrayNotHasKey('error', $answer, $id.': '.json_encode($answer));
         }
         $data['settingsChoices'] = $data['settings']['choices'] ?? null;
         $data['emailChoices'] = $data['email']['choices'] ?? null;
@@ -796,6 +823,7 @@ abstract class FeatureTestCase extends TestCase
                 $data[$id] = $data[$id]['list'][0] ?? null;
             }
         }
+        $this->assertContains($current, array_column($data['settings']['pages'], 'id'), 'One of the pages the user may open.');
 
         return $data;
     }
