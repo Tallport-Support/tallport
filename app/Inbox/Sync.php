@@ -68,6 +68,7 @@ class Sync
      * What opening each conversation shows, in short: when it changes (a message, an edit, a
      * translation, its summary, its status), what the browser keeps of it (its messages and
      * details, public/js/app) is out of date. [conversation ID => version]
+     * Times are to the second: a message sent, taken back or added within it counts too.
      */
     public static function paneVersions($conversations)
     {
@@ -76,13 +77,13 @@ class Sync
             return [];
         }
         $threads = \DB::table('threads')->whereIn('conversation_id', $conversations->pluck('id'))->groupBy('conversation_id')
-            ->selectRaw('conversation_id, count(*) as n, max(updated_at) as updated, max(ai_assistant_updated_at) as ai')->get()->keyBy('conversation_id');
+            ->selectRaw('conversation_id, count(*) as n, sum(state) as states, max(id) as last, max(updated_at) as updated, max(ai_assistant_updated_at) as ai')->get()->keyBy('conversation_id');
         $versions = [];
         foreach ($conversations as $conversation) {
             $thread = $threads[$conversation->id] ?? null;
             $versions[$conversation->id] = substr(sha1(json_encode([
                 (string) $conversation->updated_at, (string) $conversation->ai_assistant_updated_at,
-                $thread ? [(int) $thread->n, (string) $thread->updated, (string) $thread->ai] : null,
+                $thread ? [(int) $thread->n, (int) $thread->states, (int) $thread->last, (string) $thread->updated, (string) $thread->ai] : null,
             ])), 0, 12);
         }
 

@@ -118,6 +118,13 @@ class InboxSyncTest extends FeatureTestCase
         $this->travel(1)->seconds();
         $this->sendReply($this->agent, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => 'On its way.']);
         $this->assertNotSame($first, $second = $version(), 'A message.');
+        $this->freezeSecond();
+        $reply = $conversation->threads()->where('type', \App\Thread::TYPE_MESSAGE)->sole();
+        $reply->touch();
+        $sent = $version();
+        $reply->state = \App\Thread::STATE_DRAFT;
+        $reply->save();
+        $this->assertNotSame($sent, $second = $version(), 'A message taken back within the second.');
 
         $this->travel(1)->seconds();
         \DB::table('inbox_changes')->delete();

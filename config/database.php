@@ -75,13 +75,16 @@ return [
     'connections' => [
 
         'sqlite' => [
-            'driver'       => 'sqlite',
+            'driver'           => 'sqlite',
             // Not in database/: updates replace that folder.
-            'database'     => env('DB_DATABASE', storage_path('app/database.sqlite')),
-            'prefix'       => env('DB_TABLE_PREFIX', ''),
-            // The web server and background commands write at the same time.
-            'busy_timeout' => 10000,
-            'journal_mode' => 'wal',
+            'database'         => env('DB_DATABASE', storage_path('app/database.sqlite')),
+            'prefix'           => env('DB_TABLE_PREFIX', ''),
+            // The web server and background commands write at the same time: each waits its turn. A
+            // transaction takes it at its start, as one that only read so far is refused its writes
+            // at once when another wrote meanwhile.
+            'busy_timeout'     => 10000,
+            'journal_mode'     => 'wal',
+            'transaction_mode' => 'immediate',
         ],
 
         'mysql' => [

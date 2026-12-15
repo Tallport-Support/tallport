@@ -1,5 +1,5 @@
 import { html } from 'htm/preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import {
     Alert, Button, Composer as ComposerForm, Field, FloatingDisclosure, Menu, MenuGroup, MenuItem, MenuRadio, MenuSeparator,
@@ -376,10 +376,20 @@ const SEND_LABELS = {
 /** The pane's composer for the open conversation (pane.js gives it a key per conversation). */
 export function Composer({ conversation, chat }) {
     const context = useContext(conversation);
+    // Reply, Note or Forward pressed before the composer knows the conversation: opened as it starts.
+    const asked = useRef(null);
+    useLayoutEffect(() => {
+        if (context) {
+            return undefined;
+        }
+        const onOpen = event => (asked.current = event.detail.mode);
+        window.addEventListener('composer-open', onOpen);
+        return () => window.removeEventListener('composer-open', onOpen);
+    }, [!context]);
     if (!context) {
         return html`<div class="conv-action-wrapper" aria-busy="true"></div>`;
     }
-    return html`<${ComposerFor} conversation=${conversation} context=${context} chat=${chat} />`;
+    return html`<${ComposerFor} conversation=${conversation} context=${context} chat=${chat} asked=${asked.current} />`;
 }
 
 /** Calls from elsewhere (pane.js: a draft's Edit and Discard) to the composer showing. */
@@ -417,7 +427,7 @@ function fresh(context, conversation, chat) {
     };
 }
 
-function ComposerFor({ conversation, context, chat }) {
+function ComposerFor({ conversation, context, chat, asked }) {
     const Editor = useEditorModule()?.Editor;
     const [form, setForm] = useState(() => fresh(context, conversation, chat));
     const formRef = useRef(form);
@@ -692,7 +702,7 @@ function ComposerFor({ conversation, context, chat }) {
     // Reached from elsewhere: the toolbar (composer-open), the history's drafts, the AI draft.
     const api_ = useRef({});
     api_.current = { open, editDraft: editDraftNow, discard: discardNow, convertTo };
-    useEffect(() => {
+    useLayoutEffect(() => {
         const handle = { open: m => api_.current.open(m), editDraft: m => api_.current.editDraft(m), discard: id => api_.current.discard(id) };
         shown = handle;
         const onOpen = event => handle.open(((Array.isArray(event.detail) ? event.detail[0] : event.detail) || {}).mode);
@@ -712,6 +722,10 @@ function ComposerFor({ conversation, context, chat }) {
             loadContext(conversation.id, conversation.paneVersion);
         };
         window.addEventListener('customer-language-changed', onLanguage);
+        if (asked) {
+            handle.open(asked);
+            focusComposer();
+        }
         return () => {
             if (shown === handle) {
                 shown = null;
@@ -724,6 +738,7 @@ function ComposerFor({ conversation, context, chat }) {
     }, []);
 
     // On opening, once its messages are there: a draft named in the address (?show_draft=), the user's own unsent chat reply, or a note they were writing.
+    // Not over what they're writing already.
     const found = messages.messagesOf(conversation.id);
     const started = useRef(false);
     useEffect(() => {
@@ -733,9 +748,20 @@ function ComposerFor({ conversation, context, chat }) {
         started.current = true;
         const wanted = shownDraft;
         shownDraft = null;
-        const list = found.list;
-        const draft = wanted ? list.find(message => message.id === wanted && message.draft)
-            : (chat ? list.slice().reverse().find(message => message.state === DRAFT && message.draft && message.createdByUserId === store.me()) : null);
+        if (wanted) {
+            // As the server has it now: the messages kept here may be of before it was taken back.
+            messages.refresh(conversation.id).then(answer => {
+                const draft = answer && answer.list.find(message => message.id === wanted && message.draft);
+                if (draft) {
+                    editDraftNow(draft);
+                }
+            }, () => {});
+            return;
+        }
+        if (chat ? hasText(body.current, formRef.current.markdown) : formRef.current.mode) {
+            return;
+        }
+        const draft = chat ? found.list.slice().reverse().find(message => message.state === DRAFT && message.draft && message.createdByUserId === store.me()) : null;
         if (draft) {
             editDraftNow(draft);
             return;
