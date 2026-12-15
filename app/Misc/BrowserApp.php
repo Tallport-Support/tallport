@@ -12,8 +12,8 @@ use App\User;
 
 /**
  * The app the browser runs (public/js/app, ES modules with Preact): its import map, what it needs
- * to know (the user, their language), the words it shows (words()) and, for a page, the API's
- * answers it draws from at once (layouts/app, inboxData() and the like).
+ * to know (the user, their language), the words it shows (words()) and the sidebars (layouts/app);
+ * what its pages show, it asks the API.
  */
 class BrowserApp
 {
@@ -1033,26 +1033,6 @@ class BrowserApp
     }
 
     /**
-     * The inbox's first data (js/app/inboxpage.js, which asks the API for it when it draws the inbox
-     * in place of another page): the folder, the conversation open beside its list (perhaps at a
-     * message) and its address (App\Misc\Addresses), whether it was seen already (a page loaded in
-     * full: ConversationsController::view()), the alerts above the list, the list (listData()) and the conversation (paneData()).
-     */
-    public static function inboxData(User $user, Folder $folder, ?Conversation $conversation = null, $thread_id = null)
-    {
-        return [
-            'folderId'       => (string) $folder->id,
-            'conversationId' => $conversation ? (string) $conversation->id : null,
-            'threadId'       => $thread_id ? (string) $thread_id : null,
-            'address'        => $conversation ? Addresses::conversationUrl($folder, $conversation, $thread_id) : Addresses::folderUrl($folder),
-            'opened'         => (bool) $conversation,
-            'alerts'         => self::alerts(true),
-            'list'           => self::listData($user, $folder),
-            'pane'           => $conversation ? self::paneData($user, $conversation) : null,
-        ];
-    }
-
-    /**
      * The app's sidebar as the server decides it (App\Misc\Sidebar, with modules' filters), for the
      * browser to draw (js/app/sidebar.js): All Mailboxes' folders and each mailbox's, in order (Spam
      * and Deleted under More; Drafts and Deleted only with something in them), what modules add
@@ -1272,27 +1252,12 @@ class BrowserApp
     }
 
     /**
-     * The alerts above the inbox's list (partials/flash_messages as data: {tone, html, action}):
-     * with session, what the last request said; what an admin should know (sending or receiving
-     * failing), and what modules add (flash_messages.flashes).
+     * The alerts above the inbox's list ({tone, html, action}): what an admin should know (sending
+     * or receiving failing), and what modules add (flash_messages.flashes).
      */
-    public static function alerts($session = false)
+    public static function alerts()
     {
         $alerts = [];
-        if ($session) {
-            if (session('flash_success') || session('flash_success_unescaped')) {
-                $alerts[] = ['tone' => 'success', 'html' => e(session('flash_success')).safe_raw_html(session('flash_success_unescaped'))];
-            }
-            if (session('flash_warning')) {
-                $alerts[] = ['tone' => 'warning', 'html' => e(session('flash_warning'))];
-            }
-            if (session('flash_error')) {
-                $alerts[] = ['tone' => 'danger', 'html' => e(session('flash_error'))];
-            }
-            if (session('flash_error_unescaped')) {
-                $alerts[] = ['tone' => 'danger', 'html' => safe_raw_html(session('flash_error_unescaped'))];
-            }
-        }
         $flashes = \Eventy::filter('flash_messages.flashes', \Helper::maybeShowSendingProblemsAlert());
         foreach (is_array($flashes) ? $flashes : [] as $flash) {
             $html = !empty($flash['unescaped']) ? safe_raw_html($flash['text']) : e($flash['text']);
@@ -1304,65 +1269,5 @@ class BrowserApp
         }
 
         return $alerts;
-    }
-
-    /**
-     * A folder's list as the API gives it, for the first page to draw at once: the folders,
-     * mailboxes and people, the folder's first conversations (in its order) and who has them open.
-     */
-    public static function listData(User $user, Folder $folder)
-    {
-        $ids = ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids'];
-        $account = ['accountId' => Session::ACCOUNT_ID];
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Folder/get', $account + ['ids' => null], 'folders'],
-                ['Mailbox/get', $account + ['ids' => null], 'mailboxes'],
-                ['User/get', $account + ['ids' => null], 'users'],
-                ['Conversation/query', $account + ['filter' => ['folderId' => (string) $folder->id], 'limit' => 100, 'calculateTotal' => true], 'query'],
-                ['Conversation/get', $account + ['#ids' => $ids], 'conversations'],
-                ['Presence/get', $account + ['#ids' => $ids], 'presence'],
-            ],
-        ]));
-
-        return $status == 200 ? $response['methodResponses'] : [];
-    }
-
-    /**
-     * The open conversation, its messages and what its composer, toolbar and customer need as the
-     * API gives them, for the page to draw at once (js/app/messages.js, composer.js and details.js seed()).
-     */
-    public static function paneData(User $user, Conversation $conversation)
-    {
-        $account = ['accountId' => Session::ACCOUNT_ID];
-        // The customer's previous conversations in the mailbox (the inspector).
-        $previous = [
-            'filter' => ['operator' => 'AND', 'conditions' => [
-                ['customerId' => (string) $conversation->customer_id, 'mailboxId' => (string) $conversation->mailbox_id, 'state' => Conversation::STATE_PUBLISHED],
-                ['operator' => 'NOT', 'conditions' => [['status' => Conversation::STATUS_SPAM]]],
-            ]],
-            'sort'           => [['property' => 'createdAt', 'isAscending' => false]],
-            'limit'          => Conversation::PREV_CONVERSATIONS_LIMIT + 1,
-            'calculateTotal' => true,
-        ];
-        [$status, $response] = (new Api($user))->handle(json_encode([
-            'using'       => [Session::CORE, Session::TALLPORT],
-            'methodCalls' => [
-                ['Conversation/get', $account + ['ids' => [(string) $conversation->id]], 'c'],
-                ['Message/query', $account + ['filter' => ['conversationId' => (string) $conversation->id]], 'q0'],
-                ['Message/get', $account + ['#ids' => ['resultOf' => 'q0', 'name' => 'Message/query', 'path' => '/ids']], 'g0'],
-                ['Composer/get', $account + ['ids' => [(string) $conversation->id]], 'composer'],
-                // Its toolbar and customer (js/app/details.js makes the same calls).
-                ['Details/get', $account + ['ids' => [(string) $conversation->id]], 'd'],
-                ...($conversation->customer_id ? [
-                    ['Customer/get', $account + ['ids' => [(string) $conversation->customer_id]], 'cu'],
-                    ['Conversation/query', $account + $previous, 'pq'],
-                    ['Conversation/get', $account + ['#ids' => ['resultOf' => 'pq', 'name' => 'Conversation/query', 'path' => '/ids']], 'pg'],
-                ] : []),
-            ],
-        ]));
-
-        return $status == 200 ? $response['methodResponses'] : [];
     }
 }

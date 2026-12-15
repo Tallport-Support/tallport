@@ -73,17 +73,6 @@ class HttpControllerEdgeCasesTest extends FeatureTestCase
         $this->assertStringNotContainsString('Could not resolve host: crm.example.org', json_encode($answer));
     }
 
-    // All Mailboxes.
-
-    public function testAllMailboxesInAWideWindowOpensTheFirstConversation()
-    {
-        $this->createMailbox([$this->agent], ['name' => 'Sales']);
-        $conversation = $this->conversation($this->mailbox, 'Where is my order');
-
-        $this->withUnencryptedCookie('tallport_narrow', '0');
-        $this->assertSame((string) $conversation->id, $this->inboxData($this->actingAs($this->agent)->get(route('mailboxes.all'))->assertOk())['conversationId']);
-    }
-
     // Telegram.
 
     public function testTelegramUpdateWithoutAnIdIsAcknowledged()

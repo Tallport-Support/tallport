@@ -124,28 +124,25 @@ class JmapMessageTest extends FeatureTestCase
     }
 
     /**
-     * The page draws the conversation at once from the history it carries
-     * (BrowserApp::paneData()), with its toolbar and customer; printed or embedded, the
+     * A conversation's page is the app's shell without anything of the conversation in it: the
+     * browser asks for its history, toolbar and customer (js/app/pane.js); printed or embedded, the
      * conversation alone (drawn by the browser without the app around it).
      */
-    public function testTheConversationsPageCarriesItsHistory()
+    public function testTheConversationsPageIsTheAppsShell()
     {
         $conversation = $this->conversation();
         $page = $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()
-            ->assertSee('app-inbox-data', false)->assertDontSee('app-pane-data', false)->assertDontSee('id="conv-layout-main"', false);
+            ->assertSee('data-app-routes="app"', false)->assertSee('id="app-sidebar"', false)->assertDontSee('Where is my order?');
         foreach (['print', 'x_embed'] as $alone) {
             $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, $alone => 1]))->assertOk()
-                ->assertSee('app-pane-data', false)->assertSee('data-app-routes', false)->assertDontSee('app-inbox-data', false)
-                ->assertDontSee('id="app-sidebar"', false);
+                ->assertSee('data-app-routes', false)->assertDontSee('id="app-sidebar"', false)->assertDontSee('Where is my order?');
         }
 
-        $responses = array_column($this->inboxData($page)['pane'], null, 2);
-        $this->assertSame((string) $conversation->id, $responses['c'][1]['list'][0]['id']);
-        $this->assertStringContainsString('Where is my order?', $responses['g0'][1]['list'][0]['bodyHtml']);
-        $this->assertSame((string) $conversation->id, $responses['d'][1]['list'][0]['id']);
-        $this->assertSame((string) $conversation->customer_id, $responses['cu'][1]['list'][0]['id']);
-        // Their previous conversations: this one alone.
-        $this->assertSame([(string) $conversation->id], $responses['pq'][1]['ids']);
+        $pane = $this->paneData($page);
+        $this->assertSame((string) $conversation->id, $pane['conversation']['id']);
+        $this->assertStringContainsString('Where is my order?', $pane['messages'][0]['bodyHtml']);
+        $this->assertSame((string) $conversation->id, $pane['details']['id']);
+        $this->assertSame((string) $conversation->customer_id, $pane['customer']['id']);
     }
 
     /**

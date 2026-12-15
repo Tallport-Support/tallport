@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { api, byId, ref, result } from './api.js';
+import { api, ref, result } from './api.js';
 import * as store from './store.js';
 
 /*
@@ -71,7 +71,7 @@ export function ensureDetails(id, { force = false } = {}) {
 }
 
 /**
- * The calls for a conversation's details (BrowserApp::paneData() makes the same): what may be done
+ * The calls for a conversation's details: what may be done
  * with it, its customer, and their other conversations as the page showed them (published ones in
  * its mailbox, not spam, newest first).
  */
@@ -117,21 +117,6 @@ export async function customerCard(customerId, mailboxId) {
 
 async function fetchDetails(conversation) {
     return take(conversation, await api(calls(conversation)));
-}
-
-/** The page's answers (BrowserApp::paneData()): the open conversation's details. */
-export function seed(methodResponses) {
-    const responses = byId(methodResponses);
-    const id = responses.c && responses.c[0] !== 'error' ? (responses.c[1].list[0] || {}).id : null;
-    const conversation = id ? store.conversation(id) : null;
-    if (conversation && responses.d) {
-        try {
-            take(conversation, responses);
-            changed();
-        } catch (error) {
-            // Fetched when it shows.
-        }
-    }
 }
 
 function take(conversation, responses) {

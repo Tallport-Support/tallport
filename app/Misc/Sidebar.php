@@ -254,7 +254,7 @@ class Sidebar
     const SCOPE = 'sidebar_mailbox_id';
 
     /**
-     * The user selected a folder (its page, or opened in place): its mailbox, or
+     * The user selected a folder (Folder/select): its mailbox, or
      * All Mailboxes, is where they work from now on. It stays so whatever happens
      * next (opening, replying to, moving or deleting conversations, other pages)
      * until they select a folder elsewhere. Kept in the session, not in URLs.
@@ -346,7 +346,7 @@ class Sidebar
         if (AllMailboxes::isAllMailboxes($scope)) {
             $type = $folder && in_array($folder->type, AllMailboxes::TYPES) ? $folder->type : Folder::TYPE_UNASSIGNED;
 
-            return route('mailboxes.all', ['folder_id' => -$type]);
+            return route('mailboxes.all', ['folder_id' => Addresses::FOLDER_WORDS[$type]]);
         }
         if ($scope && $scope != $mailbox_id) {
             return route('mailboxes.view', ['id' => $scope]);
@@ -356,20 +356,22 @@ class Sidebar
     }
 
     /**
-     * The mailbox and folder the sidebar shows as current (All Mailboxes: its
-     * ID): the mailbox the user works in, with the page's folder if it is there;
-     * before they select a folder, the page's; or nulls.
+     * The mailbox the sidebar opens (All Mailboxes: its ID) and the folder it shows as current: the
+     * page's folder and its mailbox; another page's, the mailbox the user works in, else its own; or
+     * nulls.
      */
     public static function current(array $view_data)
     {
         $mailbox = $view_data['mailbox'] ?? null;
         $folder = $view_data['folder'] ?? null;
-        $folder_mailbox_id = $folder && $folder->id < 0 ? AllMailboxes::MAILBOX_ID : ($folder && $folder->id ? $folder->mailbox_id : ($mailbox instanceof Mailbox ? $mailbox->id : null));
+        if ($folder) {
+            return [$folder->id < 0 ? AllMailboxes::MAILBOX_ID : $folder->mailbox_id, $folder->id];
+        }
+        $mailbox_id = $mailbox instanceof Mailbox ? $mailbox->id : null;
         // A mailbox's settings page (MailboxAddress): that mailbox, whichever the user works in.
         $route = request()->route();
-        $settings = $mailbox instanceof Mailbox && $route && in_array('mailbox.address', $route->gatherMiddleware());
-        $scope = $settings ? $mailbox->id : (self::scope() ?: $folder_mailbox_id);
+        $settings = $mailbox_id && $route && in_array('mailbox.address', $route->gatherMiddleware());
 
-        return [$scope, $folder && $folder->id && $folder_mailbox_id == $scope ? $folder->id : null];
+        return [$settings ? $mailbox_id : (self::scope() ?: $mailbox_id), null];
     }
 }

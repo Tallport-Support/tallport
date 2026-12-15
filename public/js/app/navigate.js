@@ -21,21 +21,26 @@ export function conversationUrl(conversation, folderId = view.value.folderId) {
     return folder ? folder.url + '/' + conversation.number : appConfig().urls.conversation.replace(':id', conversation.id);
 }
 
-/** Its window's title (as conversations/view's): the number, the subject and the customer. */
+/** Its window's title: the number, the subject and the customer. */
 export function conversationTitle(conversation) {
     const customer = conversation.customer.id ? conversation.customer.name || conversation.customer.email : '';
     return '#' + conversation.number + ' ' + conversation.subject + (customer ? ' - ' + customer : '');
 }
 
-/** The conversation last opened in a folder, which it opens at again (as the server remembers); with id, it's that one now. */
+const OPENED_KEY = 'tallport_folder_opened';
+
+/** The conversation last opened in a folder in this tab, else in this browser, which it opens at again; with id, it's that one now. */
 export function remembered(folderId, id = null) {
     try {
-        const opened = JSON.parse(sessionStorage.getItem('tallport_folder_opened') || '{}');
-        if (id) {
-            opened[folderId] = id;
-            sessionStorage.setItem('tallport_folder_opened', JSON.stringify(opened));
+        for (const storage of [sessionStorage, localStorage]) {
+            const opened = JSON.parse(storage.getItem(OPENED_KEY) || '{}');
+            if (id) {
+                storage.setItem(OPENED_KEY, JSON.stringify({ ...opened, [folderId]: id }));
+            } else if (opened[folderId]) {
+                return opened[folderId];
+            }
         }
-        return opened[folderId] || null;
+        return id;
     } catch (error) {
         return null;
     }

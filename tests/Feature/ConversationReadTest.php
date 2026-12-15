@@ -50,11 +50,13 @@ class ConversationReadTest extends FeatureTestCase
         $conversation = $this->conversation();
         $this->assertTrue($this->unread($conversation, $this->agent));
 
-        $this->actingAs($this->agent)->get($conversation->url())->assertOk();
+        // Its page alone doesn't read it: the browser says when it's shown (Conversation/open).
+        $page = $this->actingAs($this->agent)->get($conversation->url())->assertOk();
+        $this->assertTrue($this->unread($conversation, $this->agent));
+        $this->inboxData($page);
         $this->assertFalse($this->unread($conversation, $this->agent));
         $this->assertTrue($this->unread($conversation, $this->teammate));
 
-        // Opened in place (public/js/app/navigate.js).
         $open = fn () => $this->result('Conversation/open', ['id' => (string) $conversation->id], $this->teammate);
         // It was unread: the browser's local inbox syncs (the sidebar's counts with it).
         $this->assertTrue($open()['wasUnread']);
@@ -118,7 +120,7 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertSame(1, $sidebar['counts']['folders'][$unassigned->id]);
         $this->assertSame(2, $sidebar['counts']['folders'][-Folder::TYPE_UNASSIGNED]);
 
-        $this->get($conversation->url())->assertOk();
+        $this->result('Conversation/open', ['id' => (string) $conversation->id], $this->agent);
         $this->assertSame(0, Sidebar::unreadCounts($this->agent)['folders'][$unassigned->id]);
         ConversationRead::markUnread($conversation->id, $this->agent);
         $this->assertSame(1, Sidebar::unreadCounts($this->agent)['folders'][$unassigned->id], 'Marked unread: counted again.');
@@ -281,7 +283,7 @@ class ConversationReadTest extends FeatureTestCase
         $this->assertTrue($this->unread($first, $this->agent));
         $this->assertTrue($this->unread($second, $this->agent), 'Nothing new, still unread.');
 
-        $this->actingAs($this->agent)->get($first->url())->assertOk();
+        $this->result('Conversation/open', ['id' => (string) $first->id], $this->agent);
         $this->assertFalse($this->unread($first, $this->agent));
 
         // Only conversations the user may see.

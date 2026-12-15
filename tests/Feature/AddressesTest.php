@@ -35,8 +35,6 @@ class AddressesTest extends FeatureTestCase
 
     protected function page($url)
     {
-        $this->withUnencryptedCookie('tallport_narrow', '0');
-
         return $this->actingAs($this->agent)->get($url)->assertOk();
     }
 
@@ -52,7 +50,7 @@ class AddressesTest extends FeatureTestCase
         $this->mailbox->save();
         $this->assertSame('customer-care', $this->mailbox->fresh()->slug);
         $this->assertSame($this->mailbox->id, \App\Misc\Addresses::findMailbox('support')->id);
-        $this->assertSame(url('/mailbox/customer-care/unassigned'), $this->inboxData($this->page('/mailbox/support/unassigned'))['address']);
+        $this->actingAs($this->agent)->get('/mailbox/support/unassigned?a=1')->assertRedirect(url('/mailbox/customer-care/unassigned?a=1'));
 
         // Its settings' pages too, for those who may open them.
         $admin = $this->createAdmin();
@@ -95,7 +93,7 @@ class AddressesTest extends FeatureTestCase
 
         $this->assertSame((string) $starred->id, $this->inboxData($this->page('/mailbox/support/starred'))['folderId']);
         $page = $this->page('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id);
-        $page->assertSee('Where is my order?');
+        $this->assertSame('Where is my order?', $this->paneData($page)['conversation']['subject']);
         $data = $this->inboxData($page);
         $this->assertSame(
             [(string) $starred->id, (string) $conversation->id, (string) $thread->id, url('/mailbox/support/starred/'.$conversation->number.'/'.$thread->id)],
@@ -110,10 +108,11 @@ class AddressesTest extends FeatureTestCase
 
         // The number shown: the ID, unless numbers are custom (then the stored one).
         Conversation::where('id', $conversation->id)->update(['number' => 5000]);
-        $this->page('/mailbox/support/starred/'.$conversation->id)->assertSee('Where is my order?');
+        $opened = fn ($number) => $this->inboxData($this->page('/mailbox/support/starred/'.$number))['conversationId'];
+        $this->assertSame((string) $conversation->id, $opened($conversation->id));
         config(['app.custom_number' => true]);
         Conversation::$custom_number_cache = null;
-        $this->page('/mailbox/support/starred/5000')->assertSee('Where is my order?');
+        $this->assertSame((string) $conversation->id, $opened(5000));
         config(['app.custom_number' => false]);
         Conversation::$custom_number_cache = null;
         $this->actingAs($this->agent)->get('/mailbox/nonexistent/unassigned')->assertNotFound();
@@ -140,22 +139,26 @@ class AddressesTest extends FeatureTestCase
     }
 
     /**
-     * Older addresses (IDs) still work; the page shows its address now. All Mailboxes by word.
+     * Older addresses (IDs) go to the ones now, with what they ask for. All Mailboxes by word.
      */
     public function testOlderAddressesAndAllMailboxes()
     {
         $conversation = $this->conversation('Question');
         $unassigned = $this->mailbox->folders()->where('type', Folder::TYPE_UNASSIGNED)->first();
 
-        // Wide, a folder opens at its first conversation: at that address.
-        $this->assertSame(url('/mailbox/support/unassigned/'.$conversation->number), $this->inboxData($this->page('/mailbox/'.$this->mailbox->id.'/'.$unassigned->id))['address']);
-        $this->assertSame((string) $unassigned->id, $this->inboxData($this->page('/mailbox/'.$this->mailbox->id))['folderId']);
+        foreach (['', '/'.$unassigned->id, '/unassigned'] as $older) {
+            $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.$older)->assertRedirect(url('/mailbox/support/unassigned'));
+        }
+        $this->get('/mailbox/support/'.$unassigned->id.'/'.$conversation->number.'?mark_as_read=1')->assertRedirect(url('/mailbox/support/unassigned/'.$conversation->number.'?mark_as_read=1'));
+        $this->assertSame((string) $unassigned->id, $this->inboxData($this->page('/mailbox/support'))['folderId'], 'Without a folder: its Unassigned.');
         $this->assertSame(url('/mailbox/support/mine'), $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->first()->url($this->mailbox->id));
 
         $sales = $this->createMailbox([$this->agent], ['name' => 'Sales']);
-        $data = $this->inboxData($this->page('/mailbox/all/unassigned/'.$conversation->number)->assertSee('Question'));
+        $data = $this->inboxData($this->page('/mailbox/all/unassigned/'.$conversation->number));
         $this->assertSame([(string) -Folder::TYPE_UNASSIGNED, url('/mailbox/all/unassigned/'.$conversation->number)], [$data['folderId'], $data['address']]);
         $this->actingAs($this->agent)->get('/mailbox/all/closed/'.$conversation->number)->assertRedirect(url('/mailbox/all/unassigned/'.$conversation->number));
-        $this->assertSame(url('/mailbox/all/unassigned/'.$conversation->number), $this->inboxData($this->page('/mailbox/all/'.-Folder::TYPE_UNASSIGNED))['address']);
+        $this->actingAs($this->agent)->get('/mailbox/all/'.-Folder::TYPE_UNASSIGNED.'/'.$conversation->number)->assertRedirect(url('/mailbox/all/unassigned/'.$conversation->number));
+        $this->assertSame((string) -\App\Misc\AllMailboxes::TYPE_SENT, $this->inboxData($this->page('/mailbox/all/sent'))['folderId'], 'All Mailboxes\' own.');
+        $this->actingAs($this->agent)->get('/mailbox/support/sent')->assertNotFound();
     }
 }

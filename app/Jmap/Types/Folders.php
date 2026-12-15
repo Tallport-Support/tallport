@@ -46,8 +46,8 @@ class Folders extends Type
     }
 
     /**
-     * The user opened a folder (id): its mailbox, or All Mailboxes, is where they work from now on,
-     * as when its page opens (App\Misc\Sidebar::select()).
+     * The user opened a folder (id): its mailbox, or All Mailboxes, is where they work from now on
+     * (App\Misc\Sidebar::select()).
      */
     public function select(array $arguments)
     {

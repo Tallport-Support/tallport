@@ -54,7 +54,8 @@ export function Inspector() {
         if (conversation) {
             ensureDetails(conversation.id);
         }
-    }, [id, conversation?.paneVersion, conversation?.customer?.id]);
+        // (Online again: what was missing.)
+    }, [id, conversation?.paneVersion, conversation?.customer?.id, store.online.value]);
     if (!conversation) {
         return html`<div id="conv-layout-customer"></div>`;
     }

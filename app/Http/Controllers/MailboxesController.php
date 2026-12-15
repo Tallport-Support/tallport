@@ -207,7 +207,8 @@ class MailboxesController extends Controller
 
     /**
      * A mailbox's folder, and a conversation beside its list (App\Misc\Addresses):
-     * /mailbox/support/drafts[/1042[/58231]]. Older addresses (IDs, a name it had) work too; the page then shows its own (data-page-url).
+     * /mailbox/support/drafts[/1042[/58231]], drawn by the browser (js/app/inboxpage.js). An older
+     * address (IDs, a name it had) goes to the one it has now.
      */
     public function view(Request $request, $id, $folder_id = null, $number = null, $thread_id = null)
     {
@@ -225,57 +226,29 @@ class MailboxesController extends Controller
         $mailbox = Mailbox::findOrFailWithSettings($found->id, $user->id);
         $this->authorize('viewCached', $mailbox);
 
-        $folders = $mailbox->getAssesibleFolders();
-
-        $folder = null;
-        if ($folder_id !== null) {
-            $folder = \App\Misc\Addresses::findFolder($mailbox, $folder_id, $user);
-            // A folder that isn't (a mistyped word): not another folder instead.
-            if (!$folder) {
-                abort(404);
-            }
+        // Without a folder, its Unassigned. One that isn't (a mistyped word): not another folder instead.
+        $folder = \App\Misc\Addresses::findFolder($mailbox, $folder_id ?? \App\Misc\Addresses::FOLDER_WORDS[Folder::TYPE_UNASSIGNED], $user);
+        if (!$folder) {
+            abort(404);
         }
-        // A conversation beside the folder's list, perhaps at a message.
-        if ($number && $folder) {
+        if ($number) {
             $conversation = \App\Misc\Addresses::findConversation($mailbox, $number);
             if (!$conversation) {
                 abort(404);
             }
+            $this->authorize('viewCached', $conversation);
             // Not in that folder (any more): its own folder's address, as the link to share goes.
             if (!(clone Conversation::getQueryByFolder($folder, $user->id))->where('conversations.id', $conversation->id)->exists()) {
                 return redirect()->to(\App\Misc\Addresses::forConversation($conversation, \App\Misc\Sidebar::conversationFolder($conversation, $user), $thread_id));
             }
-            \App\Misc\Sidebar::select($folder);
-            $request->attributes->set('address_folder', $folder);
-            $request->attributes->set('address_thread', $thread_id ? (int) $thread_id : null);
-
-            return app(ConversationsController::class)->view($request, $conversation->id);
+        } else {
+            $this->authorize('view', $folder);
         }
-        // By default we display Unassigned folder
-        if (empty($folder)) {
-            $folder = $folders->filter(function ($item) {
-                return $item->type == Folder::TYPE_UNASSIGNED;
-            })->first();
+        if ($id !== $mailbox->getSlug() || ($folder_id !== null && $folder_id !== \App\Misc\Addresses::folderWord($folder))) {
+            return \App\Misc\Addresses::moved($request, $folder, $number, $thread_id);
         }
 
-        $this->authorize('view', $folder);
-        \App\Misc\Sidebar::select($folder);
-
-        $query_conversations = Conversation::getQueryByFolder($folder, $user->id);
-        $conversations = $folder->queryAddOrderBy($query_conversations)->paginate(
-            Conversation::DEFAULT_LIST_SIZE, ['*'], 'page', $request->get('page')
-        );
-        if ($open = ConversationsController::openFolder($request, $folder, $query_conversations, $conversations)) {
-            return $open;
-        }
-
-        return view('mailboxes/view', [
-            'mailbox'       => $mailbox,
-            'folders'       => $folders,
-            'folder'        => $folder,
-            'conversations' => $conversations,
-            'sidebar_counts' => \App\Misc\Sidebar::unreadCounts($user),
-        ]);
+        return view('app', ['mailbox' => $mailbox, 'folder' => $folder, 'conversation' => $conversation ?? null]);
     }
 
     public function oauth(Request $request)

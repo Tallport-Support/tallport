@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Conversation;
 use App\Folder;
+use App\Misc\Addresses;
 use App\Misc\AllMailboxes;
 use Illuminate\Http\Request;
 
@@ -19,7 +19,8 @@ class AllMailboxesController extends Controller
 
     /**
      * A folder of All Mailboxes, and a conversation beside its list (App\Misc\Addresses):
-     * /mailbox/all/unassigned[/1042[/58231]]. Older addresses (folder IDs) work too; the page then shows its own (data-page-url).
+     * /mailbox/all/unassigned[/1042[/58231]], drawn by the browser (js/app/inboxpage.js). An older
+     * address (folder IDs) goes to the one it has now.
      */
     public function view(Request $request, $folder_id = null, $number = null, $thread_id = null)
     {
@@ -28,41 +29,26 @@ class AllMailboxesController extends Controller
             return redirect()->route('dashboard', ['dashboard' => 1]);
         }
 
-        $folders = AllMailboxes::folders($user);
-        $folder = \App\Misc\Addresses::findFolder(null, $folder_id ?: \App\Misc\Addresses::FOLDER_WORDS[Folder::TYPE_UNASSIGNED], $user);
+        $folder = Addresses::findFolder(null, $folder_id ?? Addresses::FOLDER_WORDS[Folder::TYPE_UNASSIGNED], $user);
         if (!$folder) {
             abort(404);
         }
         if ($number) {
-            $conversation = \App\Misc\Addresses::findConversation(null, $number);
+            $conversation = Addresses::findConversation(null, $number);
             if (!$conversation || !$user->can('viewCached', $conversation)) {
                 abort(404);
             }
             // Not in that folder (any more): its own folder's address, in All Mailboxes still.
-            \App\Misc\Sidebar::select($folder);
             if (!(clone AllMailboxes::query($folder, $user))->where('conversations.id', $conversation->id)->exists()) {
-                return redirect()->to(\App\Misc\Addresses::forConversation($conversation, \App\Misc\Sidebar::conversationFolder($conversation, $user), $thread_id));
+                \App\Misc\Sidebar::select($folder);
+
+                return redirect()->to(Addresses::forConversation($conversation, \App\Misc\Sidebar::conversationFolder($conversation, $user), $thread_id));
             }
-            $request->attributes->set('address_folder', $folder);
-            $request->attributes->set('address_thread', $thread_id ? (int) $thread_id : null);
-
-            return app(ConversationsController::class)->view($request, $conversation->id);
         }
-        \App\Misc\Sidebar::select($folder);
-
-        $query = AllMailboxes::query($folder, $user);
-        $conversations = $folder->queryAddOrderBy($query)->paginate(Conversation::DEFAULT_LIST_SIZE, ['*'], 'page', $request->get('page'));
-        if ($open = ConversationsController::openFolder($request, $folder, $query, $conversations)) {
-            return $open;
+        if ($folder_id !== null && $folder_id !== Addresses::folderWord($folder)) {
+            return Addresses::moved($request, $folder, $number, $thread_id);
         }
 
-        return view('mailboxes/view', [
-            'mailbox'       => AllMailboxes::mailbox(),
-            'folders'       => $folders,
-            'folder'        => $folder,
-            'conversations' => $conversations,
-            'params'        => ['show_mailbox' => true],
-            'sidebar_counts' => \App\Misc\Sidebar::unreadCounts($user),
-        ]);
+        return view('app', ['mailbox' => AllMailboxes::mailbox(), 'folder' => $folder, 'conversation' => $conversation ?? null]);
     }
 }

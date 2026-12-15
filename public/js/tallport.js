@@ -198,27 +198,6 @@ document.addEventListener('fruit-dialog-error', function (event) {
 	}
 });
 
-// A page shown at another URL (a mailbox's settings page at an older address) says its own; a
-// part of it the address named (#auto-reply-telegram) stays named.
-document.addEventListener('DOMContentLoaded', function () {
-	var page_url = document.body.getAttribute('data-page-url');
-	if (page_url && page_url + window.location.hash != window.location.href) {
-		history.replaceState(history.state, '', page_url + window.location.hash);
-	}
-});
-
-// Whether the window is narrow (the list and a conversation take turns), for the
-// server: a folder opens at a conversation only beside its list
-// (ConversationsController::openFolder()).
-(function () {
-	var narrow = window.matchMedia('(max-width: 900px)');
-	function remember() {
-		document.cookie = 'tallport_narrow=' + (narrow.matches ? 1 : 0) + '; path=/; SameSite=Lax';
-	}
-	remember();
-	narrow.addEventListener('change', remember);
-})();
-
 // The columns' widths, as the user resizes them (FruitUI's splitters), for the
 // server to open every page with them (Helper::columnWidthsStyle()).
 document.addEventListener('fruit-resize', function (event) {

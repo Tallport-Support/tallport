@@ -19,7 +19,7 @@ class BrowserAppTest extends FeatureTestCase
     {
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([$agent]);
-        $page = $this->actingAs($agent)->get('/mailbox/'.$mailbox->id)->assertOk()->getContent();
+        $page = $this->actingAs($agent)->get($mailbox->url())->assertOk()->getContent();
 
         // The libraries, FruitUI's components and the app's own modules, each versioned by its file.
         $this->assertTrue((bool) preg_match('#<script type="importmap"[^>]*>(.*?)</script>#s', $page, $match));
@@ -43,29 +43,24 @@ class BrowserAppTest extends FeatureTestCase
         $this->assertSame('5m', $config['times']['m'][5]);
 
         // A folder's list starts with the API's answers (an empty folder: none).
-        $this->assertSame([], $this->listedIds($this->actingAs($agent)->get('/mailbox/'.$mailbox->id)));
+        $this->assertSame([], $this->listedIds($this->actingAs($agent)->get($mailbox->url())));
         // The inbox's addresses (js/app/inboxpage.js): folders by their words.
         $this->assertSame(array_values(\App\Misc\Addresses::FOLDER_WORDS), $config['folder_words']);
         $this->assertSame('unassigned', $config['folder_words'][0], 'A mailbox\'s address alone: its Unassigned.');
     }
 
     /**
-     * The alerts above the inbox's list: what the last request said (once), and what modules and
-     * the app add (flash_messages.flashes) on every page, the app's too (its config).
+     * The alerts above the inbox's list: what modules and the app add (flash_messages.flashes).
      */
     public function testTheInboxGivesItsAlerts()
     {
         $agent = $this->createUser();
-        $mailbox = $this->createMailbox([$agent]);
+        $this->createMailbox([$agent]);
+        $this->actingAs($agent);
         \Eventy::addFilter('flash_messages.flashes', fn ($flashes) => array_merge($flashes ?: [], [
             ['type' => 'warning', 'text' => 'Sending <fails>', 'title' => 'Check the mailbox', 'action' => ['url' => url('/mailboxes'), 'label' => 'Fix It']],
         ]));
 
-        $page = $this->actingAs($agent)->withSession(['flash_success' => 'Saved & done'])->get('/mailbox/'.$mailbox->id)->assertOk();
-        $this->assertSame([
-            ['tone' => 'success', 'html' => 'Saved &amp; done'],
-            ['tone' => 'warning', 'html' => '<p><strong>Check the mailbox</strong></p><p>Sending &lt;fails&gt;</p>', 'action' => ['url' => url('/mailboxes'), 'label' => 'Fix It']],
-        ], $this->inboxData($page)['alerts']);
         $this->assertSame([['tone' => 'warning', 'html' => '<p><strong>Check the mailbox</strong></p><p>Sending &lt;fails&gt;</p>', 'action' => ['url' => url('/mailboxes'), 'label' => 'Fix It']]], BrowserApp::config($agent)['alerts']);
     }
 
@@ -92,7 +87,7 @@ class BrowserAppTest extends FeatureTestCase
             });
         }
 
-        $page = $this->actingAs($agent)->get('/mailbox/'.$support->id)->assertOk();
+        $page = $this->actingAs($agent)->get($support->url())->assertOk();
         $sidebar = $this->sidebarData($page);
         $this->assertSame([(string) $support->id], array_column($sidebar['mailboxes'], 'id'));
         $mailbox = $sidebar['mailboxes'][0];
@@ -261,7 +256,7 @@ class BrowserAppTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent]);
 
         $this->actingAs($agent)->get(route('own.preferences'))->assertOk()->assertSee('data-app-routes', false);
-        $this->actingAs($agent)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()->assertSee('data-app-routes="app"', false);
+        $this->actingAs($agent)->get($mailbox->url())->assertOk()->assertSee('data-app-routes="app"', false);
 
         $config = BrowserApp::config($agent);
         $this->assertSame([false, false, $agent->email], [$config['is_admin'], $config['may_manage_users'], $config['email']]);

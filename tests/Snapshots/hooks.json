@@ -564,7 +564,6 @@
         "name": "conversation.view.start",
         "arguments": 2,
         "files": [
-            "app/Http/Controllers/ConversationsController.php",
             "app/Jmap/Types/Conversations.php"
         ]
     },

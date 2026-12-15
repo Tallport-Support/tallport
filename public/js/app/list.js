@@ -28,6 +28,8 @@ const NO_FILTER = { unread: false, status: null, assigneeId: null };
 export const view = signal({ folderId: null, filter: NO_FILTER });
 /** The conversation open beside the list. */
 export const current = signal(null);
+/** A folder opened whose conversation isn't known yet (openFolder()): the one beside its list is on its way. */
+export const picking = signal(false);
 export const selected = signal([]);
 const shownCount = signal(PAGE);
 const menuTarget = signal(null);
@@ -137,6 +139,13 @@ const listed = computed(() => {
     return { rows, known: true, total: list.total - (list.ids.length - rows.length), more: list.ids.length < list.total };
 });
 
+/** Whether a folder's list can be shown now (offline, only these open). */
+export function available(folderId) {
+    const folder = folderOf(String(folderId));
+    const list = folder && serverLists.value[listKey(folder, NO_FILTER)];
+    return !!folder && (local(folder) || !!(list && list.loaded));
+}
+
 /** The filter's conditions, as Conversation/query takes them. */
 function conditions(folder, filter) {
     const found = { folderId: folder.id };
@@ -193,14 +202,6 @@ async function fetchList(folder, filter, position = 0) {
     }
 }
 
-/** A folder's first page as the page gave it (BrowserApp::listData()). */
-export function seedList(folderId, query) {
-    const folder = folderOf(String(folderId));
-    if (folder && query) {
-        serverLists.value = { ...serverLists.value, [listKey(folder, NO_FILTER)]: { ids: query.ids, total: query.total, loading: false, loaded: true } };
-    }
-}
-
 /** The list in view, from the server when the copy doesn't hold it and it isn't here yet (online). */
 function ensure() {
     const { folderId, filter } = view.value;
@@ -231,17 +232,16 @@ export function refreshSoon() {
 
 /**
  * Another folder (or the same): its list at once when known. Returns the conversation it opens at
- * ({ id, url }; id 0: none, an empty folder), or null when not known yet (the server picks it).
+ * ({ id, url }; id 0: none, an empty folder), or null when not known yet (whenKnown()).
  * wanted: the one to open (Back and Forward); remembered: the one last open in it, when still
- * there; onlyKnown (offline): the folder only when its list is known.
+ * there, else the first, as the server has the list now (not a copy of before).
  */
-export function openFolder(folderId, { wanted = null, remembered = null, onlyKnown = false } = {}) {
+export function openFolder(folderId, { wanted = null, remembered = null } = {}) {
     folderId = String(folderId);
     const folder = folderOf(folderId);
     if (!folder) {
         return null;
     }
-    const was = { view: view.value, selected: selected.value, shown: shownCount.value };
     if (view.value.folderId !== folderId) {
         batch(() => {
             view.value = { folderId, filter: NO_FILTER };
@@ -251,14 +251,6 @@ export function openFolder(folderId, { wanted = null, remembered = null, onlyKno
     }
     untracked(ensure);
     const { rows, known } = listed.value;
-    if (!known && onlyKnown) {
-        batch(() => {
-            view.value = was.view;
-            selected.value = was.selected;
-            shownCount.value = was.shown;
-        });
-        return null;
-    }
     const scroll = document.querySelector('[data-app-list] .split-view__list');
     if (scroll) {
         scroll.scrollTop = 0;
@@ -274,7 +266,11 @@ export function openFolder(folderId, { wanted = null, remembered = null, onlyKno
     }
     // Not a draft conversation: that opens in its composer (new.js), from its row.
     const pickable = rows.filter(conversation => conversation.state !== 1);
-    const opened = pickable.find(conversation => conversation.id === String(remembered)) || pickable[0];
+    const last = pickable.find(conversation => conversation.id === String(remembered));
+    if (!last && !store.fresh.value) {
+        return null;
+    }
+    const opened = last || pickable[0];
     current.value = opened ? opened.id : null;
     return opened ? { id: opened.id, url: url(opened) } : { id: 0, url: folder.url };
 }
@@ -652,7 +648,7 @@ export function rowIds() {
     return listed.value.rows.map(conversation => conversation.id);
 }
 
-/** Once the list in view is known (its first page fetched); after a while regardless. */
+/** Once the list in view is known as the server has it now; after a while regardless. */
 export function whenKnown() {
     return new Promise(resolve => {
         let stop = null;
@@ -663,7 +659,7 @@ export function whenKnown() {
             resolve();
         };
         stop = effect(() => {
-            if (listed.value.known) {
+            if (listed.value.known && store.fresh.value) {
                 done();
             }
         });

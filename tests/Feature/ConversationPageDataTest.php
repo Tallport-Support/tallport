@@ -239,14 +239,18 @@ class ConversationPageDataTest extends FeatureTestCase
 
     // The conversation page.
 
+    /**
+     * The link to share opens it beside its own folder for whoever opens it, whatever folder an
+     * older link names (the browser leaves the query out).
+     */
     public function testOpenedInAFolderItIsNotInGoesToItsOwn()
     {
         $conversation = $this->receiveConversation();
         $deleted = $this->mailbox->folders()->where('type', Folder::TYPE_DELETED)->first();
 
-        $response = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$deleted->id.'&show_draft=5');
+        $page = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$deleted->id)->assertOk();
 
-        $response->assertRedirect($conversation->url($conversation->folder_id, null, ['show_draft' => 5]));
+        $this->assertSame((string) $conversation->folder_id, $this->inboxData($page)['folderId']);
     }
 
     public function testOpenedInAssignedWhenAssignedToMeGoesToMine()
@@ -258,9 +262,9 @@ class ConversationPageDataTest extends FeatureTestCase
         $assigned = $this->mailbox->folders()->where('type', Folder::TYPE_ASSIGNED)->first();
         $mine = $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->first();
 
-        $response = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$assigned->id);
+        $page = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$assigned->id)->assertOk();
 
-        $response->assertRedirect($conversation->url($mine->id));
+        $this->assertSame((string) $mine->id, $this->inboxData($page)['folderId']);
     }
 
     public function testOpenedInAssignedWithoutAMineFolderGoesToItsFolder()
@@ -272,9 +276,9 @@ class ConversationPageDataTest extends FeatureTestCase
         $assigned = $this->mailbox->folders()->where('type', Folder::TYPE_ASSIGNED)->first();
         $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->delete();
 
-        $response = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$assigned->id);
+        $page = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id.'?folder_id='.$assigned->id)->assertOk();
 
-        $response->assertRedirect($conversation->url($conversation->folder_id));
+        $this->assertSame((string) $conversation->folder_id, $this->inboxData($page)['folderId']);
     }
 
     public function testADraftOpensInTheNewConversationForm()
@@ -305,7 +309,7 @@ class ConversationPageDataTest extends FeatureTestCase
             ]);
         }
 
-        $this->actingAs($this->agent)->get($conversation->url().'?mark_as_read='.$ids['other'])->assertOk();
+        $this->inboxData($this->actingAs($this->agent)->get($conversation->url().'?mark_as_read='.$ids['other'])->assertOk());
 
         $this->assertNotNull(\DB::table('notifications')->where('id', $ids['other'])->value('read_at'));
         $this->assertNull(\DB::table('notifications')->where('id', $ids['this'])->value('read_at'));

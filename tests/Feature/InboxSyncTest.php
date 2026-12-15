@@ -146,11 +146,12 @@ class InboxSyncTest extends FeatureTestCase
         $conversation = $this->conversation('Waar is mijn bestelling?');
         \App\Ai\Translations::store($conversation->threads()->where('type', \App\Thread::TYPE_CUSTOMER)->first(), 'de', 'nl', 'Wo ist meine Bestellung?');
         \DB::table('push_events')->delete();
-        $this->withUnencryptedCookie('tallport_narrow', '0');
 
         // Opened, it asks the AI for its summary (this test can tell).
         \Queue::fake();
         $this->actingAs($this->agent)->get('/conversation/'.$conversation->id)->assertOk();
+        \Queue::assertNothingPushed();
+        \App\Ai\Summaries::opened($conversation->fresh(), $this->agent);
         \Queue::assertPushed(\App\Jobs\AiSummarizeConversation::class);
 
         \Queue::fake();

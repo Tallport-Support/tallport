@@ -8,9 +8,9 @@ import { appConfig, label } from './config.js';
 /*
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
  * the settings sidebar, a column per level, or beside the app's sidebar (a page column, or plain
- * content such as the search's); its data from the API (the inbox's page brings its first data,
- * seed()). The window around them (shell.js) is drawn as the page needs it, so from a page
- * drawn here every other one opens in place, Back and Forward too; the server's pages load in full.
+ * content such as the search's); its data from the API. The window around them (shell.js) is drawn
+ * as the page needs it, so from a page drawn here every other one opens in place, Back and Forward
+ * too; the server's pages load in full.
  * A page that can't be drawn here (not theirs to see) loads from the server, which says why.
  */
 
@@ -79,23 +79,6 @@ export function match(address) {
         }
     }
     return null;
-}
-
-/**
- * The data the server's page came with (its JSON in selector), else null. Read once and taken out,
- * so a page drawn anew later doesn't take it as its own.
- */
-export function seed(selector) {
-    const element = document.querySelector(selector);
-    if (!element) {
-        return null;
-    }
-    element.remove();
-    try {
-        return JSON.parse(element.textContent);
-    } catch (error) {
-        return null;
-    }
 }
 
 /** Where pages are drawn (layouts/app, shell.js): Settings' drill-down, a page column or plain content. */
@@ -190,6 +173,9 @@ async function draw(address, { history = 'push', message = null, tone = 'success
         return draw(page.redirect, { history: history || 'replace', message, tone });
     }
     if (page.stay) {
+        if (keep) {
+            failed();
+        }
         return;
     }
     if (page.same && history === 'push') {
@@ -524,12 +510,10 @@ function forget(target) {
 
 /** The page loaded in full (app.blade.php) can't be drawn, the API doesn't answer: it says so, to try again. */
 function failed() {
-    const loading = document.querySelector('.app-loading');
-    if (!loading) {
-        return;
+    for (const loading of document.querySelectorAll('.app-loading')) {
+        loading.textContent = '';
+        render(html`<${EmptyState} actions=${html`<${Button} onClick=${() => window.location.reload()}>${label('try_again')}<//>`}>${label('page_failed')}<//>`, loading);
     }
-    loading.textContent = '';
-    render(html`<${EmptyState} actions=${html`<${Button} onClick=${() => window.location.reload()}>${label('try_again')}<//>`}>${label('page_failed')}<//>`, loading);
 }
 
 /** The page loaded: drawn here when its address is one. */

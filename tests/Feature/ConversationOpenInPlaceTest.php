@@ -55,15 +55,12 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         $this->assertFalse($open($second, (string) $first->folder_id)['wasUnread']);
         // Its notifications are read once the answer is sent (the request's end).
         $this->assertSame(0, \DB::table('notifications')->where('conversation_id', $second->id)->whereNull('read_at')->count());
-        // The folder it was opened from opens at it again.
-        $this->assertSame($second->id, session('folder_conversation.'.$first->folder_id));
 
         // Without a folder (its link to share): its own, in the mailbox the user works in (Mine,
         // when it's theirs), which it's shown beside.
         $first->changeUser($this->agent->id, $this->agent);
         $mine = $this->mailbox->folders()->where('type', Folder::TYPE_MINE)->where('user_id', $this->agent->id)->first();
         $this->assertSame((string) $mine->id, $open($first)['folderId']);
-        $this->assertSame($first->id, session('folder_conversation.'.$mine->id));
 
         // Someone else's conversation, or not an ID.
         $other = $this->createMailbox();
@@ -101,10 +98,10 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         $closed_folder = $this->mailbox->folders()->where('type', Folder::TYPE_CLOSED)->first();
 
         $page = $this->actingAs($this->agent)->get($closed_folder->url($this->mailbox->id))->assertOk()
-            ->assertSee('app-workspace--empty', false)->assertSee('data-app-routes="app"', false)->assertSee('app-workspace__list-toolbar', false)
+            ->assertSee('data-app-routes="app"', false)->assertSee('app-workspace__list-toolbar', false)
             ->assertSee('app-workspace__toolbar', false)->assertSee('app-workspace__inspector', false);
         $data = $this->inboxData($page);
-        $this->assertSame([(string) $closed_folder->id, null, $closed_folder->url($this->mailbox->id), null], [$data['folderId'], $data['conversationId'], $data['address'], $data['pane']]);
+        $this->assertSame([(string) $closed_folder->id, null, $closed_folder->url($this->mailbox->id)], [$data['folderId'], $data['conversationId'], $data['address']]);
         $this->assertSame([], $this->listData($page)['query']['ids']);
     }
 }

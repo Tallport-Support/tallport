@@ -12,7 +12,6 @@ class EncryptCookies extends Middleware
      * @var array
      */
     protected $except = [
-        'tallport_narrow',
         'tallport_columns',
     ];
 }

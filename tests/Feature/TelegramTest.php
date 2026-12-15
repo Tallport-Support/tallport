@@ -242,8 +242,9 @@ class TelegramTest extends FeatureTestCase
         $this->assertSame('555', (string) $customer->getChannelId(Telegram::CHANNEL));
         $this->assertSame('caseylee', $customer->getSocialProfiles()[0]['value']);
 
-        $this->actingAs($this->agent)->followingRedirects()->get('/conversation/'.$conversation->id)
-            ->assertStatus(200)->assertSee('Hello, my app &lt;does not&gt; work', false)->assertSee('Telegram');
+        $pane = $this->paneData($this->actingAs($this->agent)->get('/conversation/'.$conversation->id));
+        $this->assertSame(Telegram::CHANNEL, $pane['conversation']['channel']);
+        $this->assertStringContainsString('Hello, my app &lt;does not&gt; work', $pane['messages'][0]['bodyHtml']);
     }
 
     public function testNextMessagesJoinTheConversationOnce()

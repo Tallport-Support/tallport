@@ -4,17 +4,15 @@ import { signal } from '@preact/signals';
 import { Alert, Search } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
+import { api, result } from './api.js';
 import * as store from './store.js';
-import { List, current, view, openFolder as showFolder, refreshSoon, seedList, whenKnown } from './list.js';
+import { List, available as listAvailable, current, picking, view, openFolder as showFolder, refreshSoon, whenKnown } from './list.js';
 import { Pane } from './pane.js';
 import { Toolbar } from './toolbar.js';
 import { Inspector, InspectorBar } from './inspector.js';
 import { ListToolbar } from './listbar.js';
 import * as messages from './messages.js';
-import * as composer from './composer.js';
-import * as details from './details.js';
-import { route, seed } from './router.js';
+import { route } from './router.js';
 import { draftPage } from './new.js';
 import { conversationTitle, conversationUrl, remembered, unavailable } from './navigate.js';
 import { sidebarFolders, unreadIn } from './sidebar.js';
@@ -25,10 +23,10 @@ import { sidebarFolders, unreadIn } from './sidebar.js';
  * inspector.js), drawn by the router in place of the app's other pages and of each other: a row, a
  * folder in the sidebar, Newer and Older, Back and Forward. Its addresses are the server's
  * (App\Misc\Addresses): a folder's, a conversation's beside it (perhaps at a message), and the link
- * to share (beside the conversation's own folder). The server's page brings its first data
- * (BrowserApp::inboxData()); then what the app knows, else the API. The server hears what's opened
- * (Conversation/open, Folder/select). A draft conversation opens in its composer (new.js); a
- * conversation printed or embedded (?print=1, ?x_embed=1) alone, in the window without the app.
+ * to share (beside the conversation's own folder). It shows what the app knows (the browser's copy
+ * as the page loads), else what the API says. The server hears what's opened (Conversation/open,
+ * Folder/select). A draft conversation opens in its composer (new.js); a conversation printed or
+ * embedded (?print=1, ?x_embed=1) alone, in the window without the app.
  */
 
 const DRAFT = 1;
@@ -38,7 +36,7 @@ const offline = () => navigator.onLine === false;
 const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 const path = address => new URL(address, window.location.href).pathname.replace(/\/$/, '');
 
-/** What the page's alerts say (sending failing, what the last request said), as the server's page gave them. */
+/** The alerts above the list (appConfig().alerts), those not closed. */
 const alerts = signal(null);
 
 /** The main.js work the inbox needs (the store and lists kept current), started once. */
@@ -47,6 +45,8 @@ let opening = 0;
 let openTimer = null;
 /** Whether the inbox is the page shown. */
 let showing = false;
+/** The folder the server heard of last: where the user works (Folder/select). */
+let selected = null;
 
 /** The folder an address names (its path), as the app knows it: from the store, else the sidebar's. */
 function folderAt(address) {
@@ -75,21 +75,27 @@ function unassignedOf(mailbox) {
     return shown ? shown.id : null;
 }
 
-/** Folders, mailboxes and people, when the app doesn't know them yet (a page loaded without the inbox). */
+/** Folders, mailboxes and people, when the app doesn't know them yet: the browser's copy's, else the API's. */
 async function knowOthers() {
+    await store.copied();
     if (Object.keys(store.folders.value).length) {
         return true;
     }
     if (offline()) {
         return false;
     }
-    const responses = await api([
-        ['Folder/get', { ids: null }, 'folders'],
-        ['Mailbox/get', { ids: null }, 'mailboxes'],
-        ['User/get', { ids: null }, 'users'],
-    ]);
-    store.putOthers({ folders: result(responses, 'folders').list, mailboxes: result(responses, 'mailboxes').list, users: result(responses, 'users').list });
+    await store.refreshOthers();
     return true;
+}
+
+/** A folder by the ID find() gives, or null; one the app doesn't know (made since the browser's copy) once the API is asked. */
+async function folderBy(find) {
+    const known = store.folders.value[find()];
+    if (known || offline()) {
+        return known || null;
+    }
+    await store.refreshOthers();
+    return store.folders.value[find()] || null;
 }
 
 /** A conversation by the number its address shows, in a folder's mailbox (any, for All Mailboxes). */
@@ -117,8 +123,8 @@ function draftsOf(conversation) {
 }
 
 /**
- * What an address opens: { folderId, id, threadId, opened } (opened: the server heard of it), a
- * draft conversation ({ draft, folderId }), or null for the server's page (one that isn't theirs,
+ * What an address opens: { folderId (null: in none), id, threadId, opened (the server heard of it) },
+ * a draft conversation ({ draft, folderId }), or null for the server's page (one that isn't theirs,
  * an address the app doesn't know), or { stay } offline when it's not kept here.
  */
 async function target(params, url) {
@@ -129,37 +135,45 @@ async function target(params, url) {
     }
     // The link to share: beside the conversation's own folder (Conversation/open says which).
     if (params.id) {
-        let conversation = store.conversation(params.id);
         if (offline()) {
-            return conversation && conversation.state !== DRAFT && (await messages.available(params.id))
+            const kept = store.conversation(params.id);
+            return kept && kept.state !== DRAFT && (await messages.available(params.id))
                 ? { folderId: view.value.folderId || null, id: params.id, threadId, opened: false } : { stay: true };
         }
-        if (!conversation) {
-            await store.refresh([params.id]);
-            conversation = store.conversation(params.id);
-        }
-        if (!conversation) {
-            return null;
-        }
-        if (conversation.state === DRAFT) {
-            return { draft: conversation, folderId: draftsOf(conversation) };
-        }
-        const opened = result(await api([['Conversation/open', { id: params.id, folderId: null, notificationId: params.mark_as_read || null }, 'open']]), 'open');
+        const responses = await api([
+            ['Conversation/open', { id: params.id, folderId: null, notificationId: params.mark_as_read || null }, 'open'],
+            ['Conversation/get', { ids: [params.id] }, 'get'],
+        ]);
+        const opened = result(responses, 'open');
+        store.put(result(responses, 'get').list);
         if (opened.wasUnread) {
             changed();
         }
-        return opened.folderId && store.folders.value[opened.folderId] ? { folderId: opened.folderId, id: params.id, threadId, opened: true } : null;
+        const conversation = store.conversation(params.id);
+        if (conversation && conversation.state === DRAFT) {
+            return { draft: conversation, folderId: draftsOf(conversation) };
+        }
+        const folder = opened.folderId ? await folderBy(() => opened.folderId) : null;
+        return conversation && { folderId: folder ? folder.id : null, id: params.id, threadId, opened: true };
     }
-    const folderId = params.folder ? folderAt(path(url.href).split('/').slice(0, params.number ? -(params.thread ? 2 : 1) : undefined).join('/'))
-        : unassignedOf(params.mailbox);
-    const folder = folderId ? store.folders.value[folderId] : null;
+    const folder = await folderBy(() => (params.folder
+        ? folderAt(path(url.href).split('/').slice(0, params.number ? -(params.thread ? 2 : 1) : undefined).join('/'))
+        : unassignedOf(params.mailbox)));
     if (!folder) {
         return null;
+    }
+    if (offline() && !listAvailable(folder.id)) {
+        return { stay: true };
     }
     if (!params.number) {
         return { folderId: folder.id, id: null, threadId: null, opened: false };
     }
-    const conversation = await byNumber(params.number, folder);
+    let conversation = await byNumber(params.number, folder);
+    if (conversation && conversation.state === DRAFT && !store.fresh.value && !offline()) {
+        // A draft in a copy of before: it may have been sent since.
+        await store.refresh([conversation.id]);
+        conversation = store.conversation(conversation.id);
+    }
     if (!conversation) {
         return offline() ? { stay: true } : null;
     }
@@ -170,28 +184,6 @@ async function target(params, url) {
         return { draft: conversation, folderId: folder.id };
     }
     return { folderId: folder.id, id: conversation.id, threadId, opened: false };
-}
-
-/** The server's page's data (BrowserApp::inboxData()), into the app. */
-async function fromSeed(data) {
-    const query = store.seed(data.list || []);
-    seedList(data.folderId, query);
-    if (data.pane) {
-        try {
-            messages.seed(data.pane);
-            composer.seed(data.pane);
-            details.seed(data.pane);
-        } catch (error) {
-            // The messages come from the copy or the API.
-        }
-    }
-    alerts.value = data.alerts || [];
-    if (!store.folders.value[data.folderId] && !(await knowOthers())) {
-        return { stay: true };
-    }
-    return {
-        folderId: data.folderId, id: data.conversationId, threadId: data.threadId, opened: !!data.opened, address: data.address,
-    };
 }
 
 /** It was unread: the lists and the sidebar's counts follow. */
@@ -230,7 +222,7 @@ function titleOf(folderId, id) {
     return (count ? '(' + count + ') ' : '') + (folder ? folder.name : '') + ' - ' + (mailbox ? mailbox.name : label('all_mailboxes')) + ' - ' + appConfig().app_name;
 }
 
-/** The page says which conversation is open (push.js, modules, the composer), and the workspace shows it or the list. */
+/** The page says which conversation is open (push.js, modules, the composer), and the workspace shows it or the list (or that it's on its way: picking). */
 function mark(folderId, id, threadId) {
     const folder = store.folders.value[folderId];
     const conversation = id ? store.conversation(id) : null;
@@ -249,7 +241,7 @@ function mark(folderId, id, threadId) {
     }
     const workspace = document.querySelector('.app-workspace');
     if (workspace) {
-        workspace.classList.toggle('app-workspace--empty', !id);
+        workspace.classList.toggle('app-workspace--empty', !id && !picking.value);
         workspace.classList.toggle('split-view--open', !!id);
         if (!id) {
             delete workspace.dataset.view;
@@ -258,10 +250,10 @@ function mark(folderId, id, threadId) {
 }
 
 /** Where the page now is: its address (kept as Back's entry), the title, and what's open told. */
-function settle(folderId, id, threadId, address = null) {
+function settle(folderId, id, threadId) {
     const conversation = id ? store.conversation(id) : null;
     const folder = store.folders.value[folderId];
-    const there = address || (conversation ? conversationUrl(conversation, folderId) + (threadId ? '/' + threadId : '') : folder ? folder.url : null);
+    const there = conversation ? conversationUrl(conversation, folderId) + (threadId ? '/' + threadId : '') : folder ? folder.url : null;
     if (there) {
         // (A message named by #thread- is in the address now.)
         const hash = /^#thread-/.test(window.location.hash) ? '' : window.location.hash;
@@ -283,6 +275,7 @@ function InboxPane() {
             // Another page now: the inbox's marks go.
             showing = false;
             current.value = null;
+            picking.value = false;
             clearTimeout(openTimer);
             ['data-conversation_id', 'data-folder_id', 'data-focus-thread'].forEach(name => document.body.removeAttribute(name));
             const workspace = document.querySelector('.app-workspace');
@@ -343,17 +336,13 @@ function Alerts() {
         ]}><div dangerouslySetInnerHTML=${{ __html: alert.html }}></div><//>`)}</div>`;
 }
 
-/**
- * A folder, or a conversation beside it: as the server's page gives it, else from what the app knows
- * and the API; null for the server's page.
- */
+/** A folder, or a conversation beside it, from what the app knows and the API; null for the server's page. */
 async function inboxPage(params, url) {
     starting();
     const mine = ++opening;
-    const given = seed('.app-inbox-data');
     let found;
     try {
-        found = given ? await fromSeed(given) : await target(params, url);
+        found = await target(params, url);
     } catch (error) {
         found = offline() ? { stay: true } : null;
     }
@@ -370,11 +359,14 @@ async function inboxPage(params, url) {
         const drafts = found.folderId ? store.folders.value[found.folderId] : null;
         return draftPage(found.draft, { address: url.href, folder: drafts ? drafts.url : null });
     }
+    if (!found.folderId) {
+        return alone(found, params);
+    }
     const { folderId, threadId, opened } = found;
     const folder = store.folders.value[folderId];
     let id = found.id ? String(found.id) : null;
-    // A folder alone: the conversation it opens at beside it, as the server's page does (not in a
-    // narrow window, where the list shows); once its list is known when it isn't yet.
+    // A folder alone: the conversation it opens at beside it (not in a narrow window, where the list
+    // shows); once its list is known when it isn't yet.
     const pick = !id && !narrow();
     let pending = false;
     // Its folder clicked again: the page it is (the conversation it opens at shown already).
@@ -396,19 +388,22 @@ async function inboxPage(params, url) {
                 }
                 pending = pick && !shown;
             }
+            picking.value = pending;
             current.value = id;
             if (id) {
                 remembered(folderId, id);
             }
             mark(folderId, id, threadId);
-            if (moved && !given && !offline()) {
-                api([['Folder/select', { id: String(folderId) }, 'select']]).catch(() => {});
+            // (The link to share changes nothing: they work where they did.)
+            if (selected !== String(folderId) && !opened && !offline()) {
+                selected = String(folderId);
+                api([['Folder/select', { id: selected }, 'select']]).catch(() => {});
             }
         },
         async shown() {
             // Again: the page before may have taken the workspace's classes as it went (new.js).
             mark(folderId, id, threadId);
-            settle(folderId, id, threadId, given && found.id === id ? found.address : null);
+            settle(folderId, id, threadId);
             if (id && !opened) {
                 openLater(id, folderId, params.mark_as_read || null);
             }
@@ -420,6 +415,7 @@ async function inboxPage(params, url) {
                 return;
             }
             const shown = showFolder(folderId, { remembered: remembered(folderId) });
+            picking.value = false;
             id = shown && shown.id ? String(shown.id) : null;
             if (id && !(offline() && !(await messages.available(id)))) {
                 current.value = id;
@@ -429,7 +425,40 @@ async function inboxPage(params, url) {
                 openLater(id, folderId);
             } else {
                 current.value = null;
-                id = null;
+                mark(folderId, null, null);
+            }
+        },
+    };
+}
+
+/** The browser's print dialog, once the messages and their images are there (the images, a while at most). */
+async function print(id) {
+    if (!(await messages.ensure(id))) {
+        return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const images = Array.from(document.images, image => image.decode().catch(() => {}));
+    await Promise.race([Promise.all(images), new Promise(resolve => setTimeout(resolve, 5000))]);
+    window.print();
+}
+
+/** A conversation (target()'s) alone, in the window without the app (frame 'bare'). */
+function alone({ folderId, id, opened }, params) {
+    const printing = !!params.print;
+    const conversation = store.conversation(String(id));
+    return {
+        frame: 'bare',
+        fullTitle: conversationTitle(conversation),
+        main: { key: 'alone-' + id, content: html`<${AlonePane} conversation=${conversation} printing=${printing} />` },
+        enter() {
+            current.value = String(id);
+        },
+        shown() {
+            if (!opened) {
+                openLater(String(id), folderId, params.mark_as_read || null);
+            }
+            if (printing) {
+                print(String(id));
             }
         },
     };
@@ -437,60 +466,22 @@ async function inboxPage(params, url) {
 
 /**
  * A conversation printed or embedded (its address with ?print=1 or ?x_embed=1): alone, in the
- * window without the app (frame 'bare'), as the server's page gives it (BrowserApp::paneData()),
- * else from what the app knows and the API; printed, the browser's print dialog once it shows.
+ * window without the app, from what the app knows and the API; printed, the browser's print dialog
+ * once it shows.
  */
 async function alonePage(params, url) {
     starting();
-    const given = seed('.app-pane-data');
-    let id = null;
-    if (given) {
-        try {
-            messages.seed(given);
-            composer.seed(given);
-            details.seed(given);
-            id = String(result(byId(given), 'c').list[0].id);
-        } catch (error) {
-            id = null;
-        }
+    let found;
+    try {
+        found = await target(params, url);
+    } catch (error) {
+        found = offline() ? { stay: true } : null;
     }
-    if (!id) {
-        let found;
-        try {
-            found = await target(params, url);
-        } catch (error) {
-            found = offline() ? { stay: true } : null;
-        }
-        if (found && found.stay) {
-            unavailable();
-            return { stay: true };
-        }
-        if (!found || found.draft || !found.id) {
-            return null;
-        }
-        id = String(found.id);
+    if (found && found.stay) {
+        unavailable();
+        return { stay: true };
     }
-    if (!store.conversation(id) && !offline()) {
-        await store.refresh([id]);
-    }
-    const conversation = store.conversation(id);
-    if (!conversation) {
-        return null;
-    }
-    const printing = !!params.print;
-    return {
-        frame: 'bare',
-        fullTitle: conversationTitle(conversation),
-        main: { key: 'alone-' + id, content: html`<${AlonePane} conversation=${conversation} printing=${printing} />` },
-        enter() {
-            current.value = id;
-        },
-        shown() {
-            if (printing) {
-                setTimeout(() => window.print(), 300);
-            }
-        },
-    };
+    return found && !found.draft && found.id ? alone(found, params) : null;
 }
 
 /**
@@ -500,39 +491,19 @@ async function alonePage(params, url) {
  */
 export function routes(start) {
     starting = start;
-    const mailbox = urls().mailbox;
-    const all = mailbox.replace(':id', 'all');
-    // Printed or embedded, or the server's page gave the conversation alone (it has no folder): alonePage().
-    const plain = params => !params.print && !params.x_embed && !document.querySelector('.app-pane-data');
-    const number = params => !params.number || /^\d+$/.test(params.number);
-    const thread = params => !params.thread || /^\d+$/.test(params.thread);
-    const known = prefix => params => plain(params) && number(params) && thread(params)
-        && !!(document.querySelector('.app-inbox-data') || folderAt(prefix(params) + '/' + params.folder));
-    const allPrefix = () => path(all);
-    const mailboxPrefix = params => path(mailbox.replace(':id', encodeURIComponent(params.mailbox)));
-    route(all, (params, url) => inboxPage({ ...params, mailbox: 'all' }, url), params => plain(params)
-        && !!(document.querySelector('.app-inbox-data') || unassignedOf('all')));
-    for (const tail of ['/:folder', '/:folder/:number', '/:folder/:number/:thread']) {
-        route(all + tail, inboxPage, known(allPrefix));
-    }
-    const bare = mailbox.replace(':id', ':mailbox');
-    route(bare, inboxPage, params => plain(params) && params.mailbox !== 'all'
-        && !!(document.querySelector('.app-inbox-data') || unassignedOf(params.mailbox)));
-    for (const tail of ['/:folder', '/:folder/:number', '/:folder/:number/:thread']) {
-        route(bare + tail, inboxPage, params => params.mailbox !== 'all' && known(mailboxPrefix)(params));
-    }
-    const share = urls().conversation;
-    const shareWhere = params => plain(params) && /^\d+$/.test(params.id) && thread(params);
-    route(share, inboxPage, shareWhere);
-    route(share + '/:thread', inboxPage, shareWhere);
-    // Printed or embedded: a conversation's addresses (a folder's lead to it).
-    const alone = where => params => !plain(params) && where(params);
-    route(share, alonePage, alone(params => /^\d+$/.test(params.id) && thread(params)));
-    route(share + '/:thread', alonePage, alone(params => /^\d+$/.test(params.id) && thread(params)));
-    for (const tail of ['/:folder/:number', '/:folder/:number/:thread']) {
-        route(all + tail, alonePage, alone(params => number(params) && thread(params)
-            && !!(document.querySelector('.app-pane-data') || folderAt(allPrefix() + '/' + params.folder))));
-        route(bare + tail, alonePage, alone(params => params.mailbox !== 'all' && number(params) && thread(params)
-            && !!(document.querySelector('.app-pane-data') || folderAt(mailboxPrefix(params) + '/' + params.folder))));
+    const numbers = params => [params.id, params.number, params.thread].every(part => part === undefined || /^\d+$/.test(part));
+    // A folder's word, or the ID of one without (a module's; All Mailboxes': below 0).
+    const inFolder = params => numbers(params) && (appConfig().folder_words.includes(params.folder) || /^-?\d+$/.test(params.folder));
+    const isAlone = params => !!(params.print || params.x_embed);
+    // (Their paths: an embedded page's addresses say so in their query.)
+    const folder = path(urls().mailbox).replace(':id', ':mailbox');
+    const share = path(urls().conversation);
+    route(folder, inboxPage);
+    route(folder + '/:folder', inboxPage, inFolder);
+    for (const [pattern, where] of [
+        [folder + '/:folder/:number', inFolder], [folder + '/:folder/:number/:thread', inFolder],
+        [share, numbers], [share + '/:thread', numbers],
+    ]) {
+        route(pattern, (params, url) => (isAlone(params) ? alonePage : inboxPage)(params, url), where);
     }
 }

@@ -187,7 +187,7 @@ class WebChatTest extends FeatureTestCase
         $this->get('/t/f?id='.$file['id'].'&token=wrong')->assertNotFound();
 
         // The agent sees the page in the customer panel.
-        $this->actingAs($this->agent)->get('/conversation/'.$conversation->id)->assertSee('www.forma.example/orders');
+        $this->assertStringContainsString('www.forma.example/orders', json_encode($this->paneData($this->actingAs($this->agent)->get('/conversation/'.$conversation->id)), JSON_UNESCAPED_SLASHES));
     }
 
     /**
@@ -292,8 +292,8 @@ class WebChatTest extends FeatureTestCase
         $this->assertSame($conversation->customer_id, (int) $line->created_by_customer_id);
         // A visitor without a name yet.
         $this->assertSame('Customer marked as Closed', trim(strip_tags($line->getActionText('', false, true, null, $line->getActionPerson()))));
-        $page = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/Customer(\s|<!--\[if ENDBLOCK\]><!\[endif\]-->)*marked as Closed/', $page);
+        $event = $this->paneMessage($this->actingAs($this->agent)->get('/conversation/'.$conversation->id), $line->id);
+        $this->assertMatchesRegularExpression('/Customer\s*marked as Closed/', strip_tags(json_encode($event)));
         $poll = $this->api('GET', '/t/m?after=0', [], $token)->json();
         $this->assertFalse($poll['open']);
         $this->assertSame(['visitor', 'event'], array_column($poll['messages'], 'kind'));

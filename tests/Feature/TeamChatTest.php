@@ -212,7 +212,7 @@ class TeamChatTest extends FeatureTestCase
         // Others' messages count, not one's own.
         $this->assertSame([$this->mailbox->id => 2], TeamMessage::unreadCounts($this->bob, [$this->mailbox->id]));
         $this->assertSame([], TeamMessage::unreadCounts($this->ann, [$this->mailbox->id]));
-        $this->assertSame(2, $this->sidebarData($this->actingAs($this->bob)->get(route('mailboxes.view', ['id' => $this->mailbox->id]))->assertOk())['teamUnread']);
+        $this->assertSame(2, $this->sidebarData($this->actingAs($this->bob)->get($this->mailbox->url())->assertOk())['teamUnread']);
 
         // Opening the room: the browser puts "New" after the last one read.
         $room = $this->result('TeamRoom/get', ['ids' => [(string) $this->mailbox->id]], $this->bob)['list'][0];

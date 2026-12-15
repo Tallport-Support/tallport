@@ -43,18 +43,6 @@ export const sending = signal([]);
 const contexts = new Map();
 const contextRevision = signal(0);
 
-/** The page's answers (BrowserApp::paneData()): the composer's at once. */
-export function seed(methodResponses) {
-    for (const [name, answer] of methodResponses || []) {
-        if (name === 'Composer/get' && answer && answer.list) {
-            for (const object of answer.list) {
-                contexts.set(object.id, { version: null, data: object });
-            }
-        }
-    }
-    contextRevision.value++;
-}
-
 async function loadContext(id, version) {
     try {
         const answer = result(await api([['Composer/get', { ids: [id] }, 'c']]), 'c');
@@ -71,9 +59,7 @@ function useContext(conversation) {
     contextRevision.value;
     const have = contexts.get(conversation.id);
     useEffect(() => {
-        if (have && have.version === null) {
-            have.version = conversation.paneVersion;
-        } else if (!have || have.version !== conversation.paneVersion) {
+        if (!have || have.version !== conversation.paneVersion) {
             loadContext(conversation.id, conversation.paneVersion);
         }
     }, [conversation.id, conversation.paneVersion]);

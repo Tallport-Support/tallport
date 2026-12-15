@@ -492,7 +492,7 @@ class AiAssistantTest extends FeatureTestCase
 
         ThreadTranslator::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, '<subject>') && str_contains($prompt->prompt, 'Mijn bestelling') && $prompt->agent->subject);
         $this->assertSame([$conversation->id => 'My order'], Translations::subjects([$conversation], $this->agent));
-        $listed = $this->listed($this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id), $conversation->id);
+        $listed = $this->listed($this->actingAs($this->agent)->get($this->mailbox->url()), $conversation->id);
         $this->assertSame(['Mijn bestelling', 'My order'], [$listed['subject'], $listed['translatedSubject']]);
     }
 
@@ -524,8 +524,7 @@ class AiAssistantTest extends FeatureTestCase
         $translation = $pane['messages'][0]['translation'];
         $this->assertSame(['read', 'en', 'nl', 'Dutch'], [$translation['mode'], $translation['language'], $translation['otherLanguage'], $translation['otherLanguageName']]);
         $this->assertStringContainsString('Where is my order?', $translation['html']);
-        $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id)
-            ->assertSee('Customer asks where the order is');
+        $this->assertSame('Customer asks where the order is', $this->listed($this->actingAs($this->agent)->get($this->mailbox->url()), $conversation->id)['summary']['oneLiner']);
 
         // The list previews it in the agent's language too (where there's no summary line).
         $this->assertSame([$conversation->id => 'Hello, Where is my order?'], \App\Ai\Translations::previews([$conversation], $this->agent));
@@ -630,7 +629,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame(0, \App\Ai\Usage::mailboxToday($this->mailbox->id));
         $this->assertTrue(Settings::withinBudget($this->mailbox));
         $this->assertNull(Translations::limit($conversation->threads()->first()));
-        $this->getConversationPage($this->agent, $conversation);
+        $this->pane($this->agent, $conversation);
         ThreadTranslator::assertPromptedTimes(1);
 
         // A customer's flood: translated up to the hourly limit.
@@ -817,7 +816,7 @@ class AiAssistantTest extends FeatureTestCase
 
         // The one-liner shows; the old chronological summary doesn't, and it's made again.
         $this->assertSame(['Old one-liner', []], array_values(array_intersect_key($this->pane($this->agent, $conversation)['conversation']['summary'], ['oneLiner' => 1, 'background' => 1])));
-        $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id)->assertSee('Old one-liner');
+        $this->assertSame('Old one-liner', $this->listed($this->actingAs($this->agent)->get($this->mailbox->url()), $conversation->id)['summary']['oneLiner']);
         $this->assertTrue(Summaries::isStale($conversation->fresh(), 'en'));
     }
 

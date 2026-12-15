@@ -175,7 +175,7 @@ class MailboxesTest extends FeatureTestCase
         $this->assertSame('green', $data['settings']['accent']);
         $this->assertSame(\FruitUI\Fruit::ACCENTS, $data['settingsChoices']['accents']);
         $this->assertStringStartsWith('Marks this mailbox\'s conversations', $this->words('mailboxes')['color_help']);
-        $sidebar = $this->sidebarData($this->actingAs($this->admin)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk());
+        $sidebar = $this->sidebarData($this->actingAs($this->admin)->get($mailbox->url())->assertOk());
         $this->assertSame('green', collect($sidebar['mailboxes'])->firstWhere('id', (string) $mailbox->id)['accent']);
     }
 
@@ -190,7 +190,7 @@ class MailboxesTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$agent, $signer], ['name' => 'Support']);
         $mailbox->users()->updateExistingPivot($signer->id, ['access' => json_encode([Mailbox::ACCESS_PERM_SIGNATURE])]);
 
-        $settings = fn ($user) => collect($this->sidebarData($this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk())['mailboxes'])
+        $settings = fn ($user) => collect($this->sidebarData($this->actingAs($user)->get($mailbox->url())->assertOk())['mailboxes'])
             ->firstWhere('id', (string) $mailbox->id)['settingsUrl'];
         $this->assertSame(route('mailboxes.update', ['id' => 'support']), $settings($this->admin));
         $this->assertNull($settings($agent));
@@ -427,7 +427,7 @@ class MailboxesTest extends FeatureTestCase
         $this->assertNull($this->changeMailbox($this->admin, $mailbox, ['isArchived' => true]));
 
         $this->assertEquals(Mailbox::STATE_ARCHIVED, $mailbox->fresh()->state);
-        $this->actingAs($agent)->get('/mailbox/'.$mailbox->id)->assertStatus(403);
+        $this->actingAs($agent)->get($mailbox->url())->assertStatus(403);
         $this->actingAs($agent)->get('/')->assertDontSee('Old mailbox');
     }
 

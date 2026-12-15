@@ -345,24 +345,13 @@
         return new Promise(function (resolve) { setTimeout(resolve, ms); });
     }
 
-    /** The folder in view (the list's), whose conversations come first in a first sync. */
-    function folderInView() {
-        var params = new URLSearchParams(location.search);
-        var list = document.querySelector('.table-conversations');
-        return params.get('folder_id') || (list && list.getAttribute('data-folder_id')) || '';
-    }
-
     /**
-     * A first sync: the IDs of the folder in view and of what's kept (newest first, each up to a
-     * ceiling), then those conversations, quietly, a page at a time.
+     * A first sync: the IDs of what's kept (newest first, each up to a ceiling), then those
+     * conversations, quietly, a page at a time.
      */
     function full() {
         var user = String(config.user);
         var calls = [];
-        var folder = folderInView();
-        if (folder) {
-            calls.push(['Conversation/query', { filter: { folderId: String(folder) }, limit: 50 }, 'view']);
-        }
         var keeps = [
             [{ isUnread: true }, 1000],
             [{ assigneeId: user, isOpen: true }, 1000],
@@ -511,7 +500,7 @@
 
     /**
      * Everything the copy holds, for the app's lists (store.js): its conversations, folders,
-     * mailboxes and people; null without a copy.
+     * mailboxes and people, and when it was synced last; null without a copy.
      */
     function snapshot() {
         if (!dbName) {
@@ -519,10 +508,10 @@
         }
         return Promise.all([
             decryptMeta('folders'), decryptMeta('mailboxes'), decryptMeta('users'),
-            store('conversations').then(function (s) { return request(s.getAll()); }),
+            store('conversations').then(function (s) { return request(s.getAll()); }), getMeta('synced'),
         ]).then(function (found) {
             return Promise.all(found[3].map(function (entry) { return decrypt(entry.box); })).then(function (conversations) {
-                return { conversations: conversations, folders: values(found[0]), mailboxes: values(found[1]), users: values(found[2]) };
+                return { conversations: conversations, folders: values(found[0]), mailboxes: values(found[1]), users: values(found[2]), synced: found[4] || 0 };
             });
         }).catch(function () {
             return null;

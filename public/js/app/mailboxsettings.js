@@ -163,10 +163,8 @@ export function mailboxRoute(pattern, page, listFirst = () => false, where = nul
     }, where);
 }
 
-/** Where settings start in a narrow window: the list first (public/js/tallport.js keeps the cookie). */
-function narrow() {
-    return /(^|;\s*)tallport_narrow=1/.test(document.cookie);
-}
+/** Where settings start in a narrow window: the list first. */
+const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 
 /** The addresses drawn here (mailboxemail.js and mailboxchannels.js draw their pages too). */
 export function routes() {

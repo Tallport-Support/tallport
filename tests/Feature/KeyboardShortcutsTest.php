@@ -14,17 +14,17 @@ class KeyboardShortcutsTest extends FeatureTestCase
         $user = $this->createUser();
         $mailbox = $this->createMailbox([$user]);
 
-        $this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
+        $this->actingAs($user)->get($mailbox->url())->assertOk()
             ->assertSee('data-keyboard-shortcuts="1"', false)
             ->assertSee('data-fruit-dialog="keyboard-shortcuts"', false);
         // The account menu's item opens it (js/app/sidebar.js).
-        $this->assertTrue($this->accountData($this->get(route('mailboxes.view', ['id' => $mailbox->id])))['shortcuts']);
+        $this->assertTrue($this->accountData($this->get($mailbox->url()))['shortcuts']);
 
         $this->assertTrue($this->preferencesPage($this->get(route('own.preferences')))['preferences']['list'][0]['keyboardShortcuts']);
         $this->assertNull($this->changePreferences($user, ['keyboardShortcuts' => false]));
         $this->assertFalse($user->fresh()->hasKeyboardShortcuts());
 
-        $this->actingAs($user->fresh())->get(route('mailboxes.view', ['id' => $mailbox->id]))
+        $this->actingAs($user->fresh())->get($mailbox->url())
             ->assertDontSee('data-keyboard-shortcuts', false)
             ->assertDontSee('data-fruit-dialog="keyboard-shortcuts"', false);
     }
@@ -35,10 +35,10 @@ class KeyboardShortcutsTest extends FeatureTestCase
         $mailbox = $this->createMailbox([$user]);
 
         // The composers' keys (tallportSendKey()) and the sheet: one definition.
-        $this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))->assertOk()
+        $this->actingAs($user)->get($mailbox->url())->assertOk()
             ->assertSee('data-send-keys="'.e(json_encode(\App\Misc\KeyboardShortcuts::SEND)).'"', false)
             ->assertSeeInOrder(['Send a Chat Message', '<kbd>Enter</kbd>', 'New Line in a Chat Message', '<kbd>Shift</kbd><kbd>Enter</kbd>', 'Send a Reply or Note', '<kbd>Ctrl</kbd><kbd>Enter</kbd>'], false);
-        $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')->get(route('mailboxes.view', ['id' => $mailbox->id]))
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')->get($mailbox->url())
             ->assertSeeInOrder(['Send a Chat Message', '<kbd>Return</kbd>', '<kbd>⇧</kbd><kbd>Return</kbd>', '<kbd>⌘</kbd><kbd>Return</kbd>'], false);
     }
 
@@ -50,7 +50,7 @@ class KeyboardShortcutsTest extends FeatureTestCase
         $user = $this->createUser();
         $mailbox = $this->createMailbox([$user]);
 
-        $this->actingAs($user)->get(route('mailboxes.view', ['id' => $mailbox->id]))
+        $this->actingAs($user)->get($mailbox->url())
             ->assertSeeInOrder(['Star or Unstar', '<kbd>*</kbd>'], false);
         $this->assertStringContainsString("key == '*'", file_get_contents(public_path('js/shortcuts.js')));
     }

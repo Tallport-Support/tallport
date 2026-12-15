@@ -10,12 +10,12 @@ import { ago, dayKey, dayName, full } from './time.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
 import * as actions from './actions.js';
-import { current } from './list.js';
-import { messagesOf, ensure, fetching, patch, refresh, translating } from './messages.js';
+import { current, picking } from './list.js';
+import { messagesOf, ensure, failed, fetching, patch, refresh, translating } from './messages.js';
 import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEditorModule } from './composer.js';
 import { openOriginal, openSendLog } from './messagedialogs.js';
 import { openConversation } from './navigate.js';
-import { refreshCustomer } from './details.js';
+import { ensureDetails, refreshCustomer } from './details.js';
 
 /*
  * The open conversation beside the list: its heading, history and composer (composer.js), drawn
@@ -81,13 +81,14 @@ export function Pane() {
         if (id && conversation) {
             ensure(String(id));
         }
-    }, [id, conversation?.paneVersion]);
+        // (Online again: what was missing.)
+    }, [id, conversation?.paneVersion, store.online.value]);
     useEffect(() => {
         if (id) {
             store.askPresence([String(id)]);
         }
     }, [id]);
-    if (!id) {
+    if (!id && !picking.value) {
         return html`<${EmptyState} class="split-view__empty" icon=${html`<${Icon} name="mail-open" />`} title=${label('no_conversation')}>${label('choose_conversation')}<//>`;
     }
     if (!conversation) {
@@ -263,13 +264,28 @@ function PresenceLine({ conversation }) {
     </p>`;
 }
 
+/** In place of a history that couldn't be had. */
+function Missing({ conversation }) {
+    if (!failed(conversation.id) || fetching(conversation.id)) {
+        return null;
+    }
+    const again = () => {
+        ensure(conversation.id);
+        ensureDetails(conversation.id);
+    };
+    return store.online.value
+        ? html`<${EmptyState} actions=${html`<${Button} onClick=${again}>${label('try_again')}<//>`}>${label('page_failed')}<//>`
+        : html`<${EmptyState}>${label('offline_unavailable')}<//>`;
+}
+
 /** The email view's history: newest first, what the composer is sending above it. */
 function EmailHistory({ conversation }) {
     const messages = messagesOf(conversation.id);
     const list = messages ? messages.list.slice().reverse() : [];
     const only = printThread();
     useFocus(conversation, messages);
-    return html`<div class="conv-thread-host" aria-busy=${!messages || (!messages.current && fetching(conversation.id)) ? 'true' : undefined}>
+    return html`<div class="conv-thread-host" aria-busy=${(messages ? !messages.current && fetching(conversation.id) : !failed(conversation.id)) ? 'true' : undefined}>
+        <${Missing} conversation=${conversation} />
         <${SendingList} conversation=${conversation} chat=${false} />
         <${Thread} id="conv-layout-main" aria-label=${label('conversation_history')}>
             ${list.filter(message => !only || message.id === only).map((message, i) => html`<${Entry}
@@ -298,8 +314,9 @@ function ChatHistory({ conversation }) {
         }
         days[days.length - 1].messages.push(message);
     }
-    return html`<div class="conv-thread-host" aria-busy=${!messages ? 'true' : undefined}>
+    return html`<div class="conv-thread-host" aria-busy=${!messages && !failed(conversation.id) ? 'true' : undefined}>
         <${History} key=${conversation.id} label=${label('conversation_history')} latestLabel=${label('jump_to_latest')} class="conv-thread conv-history">
+            <${Missing} conversation=${conversation} />
             ${conversation.summary ? html`<${Thread} id="conv-layout-main" aria-label=${label('summary')}><li><${Summary} conversation=${conversation} /></li><//>` : null}
             ${days.map(({ day, messages: dayMessages }) => {
                 const name = dayName(dayMessages[0].createdAt);

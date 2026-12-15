@@ -181,6 +181,15 @@ class JmapTest extends FeatureTestCase
         $this->assertSame([$id($third)], $this->ids(['operator' => 'AND', 'conditions' => [['isStarred' => true], ['isOpen' => true]]], $newest));
         $this->assertSame([$id($first), $id($third)], $this->ids(['isOpen' => true, 'mailboxId' => $id($this->mailbox)], ['sort' => [['property' => 'number']]]));
 
+        // The number shown: the ID, unless numbers are custom (App\Misc\Addresses::findConversation()).
+        $this->assertSame([$id($second)], $this->ids(['number' => $id($second)]));
+        $this->assertSame([], $this->ids(['number' => '99999999']));
+        $this->assertSame([], $this->ids(['number' => $second->id]), 'A string.');
+        Conversation::where('id', $second->id)->update(['number' => 5000]);
+        config(['app.custom_number' => true]);
+        $this->assertSame([$id($second)], $this->ids(['number' => '5000']));
+        config(['app.custom_number' => false]);
+
         $page = $this->result('Conversation/query', ['filter' => null, 'position' => 1, 'limit' => 1, 'calculateTotal' => true] + $newest);
         $this->assertSame([$id($second)], $page['ids']);
         $this->assertSame(3, $page['total']);

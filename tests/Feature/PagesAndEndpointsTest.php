@@ -30,11 +30,11 @@ class PagesAndEndpointsTest extends FeatureTestCase
     {
         $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $this->mailbox->email, 'subject' => 'Listed']));
         $customer_id = Conversation::where('mailbox_id', $this->mailbox->id)->value('customer_id');
-        $closed = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
+        $unassigned = Folder::where('mailbox_id', $this->mailbox->id)->where('type', Folder::TYPE_UNASSIGNED)->first();
 
         $pages = [
             '/mailboxes',
-            '/mailbox/'.$this->mailbox->id.'/'.$closed->id,
+            $unassigned->url($this->mailbox->id),
             '/mailbox/'.$this->mailbox->id.'/settings/auto-reply',
             '/mailbox/'.$this->mailbox->id.'/settings/greeting',
             '/users/wizard',
@@ -50,7 +50,7 @@ class PagesAndEndpointsTest extends FeatureTestCase
         foreach ($pages as $page) {
             $this->actingAs($this->admin)->get($page)->assertStatus(200);
         }
-        $this->actingAs($this->admin)->get('/mailbox/'.$this->mailbox->id.'/'.$closed->id)->assertSee('Listed');
+        $this->assertSame('Listed', $this->listData($this->actingAs($this->admin)->get($unassigned->url($this->mailbox->id)))['conversations']['list'][0]['subject']);
         // Status and Modules: each drawn in the browser.
         $this->actingAs($this->admin)->get('/system/status')->assertSee('class="app-loading"', false);
         $this->actingAs($this->admin)->get('/modules/list')->assertSee('class="app-loading"', false);

@@ -191,9 +191,8 @@ class NostrTest extends FeatureTestCase
         $this->assertSame($customer->id, CustomerChannel::where('channel', 90)->where('channel_id', $this->customer_pubkey)->value('customer_id'));
         $this->assertStringContainsString('Nostr-Wrap-Id: ', $thread->fresh()->headers);
 
-        $this->followingRedirects()->actingAs($this->agent)->get('/conversation/'.$conversation->id)
-            ->assertStatus(200)->assertSee('Nostr')->assertSee(Keys::shortNpub($this->customer_pubkey))
-            ->assertDontSee('@endif', false);
+        $pane = $this->paneData($this->actingAs($this->agent)->get('/conversation/'.$conversation->id));
+        $this->assertSame([90, Keys::shortNpub($this->customer_pubkey)], [$pane['conversation']['channel'], $pane['conversation']['customer']['name']]);
     }
 
     /**

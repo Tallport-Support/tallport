@@ -31,6 +31,7 @@ class Addresses
         Folder::TYPE_CLOSED     => 'closed',
         Folder::TYPE_DELETED    => 'deleted',
         Folder::TYPE_SPAM       => 'spam',
+        AllMailboxes::TYPE_SENT => 'sent',
     ];
 
     /**
@@ -73,6 +74,17 @@ class Addresses
         }
 
         return route('conversations.view', ['id' => $conversation->id]).($thread_id ? '/'.(int) $thread_id : '');
+    }
+
+    /**
+     * An older address (IDs, a name the mailbox had) of a folder, perhaps of a conversation beside
+     * it: on to the one it has now, with its query.
+     */
+    public static function moved(\Illuminate\Http\Request $request, Folder $folder, $number = null, $thread_id = null)
+    {
+        $query = $request->getQueryString();
+
+        return redirect()->to(implode('/', array_filter([self::folderUrl($folder), $number, $thread_id])).($query ? '?'.$query : ''));
     }
 
     /**

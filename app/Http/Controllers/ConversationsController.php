@@ -5,11 +5,9 @@ namespace App\Http\Controllers;
 use App\Attachment;
 use App\Conversation;
 use App\Customer;
-use App\Folder;
 use App\Mailbox;
 use App\Thread;
 use App\User;
-use Illuminate\Http\Request;
 
 class ConversationsController extends Controller
 {
@@ -26,69 +24,21 @@ class ConversationsController extends Controller
     }
 
     /**
-     * View conversation: /conversation/{id}[/{message}], the link to share, beside its own folder
-     * for whoever opens it; or, from a folder's address (App\Misc\Addresses), beside that folder.
+     * A conversation by the link to share, /conversation/{id}[/{message}]: beside its own folder for
+     * whoever opens it, drawn by the browser (js/app/inboxpage.js), which tells it's opened
+     * (Conversation/open).
      */
-    public function view(Request $request, $id, $thread_id = null)
+    public function view($id)
     {
         $conversation = Conversation::findOrFail($id);
         $this->authorize('viewCached', $conversation);
+        $folder = \App\Misc\Sidebar::conversationFolder($conversation, auth()->user());
 
-        $mailbox = $conversation->mailbox;
-        $customer = $conversation->customer_cached;
-        $user = auth()->user();
-
-        if ($user->isAdmin()) {
-            $mailbox->fetchUserSettings($user->id);
-        }
-
-        // Seen: its notifications read.
-        self::markNotificationsRead($conversation, $user, $request->mark_as_read);
-        \App\ConversationRead::markRead($conversation->id, $user);
-
-        // Its folder follows from the mailbox the user works in (App\Misc\Sidebar),
-        // which stays as it is. Not in the URL (older links have it).
-        if ($request->query('folder_id') !== null && !$request->attributes->get('folder_opened')) {
-            \Session::reflash();
-
-            return redirect()->away($conversation->url(null, null, $request->except('folder_id')));
-        }
-        $folder = $request->attributes->get('address_folder') ?: \App\Misc\Sidebar::conversationFolder($conversation, $user) ?: new Folder();
-        // A message to show (the address's last part): the page scrolls to it.
-        $thread_id = $request->attributes->get('address_thread', $thread_id);
-        if ($thread_id) {
-            $request->attributes->set('focus_thread_id', (int) $thread_id);
-        }
-
-        // Opening the folder again comes back here (openFolder()).
-        if ($folder->id) {
-            session()->put('folder_conversation.'.$folder->id, $conversation->id);
-        }
-
-        $template = 'conversations/view';
-        if ($conversation->state == Conversation::STATE_DRAFT) {
-            // A draft continued, drawn by the browser (js/app/new.js).
-            $template = 'app';
-        }
-
-        // Other users see who is viewing (push), modules that it's opened.
-        \App\Events\RealtimeConvView::dispatchSelf($conversation->id, $user, false);
-        // The customer's photo looked up online, when there's none (any more).
-        \App\Misc\CustomerPhotos::request($conversation->customer, $conversation->customer_email);
-        \Eventy::action('conversation.view.start', $conversation, $request);
-        \App\Ai\Summaries::opened($conversation, $user);
-
-        // The folder's conversations beside the conversation (split view): drawn by the browser.
-        $list = null;
-        if ($template == 'conversations/view' && !$request->input('print')) {
-            $list = ['mailbox' => $folder->id < 0 ? \App\Misc\AllMailboxes::mailbox() : $folder->mailbox];
-        }
-
-        return view($template, array_merge(self::pageData($conversation, $folder, $user), ['list' => $list]));
+        return view('app', ['mailbox' => $conversation->mailbox, 'folder' => $folder, 'conversation' => $conversation]);
     }
 
     /**
-     * What a conversation's page shows (conversations/view, and the composer: App\Jmap\Types\Composers):
+     * What a conversation's composer needs to know (App\Jmap\Types\Composers):
      * its threads, customer, recipients, aliases, viewers and previous conversations.
      * Computed once per request for a conversation and user.
      */
@@ -377,31 +327,6 @@ class ConversationsController extends Controller
         if ($marked) {
             $user->clearWebsiteNotificationsCache();
         }
-    }
-
-    /**
-     * A folder opens at a conversation beside its list: the one last opened from it in
-     * this session, or its first. Null for an empty folder, a later page, or a narrow
-     * window, where the list goes first (the tallport_narrow cookie, public/js/tallport.js).
-     *
-     * The conversation is shown at the folder's URL, without a redirect (one request
-     * instead of two); the page then shows its own URL (data-page-url, tallport.js).
-     */
-    public static function openFolder(Request $request, $folder, $query, $conversations)
-    {
-        if (!count($conversations) || $request->filled('page') || $request->cookie('tallport_narrow')) {
-            return null;
-        }
-        $conversation_id = session()->get('folder_conversation.'.$folder->id);
-        if (!$conversation_id || !(clone $query)->where('conversations.id', $conversation_id)->exists()) {
-            $conversation_id = $conversations->first()->id;
-        }
-
-        $request->attributes->set('folder_opened', true);
-        // Beside the folder opened, at its address (App\Misc\Addresses).
-        $request->attributes->set('address_folder', $folder);
-
-        return app(self::class)->view($request, $conversation_id);
     }
 
     /**

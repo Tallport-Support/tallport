@@ -155,7 +155,7 @@ class ReceiveMailTest extends FeatureTestCase
         $alerts = $this->sentEmailsTo('boss@example.org');
         $this->assertCount(1, $alerts, 'One alert, not one per attempt.');
         $this->assertStringContainsString('Receiving Problems', $alerts[0]->getSubject());
-        $this->actingAs($admin)->get('/mailbox/'.$this->mailbox->id)->assertSee($warning);
+        $this->actingAs($admin)->get($this->mailbox->url())->assertSee($warning);
 
         // The mail server delivers it again, and now it is saved.
         \Eventy::removeFilter('fetch_emails.data_to_save', $fail, 20);
@@ -164,7 +164,7 @@ class ReceiveMailTest extends FeatureTestCase
 
         $this->assertSame([], \App\Incoming\ReceiveFailures::all());
         $this->assertStringContainsString('Receiving Recovered', $this->sentEmailsTo('boss@example.org')[0]->getSubject());
-        $this->actingAs($admin)->get('/mailbox/'.$this->mailbox->id)->assertDontSee($warning);
+        $this->actingAs($admin)->get($this->mailbox->url())->assertDontSee($warning);
     }
 
     public function testOldFailuresExpire()

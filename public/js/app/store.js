@@ -1,11 +1,11 @@
 import { signal, batch } from '@preact/signals';
-import { api, byId, result } from './api.js';
+import { api, result } from './api.js';
 import { appConfig } from './config.js';
 
 /*
  * What the app knows: conversations, with the folders, mailboxes and people the lists show, and
- * who else has conversations open. It comes from the page's answers (BrowserApp::listData()), the
- * browser's copy (public/js/inbox.js) and its syncs, and the API.
+ * who else has conversations open. It comes from the browser's copy (public/js/inbox.js) and its
+ * syncs, and the API.
  *
  * A change made here shows at once (preview()): a patch over the conversation until the server's
  * answer replaces it, or it's undone. `revision` changes with every change, for what's drawn from
@@ -23,6 +23,13 @@ export const users = signal({});
 export const presence = signal({});
 /** The browser keeps a copy and has read it (the lists can then be drawn from it). */
 export const copyReady = signal(false);
+/**
+ * What's known is as the server has it: its answer, or a copy synced just now; a copy of before is
+ * once its sync is in (or takes long).
+ */
+export const fresh = signal(false);
+const FRESH = 2 * 60 * 1000;
+const SYNC_WAIT = 4000;
 /** Connected: what needs the server is disabled while offline. */
 export const online = signal(navigator.onLine !== false);
 
@@ -176,34 +183,15 @@ export async function refresh(ids) {
     remove(found.notFound);
 }
 
-/** Folders, mailboxes and people fetched again (a list's order changed). */
+/** Folders, mailboxes and people from the API: without a copy, or one that lacks a folder. */
 export async function refreshOthers() {
-    const responses = await api([['Folder/get', { ids: null }, 'folders']]);
-    putOthers({ folders: result(responses, 'folders').list });
-}
-
-/**
- * The page's answers (BrowserApp::listData()): folders, mailboxes, people, a folder's first
- * conversations and who has them open. Returns the folder's query result.
- */
-export function seed(methodResponses) {
-    const responses = byId(methodResponses);
-    let query = null;
-    batch(() => {
-        try {
-            putOthers({
-                folders: result(responses, 'folders').list,
-                mailboxes: result(responses, 'mailboxes').list,
-                users: result(responses, 'users').list,
-            });
-            put(result(responses, 'conversations').list);
-            query = result(responses, 'query');
-            putPresence(result(responses, 'presence').list);
-        } catch (error) {
-            // A part missing: what's there shows; the rest comes from the copy or the API.
-        }
-    });
-    return query;
+    const responses = await api([
+        ['Folder/get', { ids: null }, 'folders'],
+        ['Mailbox/get', { ids: null }, 'mailboxes'],
+        ['User/get', { ids: null }, 'users'],
+    ]);
+    putOthers({ folders: result(responses, 'folders').list, mailboxes: result(responses, 'mailboxes').list, users: result(responses, 'users').list });
+    fresh.value = true;
 }
 
 /** Who has conversations open (Presence/get), from the server. */
@@ -256,13 +244,19 @@ function viewer({ conversationId, userId, firstName, replying, finished }) {
     presence.value = { ...presence.value, [id]: viewers };
 }
 
+let copying = null;
 /**
- * The browser's copy (inbox.js): read once, then each sync's changes (in this tab, or in the one
- * that syncs, through it).
+ * The browser's copy (inbox.js, once it has started: the page loaded), read once; then each sync's
+ * changes (in this tab, or in the one that syncs, through it).
  */
-export async function fromCopy() {
+export function copied() {
+    copying = copying || (window.TallportInbox ? window.TallportInbox.ready.then(fromCopy) : Promise.resolve());
+    return copying;
+}
+
+async function fromCopy() {
     const inbox = window.TallportInbox;
-    if (!inbox || !inbox.keeps()) {
+    if (!inbox.keeps()) {
         return;
     }
     const snapshot = await inbox.snapshot();
@@ -270,7 +264,7 @@ export async function fromCopy() {
         return;
     }
     batch(() => {
-        // What the server said since the page's answers stays.
+        // What the server said meanwhile stays.
         for (const object of snapshot.conversations) {
             if (!conversations.has(object.id)) {
                 conversations.set(object.id, object);
@@ -281,7 +275,11 @@ export async function fromCopy() {
             putOthers(snapshot);
         }
         copyReady.value = true;
+        if (navigator.onLine === false || snapshot.synced > Date.now() - FRESH) {
+            fresh.value = true;
+        }
     });
+    setTimeout(() => (fresh.value = true), SYNC_WAIT);
 }
 
 /** A sync's changes (inbox.js): the conversations it fetched, those gone, and the folders and the rest. */
@@ -290,6 +288,10 @@ function synced({ conversations: list, destroyed, folders: folderList, mailboxes
         put(list);
         remove(destroyed);
         putOthers({ folders: folderList, mailboxes: mailboxList, users: userList });
+        // A sync's last word.
+        if (folderList) {
+            fresh.value = true;
+        }
     });
 }
 

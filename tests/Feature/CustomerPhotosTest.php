@@ -283,7 +283,7 @@ class CustomerPhotosTest extends FeatureTestCase
 
         // Their conversation opened: a fresh one.
         $conversation = \App\Conversation::where('customer_id', $casey->id)->first();
-        $this->actingAs($agent)->get($conversation->url())->assertOk();
+        $this->inboxData($this->actingAs($agent)->get($conversation->url())->assertOk());
         $this->assertNotEmpty($casey->fresh()->photo_url);
 
         // None: all of them go.

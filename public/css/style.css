@@ -2798,7 +2798,7 @@ h1.settings-toolbar__title {
 .conv-heading__mailbox .f-icon {
     --f-icon-size: 14px;
 }
-/* The chat view (conversations/view): a one-line heading, the history scrolling
+/* The chat view (js/app/pane.js): a one-line heading, the history scrolling
    below it (FruitUI's history) and the composer docked at the bottom. */
 .app-main:has(.conv-chat, .team-room) > #app-content-scroll {
     display: flex;
@@ -3344,6 +3344,12 @@ h1.settings-toolbar__title {
 }
 .content:has(> .app-loading) ~ .footer {
     display: none;
+}
+/* A folder's list on its way: said where the conversation shows, in a narrow window in its place. */
+@container app (min-width: 901px) {
+    .conv-list-host > .app-loading {
+        display: none;
+    }
 }
 
 /* Offline (public/js/app/navigate.js): the notice while it lasts. */

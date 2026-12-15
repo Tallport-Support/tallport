@@ -47,6 +47,14 @@ class DeliveryReportsTest extends FeatureTestCase
     }
 
     /**
+     * What the conversation shows for its first message, a delivery report.
+     */
+    protected function deliveryReport(Conversation $conversation)
+    {
+        return $this->paneData($this->viewConversation($conversation))['messages'][0]['deliveryReport'];
+    }
+
+    /**
      * Amazon SES's notice about an email another system sent: the conversation is the
      * customer's, the message says what happened, and the original is there to read.
      */
@@ -83,7 +91,7 @@ class DeliveryReportsTest extends FeatureTestCase
         // The report itself, collapsed.
         $this->assertStringContainsString('Feedback-Type: abuse', $report['details']);
         // The customer's profile.
-        $page->assertSee('Bounced '.date('M j, Y', strtotime('now')).' (Suppressed)', false);
+        $this->assertSame('Bounced '.date('M j, Y').' (Suppressed)', $this->paneData($page)['customer']['emails'][0]['deliveryProblem']['text']);
     }
 
     /**
@@ -157,7 +165,9 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertSame('alex.morgan@slow.example.org', $conversation->customer_email);
         $this->assertSame('Alex', $conversation->customer->first_name, 'Named as in the original.');
         $this->assertNull(Email::where('email', 'alex.morgan@slow.example.org')->first()->delivery_problem);
-        $this->viewConversation($conversation)->assertSee('Delivery delayed to')->assertSee('The receiving server could not be reached.')->assertSee('Re: Invoice question');
+        $report = $this->deliveryReport($conversation);
+        $this->assertStringContainsString('Delivery delayed to', $report['headlineHtml']);
+        $this->assertSame(['The receiving server could not be reached.', 'Re: Invoice question'], [$report['reason'], $report['original']['subject']]);
     }
 
     /**
@@ -242,7 +252,9 @@ class DeliveryReportsTest extends FeatureTestCase
         $this->assertSame('lee.smith@customer.example.org', $conversation->customer_email);
         $this->assertSame('mailbox_full', Email::where('email', 'lee.smith@customer.example.org')->first()->delivery_problem['reason']);
         $this->assertCount(0, $this->sentEmails());
-        $this->viewConversation($conversation)->assertSee('The mailbox is full.')->assertSee('Your subscription has been renewed.');
+        $report = $this->deliveryReport($conversation);
+        $this->assertSame('The mailbox is full.', $report['reason']);
+        $this->assertStringContainsString('Your subscription has been renewed.', $report['originalBodyHtml']);
     }
 
     /**
@@ -285,7 +297,7 @@ class DeliveryReportsTest extends FeatureTestCase
         $conversation = $this->receiveSample('delivery-report-arf-complaint.eml');
 
         $this->assertSame('casey.jones@mail.example.org', $conversation->customer_email);
-        $this->viewConversation($conversation)->assertSee('Complaint from');
+        $this->assertStringContainsString('Complaint from', $this->deliveryReport($conversation)['headlineHtml']);
         $emails = $this->result('Customer/get', ['ids' => [(string) $conversation->customer_id], 'properties' => ['emails']])['list'][0]['emails'];
         $this->assertSame(['text' => 'Bounced '.date('M j, Y').' (Complaint)', 'reason' => 'The recipient marked the email as spam.'], $emails[0]['deliveryProblem']);
         $this->actingAs($this->agent)->get(route('customers.update', ['id' => $conversation->customer_id]))->assertOk();

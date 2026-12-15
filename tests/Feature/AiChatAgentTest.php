@@ -326,11 +326,8 @@ class AiChatAgentTest extends FeatureTestCase
         $draft = ChatAgent::handoverDraft($conversation, $this->agent);
         $this->assertSame(['medium', 'en'], [$draft['confidence'], $draft['translation_language']]);
 
-        $page = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id);
-        for ($i = 0; $i < 3 && $page->isRedirect(); $i++) {
-            $page = $this->actingAs($this->agent)->get($page->headers->get('Location'));
-        }
-        $page->assertOk()->assertSee('Check order 1042 in the shop.');
+        $composer = $this->asks($this->actingAs($this->agent)->get('/conversation/'.$conversation->id), [['Composer/get', ['ids' => [(string) $conversation->id]], 'c']])['c']['list'][0];
+        $this->assertStringContainsString('Check order 1042 in the shop.', json_encode($composer));
 
         $own = Thread::create($conversation, Thread::TYPE_MESSAGE, 'Mine', ['source_via' => Thread::PERSON_USER, 'source_type' => Thread::SOURCE_TYPE_WEB], false);
         $own->state = Thread::STATE_DRAFT;

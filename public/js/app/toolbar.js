@@ -57,7 +57,7 @@ export function Toolbar() {
         if (conversation) {
             ensureDetails(conversation.id);
         }
-    }, [id, conversation?.paneVersion, conversation?.customer?.id]);
+    }, [id, conversation?.paneVersion, conversation?.customer?.id, online]);
     // Merge or Move, open for a conversation.
     const [dialog, setDialog] = useState(null);
     if (!conversation || conversation.state === DRAFT) {

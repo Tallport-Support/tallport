@@ -77,10 +77,6 @@ abstract class FeatureTestCase extends TestCase
             \Storage::fake($disk, config('filesystems.disks.'.$disk));
         }
 
-        // A narrow window: a folder shows its list, rather than opening at a
-        // conversation (ConversationsController::openFolder()).
-        $this->withUnencryptedCookie('tallport_narrow', '1');
-
         // Conversation IDs come again in each test: each test's changes are logged.
         \App\Inbox\Changes::forget();
 
@@ -177,17 +173,35 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What an inbox page is drawn from (App\Misc\BrowserApp::inboxData()): its folder, conversation
-     * and address, its alerts, and the API's answers for the list and the conversation.
+     * An inbox page (the app's shell) as the browser draws it for its address (js/app/inboxpage.js,
+     * as the signed-in user): the folder, the conversation it names and opens (Conversation/open,
+     * told each time it's asked here) and the message, and the address it then has.
      */
     protected function inboxData($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-inbox-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page is the inbox.'
-        );
+        $route = $response->baseRequest->route();
+        $number = $route->parameter('number');
+        if ($route->getName() == 'conversations.view') {
+            $folder_id = null;
+            $conversation = \App\Conversation::find($route->parameter('id'));
+        } else {
+            $mailbox = str_starts_with($route->getName(), 'mailboxes.all') ? null : \App\Misc\Addresses::findMailbox($route->parameter('id'));
+            $folder_id = (string) \App\Misc\Addresses::findFolder($mailbox, $route->parameter('folder_id') ?? 'unassigned', auth()->user())->id;
+            $conversation = $number ? \App\Misc\Addresses::findConversation($mailbox, $number) : null;
+        }
+        if ($conversation) {
+            $open = ['id' => (string) $conversation->id, 'folderId' => $folder_id, 'notificationId' => $response->baseRequest->query('mark_as_read')];
+            $folder_id = $this->asks($response, [['Conversation/open', $open, 'open']])['open']['folderId'];
+        }
+        $folder = $this->asks($response, [['Folder/get', ['ids' => [$folder_id], 'properties' => ['url']], 'f']])['f']['list'][0];
+        $thread_id = $route->parameter('thread_id');
 
-        return json_decode($match[1], true);
+        return [
+            'folderId'       => $folder_id,
+            'conversationId' => $conversation ? (string) $conversation->id : null,
+            'threadId'       => $thread_id,
+            'address'        => implode('/', array_filter([$folder['url'], $conversation->number ?? null, $thread_id])),
+        ];
     }
 
     /**
@@ -260,21 +274,25 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What an inbox page's list is drawn from (App\Misc\BrowserApp::listData(): the API's answers the
-     * browser draws it from): each call's result by its ID (folders, mailboxes, users, query,
-     * conversations, presence).
+     * What an inbox page's list is drawn from: the API's answers by their ID (folders, mailboxes,
+     * users, query, conversations, presence).
      */
     protected function listData($response)
     {
-        $list = $this->inboxData($response)['list'];
-        $this->assertNotEmpty($list, 'The page has a list.');
-        $results = [];
-        foreach ($list as [$name, $result, $id]) {
-            $this->assertNotSame('error', $name, $id);
-            $results[$id] = $result;
+        $ids = ['resultOf' => 'query', 'name' => 'Conversation/query', 'path' => '/ids'];
+        $answers = $this->asks($response, [
+            ['Folder/get', ['ids' => null], 'folders'],
+            ['Mailbox/get', ['ids' => null], 'mailboxes'],
+            ['User/get', ['ids' => null], 'users'],
+            ['Conversation/query', ['filter' => ['folderId' => $this->inboxData($response)['folderId']], 'limit' => 100, 'calculateTotal' => true], 'query'],
+            ['Conversation/get', ['#ids' => $ids], 'conversations'],
+            ['Presence/get', ['#ids' => $ids], 'presence'],
+        ]);
+        foreach ($answers as $id => $answer) {
+            $this->assertArrayNotHasKey('error', $answer, $id.': '.json_encode($answer));
         }
 
-        return $results;
+        return $answers;
     }
 
     /**
@@ -839,35 +857,32 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What a conversation's page draws from (App\Misc\BrowserApp::paneData(): the API's answers): the
+     * What a conversation's page draws, opened (js/app/pane.js, toolbar.js and inspector.js): the
      * conversation (Conversation/get's object) and its messages, oldest first (Message/get's objects)
      * for its heading and history; its details (Details/get's object) for the toolbar, and its customer
      * (Customer/get's object, or null) for the inspector.
      */
     protected function paneData($response)
     {
-        if (preg_match('#<script type="application/json" class="app-inbox-data">(.*?)</script>#s', $response->getContent(), $match)) {
-            $pane = json_decode($match[1], true)['pane'];
-        } else {
-            // Printed or embedded: the conversation alone.
-            $this->assertTrue(
-                (bool) preg_match('#<script type="application/json" class="app-pane-data">(.*?)</script>#s', $response->getContent(), $match),
-                'The page has a conversation.'
-            );
-            $pane = json_decode($match[1], true);
+        $id = $this->inboxData($response)['conversationId'];
+        $this->assertNotNull($id, 'The page has a conversation.');
+        $answers = $this->asks($response, [
+            ['Conversation/get', ['ids' => [$id]], 'c'],
+            ['Message/query', ['filter' => ['conversationId' => $id]], 'q'],
+            ['Message/get', ['#ids' => ['resultOf' => 'q', 'name' => 'Message/query', 'path' => '/ids']], 'm'],
+            ['Details/get', ['ids' => [$id]], 'd'],
+        ]);
+        foreach ($answers as $name => $answer) {
+            $this->assertArrayNotHasKey('error', $answer, $name.': '.json_encode($answer));
         }
-        $this->assertNotEmpty($pane, 'The page has a conversation.');
-        $results = [];
-        foreach ($pane as [$name, $result, $id]) {
-            $this->assertNotSame('error', $name, $id.': '.json_encode($result));
-            $results[$id] = $result;
-        }
+        $conversation = $answers['c']['list'][0];
+        $customer_id = $conversation['customer']['id'] ?? null;
 
         return [
-            'conversation' => $results['c']['list'][0],
-            'messages'     => $results['g0']['list'],
-            'details'      => $results['d']['list'][0],
-            'customer'     => $results['cu']['list'][0] ?? null,
+            'conversation' => $conversation,
+            'messages'     => $answers['m']['list'],
+            'details'      => $answers['d']['list'][0],
+            'customer'     => $customer_id ? $this->asks($response, [['Customer/get', ['ids' => [$customer_id]], 'cu']])['cu']['list'][0] : null,
         ];
     }
 

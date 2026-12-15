@@ -257,12 +257,11 @@ class Conversations extends Type
     }
 
     /**
-     * The user opened a conversation (id), beside a folder's list (folderId, or null), as its page
-     * does: it's read, its notifications too (only notificationId's: opened from it), the folder opens
-     * at it next time, and modules and the
-     * AI hear of it (conversation.view.start, App\Ai\Summaries::opened()). wasUnread: it was
-     * unread (the lists and counts change); folderId: the folder it's beside (without one asked for,
-     * its own for the user, as its link to share opens it).
+     * The user opened a conversation (id), beside a folder's list (folderId, or null): it's read, its
+     * notifications too (only notificationId's: opened from it), and modules and the AI hear of it
+     * (conversation.view.start, App\Ai\Summaries::opened()). wasUnread: it was unread (the lists and
+     * counts change); folderId: the folder it's beside (without one asked for, its own for the user,
+     * as its link to share opens it).
      */
     public function open(array $arguments)
     {
@@ -289,9 +288,6 @@ class Conversations extends Type
         }
         $folder = $folder_id !== null ? $this->folder($folder_id) : null;
         $folder = $folder ?: \App\Misc\Sidebar::conversationFolder($conversation, $user);
-        if ($folder) {
-            session()->put('folder_conversation.'.$folder->id, $conversation->id);
-        }
         \Eventy::action('conversation.view.start', $conversation, request());
         \App\Ai\Summaries::opened($conversation, $user);
 
@@ -730,6 +726,10 @@ class Conversations extends Type
                         throw new MethodError('invalidArguments', 'state is a conversation state.');
                     }
                     $query->where('conversations.state', $value);
+                    break;
+                case 'number':
+                    // As shown (App\Misc\Addresses::findConversation()).
+                    $query->where(config('app.custom_number') ? 'conversations.number' : 'conversations.id', is_string($value) ? (int) $value : 0);
                     break;
                 case 'isUnread':
                     $unread = fn ($query) => ConversationRead::whereUnread($query, $this->user);

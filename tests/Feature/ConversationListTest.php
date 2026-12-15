@@ -41,33 +41,31 @@ class ConversationListTest extends FeatureTestCase
         return $this->mailbox->folders()->where('type', $type)->first();
     }
 
-    public function testFolderOpensAtAConversationInAWideWindow()
+    /**
+     * A folder's page is the app's shell, the same whatever is in it: its list (and in a wide window
+     * the conversation beside it) is the browser's (js/app/inboxpage.js). Older addresses (IDs) go
+     * to its own.
+     */
+    public function testAFoldersPageAndItsList()
     {
         $older = $this->conversation('Older question');
         $newer = $this->conversation('Newer question');
         $folder = $this->folder(Folder::TYPE_UNASSIGNED);
-        $url = route('mailboxes.view.folder', ['id' => $this->mailbox->id, 'folder_id' => $folder->id]);
 
-        // Narrow: the list goes first.
-        $this->actingAs($this->agent)->get($url)->assertOk()->assertSee('Newer question');
-
-        // Wide: the first conversation, then the one last opened from the folder, shown at
-        // the folder's URL (no redirect) with the conversation beside that folder for the page.
-        $this->withUnencryptedCookie('tallport_narrow', '0');
-        $first = $this->get($url)->assertOk();
-        $this->assertContains($this->inboxData($first)['conversationId'], [(string) $older->id, (string) $newer->id]);
+        $page = $this->actingAs($this->agent)->get($folder->url($this->mailbox->id))->assertOk()->assertDontSee('Newer question');
+        $this->assertEqualsCanonicalizing([$older->id, $newer->id], $this->listedIds($page));
+        $this->assertNull($this->inboxData($page)['conversationId']);
         $this->assertSame(\App\Misc\Addresses::conversationUrl($older->folder, $older), $this->inboxData($this->get($older->url($folder->id))->assertOk())['address']);
-        $data = $this->inboxData($this->get($url)->assertOk());
-        $this->assertSame([(string) $older->id, \App\Misc\Addresses::conversationUrl($folder, $older)], [$data['conversationId'], $data['address']]);
 
-        // An empty folder, and the All Mailboxes one.
-        $this->get(route('mailboxes.view.folder', ['id' => $this->mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_CLOSED)->id]))->assertOk();
-        $this->get(route('mailboxes.all', ['folder_id' => -Folder::TYPE_UNASSIGNED]))->assertRedirect();
+        $this->get($this->folder(Folder::TYPE_CLOSED)->url($this->mailbox->id))->assertOk();
+        $this->get(route('mailboxes.view.folder', ['id' => $this->mailbox->id, 'folder_id' => $folder->id]).'?print=1')->assertRedirect($folder->url($this->mailbox->id).'?print=1');
+        // One mailbox: no All Mailboxes.
+        $this->get(route('mailboxes.all'))->assertRedirect(route('dashboard', ['dashboard' => 1]));
     }
 
     public function testColumnsOpenAtTheirResizedWidths()
     {
-        $url = route('mailboxes.view.folder', ['id' => $this->mailbox->id, 'folder_id' => $this->folder(Folder::TYPE_UNASSIGNED)->id]);
+        $url = $this->folder(Folder::TYPE_UNASSIGNED)->url($this->mailbox->id);
 
         $this->withUnencryptedCookie('tallport_columns', json_encode(['--f-list-width' => 412, '--f-sidebar-width' => 5000, 'color' => 'red']));
         $this->actingAs($this->agent)->get($url)->assertOk()
@@ -87,18 +85,13 @@ class ConversationListTest extends FeatureTestCase
         };
         $unread = fn () => \DB::table('notifications')->where('conversation_id', $conversation->id)->whereNull('read_at')->count();
 
-        // Loaded in full: read, and the folder opens at it again.
+        // Its page asked for (perhaps ahead, by the browser): not seen yet. The browser says when it's
+        // shown (Conversation/open).
         $notification();
         $this->actingAs($this->agent)->get($conversation->url($folder->id))->assertOk();
-        $this->assertSame(0, $unread());
-        $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
-
-        // Shown in place (Conversation/open): the same.
-        $notification();
-        session()->forget('folder_conversation.'.$folder->id);
+        $this->assertSame(1, $unread());
         $this->result('Conversation/open', ['id' => (string) $conversation->id, 'folderId' => (string) $folder->id]);
         $this->assertSame(0, $unread());
-        $this->assertSame($conversation->id, session('folder_conversation.'.$folder->id));
 
         $this->assertSame('notFound', $this->failure('Conversation/open', ['id' => (string) $conversation->id], $this->createUser()));
     }

@@ -61,10 +61,9 @@ class ConversationPagesTest extends FeatureTestCase
     {
         $this->receiveCustomerEmail(['subject' => 'Question about my order']);
 
-        $response = $this->getPage($this->agent, '/mailbox/'.$this->mailbox->id);
+        $listed = $this->listData($this->getPage($this->agent, $this->mailbox->url()))['conversations']['list'];
 
-        $response->assertSee('Question about my order');
-        $response->assertSee('Casey Customer');
+        $this->assertSame([['Question about my order', 'Casey Customer']], array_map(fn ($conversation) => [$conversation['subject'], $conversation['customer']['name']], $listed));
     }
 
     /**
@@ -85,7 +84,7 @@ class ConversationPagesTest extends FeatureTestCase
 
         // In its row (public/js/app/list.js: "Noah is replying · Mia is viewing", replying first).
         $viewers = function () use ($conversation) {
-            $presence = collect($this->listData($this->getPage($this->agent, '/mailbox/'.$this->mailbox->id))['presence']['list'])->firstWhere('id', (string) $conversation->id);
+            $presence = collect($this->listData($this->getPage($this->agent, $this->mailbox->url()))['presence']['list'])->firstWhere('id', (string) $conversation->id);
 
             return collect($presence['viewers'])->sortBy('userId')->values()->all();
         };
@@ -122,7 +121,7 @@ class ConversationPagesTest extends FeatureTestCase
         $conversation = $this->receiveCustomerEmail(['subject' => 'Private question']);
         $outsider = $this->createUser();
 
-        $this->getPage($outsider, '/mailbox/'.$this->mailbox->id)->assertStatus(403);
+        $this->getPage($outsider, $this->mailbox->url())->assertStatus(403);
         $this->getPage($outsider, '/conversation/'.$conversation->id)->assertStatus(403);
     }
 
@@ -131,14 +130,14 @@ class ConversationPagesTest extends FeatureTestCase
         $conversation = $this->receiveCustomerEmail(['subject' => 'Question about my order']);
         $admin = $this->createAdmin();
 
-        $this->getPage($admin, '/mailbox/'.$this->mailbox->id)->assertStatus(200)->assertSee('Question about my order');
-        $this->getPage($admin, '/conversation/'.$conversation->id)->assertStatus(200)->assertSee('Question about my order')
-            ->assertDontSee('@endif', false);
+        $this->assertSame([$conversation->id], $this->listedIds($this->getPage($admin, $this->mailbox->url())));
+        $page = $this->getPage($admin, '/conversation/'.$conversation->id)->assertStatus(200)->assertDontSee('@endif', false);
+        $this->assertSame('Question about my order', $this->paneData($page)['conversation']['subject']);
     }
 
     public function testGuestIsSentToLogin()
     {
-        $response = $this->get('/mailbox/'.$this->mailbox->id);
+        $response = $this->get($this->mailbox->url());
 
         $response->assertRedirect('/login');
     }
@@ -146,7 +145,7 @@ class ConversationPagesTest extends FeatureTestCase
     public function testExpiredDialogSessionReturnsToTheCurrentPageAfterLogin()
     {
         $fragment = '/thread/1/original';
-        $page = '/mailbox/'.$this->mailbox->id;
+        $page = $this->mailbox->url();
 
         $this->withHeaders(['Accept' => 'text/html', 'X-Requested-With' => 'XMLHttpRequest'])
             ->get($fragment)->assertRedirect(route('login'));

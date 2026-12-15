@@ -66,11 +66,8 @@ function once() {
     store.listen();
     messages.listen();
     start();
-    // The browser's copy, read once inbox.js has started (the page loaded): lists it holds whole
-    // are then drawn from it.
-    if (window.TallportInbox) {
-        window.TallportInbox.ready.then(() => store.fromCopy());
-    }
+    // Lists the browser's copy holds whole are drawn from it.
+    store.copied();
     // A message arrived, a translation or summary ready, or events were missed (push.js): the
     // open conversation's messages anew.
     window.addEventListener('tallport:conversation-thread-created', () => {

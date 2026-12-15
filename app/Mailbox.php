@@ -951,7 +951,7 @@ class Mailbox extends Model
      */
     public function url()
     {
-        return \Eventy::filter('mailbox.url', route('mailboxes.view', ['id' => $this->id]), $this);
+        return \Eventy::filter('mailbox.url', route('mailboxes.view', ['id' => $this->getSlug()]), $this);
     }
 
     /**

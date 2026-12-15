@@ -376,7 +376,7 @@ class DatabaseSeederTest extends FeatureTestCase
                 }
             }
         }
-        $this->actingAs($admin)->followingRedirects()->get('/conversation/'.$chats->first()->id)->assertSee('Telegram');
+        $this->assertSame(Telegram::CHANNEL, $this->paneData($this->actingAs($admin)->get('/conversation/'.$chats->first()->id))['conversation']['channel']);
         Queue::assertNothingPushed();
         Http::assertNothingSent();
         $this->assertCount(0, $this->sentEmails());

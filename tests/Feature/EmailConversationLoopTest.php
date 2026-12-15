@@ -343,10 +343,10 @@ class EmailConversationLoopTest extends FeatureTestCase
         ]);
         $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->first();
 
-        $response = $this->actingAs($this->agent)->get('/conversation/'.$conversation->id);
+        $pane = $this->paneData($this->actingAs($this->agent)->get('/conversation/'.$conversation->id));
 
-        $response->assertSee('Question about my order');
-        $response->assertSee('Where is my order?');
+        $this->assertSame('Question about my order', $pane['conversation']['subject']);
+        $this->assertStringContainsString('Where is my order?', $pane['messages'][0]['bodyHtml']);
     }
 
     public function testFetchingTheSameEmailAgainDoesNothing()

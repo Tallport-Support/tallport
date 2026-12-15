@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { api, byId, ref, result } from './api.js';
+import { api, ref, result } from './api.js';
 import * as store from './store.js';
 
 /*
@@ -13,6 +13,8 @@ import * as store from './store.js';
 
 const loaded = new Map();
 const loading = new Map();
+/** Conversations whose messages couldn't be had (asked last): no connection, or offline without a copy. */
+const missing = new Set();
 const patches = new Map();
 
 /** Changes with every change, for what's drawn from messages. */
@@ -48,9 +50,16 @@ export function fetching(id) {
     return loading.has(String(id));
 }
 
+/** Whether a conversation's messages couldn't be had, and none are kept. */
+export function failed(id) {
+    messagesRevision.value;
+    return missing.has(String(id)) && !loaded.has(String(id));
+}
+
 /**
  * A conversation's messages as its paneVersion has them: kept ones at once, the server's when
- * those are of another version (or missing). Each conversation once at a time.
+ * those are of another version (or missing); null when they can't be had (failed()). Each
+ * conversation once at a time.
  */
 export function ensure(id) {
     id = String(id);
@@ -78,7 +87,10 @@ export function ensure(id) {
             return loaded.get(id) ?? null;
         }
         return fetchMessages([id]).then(found => found[id] ?? null);
-    })().finally(() => {
+    })().catch(() => loaded.get(id) ?? null).then(found => {
+        found ? missing.delete(id) : missing.add(id);
+        return found;
+    }).finally(() => {
         loading.delete(id);
         changed();
     });
@@ -147,15 +159,6 @@ function take(responses, ids) {
     translating.value = progress;
     changed();
     return found;
-}
-
-/** The page's answers (BrowserApp::paneData()): the open conversation and its messages. */
-export function seed(methodResponses) {
-    const responses = byId(methodResponses);
-    const id = responses.c && responses.c[0] !== 'error' ? (responses.c[1].list[0] || {}).id : null;
-    if (id) {
-        take(responses, [id]);
-    }
 }
 
 /**
