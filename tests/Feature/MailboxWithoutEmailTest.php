@@ -107,7 +107,7 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         $this->assertSame([], $this->sentEmailsTo('dana@customer.example.org'));
 
         // A new one is a phone conversation (public/js/app/new.js): the mailbox has no address.
-        $data = $this->newData($this->actingAs($this->agent)->get(route('conversations.create', ['mailbox_id' => $mailbox->id]))->assertOk());
+        $data = $this->newData($this->agent, 'new-'.$mailbox->id);
         $this->assertSame('', collect($data['mailboxes'])->firstWhere('id', (string) $mailbox->id)['email']);
     }
 

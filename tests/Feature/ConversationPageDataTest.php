@@ -288,10 +288,8 @@ class ConversationPageDataTest extends FeatureTestCase
         $page = $this->actingAs($this->agent)->get($conversation->url());
 
         $page->assertOk()->assertViewIs('conversations.create');
-        $data = $this->newData($page);
-        $this->assertSame(['Unfinished', ['robin@customer.example.org']], [$data['composer']['draft']['subject'], $data['composer']['draft']['to']]);
-        $this->assertNull($data['prefill']);
-        $this->assertSame(\App\Misc\Sidebar::folderUrl($conversation->folder, $this->mailbox->id), $data['back']);
+        $draft = $this->newData($this->agent, $conversation->id)['composer']['draft'];
+        $this->assertSame(['Unfinished', ['robin@customer.example.org']], [$draft['subject'], $draft['to']]);
     }
 
     public function testOpenedFromANotificationReadsJustThatOne()
@@ -317,9 +315,10 @@ class ConversationPageDataTest extends FeatureTestCase
 
     public function testNewConversationPrefillsRecipientsAndBody()
     {
-        $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?subject=+Hello+&to=robin@customer.example.org,not-an-email,pat@customer.example.org&body='.urlencode('<p>Hi</p><script>alert(1)</script>'));
-
-        $prefill = $this->newData($response->assertOk())['prefill'];
+        $prefill = $this->newData($this->agent, 'new-'.$this->mailbox->id, [
+            'subject' => ' Hello ', 'to' => 'robin@customer.example.org,not-an-email,pat@customer.example.org', 'body' => '<p>Hi</p><script>alert(1)</script>',
+        ])['prefill'];
+        $this->assertNull($prefill['conversationId']);
         $this->assertSame(['robin@customer.example.org', 'pat@customer.example.org'], $prefill['to']);
         $this->assertSame('Hello', $prefill['subject']);
         $this->assertStringContainsString('<p>Hi</p>', $prefill['body']);
@@ -334,19 +333,23 @@ class ConversationPageDataTest extends FeatureTestCase
         ]);
         $thread = $conversation->threads()->first();
 
-        $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
+        $prefill = $this->newData($this->agent, 'new-'.$this->mailbox->id, ['messageId' => (string) $thread->id])['prefill'];
 
-        $data = $this->newData($response->assertOk());
-        $this->assertMatchesRegularExpression('/^Re:\s+Broken lamp$/', $data['prefill']['subject']);
-        $this->assertSame(['robin@customer.example.org'], $data['prefill']['to']);
-        $this->assertStringContainsString('My lamp is broken.', $data['prefill']['body']);
-        $this->assertArrayNotHasKey('attachments', $data['prefill']);
+        $this->assertMatchesRegularExpression('/^Re:\s+Broken lamp$/', $prefill['subject']);
+        $this->assertSame(['robin@customer.example.org'], $prefill['to']);
+        $this->assertStringContainsString('My lamp is broken.', $prefill['body']);
+        $this->assertSame([], $prefill['attachments']);
         // Discarded, back to the conversation it's made from.
-        $this->assertSame(route('conversations.view', ['id' => $conversation->id]), $data['back']);
+        $this->assertSame((string) $conversation->id, $prefill['conversationId']);
+        // Addresses asked for come first.
+        $this->assertSame(['pat@customer.example.org'], $this->newData($this->agent, 'new-'.$this->mailbox->id, [
+            'messageId' => (string) $thread->id, 'to' => 'pat@customer.example.org',
+        ])['prefill']['to']);
     }
 
     /**
-     * Its attachments are copied for the new conversation.
+     * Its attachments are copied for the new conversation once it's saved or sent: opening it copies
+     * nothing.
      */
     public function testNewConversationFromAThreadWithAttachments()
     {
@@ -354,12 +357,22 @@ class ConversationPageDataTest extends FeatureTestCase
         $thread = $conversation->threads()->first();
         $this->storedAttachment($thread);
 
-        $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
+        $original = Attachment::where('file_name', 'notes.txt')->first();
+        $files = $this->newData($this->agent, 'new-'.$this->mailbox->id, ['messageId' => (string) $thread->id])['prefill']['attachments'];
+        $this->assertSame([['notes.txt', (string) $original->id]], array_map(fn ($file) => [$file['name'], $file['copyOf']], $files));
+        $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id)->assertOk();
+        $this->assertSame(1, Attachment::where('file_name', 'notes.txt')->count());
 
-        $copies = $this->newData($response->assertOk())['prefill']['attachments'];
-        $this->assertSame(['notes.txt'], array_column($copies, 'name'));
-        $this->assertNull(Attachment::find(decrypt($copies[0]['id']))->thread_id, 'A copy, not yet on a thread.');
+        $answer = $this->mailboxApi($this->agent, 'Message/copyAttachments', ['ids' => [(string) $original->id, '999999']]);
+        $this->assertSame(['999999'], $answer['notCopied']);
+        $copy = $answer['copied'][$original->id];
+        $this->assertSame('notes.txt', $copy['name']);
+        $this->assertNull(Attachment::find(decrypt($copy['id']))->thread_id, 'A copy, not yet on a thread.');
+        $this->assertSame($thread->id, $original->fresh()->thread_id);
         $this->assertSame(2, Attachment::where('file_name', 'notes.txt')->count());
+
+        // Not those of a conversation they don't see.
+        $this->assertSame([(string) $original->id], $this->mailboxApi($this->createUser(), 'Message/copyAttachments', ['ids' => [(string) $original->id]])['notCopied']);
     }
 
     public function testNewConversationFromAThreadOfAnotherMailboxIsNotPrefilled()
@@ -368,11 +381,10 @@ class ConversationPageDataTest extends FeatureTestCase
         $this->receiveEmail($other_mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $other_mailbox->email, 'subject' => 'Secret']));
         $thread = Conversation::where('mailbox_id', $other_mailbox->id)->first()->threads()->first();
 
-        $response = $this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket?from_thread_id='.$thread->id);
-
-        $data = $this->newData($response->assertOk());
-        $this->assertNull($data['prefill']);
-        $this->assertSame(\App\Misc\Sidebar::folderUrl(null, $this->mailbox->id), $data['back']);
+        $this->assertSame(
+            ['to' => [], 'subject' => '', 'body' => '', 'attachments' => [], 'conversationId' => null],
+            $this->newData($this->agent, 'new-'.$this->mailbox->id, ['messageId' => (string) $thread->id])['prefill']
+        );
     }
 
     // Clone.

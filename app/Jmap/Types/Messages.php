@@ -694,6 +694,32 @@ class Messages extends Type
     }
 
     /**
+     * Files of messages copied for one being written (Composer/prefill's copyOf): copied, by ID, each
+     * as an upload gives it; notCopied, the IDs of those gone, or not the user's to see.
+     */
+    public function copyAttachments(array $arguments)
+    {
+        $ids = $arguments['ids'] ?? null;
+        if (!is_array($ids) || !array_is_list($ids) || array_filter($ids, fn ($id) => !is_string($id) || !ctype_digit($id))) {
+            throw new MethodError('invalidArguments', 'ids is a list of IDs.');
+        }
+        $copied = [];
+        $not_copied = [];
+        foreach (array_unique($ids) as $id) {
+            $attachment = \App\Attachment::find((int) $id);
+            $thread = $attachment && $attachment->thread_id ? Thread::find($attachment->thread_id) : null;
+            $copy = $thread && $this->conversation($thread->conversation_id) ? $attachment->duplicate() : null;
+            if ($copy) {
+                $copied[$id] = self::composerAttachment($copy, (bool) $copy->embedded);
+            } else {
+                $not_copied[] = $id;
+            }
+        }
+
+        return ['copied' => (object) $copied, 'notCopied' => $not_copied];
+    }
+
+    /**
      * A file as the composer holds it: its ID as an upload gives it (encrypted).
      */
     public static function composerAttachment($attachment, $embed)

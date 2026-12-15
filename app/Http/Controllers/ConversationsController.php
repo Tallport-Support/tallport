@@ -406,93 +406,16 @@ class ConversationsController extends Controller
     /**
      * New conversation.
      */
-    public function create(Request $request, $mailbox_id)
+    public function create($mailbox_id)
     {
         $mailbox = Mailbox::findOrFail($mailbox_id);
         $this->authorize('view', $mailbox);
         // New Conversation from All Mailboxes starts here next time.
         \App\Misc\Sidebar::rememberNewConversationMailbox($mailbox->id);
 
-        $subject = trim($request->get('subject') ?? '');
-
-        $conversation = new Conversation();
-        $conversation->body = '';
-        $conversation->mailbox = $mailbox;
-
-        // Create conversation from thread
-        $thread = null;
-        $attachments = [];
-        // Discarded, it goes back to the conversation it's made from.
-        $back = null;
-        if (!empty($request->from_thread_id)) {
-            $orig_thread = Thread::find($request->from_thread_id);
-            if ($orig_thread && auth()->user()->can('view', $orig_thread->conversation)) {
-                $back = route('conversations.view', ['id' => $orig_thread->conversation_id]);
-                $subject = $orig_thread->conversation->subject;
-                $subject = preg_replace('/^Fwd:/i', 'Re: ', $subject);
-
-                $thread = new Thread();
-                $thread->body = $orig_thread->body;
-                // If this is a forwarded message, try to fetch From
-                preg_match_all("/From:[^<\n]+<([^<\n]+)>/m", html_entity_decode(strip_tags($thread->body)), $m);
-
-                if (!empty($m[1])) {
-                    foreach ($m[1] as $value) {
-                        if (\MailHelper::validateEmail($value)) {
-                            $thread->to = json_encode([$value]);
-                            break;
-                        }
-                    }
-                }
-
-                // Clone attachments.
-                $orig_attachments = Attachment::where('thread_id', $orig_thread->id)->get();
-
-                if (count($orig_attachments)) {
-                    $conversation->has_attachments = true;
-                    $thread->has_attachments = true;
-                    foreach ($orig_attachments as $attachment) {
-                        $attachments[] = $attachment->duplicate();
-                    }
-                }
-            }
-        }
-
-        $to = [];
-
-        // Prefill some values.
-        if ($request->get('to')) {
-            $prefill_to_emails = explode(',', $request->get('to'));
-            foreach ($prefill_to_emails as $prefill_to_email) {
-                $prefill_to_email = \App\Email::sanitizeEmail($prefill_to_email);
-                if ($prefill_to_email) {
-                    $to[$prefill_to_email] = $prefill_to_email;
-                }
-            }
-        }
-
-        if ($request->get('body') && !$thread) {
-            $thread = new Thread();
-            $thread->body = \Helper::stripDangerousTags($request->get('body'));
-        }
-
-        $conversation->subject = $subject;
-
-        // What it starts with (public/js/app/new.js): from a forwarded message, its sender.
-        $prefill = array_filter([
-            'to'          => array_values($to) ?: ($thread && $thread->to ? array_values($thread->getToArray()) : []),
-            'subject'     => $subject,
-            'body'        => $thread ? \Helper::stripDangerousTags((string) $thread->body) : '',
-            'attachments' => array_values(array_map(fn ($attachment) => \App\Jmap\Types\Messages::composerAttachment($attachment, (bool) $attachment->embedded), array_filter($attachments))),
-        ]);
-
-        // No folder: none is current in the sidebar, as when the page is drawn in place of another (js/app/new.js).
-        return view('conversations/create', [
-            'conversation' => $conversation,
-            'mailbox'      => $mailbox,
-            'prefill'      => $prefill,
-            'back'         => $back,
-        ]);
+        // Drawn by the browser (js/app/new.js), with what its address asks it to start with
+        // (Composer/prefill). No folder: none is current in the sidebar.
+        return view('conversations/create', ['mailbox' => $mailbox]);
     }
 
     /**

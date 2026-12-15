@@ -57,7 +57,7 @@ class NewConversationTest extends FeatureTestCase
 
     public function testSendsAnEmail()
     {
-        $page = $this->newData($this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket')->assertOk()->assertSee('data-app-routes="app"', false));
+        $page = $this->newData($this->agent, 'new-'.$this->mailbox->id);
         $this->assertSame('new-'.$this->mailbox->id, $page['composer']['id']);
         $this->assertNull($page['composer']['draft']);
         $this->assertNull($page['composer']['formats']);
@@ -94,8 +94,9 @@ class NewConversationTest extends FeatureTestCase
         $this->assertSame(1, Conversation::where('mailbox_id', $this->mailbox->id)->count());
 
         // Opened again: at its own address, the draft as written (drawn by the browser, in place of another too).
-        $page = $this->newData($this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()->assertViewIs('conversations.create')
-            ->assertSee('data-app-routes', false));
+        $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()->assertViewIs('conversations.create')
+            ->assertSee('data-app-routes', false);
+        $page = $this->newData($this->agent, $conversation->id);
         $draft = $page['composer']['draft'];
         $this->assertSame((string) $conversation->id, $page['composer']['id']);
         $this->assertSame([$made['id'], 'email', 'Draft order', ['casey@customer.example.org'], '<p>Draft, longer</p>', null],
@@ -238,7 +239,7 @@ class NewConversationTest extends FeatureTestCase
         // (The user's mailboxes are cached for the request: one app serves this test's requests.)
         \Cache::store('array')->flush();
         $this->agent = $this->agent->fresh();
-        $page = $this->newData($this->actingAs($this->agent)->get('/mailbox/'.$this->mailbox->id.'/new-ticket'));
+        $page = $this->newData($this->agent, 'new-'.$this->mailbox->id);
         $this->assertEqualsCanonicalizing([[(string) $this->mailbox->id, $this->mailbox->email], [(string) $chats->id, '']],
             array_map(fn ($mailbox) => [$mailbox['id'], $mailbox['email']], $page['mailboxes']));
         $this->assertSame(['new-'.$elsewhere->id], $this->result('Composer/get', ['ids' => ['new-'.$elsewhere->id]])['notFound']);

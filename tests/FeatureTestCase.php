@@ -810,27 +810,16 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * What a new conversation's page gives the browser (App\Misc\BrowserApp::newData()): its
-     * composer (a draft's with the draft), the mailboxes, what it starts with and where it goes back.
+     * What the browser asks for a new conversation (js/app/new.js): its composer ($id: new-<mailbox ID>,
+     * or a draft conversation's ID, with the draft), the mailboxes, and what its address asks it to
+     * start with ($asked, Composer/prefill).
      */
-    protected function newData($response)
+    protected function newData($user, $id, array $asked = [])
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-new-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has a new conversation.'
-        );
-        $data = json_decode($match[1], true);
-        $results = [];
-        foreach ($data['methodResponses'] as [$name, $result, $id]) {
-            $this->assertNotSame('error', $name, $id.': '.json_encode($result));
-            $results[$id] = $result;
-        }
-
         return [
-            'composer'  => $results['composer']['list'][0] ?? null,
-            'mailboxes' => $results['mailboxes']['list'],
-            'prefill'   => $data['prefill'],
-            'back'      => $data['back'],
+            'composer'  => $this->systemCall($user, 'Composer/get', ['ids' => [(string) $id]])['list'][0] ?? null,
+            'mailboxes' => $this->systemCall($user, 'Mailbox/get', ['ids' => null, 'properties' => ['id', 'name', 'email']])['list'],
+            'prefill'   => $asked ? $this->systemCall($user, 'Composer/prefill', $asked) : null,
         ];
     }
 

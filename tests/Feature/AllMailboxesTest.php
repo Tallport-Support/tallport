@@ -301,7 +301,8 @@ class AllMailboxesTest extends FeatureTestCase
             return json_decode($match[1], true)['new_conversation_mailbox_id'];
         };
         $this->assertSame((string) $first->id, $new_in());
-        $data = $this->newData($this->get(route('conversations.create', ['mailbox_id' => $other->id]))->assertOk());
+        $this->get(route('conversations.create', ['mailbox_id' => $other->id]))->assertOk();
+        $data = $this->newData($admin, 'new-'.$other->id);
         $this->assertSame((string) $other->id, $data['composer']['mailboxId']);
         $this->assertEqualsCanonicalizing([(string) $this->support->id, (string) $this->sales->id], array_column($data['mailboxes'], 'id'));
         $this->assertSame((string) $other->id, $new_in());

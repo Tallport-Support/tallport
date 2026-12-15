@@ -10,9 +10,11 @@ use App\Conversation;
 use App\KbArticle;
 use App\Http\Controllers\AttachmentsController;
 use App\Http\Controllers\ConversationsController;
+use App\Jmap\MethodError;
 use App\Mailbox;
 use App\Misc\ChatConversations;
 use App\SavedReply;
+use App\Thread;
 
 /**
  * What the composer needs to write in a conversation (its ID is the conversation's): who a reply
@@ -54,6 +56,51 @@ class Composers extends Type
         }
 
         return $this->found($objects, $ids, $properties, $conversations->state());
+    }
+
+    /**
+     * What a new conversation's address asks it to start with (js/app/new.js): to (addresses, with
+     * commas), subject and body, made safe; or, from a message (messageId), its conversation's subject
+     * and its text, whom a forwarded one is from, and its files. Nothing is copied yet: a file says which
+     * one it copies (copyOf, Message/copyAttachments). conversationId is the message's: null for one
+     * the user doesn't see, which gives nothing to start with.
+     */
+    public function prefill(array $arguments)
+    {
+        foreach (['to', 'subject', 'body', 'messageId'] as $name) {
+            if (!is_string($arguments[$name] ?? '')) {
+                throw new MethodError('invalidArguments', $name.' is text.');
+            }
+        }
+        $id = $arguments['messageId'] ?? '';
+        $thread = ctype_digit($id) ? Thread::find((int) $id) : null;
+        if ($thread && !$this->user->can('view', $thread->conversation)) {
+            $thread = null;
+        }
+        $to = array_filter(array_map(fn ($email) => \App\Email::sanitizeEmail($email), explode(',', $arguments['to'] ?? '')));
+        $subject = trim($arguments['subject'] ?? '');
+        $body = (string) ($arguments['body'] ?? '');
+        $attachments = [];
+        if ($thread) {
+            $subject = (string) preg_replace('/^Fwd:/i', 'Re: ', (string) $thread->conversation->subject);
+            $body = (string) $thread->body;
+            // A forwarded message: to whom it's from.
+            if (!$to && preg_match_all("/From:[^<\n]+<([^<\n]+)>/m", html_entity_decode(strip_tags($body)), $match)) {
+                $to = array_slice(array_filter($match[1], fn ($email) => \MailHelper::validateEmail($email)), 0, 1);
+            }
+            foreach ($thread->attachments as $attachment) {
+                $attachments[] = ['id' => 'copy-'.$attachment->id, 'copyOf' => (string) $attachment->id]
+                    + Messages::composerAttachment($attachment, (bool) $attachment->embedded);
+            }
+        }
+
+        return [
+            'to'             => array_values(array_unique($to)),
+            'subject'        => $subject,
+            'body'           => \Helper::stripDangerousTags($body),
+            'attachments'    => $attachments,
+            'conversationId' => $thread ? (string) $thread->conversation_id : null,
+        ];
     }
 
     protected function object(Conversation $conversation)

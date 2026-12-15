@@ -4,9 +4,9 @@ import { signal } from '@preact/signals';
 import { Alert, Button, Checkbox, Composer as ComposerForm, Field, Select, confirm, toast } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { api, byId, ref, result } from './api.js';
+import { api, ref, result } from './api.js';
 import * as store from './store.js';
-import { go as goTo, inPlace, route, seed } from './router.js';
+import { go as goTo, inPlace, route } from './router.js';
 import { customerCard, detailsRevision } from './details.js';
 import { CustomerCard, InspectorBar } from './inspector.js';
 import {
@@ -19,9 +19,9 @@ import {
  * down, in a mailbox the user works in. Its draft is saved as the user writes (a conversation in
  * the Drafts folder then, with a number and an address of its own) and sent with Message/send (kind
  * new); the customer it goes to shows in the inspector (NewCustomer). What it needs comes from
- * Composer/get (new-<mailbox ID>, or the draft conversation's ID) and Mailbox/get, given with the
- * page (BrowserApp::newData()); another mailbox's from the API. Drawn by the router in place of the
- * app's other pages: a new one at its own address, a draft one continued at its conversation's
+ * Composer/get (new-<mailbox ID>, or the draft conversation's ID) and Mailbox/get, and what its
+ * address asks it to start with from Composer/prefill. Drawn by the router in place of the app's
+ * other pages: a new one at its own address, a draft one continued at its conversation's
  * (inboxpage.js opens it here, draftPage()).
  */
 
@@ -48,77 +48,72 @@ const composerOf = responses => {
     }
 };
 
-/**
- * A new conversation's page: from the answers given with the server's page when they're its (with
- * what it was asked to start with), else asked for, Discard going back where the user came from;
- * null when the mailbox isn't the user's (the server's page says why).
- */
-async function newPage({ mailbox }) {
-    const from = window.location.href;
-    const seeded = seed('.app-new-data');
-    let data = seeded ? { ...seeded, responses: byId(seeded.methodResponses) } : null;
-    const composer = data && composerOf(data.responses);
-    if (!composer || composer.id !== 'new-' + mailbox) {
-        const opened = new URL(urls().new_conversation.replace(':mailbox', encodeURIComponent(mailbox)), from).pathname;
-        data = {
-            responses: await api([
-                ['Composer/get', { ids: ['new-' + mailbox] }, 'composer'],
-                ['Mailbox/get', { ids: null, properties: ['id', 'name', 'email'] }, 'mailboxes'],
-            ]),
-            prefill: null,
-            // Back or Forward to it: its mailbox.
-            back: new URL(from).pathname === opened ? urls().mailbox.replace(':id', encodeURIComponent(mailbox)) : from,
-        };
-    }
-    if (!composerOf(data.responses)) {
-        return null;
-    }
+/** What an address asks a new conversation to start with, as Composer/prefill takes it; null: nothing. */
+function asked({ to, subject, body, from_thread_id: messageId }) {
+    const given = Object.entries({ to, subject, body, messageId }).filter(([, value]) => value);
+    return given.length ? Object.fromEntries(given) : null;
+}
+
+/** A page with the form: the composer asked for (id) and the mailboxes, with what else is called for; null: not theirs. */
+async function answers(id, calls = []) {
+    const responses = await api([
+        ['Composer/get', { ids: [id] }, 'composer'],
+        ['Mailbox/get', { ids: null, properties: ['id', 'name', 'email'] }, 'mailboxes'],
+        ...calls,
+    ]);
+    return composerOf(responses) ? responses : null;
+}
+
+function page(key, data, current = null) {
     return {
         title: label('new_conversation'),
-        main: { key: 'new-' + mailbox, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
+        current,
+        main: { key, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
         inspector: { label: label('customer'), toolbar: html`<${InspectorBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
     };
 }
 
 /**
- * A draft conversation continued (conversation: as the store has it), at its address: the server's
- * page's data (BrowserApp::newData()), else the API's. Discard goes back to where it was opened
- * from; opened at its own address (the page loaded, Back or Forward), to back.folder.
+ * A new conversation's page, with what its address asks it to start with (to, subject, body, or a
+ * message's: from_thread_id). Discard goes back to where the user came from; opened at its own
+ * address (Back or Forward too), to the message's conversation, else its mailbox. Null when the
+ * mailbox isn't the user's (the server's page says why).
+ */
+async function newPage(params) {
+    const { mailbox } = params;
+    const from = window.location.href;
+    const wanted = asked(params);
+    const responses = await answers('new-' + mailbox, wanted ? [['Composer/prefill', wanted, 'prefill']] : []);
+    if (!responses) {
+        return null;
+    }
+    const prefill = wanted ? result(responses, 'prefill') : null;
+    const opened = new URL(urls().new_conversation.replace(':mailbox', encodeURIComponent(mailbox)), from).pathname;
+    const home = prefill && prefill.conversationId
+        ? urls().conversation.replace(':id', prefill.conversationId)
+        : urls().mailbox.replace(':id', encodeURIComponent(mailbox));
+    return page('new-' + mailbox + (wanted ? '-' + JSON.stringify(wanted) : ''), { responses, prefill, back: new URL(from).pathname === opened ? home : from });
+}
+
+/**
+ * A draft conversation continued (conversation: as the store has it), at its address. Discard goes
+ * back to where it was opened from; opened at its own address (the page loaded, Back or Forward),
+ * to back.folder.
  */
 export async function draftPage(conversation, back) {
     const id = String(conversation.id);
     const from = window.location.href;
-    const seeded = seed('.app-new-data');
-    let data = seeded ? { ...seeded, responses: byId(seeded.methodResponses) } : null;
-    const composer = data && composerOf(data.responses);
-    if (!composer || composer.id !== id) {
-        data = {
-            responses: await api([
-                ['Composer/get', { ids: [id] }, 'composer'],
-                ['Mailbox/get', { ids: null, properties: ['id', 'name', 'email'] }, 'mailboxes'],
-            ]),
-            prefill: null,
-            back: new URL(from).pathname === new URL(back.address, from).pathname ? back.folder : from,
-        };
-    }
-    if (!composerOf(data.responses)) {
+    const responses = await answers(id);
+    if (!responses) {
         return null;
     }
-    return {
-        title: label('new_conversation'),
-        current: back.folder ? [back.folder, 'true'] : null,
-        main: { key: 'draft-' + id, content: html`<div class="conv-app-new"><${NewConversation} data=${data} /></div>` },
-        inspector: { label: label('customer'), toolbar: html`<${InspectorBar} />`, content: html`<div class="conv-inspector-host"><${NewCustomer} /></div>` },
-    };
+    const own = new URL(from).pathname === new URL(back.address, from).pathname;
+    return page('draft-' + id, { responses, prefill: null, back: own ? back.folder : from }, back.folder ? [back.folder, 'true'] : null);
 }
 
-/**
- * The address drawn here: a new conversation in a mailbox; one asked to start with something (to,
- * subject, body, a message to forward) only as the server's page gives it.
- */
+/** The address drawn here: a new conversation in a mailbox. */
 export function routes() {
-    route(urls().new_conversation, newPage, params => /^\d+$/.test(params.mailbox)
-        && (Object.keys(params).length === 1 || !!document.querySelector('.app-new-data')));
+    route(urls().new_conversation, newPage, params => /^\d+$/.test(params.mailbox));
 }
 
 /** Another page, the toast for what happened shown there. */
@@ -241,6 +236,23 @@ function NewForm({ data, context, setContext, mailboxes }) {
         return message;
     };
 
+    /**
+     * The files of the message it's made from (Composer/prefill's copyOf) copied, now that it's
+     * saved or sent. One gone meanwhile leaves the list: false then (it said so).
+     */
+    const copyFiles = async () => {
+        const ids = formRef.current.attachments.filter(attachment => attachment.copyOf).map(attachment => attachment.copyOf);
+        if (!ids.length) {
+            return true;
+        }
+        const { copied, notCopied } = result(await api([['Message/copyAttachments', { ids }, 'copy']]), 'copy');
+        update(now => ({ attachments: now.attachments.map(attachment => (attachment.copyOf ? copied[attachment.copyOf] : attachment)).filter(Boolean) }));
+        if (notCopied.length) {
+            toast(label('attachment_not_found'), { tone: 'danger' });
+        }
+        return !notCopied.length;
+    };
+
     /** The draft saved, one save at a time: once something is written, it's a conversation with an address. */
     const save = force => {
         saving.current = saving.current.then(async () => {
@@ -250,11 +262,12 @@ function NewForm({ data, context, setContext, mailboxes }) {
                 return;
             }
             dirty.current = false;
-            const message = written();
-            const call = now.draftId
-                ? ['Message/set', { update: { [now.draftId]: (({ kind, ...rest }) => rest)(message) } }, 'set']
-                : ['Message/set', { create: { draft: message } }, 'set'];
             try {
+                await copyFiles();
+                const message = written();
+                const call = now.draftId
+                    ? ['Message/set', { update: { [now.draftId]: (({ kind, ...rest }) => rest)(message) } }, 'set']
+                    : ['Message/set', { create: { draft: message } }, 'set'];
                 const answer = result(await api([call]), 'set');
                 const refused = (answer.notCreated && answer.notCreated.draft) || (answer.notUpdated && answer.notUpdated[now.draftId]);
                 if (refused) {
@@ -465,22 +478,27 @@ function NewForm({ data, context, setContext, mailboxes }) {
             return;
         }
         dirty.current = false;
-        await saving.current;
-        const latest = formRef.current;
-        const message = {
-            ...written(),
-            draftId: latest.draftId,
-            submissionKey: latest.submissionKey,
-            status: status ?? latest.status,
-            assigneeId: latest.assigneeId || null,
-            multipleConversations: latest.type === EMAIL && latest.multiple && tokens(latest.to).length > 1,
-        };
-        if (latest.conversationId) {
-            message.conversationId = latest.conversationId;
-        }
         setBusy(true);
+        await saving.current;
         let answer;
         try {
+            if (!(await copyFiles())) {
+                setBusy(false);
+                dirty.current = true;
+                return;
+            }
+            const latest = formRef.current;
+            const message = {
+                ...written(),
+                draftId: latest.draftId,
+                submissionKey: latest.submissionKey,
+                status: status ?? latest.status,
+                assigneeId: latest.assigneeId || null,
+                multipleConversations: latest.type === EMAIL && latest.multiple && tokens(latest.to).length > 1,
+            };
+            if (latest.conversationId) {
+                message.conversationId = latest.conversationId;
+            }
             answer = result(await api([['Message/send', { send: { message } }, 'send']]), 'send');
         } catch (error) {
             answer = null;
