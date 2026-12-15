@@ -18,16 +18,34 @@ export function toast(message, { tone = 'neutral', action = null } = {}) {
   );
 }
 
+// What people act on at the bottom of a window, which a toast doesn't cover.
+const BARS = '.f-page__footer, .f-dialog__footer, .f-confirm__actions, .f-history__latest';
+
+// How far up a toast in its place (box) goes to be clear of these elements, one above the other, 12px above.
+function liftAbove(selector, box, lift) {
+  const bars = [...document.querySelectorAll(selector)]
+    .map(element => element.getBoundingClientRect())
+    .filter(bar => bar.width && bar.height && bar.left < box.right && bar.right > box.left)
+    .sort((a, b) => b.bottom - a.bottom);
+  for (const bar of bars) {
+    if (bar.bottom > box.top - lift && bar.top < box.bottom - lift + 12) lift = box.bottom - bar.top + 12;
+  }
+  return lift;
+}
+
 /**
  * The toast outlet: shows one message at a time from fruit-toast events, pauses while hovered or
- * focused, and uses the top layer where supported so open modal dialogs do not cover it. A click on it
- * closes it, and so does Escape that nothing else took, so it never keeps covering what's beneath.
+ * focused, and uses the top layer where supported so open modal dialogs do not cover it. It sits at the
+ * window's bottom center, above a composer, save bar or dialog buttons there. A click on it closes it,
+ * and so does Escape that nothing else took, so it never keeps covering what's beneath.
  */
 export function fruitToast({ duration = 4000, message = null, tone = 'neutral', action = false } = {}) {
   if (!Number.isFinite(duration) || duration < 0)
     throw new Error('FruitUI Toast duration must be a nonnegative number of milliseconds.');
   let timer,
     started,
+    placing,
+    sized,
     run = null,
     remaining = duration;
   const controller = new AbortController();
@@ -75,6 +93,11 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
         },
         options,
       );
+      // Placed as it shows or its text changes, before it's painted.
+      if (window.ResizeObserver) {
+        sized = new ResizeObserver(() => this.placeNotice());
+        sized.observe(this.$el);
+      }
       if (message) this.notify(message, tone, action);
     },
     // `action` is true for the outlet's own initial action, or an event's { label, run }.
@@ -95,7 +118,22 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
         if (this.$el.matches(':popover-open')) this.$el.hidePopover();
         this.$el.showPopover();
       }
+      // Also when the same text shows again elsewhere.
+      cancelAnimationFrame(placing);
+      placing = requestAnimationFrame(() => this.placeNotice());
       this.resumeNotice();
+    },
+    // Above what it would cover at the bottom of the window, and above an on-screen keyboard.
+    placeNotice() {
+      this.$el.style.marginBlockEnd = '';
+      const box = this.$el.getBoundingClientRect();
+      if (!box.width) return;
+      const view = window.visualViewport;
+      const keyboard = view ? Math.max(0, Math.round(window.innerHeight - view.offsetTop - view.height)) : 0;
+      let lift = liftAbove(`.f-composer, ${BARS}`, box, keyboard);
+      // A composer that fills the window is covered, but not its buttons.
+      if (lift > keyboard + window.innerHeight / 2) lift = liftAbove(`.f-composer__footer, ${BARS}`, box, keyboard);
+      if (lift) this.$el.style.marginBlockEnd = `${Math.min(lift, Math.max(0, box.top - 16))}px`;
     },
     // Closed first, so a toast the action sends stays.
     runAction() {
@@ -125,6 +163,8 @@ export function fruitToast({ duration = 4000, message = null, tone = 'neutral', 
     },
     destroy() {
       clear();
+      cancelAnimationFrame(placing);
+      sized?.disconnect();
       controller.abort();
     },
   };
