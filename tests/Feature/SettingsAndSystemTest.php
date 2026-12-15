@@ -63,7 +63,7 @@ class SettingsAndSystemTest extends FeatureTestCase
     {
         // Drawn in the browser from their AppSettings/get (js/app/appsettings.js).
         foreach (['general', 'emails', 'alerts'] as $section) {
-            $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/'.$section), 'app-settings-data');
+            $data = $this->settingsPage($this->actingAs($this->admin)->get('/app-settings/'.$section));
             $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::SECTIONS[$section], 'locked'], array_keys($data['settings']));
         }
         $this->actingAs($this->admin)->get('/app-settings/no-such-section')->assertStatus(404);
@@ -193,7 +193,7 @@ class SettingsAndSystemTest extends FeatureTestCase
     {
         // The page starts the browser's app (its words a module: BrowserApp::words()); the checks (running commands and more) come from System/status after it.
         $page = $this->actingAs($this->admin)->get(route('system'))->assertOk()
-            ->assertSee('<title>Status', false)->assertSee('data-app-routes', false)->assertDontSee('tallport:fetch-emails');
+            ->assertSee('class="app-loading"', false)->assertDontSee('tallport:fetch-emails');
         // Settings' search finds it by its sections and rows.
         $this->assertSame(\App\Misc\Sidebar::pageKeywords('system'), $this->settingsSidebarRows($this->settingsSidebarData($page))[route('system')]['search']);
         $this->assertContains('Background Tasks', $this->words('system'));

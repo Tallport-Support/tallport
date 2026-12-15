@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Badge, Button, Checkbox, CopyButton, EmptyState, Field, FormSection, Segment, Segmented, Table, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
-import { route, seed } from './router.js';
+import { api, result } from './api.js';
+import { route } from './router.js';
 import { Icon } from './icons.js';
 import { full } from './time.js';
 
@@ -37,8 +37,7 @@ function gated(answers, id, part) {
  * Settings › Users (accounts.js; with the way back to it). Null when it's not theirs to see.
  */
 export async function securityLevel(userId, back = null) {
-    const seeded = seed('.app-security-data');
-    const answers = seeded ? byId(seeded.methodResponses) : await api([['Security/get', { ids: [userId] }, 'security']]);
+    const answers = await api([['Security/get', { ids: [userId] }, 'security']]);
     let settings;
     try {
         settings = gated(answers, 'security', got => got.list[0] || false);
@@ -57,9 +56,7 @@ export async function securityLevel(userId, back = null) {
 
 /** One's own API Keys, a level beside the sidebar. */
 async function apiKeysPage() {
-    const seeded = seed('.app-security-data');
-    const answers = seeded ? byId(seeded.methodResponses)
-        : await api([['ApiKey/get', {}, 'keys'], ['Mailbox/get', { properties: ['id', 'name'] }, 'mailboxes']]);
+    const answers = await api([['ApiKey/get', {}, 'keys'], ['Mailbox/get', { properties: ['id', 'name'] }, 'mailboxes']]);
     keys.value = gated(answers, 'keys', got => got.list);
     mailboxes = read(answers, 'mailboxes', got => got.list) || [];
     security.value = null;

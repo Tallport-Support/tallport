@@ -90,7 +90,7 @@ class DatabaseSettingsTest extends FeatureTestCase
         foreach (['userPermissions' => 'APP_USER_PERMISSIONS', 'fetchSchedule' => 'APP_FETCH_SCHEDULE', 'alertLogsPeriod' => 'APP_ALERT_LOGS_PERIOD'] as $property => $variable) {
             $this->assertSame('Set by '.$variable.' in the .env file', $locked[$property]);
         }
-        $api = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'api'])), 'app-settings-data')['settings'];
+        $api = $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'api'])))['settings'];
         $this->assertSame(['corsHosts' => 'Set by APIWEBHOOKS_CORS_HOSTS in the .env file'], $api['locked']);
     }
 

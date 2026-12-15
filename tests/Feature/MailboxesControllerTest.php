@@ -132,11 +132,7 @@ PHP;
         $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('href="'.route('mailboxes').'"', false);
 
         // Drawn in the browser (js/app/mailboxsettings.js).
-        $response = $this->actingAs($this->admin)->get(route('mailboxes'))->assertOk()->assertSee('<title>Manage Mailboxes', false)->assertSee('data-app-routes', false);
-        // No Danger Zone (the words, among the settings pages' labels, aside).
-        $this->assertStringNotContainsString('Danger Zone', preg_replace('#<script type="application/json".*?</script>#s', '', $response->getContent()));
-        $data = $this->mailboxesPage($response, 'app-mailboxes-data');
-        $mailboxes = collect($data['mailboxes']['list'])->keyBy('name');
+        $mailboxes = collect($this->mailboxList($this->actingAs($this->admin)->get(route('mailboxes'))))->keyBy('name');
         $this->assertSame(['managed-box', $managed->email, false], [$mailboxes['Managed Box']['slug'], $mailboxes['Managed Box']['email'], $mailboxes['Managed Box']['isArchived']]);
         $this->assertTrue($mailboxes['Worked Box']['isArchived']);
         $urls = \App\Misc\BrowserApp::config($this->admin)['urls'];
@@ -149,7 +145,7 @@ PHP;
 
         // The older New Mailbox address: the list with the dialog open (?new, js/app/mailboxsettings.js).
         $this->actingAs($this->admin)->get(route('mailboxes.create'))->assertRedirect(route('mailboxes', ['new' => 1]));
-        $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1])), 'app-mailboxes-data');
+        $this->mailboxList($this->actingAs($this->admin)->get(route('mailboxes', ['new' => 1])));
     }
 
     /**

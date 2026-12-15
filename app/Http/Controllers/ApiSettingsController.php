@@ -15,8 +15,10 @@ class ApiSettingsController extends Controller
      */
     public function webhook($id)
     {
-        $webhook = $id == 'new' ? new Webhook() : Webhook::findOrFail($id);
+        if ($id != 'new') {
+            Webhook::findOrFail($id);
+        }
 
-        return view('settings/view', (new SettingsController())->sectionData('api') + ['webhook' => $webhook]);
+        return view('app');
     }
 }

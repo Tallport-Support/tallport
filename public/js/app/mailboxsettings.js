@@ -89,8 +89,7 @@ async function listPage(params) {
         return null;
     }
     addLabels('mailboxes');
-    const seeded = seed('.app-mailboxes-data');
-    const answers = seeded ? byId(seeded.methodResponses) : await api([['Mailbox/get', { properties: ['id', 'name', 'slug', 'email', 'accent', 'isArchived'] }, 'mailboxes']]);
+    const answers = await api([['Mailbox/get', { properties: ['id', 'name', 'slug', 'email', 'accent', 'isArchived'] }, 'mailboxes']]);
     mailboxes.value = result(answers, 'mailboxes').list;
     const openNew = 'new' in params;
     return {

@@ -351,7 +351,7 @@ class AiLogTest extends FeatureTestCase
         $this->logCall(['provider' => 'anthropic', 'model' => 'claude-y', 'backup' => true, 'status' => Usage::STATUS_FAILED_THEN_BACKUP, 'error' => 'Overloaded '.str_repeat('detail ', 30).'END']);
 
         $this->actingAs($this->createUser())->get(route('logs.ai'))->assertStatus(403);
-        $page = $this->actingAs($this->admin)->get(route('logs.ai'))->assertSee('<title>Logs - AI', false);
+        $page = $this->actingAs($this->admin)->get(route('logs.ai'));
         $this->logPage($page)
             ->assertSeeInOrder(['Translations', 'claude-y', 'Backup', 'Failed, Backup Tried', 'Summaries', 'OpenAI', 'gpt-x', '1.2 s', '1,200 / 34', 'Succeeded'])
             ->assertSee(route('conversations.view', ['id' => $conversation->id]), false)

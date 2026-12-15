@@ -31,7 +31,7 @@ class MailboxesController extends Controller
             \Helper::denyAccess();
         }
 
-        return view('mailboxes/mailboxes');
+        return view('app');
     }
 
     /**

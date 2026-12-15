@@ -30,11 +30,13 @@ class SettingsController extends Controller
      */
     public function view($section = 'general')
     {
-        return view('settings/view', $this->sectionData($section));
+        $data = $this->sectionData($section);
+
+        return in_array($section, self::BROWSER_SECTIONS) ? view('app') : view('settings/view', $data);
     }
 
     /**
-     * What a section's page (settings/view) shows; also beside a level of its own (a webhook).
+     * What a section's page shows (settings/view, a module's).
      */
     public function sectionData($section)
     {

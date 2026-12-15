@@ -26,7 +26,7 @@ class ApiKeysController extends Controller
      */
     public function own()
     {
-        return view('users/api_keys', ['user' => auth()->user()]);
+        return view('app');
     }
 
     /**

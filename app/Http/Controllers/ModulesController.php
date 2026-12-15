@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Misc\BrowserApp;
 use Illuminate\Http\Request;
 
 class ModulesController extends Controller
@@ -23,16 +22,12 @@ class ModulesController extends Controller
      */
     public function modules(Request $request, $alias = null)
     {
-        $data = BrowserApp::modulesData(auth()->user());
-
         // One that isn't there is a 404.
-        $module = null;
         if ($alias !== null) {
-            $list = $data['methodResponses'][0][1]['list'] ?? [];
-            $module = collect($list)->firstWhere('id', $alias);
-            abort_unless($module, 404);
+            \Module::clearCache();
+            abort_unless(\Module::findByAlias($alias), 404);
         }
 
-        return view('modules/modules', ['modules' => $data, 'module' => $module]);
+        return view('app');
     }
 }

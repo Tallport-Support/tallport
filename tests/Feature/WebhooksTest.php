@@ -175,7 +175,7 @@ class WebhooksTest extends FeatureTestCase
     {
         $key = ApiKey::generate($this->agent, 'Script', ApiKey::ABILITY_READ)[0];
 
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'api'])), 'app-settings-data');
+        $data = $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'api'])));
         $settings = $data['settings'];
         $this->assertSame([ApiKey::globalKey(), Webhook::secret(), '', []], [$settings['apiKey'], $settings['webhookSecret'], $settings['corsHosts'], $settings['locked']]);
         $this->assertSame([[
@@ -184,9 +184,7 @@ class WebhooksTest extends FeatureTestCase
         ]], $settings['userKeys']);
         $this->assertSame([], $data['webhooks']['list']);
         // Add Webhook opens a level of its own, beside API & Webhooks (drawn in the browser), with the events to choose.
-        $level = $this->get(route('settings.api.webhook', ['id' => 'new']))->assertOk()
-            ->assertSeeInOrder(['<title>Settings - API &amp; Webhooks', 'data-app-routes', 'app-settings-data', 'app-webhook-data'], false);
-        $new = $this->mailboxesPage($level, 'app-webhook-data');
+        $new = $this->settingsPage($this->get(route('settings.api.webhook', ['id' => 'new'])));
         $this->assertSame([], $new['webhook']['list']);
         $this->assertContains('convo.customer.reply.created', $new['webhook']['choices']['events']);
         $this->assertSame([['id' => (string) $this->mailbox->id, 'name' => $this->mailbox->name]], $new['webhook']['choices']['mailboxes']);
@@ -212,9 +210,10 @@ class WebhooksTest extends FeatureTestCase
         $this->assertSame(['id' => (string) $webhook->id], $created['created']['w']);
         $this->assertSame([$this->mailbox->id], $webhook->mailboxes);
         // Its row on API & Webhooks, open beside it.
-        $level = $this->get(route('settings.api.webhook', ['id' => $webhook->id]))->assertOk();
-        $this->assertSame([['id' => (string) $webhook->id, 'url' => 'https://hooks.example.org/b', 'events' => ['convo.created']]], $this->mailboxesPage($level, 'app-settings-data')['webhooks']['list']);
-        $this->assertSame([(string) $webhook->id], array_column($this->mailboxesPage($level, 'app-webhook-data')['webhook']['list'], 'id'));
+        $level = $this->settingsPage($this->get(route('settings.api.webhook', ['id' => $webhook->id])));
+        $this->assertSame([['id' => (string) $webhook->id, 'url' => 'https://hooks.example.org/b', 'events' => ['convo.created']]], $level['webhooks']['list']);
+        $this->get(route('settings.api.webhook', ['id' => $webhook->id + 1]))->assertNotFound();
+        $this->assertSame([(string) $webhook->id], array_column($level['webhook']['list'], 'id'));
 
         $this->assertNull($this->webhookCall('set', ['update' => [(string) $webhook->id => ['url' => 'https://hooks.example.org/c', 'events' => ['convo.status'], 'mailboxIds' => null]]])['notUpdated']);
         $refused = $this->webhookCall('set', ['update' => [(string) $webhook->id => ['url' => 'not a url']]])['notUpdated'][(string) $webhook->id];

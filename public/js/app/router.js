@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import { signal } from '@preact/signals';
-import { BackLink } from 'fruitui/preact';
+import { BackLink, Button, EmptyState } from 'fruitui/preact';
 import { appUpdated } from './api.js';
 import { appConfig, label } from './config.js';
 
@@ -177,7 +177,9 @@ async function draw(address, { history = 'push', message = null, tone = 'success
         return;
     }
     if (!page) {
-        if (!keep) {
+        if (keep) {
+            failed();
+        } else {
             away(address, { replace: history !== 'push', message, tone });
         }
         return;
@@ -202,7 +204,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     } else if (history === 'replace') {
         window.history.replaceState({ ...(window.history.state || {}), tallport_route: true }, '', path);
     }
-    show(page);
+    show(page, keep);
     toast(message, tone);
     if (page.shown) {
         page.shown();
@@ -469,10 +471,16 @@ const embedded = () => new URLSearchParams(window.location.search).get('x_embed'
 /**
  * The page in its place (levels, a page column or plain content), in the frame it needs (Settings'
  * for levels; for a page alone, frame 'bare', or any embedded, the window without the app; else the
- * app's); the title and the sidebar's current row follow.
+ * app's); the title and the sidebar's current row follow. Loaded in full (full), the levels are there
+ * as the frame is drawn: the focus stays where it is, rather than go to a level that opened.
  */
-function show(page) {
+function show(page, full = false) {
     const kind = page.levels ? 'settings' : page.frame === 'bare' || embedded() ? 'bare' : 'app';
+    const row = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
+    if (full && page.levels) {
+        levelsShown.value = page.levels;
+        sidebarRow.value = row;
+    }
     if (frames && frames.current() !== kind) {
         frames.draw(kind);
     }
@@ -493,7 +501,7 @@ function show(page) {
     at = { root: target, address: window.location.href };
     document.title = page.fullTitle || page.title + ' - ' + appConfig().app_name;
     pageHeading.value = page.title;
-    sidebarRow.value = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
+    sidebarRow.value = row;
     document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
@@ -512,6 +520,16 @@ function forget(target) {
     }
 }
 
+/** The page loaded in full (app.blade.php) can't be drawn, the API doesn't answer: it says so, to try again. */
+function failed() {
+    const loading = document.querySelector('.app-loading');
+    if (!loading) {
+        return;
+    }
+    loading.textContent = '';
+    render(html`<${EmptyState} actions=${html`<${Button} onClick=${() => window.location.reload()}>${label('try_again')}<//>`}>${label('page_failed')}<//>`, loading);
+}
+
 /** The page loaded: drawn here when its address is one. */
 export function start() {
     const target = root();
@@ -521,7 +539,11 @@ export function start() {
     }
     first = false;
     forget(target);
-    if (!target || (target === at.root && window.location.href === at.address) || !fits(match(window.location.href))) {
+    if (!target || (target === at.root && window.location.href === at.address)) {
+        return;
+    }
+    if (!fits(match(window.location.href))) {
+        failed();
         return;
     }
     at = { root: target, address: window.location.href };

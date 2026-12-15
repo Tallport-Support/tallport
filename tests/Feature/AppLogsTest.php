@@ -42,7 +42,7 @@ class AppLogsTest extends FeatureTestCase
     public function testViewAndDownloadLog()
     {
         // A log beside the Logs (drawn in the browser).
-        $page = $this->logsPage(['file' => 'laravel.log'])->assertSee('<title>Logs - App Logs', false);
+        $page = $this->logsPage(['file' => 'laravel.log']);
         $this->logPage($page)->assertSee('Something broke');
         $log = $this->logAnswer($page);
         $this->assertEqualsCanonicalizing(['laravel.log', 'other.log'], array_column($log['filters'][0]['options'], 0));

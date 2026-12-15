@@ -165,21 +165,21 @@ class ModulesControllerTest extends FeatureTestCase
     // The page.
 
     /**
-     * Settings › Modules: the installed modules with their state, brought with the page; a module
+     * Settings › Modules: the installed modules with their state; a module
      * opens beside them; one that isn't there is a 404.
      */
     public function testModulesAndAModuleAsLevels()
     {
         $this->makeModule('TpModule', ['author' => 'Someone', 'authorUrl' => 'https://example.org', 'img' => 'https://example.org/logo.png']);
 
-        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules'))->assertSee('<title>Modules', false)->assertSee('data-app-routes', false));
+        $answer = $this->modulesPage($this->actingAs($this->admin)->get(route('modules')));
         $this->assertSame([[
             'id' => 'tpmodule', 'name' => 'TpModule', 'description' => 'Test module', 'version' => '1.0.0', 'author' => 'Someone',
             'authorUrl' => 'https://example.org', 'detailsUrl' => null, 'img' => 'https://example.org/logo.png', 'active' => false,
             'runs' => true, 'needs' => [],
         ]], $answer['list']);
 
-        $this->modulesPage($this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule']))->assertSee('<title>TpModule', false));
+        $this->modulesPage($this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'tpmodule'])));
 
         $this->actingAs($this->admin)->get(route('modules.module', ['alias' => 'nothing']))->assertNotFound();
         $this->actingAs($this->createUser())->get(route('modules.module', ['alias' => 'tpmodule']))->assertStatus(403);

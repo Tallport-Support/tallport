@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Avatar, Badge, Button, Checkbox, Dialog, Field, FormSection, Search, Select, Switch, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, choice, label } from './config.js';
-import { api, byId, result, upload } from './api.js';
-import { go, route, seed } from './router.js';
+import { api, result, upload } from './api.js';
+import { go, route } from './router.js';
 import { passwordLevel } from './preferences.js';
 import { securityLevel } from './security.js';
 
@@ -34,15 +34,10 @@ function fill(answers, all) {
 }
 
 /**
- * The accounts (everyone's with all, else at least one's own) and the mailboxes: as the page came
- * with them, else from the API; those known already show at once, then as fetched.
+ * The accounts (everyone's with all, else at least one's own) and the mailboxes: those known
+ * already show at once, then as fetched.
  */
 async function load(all) {
-    const seeded = seed('.app-users-data');
-    if (seeded) {
-        fill(byId(seeded.methodResponses), all);
-        return;
-    }
     const wanted = all || everyone;
     const fetched = api([
         ['UserAccount/get', wanted ? {} : { ids: [appConfig().user] }, 'accounts'],

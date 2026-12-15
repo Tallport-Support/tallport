@@ -4,8 +4,8 @@ import { signal } from '@preact/signals';
 import { Badge, Button, DescriptionList, Dialog, EmptyState, FormSection, Pagination, Search, Select, Table, Alert, confirm } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
-import { route, seed } from './router.js';
+import { api, result } from './api.js';
+import { route } from './router.js';
 
 /*
  * Manage › Logs and a log beside them (App\Misc\BrowserApp::logData(), drawn by router.js): the
@@ -71,20 +71,14 @@ async function logPage(name, params) {
     }
     addLabels('logs');
     ++asked;
-    const seeded = seed('.app-log-data');
-    let answers;
-    if (seeded) {
-        answers = byId(seeded.methodResponses);
-    } else {
-        const page = Math.max(1, parseInt(params.page, 10) || 1);
-        if (page > 1 && !limits[name]) {
-            remember(result(await api([['Log/get', {}, 'logs']]), 'logs'));
-        }
-        answers = await api([
-            ['Log/get', {}, 'logs'],
-            ['Log/query', { name, filter: filterOf(params), position: (page - 1) * (limits[name] || 0) }, 'log'],
-        ]);
+    const page = Math.max(1, parseInt(params.page, 10) || 1);
+    if (page > 1 && !limits[name]) {
+        remember(result(await api([['Log/get', {}, 'logs']]), 'logs'));
     }
+    const answers = await api([
+        ['Log/get', {}, 'logs'],
+        ['Log/query', { name, filter: filterOf(params), position: (page - 1) * (limits[name] || 0) }, 'log'],
+    ]);
     const logs = result(answers, 'logs');
     const log = result(answers, 'log');
     remember(logs);

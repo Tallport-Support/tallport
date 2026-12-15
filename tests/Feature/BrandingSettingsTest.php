@@ -45,7 +45,7 @@ class BrandingSettingsTest extends FeatureTestCase
 
     public function testSettings()
     {
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'branding'])), 'app-settings-data');
+        $data = $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'branding'])));
         $this->assertSame([null, 'blue', true], [$data['settings']['logoUrl'], $data['settings']['accent'], $data['settings']['widgetPoweredBy']]);
         $this->assertSame('Header Logo', $this->words('settings')['header_logo']);
 

@@ -109,13 +109,9 @@ class ModuleSystemTest extends FeatureTestCase
         \Cache::put('modules_directory', [['alias' => 'othermodule', 'name' => 'Other Official Module', 'version' => '1.0.0']], now()->addMinutes(5));
 
         $admin = $this->createAdmin();
-        $this->actingAs($admin)->get('/modules/list')
-            ->assertStatus(200)
-            ->assertSee('TpModule')
-            ->assertDontSee('2.0.0')
-            ->assertDontSee('Modules Directory')
-            ->assertDontSee('Marketplace')
-            ->assertDontSee('Other Official Module');
+        $modules = $this->modulesPage($this->actingAs($admin)->get('/modules/list'))['list'];
+        $this->assertSame(['TpModule'], array_column($modules, 'name'));
+        $this->assertStringNotContainsString('2.0.0', json_encode($modules));
 
         $this->assertSame(['accountId' => \App\Jmap\Session::ACCOUNT_ID, 'list' => [['id' => 'tpmodule', 'name' => 'TpModule', 'version' => '2.0.0']], 'errors' => []],
             $this->moduleApi($admin, 'Module/checkUpdates'));

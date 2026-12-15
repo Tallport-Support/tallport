@@ -123,12 +123,12 @@ class AppSettingsTest extends FeatureTestCase
     }
 
     /**
-     * The page's data (BrowserApp::appSettingsData()): the section's settings and choices, its words,
+     * The page's data: the section's settings and choices, its words,
      * with Notifications' (new users' defaults) and the app's name put in.
      */
     public function testPageData()
     {
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'alerts'])), 'app-settings-data');
+        $data = $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'alerts'])));
 
         $this->assertEqualsCanonicalizing(['id', ...\App\Jmap\Types\AppSettings::ALERTS, 'locked'], array_keys($data['settings']));
         $this->assertSame(\App\Jmap\Types\Preferences::EVENTS, $this->appSettings($this->admin)['choices']['events']);

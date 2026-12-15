@@ -3330,6 +3330,19 @@ h1.settings-toolbar__title {
 }
 
 /* Offline (public/js/app/navigate.js): the notice while it lasts. */
+/* A page on its way (app): its spinner shows once that takes a while. */
+.app-loading {
+    display: grid;
+    place-items: center;
+    min-height: 60vh;
+    padding: 24px;
+    animation: app-loading-in .2s .4s both;
+}
+@keyframes app-loading-in {
+    from {
+        opacity: 0;
+    }
+}
 .app-offline[hidden] {
     display: none;
 }

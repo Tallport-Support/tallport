@@ -102,8 +102,8 @@ class AiAssistantTest extends FeatureTestCase
 
     public function testSettingsPageRenders()
     {
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get('/app-settings/ai'), 'app-settings-data');
-        $this->assertSame(['AiSettings/get', 'Embedding Provider'], [$data['methodResponses'][0][0], $this->words('settings')['ai_embedding_provider']]);
+        $data = $this->settingsPage($this->actingAs($this->admin)->get('/app-settings/ai'));
+        $this->assertSame('Embedding Provider', $this->words('settings')['ai_embedding_provider']);
         $this->assertSame(['p1'], array_column($data['settings']['providers'], 'id'));
         $this->assertArrayNotHasKey('hostProviders', $data['settings']);
         $this->actingAs($this->agent)->get('/app-settings/ai')->assertStatus(403);
@@ -435,9 +435,9 @@ class AiAssistantTest extends FeatureTestCase
         $page = $this->preferencesPage($this->actingAs($this->agent)->get(route('own.preferences'))->assertDontSee('AI Language'));
         $this->assertSame('No Translation Needed', $this->words('preferences')['untranslated']);
         $this->assertContains(['zh-Hans', Settings::optionName('zh-Hans')], $page['preferences']['choices']['untranslatedLanguages']);
-        $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile'))->assertDontSee('app-preferences-data', false));
+        $own = $this->usersPage($this->actingAs($this->agent)->get(route('own.profile')));
         $this->assertFalse($own['accounts']['list'][0]['myRights']['mayManage'], 'No limit of their own to set.');
-        $managed = $this->usersPage($this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id)->assertDontSee('app-preferences-data', false));
+        $managed = $this->usersPage($this->actingAs($this->admin)->get('/users/profile/'.$this->agent->id));
         $this->assertTrue(collect($managed['accounts']['list'])->firstWhere('id', (string) $this->agent->id)['myRights']['mayChangeAccount']);
 
         $this->assertNull($this->changePreferences($this->agent, ['untranslatedLanguages' => ['nl', 'zh-Hans']]));
@@ -1001,7 +1001,7 @@ class AiAssistantTest extends FeatureTestCase
         $this->assertSame([false, null], [$this->aiSettings($this->admin)['hostProvides'], $this->aiSettings($this->admin)['hostProviders']]);
         $this->actingAs($this->admin)->get('/app-settings/ai_host')->assertNotFound();
 
-        $data = $this->mailboxesPage($this->actingAs($operator)->get('/app-settings/ai_host'), 'app-settings-data');
+        $data = $this->settingsPage($this->actingAs($operator)->get('/app-settings/ai_host'));
         $this->assertSame([], $data['settings']['hostProviders']);
         $this->assertArrayNotHasKey('providers', $data['settings']);
         $this->assertNull($this->changeAiSettings($operator, [

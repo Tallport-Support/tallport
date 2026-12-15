@@ -51,9 +51,9 @@ class PagesAndEndpointsTest extends FeatureTestCase
             $this->actingAs($this->admin)->get($page)->assertStatus(200);
         }
         $this->actingAs($this->admin)->get('/mailbox/'.$this->mailbox->id.'/'.$closed->id)->assertSee('Listed');
-        // Status and Modules: each a level beside the settings sidebar.
-        $this->actingAs($this->admin)->get('/system/status')->assertSee('data-app-routes', false)->assertSee('<title>Status', false);
-        $this->actingAs($this->admin)->get('/modules/list')->assertSee('data-app-routes', false)->assertSee('<title>Modules', false);
+        // Status and Modules: each drawn in the browser.
+        $this->actingAs($this->admin)->get('/system/status')->assertSee('class="app-loading"', false);
+        $this->actingAs($this->admin)->get('/modules/list')->assertSee('class="app-loading"', false);
     }
 
     /**

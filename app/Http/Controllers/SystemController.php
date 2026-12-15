@@ -31,7 +31,7 @@ class SystemController extends Controller
     public function status(Request $request)
     {
         // Drawn in the browser (js/app/system.js), which asks for the checks after the page.
-        return view('system/status');
+        return view('app');
     }
 
     /**

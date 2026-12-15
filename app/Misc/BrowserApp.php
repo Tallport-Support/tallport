@@ -256,6 +256,8 @@ class BrowserApp
         'created_by' => 'Created by :person', 'last_reply_by' => 'Last reply by :person',
         'customer' => 'Customer', 'search_conversations' => 'Search conversations', 'user' => 'User', 'just_now' => 'Just now', 'count' => ':count conversation|:count conversations',
         'error' => 'Error occurred. Please try again later.',
+        // A page that couldn't be loaded (js/app/router.js).
+        'page_failed' => 'Something went wrong. Try again.', 'try_again' => 'Try Again',
         // The open conversation (js/app/pane.js).
         'star_conversation' => 'Star Conversation', 'unstar_conversation' => 'Unstar Conversation', 'subject' => 'Subject', 'save' => 'Save',
         'summary' => 'Summary', 'conversation_history' => 'Conversation History', 'jump_to_latest' => 'Jump to Latest', 'today' => 'Today',
@@ -1033,80 +1035,6 @@ class BrowserApp
     }
 
     /**
-     * The first data of Manage › Logs and a log beside them (js/app/logs.js): the logs (Log/get) and
-     * the log's page for the address (Log/query). The address keeps the old forms' names (page,
-     * feature, outcome, model, mailbox_id, level, q, file, thread_id).
-     */
-    public static function logData(User $user, $name, array $query)
-    {
-        $filter = array_filter([
-            'feature' => $query['feature'] ?? null, 'outcome' => $query['outcome'] ?? null, 'model' => $query['model'] ?? null,
-            'mailboxId' => $query['mailbox_id'] ?? null, 'level' => $query['level'] ?? null, 'search' => $query['q'] ?? null,
-            'file' => $query['file'] ?? null, 'threadId' => $query['thread_id'] ?? null,
-        ], fn ($value) => is_string($value) && $value !== '');
-        $page = max(1, (int) ($query['page'] ?? 1));
-
-        return self::answers($user, [
-            ['Log/get', ['accountId' => Session::ACCOUNT_ID], 'logs'],
-            ['Log/query', ['accountId' => Session::ACCOUNT_ID, 'name' => $name, 'filter' => $filter, 'position' => ($page - 1) * \App\Jmap\Types\Logs::limit($name)], 'log'],
-        ]);
-    }
-
-    /**
-     * The first data of Settings › Modules and a module beside them (js/app/modules.js): the
-     * installed modules (Module/get); their new versions follow (Module/checkUpdates).
-     */
-    public static function modulesData(User $user)
-    {
-        return self::answers($user, [['Module/get', ['accountId' => Session::ACCOUNT_ID], 'modules']]);
-    }
-
-    /**
-     * The first data of Settings › Users and a person's pages, or one's own Profile and password
-     * ($own) (js/app/accounts.js): the accounts (UserAccount/get, one's own only for $own) and
-     * the mailboxes (Mailbox/get).
-     */
-    public static function usersData(User $user, $own = false)
-    {
-        return self::answers($user, [
-            ['UserAccount/get', ['accountId' => Session::ACCOUNT_ID] + ($own ? ['ids' => [(string) $user->id]] : []), 'accounts'],
-            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
-        ]);
-    }
-
-    /**
-     * The first data of one's own Preferences and Notifications (js/app/preferences.js): the
-     * settings (Preferences/get) and their choices.
-     */
-    public static function preferencesData(User $user)
-    {
-        return self::answers($user, [['Preferences/get', ['accountId' => Session::ACCOUNT_ID], 'preferences']]);
-    }
-
-    /**
-     * The first data of a user's Security, one's own or for an admin someone else's
-     * (js/app/security.js): their Security/get, refused with passwordRequired until the password
-     * is confirmed again.
-     */
-    public static function securityData(User $user, User $person)
-    {
-        return self::answers($user, [['Security/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $person->id]], 'security']]);
-    }
-
-    /**
-     * The first data of one's own API keys (js/app/security.js): ApiKey/get, refused with
-     * passwordRequired until the password is confirmed again, and the mailboxes a key can be for
-     * (Mailbox/get).
-     */
-    public static function apiKeysData(User $user)
-    {
-        return self::answers($user, [
-            ['ApiKey/get', ['accountId' => Session::ACCOUNT_ID], 'keys'],
-            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'name']], 'mailboxes'],
-        ]);
-    }
-
-    /**
      * What the API answers the user's method calls, as a page drawn in the browser (js/app/router.js)
      * first gets them.
      */
@@ -1123,34 +1051,6 @@ class BrowserApp
     public static function dashboardData(User $user)
     {
         return self::answers($user, [['Dashboard/get', ['accountId' => Session::ACCOUNT_ID], 'd']]);
-    }
-
-    /**
-     * The first data of Settings › General, Mail Settings, Alerts, Retention and Appearance
-     * (js/app/appsettings.js), AI and AI Provided by the Host (js/app/aisettings.js), and API &
-     * Webhooks (js/app/apisettings.js): the section's settings (AppSettings/get or AiSettings/get
-     * with the section, ApiSettings/get with the webhooks) and their choices.
-     */
-    public static function appSettingsData(User $user, $section)
-    {
-        if ($section == 'api') {
-            return self::answers($user, [
-                ['ApiSettings/get', ['accountId' => Session::ACCOUNT_ID], 'settings'],
-                ['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'properties' => ['id', 'url', 'events']], 'webhooks'],
-            ]);
-        }
-        $type = isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings';
-
-        return self::answers($user, [[$type.'/get', ['accountId' => Session::ACCOUNT_ID, 'section' => $section], 'settings']]);
-    }
-
-    /**
-     * The first data of a webhook beside API & Webhooks (js/app/apisettings.js): Webhook/get (none
-     * for a new one) and its choices.
-     */
-    public static function webhookData(User $user, $id)
-    {
-        return self::answers($user, [['Webhook/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $id ? [(string) $id] : []], 'webhook']]);
     }
 
     /**
@@ -1185,19 +1085,6 @@ class BrowserApp
             'category'        => $category,
             'methodResponses' => $status == 200 ? $response['methodResponses'] : [],
         ];
-    }
-
-    /**
-     * Settings › Mailboxes (js/app/mailboxsettings.js): the mailboxes the user manages (Mailbox/get),
-     * New Mailbox open when the older address asked for it (?new).
-     */
-    public static function mailboxesData(User $user)
-    {
-        $ids = MailboxSettings::listFor($user)->map(fn ($mailbox) => (string) $mailbox->id)->values()->all();
-
-        return self::answers($user, [
-            ['Mailbox/get', ['accountId' => Session::ACCOUNT_ID, 'ids' => $ids, 'properties' => ['id', 'name', 'slug', 'email', 'accent', 'isArchived']], 'mailboxes'],
-        ]);
     }
 
     /**

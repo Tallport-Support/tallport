@@ -323,20 +323,42 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * A log's page (secure/log): the Log/query answer it brings, which js/app/logs.js draws.
+     * What the browser asks the API for a page it draws (the app's shell, app.blade.php) as it opens,
+     * as the signed-in user: each call's ([name, arguments, id]) answer by its ID, a refused one's as
+     * ['error' => its type].
+     */
+    private function asks($response, array $calls)
+    {
+        $response->assertOk()->assertSee('class="app-loading"', false)->assertSee('data-app-routes', false);
+        $answers = [];
+        $responses = $this->postJson(route('jmap.api'), [
+            'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],
+            'methodCalls' => array_map(fn ($call) => [$call[0], ['accountId' => \App\Jmap\Session::ACCOUNT_ID] + $call[1], $call[2]], $calls),
+        ])->assertOk()->json('methodResponses');
+        foreach ($responses as [$name, $answer, $id]) {
+            $answers[$id] = $name === 'error' ? ['error' => $answer['type']] : $answer;
+        }
+
+        return $answers;
+    }
+
+    /**
+     * A log's page: the Log/query answer js/app/logs.js draws for its address.
      */
     protected function logAnswer($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-log-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has a log.'
-        );
-        $responses = json_decode($match[1], true)['methodResponses'];
-        $answer = collect($responses)->firstWhere(2, 'log');
-        $this->assertSame('Log/query', $answer[0] ?? null, json_encode($responses));
+        $request = $response->baseRequest;
+        $name = basename($request->path()) == 'app-logs' ? \App\ActivityLog::NAME_OUT_EMAILS : basename($request->path());
+        $filter = array_filter([
+            'feature' => $request->query('feature'), 'outcome' => $request->query('outcome'), 'model' => $request->query('model'),
+            'mailboxId' => $request->query('mailbox_id'), 'level' => $request->query('level'), 'search' => $request->query('q'),
+            'file' => $request->query('file'), 'threadId' => $request->query('thread_id'),
+        ], fn ($value) => (string) $value !== '');
+        $position = (max(1, (int) $request->query('page', 1)) - 1) * \App\Jmap\Types\Logs::limit($name);
+        $answer = $this->asks($response, [['Log/query', ['name' => $name, 'filter' => (object) $filter, 'position' => $position], 'log']])['log'];
+        $this->assertArrayNotHasKey('error', $answer, json_encode($answer));
 
-        return $answer[1];
+        return $answer;
     }
 
     /**
@@ -367,18 +389,12 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * The Modules page's data (modules/modules): the Module/get answer it brings, which
-     * js/app/modules.js draws.
+     * The Modules page: the Module/get answer js/app/modules.js draws.
      */
     protected function modulesPage($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-modules-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has the modules.'
-        );
-        [$name, $answer] = json_decode($match[1], true)['methodResponses'][0];
-        $this->assertSame('Module/get', $name, json_encode($answer));
+        $answer = $this->asks($response, [['Module/get', [], 'modules']])['modules'];
+        $this->assertArrayNotHasKey('error', $answer, json_encode($answer));
 
         return $answer;
     }
@@ -426,20 +442,18 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * The first data of a Settings › Users or Profile page (BrowserApp::usersData()): the
-     * UserAccount/get ('accounts') and Mailbox/get ('mailboxes') answers js/app/accounts.js draws.
+     * A Settings › Users or Profile page: the UserAccount/get ('accounts', one's own only for
+     * Profile) and Mailbox/get ('mailboxes') answers js/app/accounts.js draws.
      */
     protected function usersPage($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-users-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has the accounts.'
-        );
-        $data = json_decode($match[1], true);
-        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
-            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
-            $data[$id] = $answer;
+        $own = !str_starts_with($response->baseRequest->path(), 'users');
+        $data = $this->asks($response, [
+            ['UserAccount/get', $own ? ['ids' => [(string) auth()->id()]] : [], 'accounts'],
+            ['Mailbox/get', ['properties' => ['id', 'name', 'assignableUserIds']], 'mailboxes'],
+        ]);
+        foreach ($data as $id => $answer) {
+            $this->assertArrayNotHasKey('error', $answer, $id.': '.json_encode($answer));
         }
 
         return $data;
@@ -476,21 +490,13 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * The first data of a Preferences or Notifications page (BrowserApp::preferencesData()): its
-     * Preferences/get answer ('preferences'), which js/app/preferences.js draws.
+     * A Preferences or Notifications page: the Preferences/get answer ('preferences')
+     * js/app/preferences.js draws.
      */
     protected function preferencesPage($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-preferences-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has the preferences.'
-        );
-        $data = json_decode($match[1], true);
-        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
-            $this->assertNotSame('error', $name, $id.': '.json_encode($answer));
-            $data[$id] = $answer;
-        }
+        $data = $this->asks($response, [['Preferences/get', [], 'preferences']]);
+        $this->assertArrayNotHasKey('error', $data['preferences'], json_encode($data));
 
         return $data;
     }
@@ -505,22 +511,51 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * The first data of a Security or API Keys page (BrowserApp::securityData(), apiKeysData()):
-     * each answer by its id, or ['error' => its type].
+     * A Security ('security') or API Keys ('keys', 'mailboxes') page: the answers js/app/security.js
+     * draws, each by its id, or ['error' => its type].
      */
     protected function securityPage($response)
     {
-        $response->assertOk();
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-security-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has its data.'
-        );
-        $data = json_decode($match[1], true);
-        foreach ($data['methodResponses'] as [$name, $answer, $id]) {
-            $data[$id] = $name === 'error' ? ['error' => $answer['type']] : $answer;
+        $route = $response->baseRequest->route();
+
+        return $this->asks($response, $route->getName() == 'own.api_keys'
+            ? [['ApiKey/get', [], 'keys'], ['Mailbox/get', ['properties' => ['id', 'name']], 'mailboxes']]
+            : [['Security/get', ['ids' => [(string) ($route->parameter('id') ?? auth()->id())]], 'security']]);
+    }
+
+    /**
+     * A section of Settings (js/app/appsettings.js, aisettings.js, apisettings.js): its 'settings' and
+     * their 'choices'; API & Webhooks' rows ('webhooks'), and the webhook open beside them
+     * ('webhook': Webhook/get's answer).
+     */
+    protected function settingsPage($response)
+    {
+        $route = $response->baseRequest->route();
+        $webhook = $route->getName() == 'settings.api.webhook' ? (string) $route->parameter('id') : null;
+        $section = $webhook === null ? ($route->parameter('section') ?: 'general') : 'api';
+        $calls = $section == 'api'
+            ? [['ApiSettings/get', [], 'settings'], ['Webhook/get', ['properties' => ['id', 'url', 'events']], 'webhooks']]
+            : [[(isset(\App\Jmap\Types\AiSettings::SECTIONS[$section]) ? 'AiSettings' : 'AppSettings').'/get', ['section' => $section], 'settings']];
+        if ($webhook !== null) {
+            $calls[] = ['Webhook/get', ['ids' => $webhook == 'new' ? [] : [$webhook]], 'webhook'];
+        }
+        $data = $this->asks($response, $calls);
+        foreach ($data as $id => $answer) {
+            $this->assertArrayNotHasKey('error', $answer, $id.': '.json_encode($answer));
         }
 
-        return $data;
+        return ['settings' => $data['settings']['list'][0], 'choices' => $data['settings']['choices'] ?? []] + $data;
+    }
+
+    /**
+     * Settings › Mailboxes: the mailboxes (Mailbox/get's objects) js/app/mailboxsettings.js lists.
+     */
+    protected function mailboxList($response)
+    {
+        $answer = $this->asks($response, [['Mailbox/get', ['properties' => ['id', 'name', 'slug', 'email', 'accent', 'isArchived']], 'mailboxes']])['mailboxes'];
+        $this->assertArrayNotHasKey('error', $answer, json_encode($answer));
+
+        return $answer['list'];
     }
 
     /**
@@ -735,10 +770,9 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
-     * Settings › Mailboxes' data (app-mailboxes-data, the mailboxes as 'mailboxes'), or a mailbox's
-     * settings page's (app-mailbox-settings-data: the open page as 'current', its settings as
-     * 'settings', on its Email's tabs its Email as 'email'), which js/app/mailboxsettings.js and
-     * mailboxemail.js draw.
+     * A mailbox's settings page's data (app-mailbox-settings-data: the open page as 'current', its
+     * settings as 'settings', on its Email's tabs its Email as 'email'), which
+     * js/app/mailboxsettings.js and mailboxemail.js draw; or another page's ($class).
      */
     protected function mailboxesPage($response, $class = 'app-mailbox-settings-data')
     {

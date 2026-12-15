@@ -38,13 +38,15 @@ class SecureController extends Controller
     }
 
     /**
-     * A log (secure/log), drawn in the browser (js/app/logs.js) from Log/query: Outgoing Emails
-     * when none is named. The AI's and the channels' logs come here too (their routes' names).
+     * A log, drawn in the browser (js/app/logs.js) from Log/query: Outgoing Emails when none is
+     * named. The AI's and the channels' logs come here too (their routes' names).
      */
     public function logs(Request $request)
     {
         $name = $request->name ?: ActivityLog::NAME_OUT_EMAILS;
 
-        return view('secure/log', ['log_name' => $name, 'log' => BrowserApp::logData(auth()->user(), $name, $request->query())]);
+        abort_unless(preg_match('/^[a-z0-9_]{1,64}$/', $name), 404);
+
+        return view('app');
     }
 }

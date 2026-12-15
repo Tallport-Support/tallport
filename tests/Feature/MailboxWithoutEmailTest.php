@@ -60,8 +60,8 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         // Its auto reply is for all its channels: without email, no subjects (and as yet no channels).
         $auto_reply = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes.auto_reply', ['id' => 'chats'])))['messages']['list'][0]['autoReply'];
         $this->assertSame([false, []], [$auto_reply['hasSubject'], $auto_reply['channels']]);
-        $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
-        $this->assertSame('', collect($list['mailboxes']['list'])->firstWhere('slug', 'chats')['email']);
+        $list = $this->mailboxList($this->actingAs($this->admin)->get(route('mailboxes')));
+        $this->assertSame('', collect($list)->firstWhere('slug', 'chats')['email']);
         $this->assertSame('No email address', $this->words('mailboxes')['no_email']);
 
         // An address: email, with its tabs; cleared: none again.

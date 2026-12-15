@@ -111,7 +111,6 @@ class UserPreferencesTest extends FeatureTestCase
         $this->assertContains(['nl', 'Nederlands'], $choices['languages']);
         $this->assertContains(['America/New_York', '(GMT-04:00) Eastern Time (US)'], $choices['timezones']);
         $this->assertSame(['pending', 'Pending'], $choices['replyStatuses'][1]);
-        $this->actingAs($agent)->get(route('own.profile'))->assertOk()->assertDontSee('app-preferences-data', false);
         // Settings' search finds them on Preferences.
         $keywords = \App\Misc\Sidebar::pageKeywords('preferences');
         foreach (['language', 'timezone', 'keyboard shortcuts', 'no translation needed'] as $keyword) {

@@ -226,8 +226,8 @@ class MailboxesTest extends FeatureTestCase
         $mailbox->save();
         $mailbox->users()->updateExistingPivot($manager->id, ['access' => json_encode([Mailbox::ACCESS_PERM_PERMISSIONS])]);
 
-        $list = $this->mailboxesPage($this->actingAs($this->admin)->get(route('mailboxes')), 'app-mailboxes-data');
-        $this->assertContains(['id' => (string) $mailbox->id, 'name' => 'Support', 'slug' => 'support', 'email' => $mailbox->email, 'accent' => $mailbox->accent, 'isArchived' => false], $list['mailboxes']['list']);
+        $list = $this->mailboxList($this->actingAs($this->admin)->get(route('mailboxes')));
+        $this->assertContains(['id' => (string) $mailbox->id, 'name' => 'Support', 'slug' => 'support', 'email' => $mailbox->email, 'accent' => $mailbox->accent, 'isArchived' => false], $list);
         $this->assertSame(route('mailboxes.update', ['id' => 'support']), str_replace(':id', 'support', \App\Misc\BrowserApp::config($this->admin)['urls']['mailbox_settings']));
 
         $response = $this->actingAs($this->admin)->get('/mailbox/support/settings')->assertOk()

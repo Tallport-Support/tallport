@@ -3,9 +3,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Alert, Avatar, Button, CopyButton, Disclosure, EmptyState, FormSection, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
+import { api, result } from './api.js';
 import { Cell } from './logs.js';
-import { route, seed } from './router.js';
+import { route } from './router.js';
 
 /*
  * Settings › Modules (App\Misc\BrowserApp::modulesData(), App\Jmap\Types\Modules), drawn by
@@ -50,8 +50,7 @@ async function modulesPage(alias) {
         return null;
     }
     addLabels('modules');
-    const seeded = seed('.app-modules-data');
-    const answer = result(seeded ? byId(seeded.methodResponses) : await api([['Module/get', {}, 'modules']]), 'modules');
+    const answer = result(await api([['Module/get', {}, 'modules']]), 'modules');
     const module = alias ? answer.list.find(item => item.id === alias) : null;
     if (alias && !module) {
         return null;

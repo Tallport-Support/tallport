@@ -26,7 +26,7 @@ class UsersController extends Controller
     {
         $this->authorize('create', 'App\User');
 
-        return view('users/users');
+        return view('app');
     }
 
     /**
@@ -36,7 +36,7 @@ class UsersController extends Controller
     {
         $this->authorize('create', 'App\User');
 
-        return view('users/create');
+        return view('app');
     }
 
     /**
@@ -58,7 +58,7 @@ class UsersController extends Controller
             $this->authorize('view', $user);
         }
 
-        return view('users/profile', ['user' => $user, 'own' => false]);
+        return view('app');
     }
 
     /**
@@ -66,7 +66,7 @@ class UsersController extends Controller
      */
     public function ownProfile()
     {
-        return view('users/profile', ['user' => auth()->user(), 'own' => true]);
+        return view('app');
     }
 
     /**
@@ -86,7 +86,7 @@ class UsersController extends Controller
         }
 
         // The levels before it: Users and the person (js/app/accounts.js).
-        return view('users/permissions', ['user' => $user]);
+        return view('app');
     }
 
     /**
@@ -115,7 +115,7 @@ class UsersController extends Controller
             abort(404);
         }
 
-        return view('users/notifications', ['user' => $user]);
+        return view('app');
     }
 
     /**
@@ -134,7 +134,7 @@ class UsersController extends Controller
 
     public function ownPreferences()
     {
-        return view('users/preferences', ['user' => auth()->user()]);
+        return view('app');
     }
 
     /**
@@ -152,6 +152,6 @@ class UsersController extends Controller
 
     public function ownPassword()
     {
-        return view('users/password', ['user' => auth()->user()]);
+        return view('app');
     }
 }

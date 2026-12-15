@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { AccentPicker, Button, Checkbox, Field, FormSection, Select, Switch } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result, upload } from './api.js';
+import { api, result, upload } from './api.js';
 import { described, toast } from './mailboxsettings.js';
-import { load, route, seed } from './router.js';
+import { load, route } from './router.js';
 import { ServiceFields } from './mailboxemail.js';
 import { NotificationTable } from './preferences.js';
 import { editorMessages, useEditorModule } from './composer.js';
@@ -35,11 +35,10 @@ export const page = signal(null);
 export const saved = signal(null);
 export let choices = null;
 
-/** A section's settings: as the page came with them, else from the API (API & Webhooks with the webhooks). */
+/** A section's settings (API & Webhooks with the webhooks). */
 async function loadSection(section) {
     const type = TYPES[section] || 'AppSettings';
-    const seeded = seed('.app-settings-data');
-    const answers = seeded ? byId(seeded.methodResponses) : await api(type === 'ApiSettings'
+    const answers = await api(type === 'ApiSettings'
         ? [['ApiSettings/get', {}, 'settings'], ['Webhook/get', { properties: ['id', 'url', 'events'] }, 'webhooks']]
         : [[type + '/get', { section }, 'settings']]);
     const got = result(answers, 'settings');

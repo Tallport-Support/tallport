@@ -3,9 +3,8 @@ import { useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { Badge, Button, Checkbox, Disclosure, Field, FormSection, Table, confirm } from 'fruitui/preact';
 import { addLabels, appConfig, choice, label } from './config.js';
-import { api, byId, result } from './api.js';
+import { api, result } from './api.js';
 import { described, go, navigate, toast } from './mailboxsettings.js';
-import { seed } from './router.js';
 import { fields, page, saved, useAutoSave } from './appsettings.js';
 import { full } from './time.js';
 
@@ -152,12 +151,11 @@ export function ApiSettings() {
 const level = signal(null);
 
 /**
- * A webhook ('new' for one to add) as a level beside API & Webhooks (back: the way to it), from
- * the data the page came with or the API; null when there's no such webhook.
+ * A webhook ('new' for one to add) as a level beside API & Webhooks (back: the way to it); null
+ * when there's no such webhook.
  */
 export async function webhookLevel(id, back) {
-    const seeded = seed('.app-webhook-data');
-    const answers = seeded ? byId(seeded.methodResponses) : await api([['Webhook/get', { ids: id === 'new' ? [] : [id] }, 'webhook']]);
+    const answers = await api([['Webhook/get', { ids: id === 'new' ? [] : [id] }, 'webhook']]);
     const got = result(answers, 'webhook');
     const webhook = got.list[0] || null;
     if (id !== 'new' && !webhook) {

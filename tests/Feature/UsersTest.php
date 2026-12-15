@@ -284,18 +284,16 @@ class UsersTest extends FeatureTestCase
     {
         $agent = $this->createUser();
 
-        // Drawn in the browser (js/app/router.js) from the data they come with.
-        $this->preferencesPage($this->actingAs($this->admin)->get(route('own.preferences'))
-            ->assertSee('<title>'.__('Preferences').' - ', false)->assertSee('data-app-routes', false)->assertSee(route('own.security'), false));
-        $own = $this->usersPage($this->actingAs($this->admin)->get(route('own.profile'))->assertSee('<title>'.__('Profile').' - ', false));
+        // Drawn in the browser (js/app/router.js).
+        $this->preferencesPage($this->actingAs($this->admin)->get(route('own.preferences'))->assertSee(route('own.security'), false));
+        $own = $this->usersPage($this->actingAs($this->admin)->get(route('own.profile')));
         $this->assertSame([(string) $this->admin->id], array_column($own['accounts']['list'], 'id'));
         foreach (['users.profile' => 'own.profile', 'users.preferences' => 'own.preferences', 'users.notifications' => 'own.notifications', 'users.password' => 'own.password'] as $old => $own_route) {
             $this->actingAs($agent)->get(route($old, ['id' => $agent->id]))->assertRedirect(route($own_route));
         }
 
         // Someone else: Users, then the person, managed; no notifications of theirs to set.
-        $page = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $agent->id]))
-            ->assertSee('<title>'.e(__('Edit User').' - '.$agent->getFullName()), false));
+        $page = $this->usersPage($this->actingAs($this->admin)->get(route('users.profile', ['id' => $agent->id])));
         $person = collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id);
         $this->assertSame([false, 'user', true], [$person['isYou'], $person['role'], $person['myRights']['mayChangeAccount']]);
         $this->actingAs($this->admin)->get(route('users.notifications', ['id' => $agent->id]))->assertForbidden();
@@ -524,16 +522,14 @@ class UsersTest extends FeatureTestCase
     }
 
     /**
-     * The page: drawn in the browser from the accounts it comes with (Users, the person and
+     * The page: drawn in the browser from the accounts (Users, the person and
      * Permissions as levels; Users current, js/app/accounts.js).
      */
     public function testPermissionsLevels()
     {
         $agent = $this->createUser(['first_name' => 'Robin', 'last_name' => 'Ray']);
 
-        $response = $this->actingAs($this->admin)->get('/users/permissions/'.$agent->id)->assertOk()
-            ->assertSee('data-app-routes', false)->assertSee('<title>'.__('User Permissions').' - Robin Ray', false);
-        $page = $this->usersPage($response);
+        $page = $this->usersPage($this->actingAs($this->admin)->get('/users/permissions/'.$agent->id));
         $this->assertSame([], collect($page['accounts']['list'])->firstWhere('id', (string) $agent->id)['mailboxIds']);
         $this->assertSame([(string) $this->mailbox->id], array_column($page['mailboxes']['list'], 'id'));
     }
@@ -653,7 +649,7 @@ class UsersTest extends FeatureTestCase
         $this->assertSame('Password Changed', $emails[0]->getSubject());
 
         // The page: drawn in the browser from one's own account (Profile beside it).
-        $page = $this->usersPage($this->actingAs($agent)->get(route('own.password'))->assertSee('data-app-routes', false));
+        $page = $this->usersPage($this->actingAs($agent)->get(route('own.password')));
         $this->assertSame([(string) $agent->id], array_column($page['accounts']['list'], 'id'));
     }
 

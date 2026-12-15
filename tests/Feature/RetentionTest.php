@@ -260,7 +260,7 @@ class RetentionTest extends FeatureTestCase
     public function testSettingsAndLegalHolds()
     {
         // Settings › Retention (js/app/appsettings.js): each period's choices as people say them.
-        $data = $this->mailboxesPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'retention'])), 'app-settings-data');
+        $data = $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'retention'])));
         $this->assertSame([true, 24], [$data['settings']['retentionEnabled'], $data['settings']['retentionKeepMonths']]);
         $periods = $this->appSettings($this->admin)['choices']['retentionPeriods'];
         $this->assertContains([24, '2 years'], $periods['retentionKeepMonths']);

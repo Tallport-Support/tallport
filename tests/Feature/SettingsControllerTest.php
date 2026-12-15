@@ -136,9 +136,7 @@ class SettingsControllerTest extends FeatureTestCase
      */
     public function testSavedAsTheyChange()
     {
-        $this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertOk()
-            ->assertSee('data-app-routes', false)->assertSee('<title>Settings - General', false)->assertSee('app-settings-data', false)
-            ->assertDontSee('form="page-form"', false);
+        $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertDontSee('form="page-form"', false));
 
         // A module's section, saved in the background (Tallport.autoSave()): nothing to show on the next page.
         $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);

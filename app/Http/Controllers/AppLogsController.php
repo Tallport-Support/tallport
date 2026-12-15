@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use App\Misc\BrowserApp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Rap2hpoutre\LaravelLogViewer\LaravelLogViewer;
 
 /**
  * Manage » Logs » App Logs: the application log files in storage/logs, drawn in the browser
- * (secure/log, Log/query) and downloaded here. Only files listed in that folder can be
+ * (js/app/logs.js, Log/query) and downloaded here. Only files listed in that folder can be
  * downloaded (file names arrive encrypted, and are checked against the listing).
  */
 class AppLogsController extends Controller
@@ -25,9 +24,7 @@ class AppLogsController extends Controller
             return response()->download($this->logPath($viewer, $viewer->getFiles(true), $request->input('dl')));
         }
 
-        $name = \App\ActivityLog::NAME_APP_LOGS;
-
-        return view('secure/log', ['log_name' => $name, 'log' => BrowserApp::logData(auth()->user(), $name, $request->query())]);
+        return view('app');
     }
 
     /**

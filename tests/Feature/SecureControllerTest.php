@@ -103,8 +103,8 @@ class SecureControllerTest extends FeatureTestCase
         $this->assertSame([['users'], ['nothing']], [array_column($some['list'], 'id'), $some['notFound']]);
         $this->assertSame(['error' => 'forbidden'], $this->logApi($this->createUser(), 'Log/get', []));
 
-        $response = $this->actingAs($this->admin)->get('/app-logs/users')->assertOk()->assertSee('<title>Logs - Users', false)->assertSee('data-app-routes', false);
-        $this->assertSame('users', $this->logAnswer($response)['name']);
+        $this->assertSame('users', $this->logAnswer($this->actingAs($this->admin)->get('/app-logs/users'))['name']);
+        $this->get('/app-logs/No-Such-Log')->assertNotFound();
     }
 
     public function testClearALog()

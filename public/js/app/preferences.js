@@ -3,8 +3,8 @@ import { useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { AccentPicker, Button, Dialog, Field, FormSection, Select, Switch } from 'fruitui/preact';
 import { addLabels, appConfig, label } from './config.js';
-import { api, byId, result } from './api.js';
-import { go, route, seed } from './router.js';
+import { api, result } from './api.js';
+import { go, route } from './router.js';
 
 /*
  * One's own Preferences, Notifications and Change Your Password (App\Jmap\Types\Preferences),
@@ -25,13 +25,8 @@ function fill(answers) {
     choices = got.choices;
 }
 
-/** The settings: as the page came with them, else from the API; known already, they show at once, then as fetched. */
+/** The settings: known already, they show at once, then as fetched. */
 async function load() {
-    const seeded = seed('.app-preferences-data');
-    if (seeded) {
-        fill(byId(seeded.methodResponses));
-        return;
-    }
     const fetched = api([['Preferences/get', {}, 'preferences']]).then(fill);
     if (preferences.value) {
         fetched.catch(() => {});

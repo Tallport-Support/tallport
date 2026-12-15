@@ -42,6 +42,6 @@ class UserSecurityController extends Controller
             abort(403);
         }
 
-        return view('users/security', ['user' => $user, 'own' => $auth_user->id == $user->id]);
+        return view('app');
     }
 }

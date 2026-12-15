@@ -78,8 +78,7 @@ class ChannelLogsTest extends FeatureTestCase
     {
         $this->assertContains(\App\ActivityLog::NAME_OUT_TELEGRAM, array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
         // The Logs, then the open log beside them (drawn in the browser).
-        $response = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk()
-            ->assertSee('<title>Logs - '.e(\App\ActivityLog::getLogTitle(\App\ActivityLog::NAME_OUT_TELEGRAM)), false);
+        $response = $this->actingAs($this->admin)->get(route('logs.telegram'))->assertOk();
         $this->assertArrayHasKey(route('logs'), $this->settingsSidebarRows($this->settingsSidebarData($response)), 'The sidebar leads there.');
 
         $conversation = $this->conversation($this->mailbox);
