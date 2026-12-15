@@ -132,6 +132,14 @@ abstract class BrowserTestCase extends FeatureTestCase
             $this->app->useStoragePath(self::$run_folder.'/migrate');
             $this->useDatabase(self::$run_folder.'/empty.sqlite');
             $this->app[Kernel::class]->call('migrate:fresh', ['--force' => true]);
+            // An installation has made this file by now; a fresh checkout would at the first page, and
+            // log that. Gone again after the run: it has the site's address.
+            $vars = public_path('js/builds/vars.js');
+            if (!file_exists($vars)) {
+                \Storage::fake(config('filesystems.default'));
+                $this->app[Kernel::class]->call('tallport:generate-vars');
+                register_shutdown_function(fn () => @unlink($vars));
+            }
             $this->app['db']->purge('sqlite');
             $this->app->useStoragePath($storage);
         }
