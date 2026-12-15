@@ -16,6 +16,8 @@ class ConversationTest extends BrowserTestCase
 
     public function test_a_reply_is_sent()
     {
+        // Their preference: not on to the folder once it's sent.
+        $this->user->forceFill(['stay_in_conversation' => true])->save();
         [$conversation] = $this->receiveEmails('Order');
         $this->signIn($this->user);
         $this->open('/mailbox/support/unassigned/'.$conversation->number);

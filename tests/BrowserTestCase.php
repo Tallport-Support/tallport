@@ -62,6 +62,12 @@ abstract class BrowserTestCase extends FeatureTestCase
      */
     protected $page_errors = [];
 
+    /**
+     * What the page is fetching (request ID => [page load's ID, address]), and when it last began or ended one.
+     */
+    protected $fetching = [];
+    protected $fetched_at = 0;
+
     protected function setUp(): void
     {
         if (getenv('BROWSER_TESTS') === '0') {
@@ -219,7 +225,29 @@ abstract class BrowserTestCase extends FeatureTestCase
                 $this->page_errors[] = $params['entry']['text'].' '.($params['entry']['url'] ?? '');
             }
         });
+        $session->on('method:Network.requestWillBeSent', function ($params) {
+            // The app's push stays open.
+            if (!str_contains($params['request']['url'], '/jmap/eventsource')) {
+                $this->fetching[$params['requestId']] = [$params['loaderId'], $params['request']['url']];
+                $this->fetched_at = microtime(true);
+            }
+        });
+        foreach (['loadingFinished', 'loadingFailed'] as $event) {
+            $session->on('method:Network.'.$event, function ($params) {
+                if (isset($this->fetching[$params['requestId']])) {
+                    unset($this->fetching[$params['requestId']]);
+                    $this->fetched_at = microtime(true);
+                }
+            });
+        }
+        // What the page before still fetched, it doesn't hear of any more.
+        $session->on('method:Page.frameNavigated', function ($params) {
+            if (empty($params['frame']['parentId'])) {
+                $this->fetching = array_filter($this->fetching, fn ($request) => $request[0] == $params['frame']['loaderId']);
+            }
+        });
         $this->devtools('Log.enable');
+        $this->devtools('Network.enable');
         // As the window in front, whichever tab that is.
         $this->devtools('Emulation.setFocusEmulationEnabled', ['enabled' => true]);
     }
@@ -324,11 +352,23 @@ abstract class BrowserTestCase extends FeatureTestCase
 
     /**
      * Wait until the page has asked the site for nothing for a moment: what it had to say or
-     * fetch is done. (The app's push stays open.)
+     * fetch is done.
      */
     protected function settle()
     {
-        $this->waitFor('performance.getEntriesByType("resource").every(entry => entry.responseEnd < performance.now() - 700)', 'The page is done.');
+        $until = microtime(true) + self::PATIENCE;
+        do {
+            // What the browser reports is read with its answers.
+            $this->js('1');
+            if (!$this->fetching && microtime(true) - $this->fetched_at > 0.7) {
+                $this->addToAssertionCount(1);
+
+                return;
+            }
+            usleep(30000);
+        } while (microtime(true) < $until);
+
+        $this->fail('The page is done. It still fetches: '.implode(', ', array_column($this->fetching, 1)));
     }
 
     /**

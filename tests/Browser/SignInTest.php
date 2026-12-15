@@ -24,6 +24,8 @@ class SignInTest extends BrowserTestCase
         $this->waitForPath('/mailbox/support/closed');
         $this->waitForElement('#conv-layout, .split-view__empty, .f-empty-state');
 
+        // Signed out, what it still asked for would be refused.
+        $this->settle();
         $this->click('.app-sidebar__account > summary');
         $this->click('.app-sidebar__account button, .app-sidebar__account a', 'Log Out');
         $this->waitForPath('/login');
