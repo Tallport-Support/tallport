@@ -492,8 +492,10 @@ class SystemController extends Controller
                 }
                 try {
                     $status = \Updater::update();
-
-                    // Artisan::output()
+                    // No new process to run it in (as tallport:update does): here.
+                    if ($status) {
+                        \Artisan::call('tallport:after-app-update');
+                    }
                 } catch (\Exception $e) {
                     $response['msg'] = __('Error occurred. Please try again or try another :%a_start%update method:%a_end%', ['%a_start%' => '<a href="'.config('app.freescout_url').'/docs/update/" target="_blank">', '%a_end%' => '</a>']);
                     $response['msg'] .= '<br/><br/>'.$e->getMessage();

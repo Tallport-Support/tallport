@@ -227,11 +227,14 @@ class RemainingAjaxActionsTest extends FeatureTestCase
         $this->assertSame('Updating...', $status['log']);
         @unlink(\App\Http\Controllers\SystemController::updateLogPath());
 
-        // No background processes: the update runs in this request.
+        // No background processes: the update runs in this request, then tallport:after-app-update.
+        $this->assertSame([], \Tests\Support\StubCommand::$calls);
         $starts->can = false;
+        $this->app[\Illuminate\Contracts\Console\Kernel::class]->registerCommand(new \Tests\Support\StubCommand('tallport:after-app-update'));
         $response = $this->postAjax($this->admin, '/system/ajax', ['action' => 'update'])->json();
         $this->assertSame('success', $response['status'], json_encode($response));
         $this->assertArrayNotHasKey('started', $response);
+        $this->assertCommandCalled('tallport:after-app-update');
 
         $this->assertSame(403, $this->postAjax($this->agent, '/system/ajax', ['action' => 'update'])->status());
     }

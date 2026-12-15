@@ -244,6 +244,26 @@ class ConsoleCommandsTest extends FeatureTestCase
         $this->assertSame(1, $command::$runs);
     }
 
+    /**
+     * The updater itself runs no command after installing: it would run in the updating process,
+     * which still has the old version's code (tallport:update runs tallport:after-app-update in a
+     * new process). Installations updating from 2.124.0 or earlier still do, and their old
+     * BroadcastServiceProvider requires routes/channels.php: without it they stopped before
+     * migrating, and every page failed on the missing push_events table.
+     */
+    public function testTheUpdaterRunsNoCommandInTheUpdatingProcess()
+    {
+        foreach (['tallport:after-app-update', 'freescout:after-app-update'] as $name) {
+            $this->app[\Illuminate\Contracts\Console\Kernel::class]->registerCommand(new \Tests\Support\StubCommand($name));
+        }
+        $repository = \Mockery::mock(\Codedge\Updater\Contracts\SourceRepositoryTypeContract::class);
+        $repository->shouldReceive('update')->once()->andReturn(true);
+
+        $this->assertTrue((new \Codedge\Updater\SourceRepository($repository))->update('9.9.9', false));
+        $this->assertSame([], \Tests\Support\StubCommand::$calls);
+        $this->assertFileExists(base_path('routes/channels.php'));
+    }
+
     public function testUpdateCommandFailsWhenTheVersionIsNotInstalled()
     {
         \Updater::shouldReceive('isNewVersionAvailable')->andReturn(true);

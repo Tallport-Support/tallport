@@ -109,13 +109,11 @@ return [
             //    'params' => []
             //]
         ],
+        // None: tallport:update runs tallport:after-app-update itself, in a new process
+        // (and Update Now in the request, where it can't start one). Run from here, it would
+        // run in the updating process, which still has the old version's code loaded: old
+        // code that needs a file the update removed stopped the update before migrating.
         'post_update' => [
-            // The FreeScout name (an alias in Tallport): FreeScout runs this
-            // config too when an installation switches to Tallport.
-            'freescout:after-app-update' => [
-                'class'  => \App\Console\Commands\AfterAppUpdate::class,
-                'params' => [],
-            ],
             // 'tallport:clear-cache' => [
             //     'class' => \App\Console\Commands\ClearCache::class,
             //     'params' => [],
