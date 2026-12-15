@@ -612,7 +612,8 @@ Then:
 ```bash
 ./test.sh                              # SQLite, available MariaDB-specific tests, style, analysis, inventory
 ./test.sh --filter Branding            # focused PHPUnit tests
-DB_TEST_DRIVER=mysql ./test.sh         # full suite on MariaDB, as in releases
+./test.sh --testsuite Browser          # the app in a real Chrome
+BROWSER_TESTS=1 DB_TEST_DRIVER=mysql ./test.sh   # full suite on MariaDB, as in releases
 ```
 
 * Test tools (PHPUnit and friends) live in their own Composer project in
@@ -621,6 +622,11 @@ DB_TEST_DRIVER=mysql ./test.sh         # full suite on MariaDB, as in releases
 * Tests don't read your `.env`, send no real email, make no outside network
   requests and don't touch your installation's files; see
   `tests/FeatureTestCase.php` for how.
+* **Browser tests** (`tests/Browser`) do in Chrome what people do every day:
+  open folders, close, move, reply, undo, search, work offline. Each has a
+  site and database of its own. They need Chrome or Chromium (`CHROME_PATH`
+  if it isn't in the PATH) and are skipped without it. A failed one leaves a
+  screenshot in `coverage/browser`.
 * **Snapshots** in `tests/Snapshots/` record routes, the database schema,
   commands, the scheduler, module hooks and how message bodies render. After
   an intended change, run `UPDATE_SNAPSHOTS=1 ./test.sh`, review the diff
@@ -633,10 +639,11 @@ DB_TEST_DRIVER=mysql ./test.sh         # full suite on MariaDB, as in releases
   incomplete until the bug is fixed.
 
 CI runs the tests on every push and pull request with PHP 8.5 on SQLite,
-MariaDB, MySQL and PostgreSQL, with MariaDB-specific tests in each job. It checks
-code style with PHP_CodeSniffer using the rules in `phpcs.xml`
-(`.github/workflows/test.yml`; run `phpcs` locally to check before
-pushing). It also publishes a coverage report for every push to `main`
+MariaDB, MySQL and PostgreSQL, with MariaDB-specific tests in each job and
+the browser tests in the SQLite one. It checks code style with
+PHP_CodeSniffer using the rules in `phpcs.xml`
+(`.github/workflows/test.yml`; run `phpcs` locally to check before pushing).
+It also publishes a coverage report for every push to `main`
 (`coverage.yml`).
 
 ### Dependencies

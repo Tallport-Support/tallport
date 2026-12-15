@@ -98,7 +98,17 @@ jobs:
           DB_TEST_HOST: 127.0.0.1
           DB_TEST_DRIVER: ${{ matrix.db == 'mysql-8.4' && 'mysql' || matrix.db }}
           DB_TEST_PORT: ${{ matrix.db == 'mysql-8.4' && '3307' || '3306' }}
+          # The browser tests always use SQLite: once is enough (the runner has Chrome).
+          BROWSER_TESTS: ${{ matrix.db == 'sqlite' && '1' || '0' }}
         run: ./test.sh
+
+      - name: Upload the browser tests' screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: coverage/browser
+          if-no-files-found: ignore
 
       # Snapshots depend on the environment (e.g. libxml2): on failure, make
       # this environment's snapshots available for review.
@@ -107,6 +117,7 @@ jobs:
         env:
           DB_TEST_HOST: 127.0.0.1
           UPDATE_SNAPSHOTS: 1
+          BROWSER_TESTS: 0
         run: php dev/vendor/bin/phpunit --filter Snapshot || true
 
       - name: Upload snapshots

@@ -5,6 +5,7 @@
     "license": "AGPL-3.0-or-later",
     "require": {
         "php": ">=8.5",
+        "chrome-php/chrome": "^1.17",
         "fakerphp/faker": "^1.24",
         "infection/infection": "*",
         "mockery/mockery": "^1.6",

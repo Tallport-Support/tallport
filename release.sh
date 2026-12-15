@@ -21,7 +21,8 @@
 # FreeScout version for FreeScout modules and is changed by hand.
 #
 # The release is checked here, not by waiting for CI: dependencies, published
-# assets, MariaDB tests and the full ./test.sh must pass before publication.
+# assets, MariaDB tests and the full ./test.sh (with the browser tests: this machine
+# needs Chrome) must pass before publication.
 # SKIP_TESTS=1 SKIP_TESTS_REASON="..." skips tests only in an emergency.
 
 set -euo pipefail
@@ -134,14 +135,14 @@ if [ "${SKIP_TESTS:-}" = "1" ]; then
     fi
 else
     echo "Running MariaDB schema and search checks"
-    if ! DB_TEST_DRIVER=mysql ./test.sh --filter='DatabaseSchemaTest|SearchTest' --fail-on-skipped > /tmp/tallport-release-db-tests.log 2>&1; then
+    if ! DB_TEST_DRIVER=mysql ./test.sh --filter='Snapshot.DatabaseSchemaTest|Feature.SearchTest' --fail-on-skipped > /tmp/tallport-release-db-tests.log 2>&1; then
         tail -30 /tmp/tallport-release-db-tests.log >&2
         echo "MariaDB checks failed: see /tmp/tallport-release-db-tests.log" >&2
         exit 1
     fi
 
     echo "Running ./test.sh on MariaDB"
-    if ! DB_TEST_DRIVER=mysql ./test.sh > /tmp/tallport-release-tests.log 2>&1; then
+    if ! BROWSER_TESTS=1 DB_TEST_DRIVER=mysql ./test.sh > /tmp/tallport-release-tests.log 2>&1; then
         tail -30 /tmp/tallport-release-tests.log >&2
         echo "Tests failed: see /tmp/tallport-release-tests.log" >&2
         exit 1

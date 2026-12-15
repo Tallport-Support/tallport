@@ -17,6 +17,10 @@
 #   CREATE DATABASE `freescout-test` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 #   CREATE USER 'freescout-test'@'localhost' IDENTIFIED BY 'freescout-test';
 #   GRANT ALL ON `freescout-test`.* TO 'freescout-test'@'localhost';
+#
+# The browser tests (tests/Browser, Tests\BrowserTestCase) need Chrome or Chromium
+# (CHROME_PATH, if it isn't in the PATH) and are skipped without it; BROWSER_TESTS=1 fails
+# instead, BROWSER_TESTS=0 leaves them out. They always use SQLite.
 
 set -euo pipefail
 

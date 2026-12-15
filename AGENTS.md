@@ -40,7 +40,7 @@ Use the relevant skill in `.agents/skills/` whenever working in its domain.
 - Patched vendor files live in `overrides/`, mirroring the vendor path. composer.json maps them in `autoload.psr-4` and lists the originals in `exclude-from-classmap`.
 - Packages whose Laravel constraints were too narrow are redefined as `type: package` entries in composer.json `repositories`, with the same code.
 - To update dependencies, run `composer update <package> --ignore-platform-req='ext-*'`. Then reinstall cleanly so `vendor/` matches a fresh install.
-- Development tools live in separate Composer projects that are not shipped: `dev/` (phpunit, mockery, faker) and `dev/boost/` (Laravel Boost, loaded by `AppServiceProvider::registerDevBoost()` when present). `composer install` in the root installs both (`dev/install.php`). Add new dev tools there, not to the root `require-dev`.
+- Development tools live in separate Composer projects that are not shipped: `dev/` (phpunit, mockery, faker, chrome-php) and `dev/boost/` (Laravel Boost, loaded by `AppServiceProvider::registerDevBoost()` when present). `composer install` in the root installs both (`dev/install.php`). Add new dev tools there, not to the root `require-dev`.
 
 ## Incoming mail
 
@@ -86,6 +86,7 @@ Use the relevant skill in `.agents/skills/` whenever working in its domain.
   - captured outgoing mail (`Tests\Support\CapturedEmail`);
   - `postAjax()`, `receiveEmail()` and `makeEmail()`;
   - `StubCommand` with `assertCommandCalled()` for destructive artisan commands.
+- What people do in the app every day is tested in a real Chrome, driven from PHP (chrome-php/chrome): `tests/Browser`, extending `Tests\BrowserTestCase` (`open()`, `click()`, `waitForElement()`…; each test has its own site and database). `./test.sh --testsuite Browser` runs them; they are skipped without Chrome, and releases need them. Change or add one when an everyday flow changes. Wait for what the page shows, never for a time. A failed test leaves a screenshot in `coverage/browser`. They don't count for the inventory.
 - Tests create models with the builders in `tests/Concerns/CreatesModels.php`, not Laravel model factories.
 - A bug found while testing gets an entry in `KNOWN_BUGS.md` and an intended-behaviour test that calls `$this->knownBug('ID')`.
 

@@ -1,0 +1,139 @@
+<?php
+
+namespace Tests\Browser;
+
+use App\Conversation;
+use App\Thread;
+use Tests\BrowserTestCase;
+use Tests\Concerns\BrowsesInbox;
+
+/**
+ * What's written in a conversation: replies, notes, drafts and new conversations.
+ */
+class ConversationTest extends BrowserTestCase
+{
+    use BrowsesInbox;
+
+    public function test_a_reply_is_sent()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $this->write('.conv-reply', 'It is on its way.');
+        $this->click('.btn-reply-submit');
+        $this->waitFor('[...document.querySelectorAll("[id^=thread-]")].some(message => message.innerText.includes("It is on its way."))', 'The reply shows in the conversation.');
+        $this->waitForNoElement('.form-reply');
+        $this->settle();
+
+        $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->sole();
+        $this->assertStringContainsString('It is on its way.', $reply->body);
+        $this->assertEquals($this->user->id, $reply->created_by_user_id);
+        $this->assertSame([], $this->sentEmailsTo('order@customer.example.org'), 'Not sent while it can be undone.');
+        $this->runQueue();
+        $this->assertCount(1, $this->sentEmailsTo('order@customer.example.org'));
+    }
+
+    public function test_a_reply_taken_back_is_a_draft_again()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $this->write('.conv-reply', 'Too soon.');
+        $this->click('.btn-reply-submit');
+        $this->waitForElement('.f-toast button', 'Undo');
+        // The browser has kept it as sent by then.
+        $this->settle();
+        $this->click('.f-toast button', 'Undo');
+        $this->waitFor('document.querySelector(".form-reply .tiptap")?.innerText.trim() === "Too soon."', 'What was written is back.');
+        $this->settle();
+
+        $this->runQueue();
+        $this->assertSame([], $this->sentEmailsTo('order@customer.example.org'));
+        $this->assertSame(0, $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->where('state', Thread::STATE_PUBLISHED)->count());
+    }
+
+    public function test_a_draft_is_there_after_loading_the_page_anew()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $this->write('.conv-reply', 'Half a sent');
+        // Saved as they leave it (and every few seconds).
+        $this->click('#conv-subject h2');
+        $this->waitForElement('.draft-saved [role=status]', 'Saved');
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $this->waitFor('document.body.innerText.includes("Half a sent")', 'The draft shows.');
+        $this->assertSame(1, $conversation->threads()->where('state', Thread::STATE_DRAFT)->count());
+    }
+
+    public function test_a_note_is_added()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $this->write('.conv-add-note', 'Called the courier.');
+        $this->click('.btn-reply-submit');
+        $this->waitFor('[...document.querySelectorAll("[id^=thread-]")].some(message => message.innerText.includes("Called the courier."))', 'The note shows in the conversation.');
+        $this->settle();
+
+        $this->assertStringContainsString('Called the courier.', $conversation->threads()->where('type', Thread::TYPE_NOTE)->sole()->body);
+        $this->runQueue();
+        $this->assertSame([], $this->sentEmailsTo('order@customer.example.org'));
+    }
+
+    public function test_a_new_conversation_is_sent()
+    {
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned');
+
+        $this->click('.new-conversation-link');
+        $this->fill('#field-to input[type=text]', 'new@customer.example.org');
+        $this->fill('#subject', 'Your order');
+        $this->click('#form-create .tiptap');
+        $this->type('It has arrived.');
+        $this->click('#form-create .btn-reply-submit');
+        $this->waitForPath('/mailbox/support');
+        $this->waitForElement('.f-toast');
+        $this->settle();
+
+        $conversation = Conversation::where('subject', 'Your order')->sole();
+        $this->assertSame('new@customer.example.org', $conversation->customer_email);
+        $this->runQueue();
+        $this->assertStringContainsString('It has arrived.', $this->sentEmailsTo('new@customer.example.org')[0]->getBody());
+    }
+
+    /**
+     * The toolbar shows at once, the composer once the site has said what it can offer.
+     */
+    public function test_reply_pressed_while_the_conversation_loads_opens_the_reply()
+    {
+        [$first, $second] = $this->receiveEmails('First', 'Second');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$second->number);
+        $this->settle();
+
+        $this->network(latency: 1000);
+        $this->click('.conv-row__link[data-conversation_id="'.$first->id.'"]');
+        $this->waitForPath('/mailbox/support/unassigned/'.$first->number);
+        $this->assertTrue($this->js('!!document.querySelector(".conv-action-wrapper[aria-busy=true]")'), 'The composer isn\'t there yet.');
+        $this->write('.conv-reply', 'Right away.');
+        $this->settle();
+
+        $this->assertSame('Right away.', $this->js('document.querySelector(".form-reply .tiptap").innerText.trim()'));
+    }
+
+    /**
+     * Open a composer with its toolbar button, and write in it.
+     */
+    private function write($button, $text)
+    {
+        $this->click($button);
+        $this->waitFor('!!document.activeElement?.closest(".form-reply [contenteditable=true]")', 'The cursor is in the message.');
+        $this->type($text);
+    }
+}

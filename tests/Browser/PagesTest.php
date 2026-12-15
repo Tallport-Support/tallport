@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Browser;
+
+use App\Misc\BrowserApp;
+use Tests\BrowserTestCase;
+use Tests\Concerns\BrowsesInbox;
+
+/**
+ * Every page the app knows an address of (App\Misc\BrowserApp::config()'s urls) is drawn, without
+ * an error: opened from another page, and by its address.
+ */
+class PagesTest extends BrowserTestCase
+{
+    use BrowsesInbox;
+
+    /**
+     * Addresses that aren't pages to open.
+     */
+    const NOT_PAGES = ['ai_draft', 'reply_translation', 'enable_push', 'web_chat_examples', 'system_ajax', 'module', 'webhook'];
+
+    public function test_every_page_is_drawn()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->createMailbox([$this->user], ['name' => 'Sales']);
+        $this->signIn($this->user, true);
+        $addresses = $this->addresses($conversation);
+        $this->assertGreaterThan(60, count($addresses));
+
+        // In place, from page to page.
+        $this->open('/');
+        foreach ($addresses as $name => $address) {
+            $this->js('(() => { window.sameWindow = true; const link = document.createElement("a"); link.href = '.json_encode($address).'; document.body.append(link); link.click(); link.remove(); })()');
+            $this->waitForPage($name, $address);
+            $this->assertTrue($this->js('window.sameWindow === true'), $name.' is drawn in place.');
+        }
+        // And by their addresses, as from a bookmark.
+        foreach ($addresses as $name => $address) {
+            $this->open($address);
+            $this->waitForPage($name, $address);
+        }
+    }
+
+    private function waitForPage($name, $address)
+    {
+        // Some lead on to another: the first log, the room opened last, the start.
+        $moves = in_array($name, ['start', 'chat', 'conversation', 'customer', 'logs', 'settings', 'mailbox', 'mailbox_settings', 'mailbox_email', 'dashboard']);
+        if (!$moves) {
+            // A mailbox's address says its short name.
+            $short = str_replace('/mailbox/'.$this->mailbox->id.'/', '/mailbox/support/', $address);
+            $this->waitFor(json_encode([$address, $short]).'.includes(location.origin + location.pathname)', $name.': the address is '.$address.'.');
+        }
+        $this->waitFor('document.readyState === "complete" && !document.querySelector(".app-loading, .f-page[aria-busy=true], main [aria-busy=true]") && document.querySelector("h1")?.textContent.trim() !== ""', $name.' ('.$address.') is drawn.');
+        $this->assertFalse($this->js('document.body.innerText.includes("Could not load this content.") || !!document.querySelector(".f-toast[data-tone=danger]:popover-open")'), $name.' ('.$address.') shows without an error.');
+        $this->assertSame([], $this->page_errors, $name.' ('.$address.') runs without errors.');
+    }
+
+    /**
+     * The pages' addresses, filled in with what there is.
+     */
+    private function addresses($conversation)
+    {
+        $workflow = fn ($mailbox_id) => tap(new \App\Workflow(), fn ($workflow) => $workflow->forceFill(['name' => 'Escalate', 'mailbox_id' => $mailbox_id, 'type' => \App\Workflow::TYPE_MANUAL, 'active' => true, 'complete' => true, 'max_executions' => 1, 'sort_order' => 1, 'conditions' => '[]', 'actions' => '[]'])->save())->id;
+        $article = tap(new \App\KbArticle(), fn ($article) => $article->forceFill(['title' => 'Returns', 'body' => '<p>Within 30 days.</p>', 'created_by_user_id' => $this->user->id, 'updated_by_user_id' => $this->user->id])->save());
+        $reply = tap(new \App\SavedReply(), fn ($reply) => $reply->forceFill(['name' => 'Thanks', 'text' => '<p>Thank you!</p>', 'mailbox_id' => $this->mailbox->id])->save());
+        $colleague = $this->createUser();
+        $this->be($this->user);
+        $urls = array_diff_key(BrowserApp::config($this->user)['urls'], array_flip(self::NOT_PAGES));
+        $ids = fn ($name) => match (true) {
+            $name == 'conversation'              => $conversation->id,
+            str_starts_with($name, 'customer')   => $conversation->customer_id,
+            str_starts_with($name, 'user')       => $colleague->id,
+            str_starts_with($name, 'kb')         => $article->id,
+            default                              => $this->mailbox->id,
+        };
+        $addresses = [];
+        foreach ($urls as $name => $url) {
+            $url = strtr($url, [':id' => $ids($name), ':mailbox' => $this->mailbox->id, ':reply' => $reply->id]);
+            if (str_contains($url, ':workflow')) {
+                $url = str_replace(':workflow', $workflow($name == 'workflow' ? null : $this->mailbox->id), $url);
+            }
+            $values = match (true) {
+                str_contains($url, ':section') => [':section', ['emails', 'alerts', 'ai', 'api', 'retention', 'branding']],
+                str_contains($url, ':name')    => [':name', ['send_errors', 'fetch_errors', 'system', 'users', 'app', 'ai', 'out_telegram', 'out_nostr', 'out_matrix']],
+                default                        => ['', ['']],
+            };
+            foreach ($values[1] as $value) {
+                $addresses[trim($name.' '.$value)] = $value ? str_replace($values[0], $value, $url) : $url;
+            }
+        }
+
+        return $addresses;
+    }
+}

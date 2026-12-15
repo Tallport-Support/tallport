@@ -58,6 +58,8 @@ jobs:
       - name: Run tests with coverage
         env:
           DB_TEST_HOST: 127.0.0.1
+          # What the browser tests' site runs isn't measured.
+          BROWSER_TESTS: 0
         run: ./test.sh --coverage-text=coverage/summary.txt --coverage-html coverage/html
 
       - name: Summary
