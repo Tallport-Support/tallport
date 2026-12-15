@@ -52,6 +52,7 @@ return array(
     'App\\Auth\\Login\\MarkPasswordConfirmed' => $baseDir . '/app/Auth/Login/MarkPasswordConfirmed.php',
     'App\\Auth\\Login\\RedirectIfTwoFactorAuthenticatable' => $baseDir . '/app/Auth/Login/RedirectIfTwoFactorAuthenticatable.php',
     'App\\Auth\\Login\\RunCustomLoginChecks' => $baseDir . '/app/Auth/Login/RunCustomLoginChecks.php',
+    'App\\Auth\\Login\\SignedInResponse' => $baseDir . '/app/Auth/Login/SignedInResponse.php',
     'App\\Auth\\PasswordConfirmation' => $baseDir . '/app/Auth/PasswordConfirmation.php',
     'App\\Auth\\TrustedDevices' => $baseDir . '/app/Auth/TrustedDevices.php',
     'App\\AutoReply\\AutoReplies' => $baseDir . '/app/AutoReply/AutoReplies.php',

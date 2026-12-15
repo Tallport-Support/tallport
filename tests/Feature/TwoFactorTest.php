@@ -55,9 +55,30 @@ class TwoFactorTest extends FeatureTestCase
 
         $this->logIn()->assertRedirect(route('two-factor.login'));
         $this->assertGuest();
-        $this->get('/two-factor-challenge')->assertStatus(200)->assertSee(__('Enter the code from your authenticator app.'));
+        $config = $this->appConfig($this->get('/two-factor-challenge')->assertStatus(200));
+        $this->assertSame('two_factor', $config['page']);
+        $this->assertSame(TrustedDevices::DAYS, $config['trusted_days']);
 
         $this->postForm('/two-factor-challenge', ['code' => $this->code()])->assertRedirect('/home');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    /**
+     * As the browser's sign-in page does it (js/app/guest.js), in place.
+     */
+    public function testPasswordThenCodeInPlace()
+    {
+        $user = $this->userWithTwoFactor();
+        \Session::start();
+        $this->get('/users/profile/'.$user->id)->assertRedirect(route('login'));
+
+        $this->postJson('/login', ['_token' => csrf_token(), 'email' => 'agent@example.org', 'password' => 'secret-password'])
+            ->assertOk()->assertExactJson(['two_factor' => true]);
+        $this->assertGuest();
+        $this->postJson('/two-factor-challenge', ['_token' => csrf_token(), 'code' => '000000'])->assertJsonValidationErrors('code');
+        $this->postJson('/two-factor-challenge', ['_token' => csrf_token(), 'code' => $this->code()])
+            ->assertOk()->assertExactJson(['redirect' => url('/users/profile/'.$user->id)]);
+
         $this->assertAuthenticatedAs($user);
     }
 

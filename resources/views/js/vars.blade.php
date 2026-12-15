@@ -37,8 +37,6 @@ var LangMessages = {
             "email_sent": "{{ __("Email passed for delivery. If you don't receive a test email, check your mail server logs.") }}",
             "connection_established": "{{ __("Connection established!") }}",
             "confirm_update": "{{ __("Please backup application files and database before you continue.") }}",
-            "passkey_failed": "{{ __("The passkey could not be used. Please try again.") }}",
-            "passkeys_unsupported": "{{ __("This browser does not support passkeys.") }}",
             "user_viewing": "{{ __(":user is viewing") }}",
             "user_replying": "{{ __(":user is replying") }}",
             "user_writing_reply": "{{ __(":user is writing a reply") }}",

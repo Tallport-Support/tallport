@@ -39,10 +39,10 @@ export async function api(calls, renewed = false) {
 let renewing = null;
 
 /**
- * The session's CSRF token anew, from the page fetched again (for this module and Tallport.post:
- * the meta element); signed out, the page itself (the login). Whether there is one.
+ * The session's CSRF token anew, from the page fetched again (for this module, guest.js and
+ * Tallport.post: the meta element); signed out, the page itself (the login). Whether there is one.
  */
-function renewToken() {
+export function renewToken() {
     renewing = renewing || fetch(window.location.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
         .then(response => {
             if (response.redirected) {

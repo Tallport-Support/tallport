@@ -52,6 +52,16 @@ class ResetPasswordController extends Controller
     }
 
     /**
+     * A new password, with the token from the emailed link (js/app/guest.js).
+     */
+    public function showResetForm(Request $request)
+    {
+        return \App\Misc\BrowserApp::guest('password_reset', [
+            'reset' => ['token' => $request->route()->parameter('token'), 'email' => (string) $request->email],
+        ]);
+    }
+
+    /**
      * Reset the given user's password.
      *
      * @param  \Illuminate\Http\Request  $request

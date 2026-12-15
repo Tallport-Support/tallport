@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Checkbox, CopyButton, EmptyState, Field, FormSect
 import { addLabels, appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import { route } from './router.js';
+import * as passkeys from './passkeys.js';
 import { Icon } from './icons.js';
 import { full } from './time.js';
 
@@ -306,7 +307,6 @@ function Passkeys({ settings, own }) {
     const [busy, setBusy] = useState(false);
     const add = async event => {
         event.preventDefault();
-        const passkeys = window.Tallport.passkeys;
         if (!passkeys.supported()) {
             toast(label('passkeys_unsupported'), 'danger');
             return;
@@ -314,20 +314,9 @@ function Passkeys({ settings, own }) {
         setBusy(true);
         const answers = await call([['Security/passkeyOptions', {}, 'o']]);
         const got = answers && answer(answers, 'o');
-        let credential = null;
-        if (got) {
-            try {
-                const options = PublicKeyCredential.parseCreationOptionsFromJSON
-                    ? PublicKeyCredential.parseCreationOptionsFromJSON(got.options)
-                    : passkeys.decodeOptions(got.options);
-                credential = await navigator.credentials.create({ publicKey: options });
-            } catch (error) {
-                // Cancelled in the browser.
-                credential = null;
-            }
-        }
+        const credential = got && await passkeys.create(got.options);
         if (credential) {
-            const done = await change('Security/addPasskey', { name, credential: passkeys.encodeCredential(credential) });
+            const done = await change('Security/addPasskey', { name, credential });
             if (done && done.added) {
                 setName('');
             } else if (done) {

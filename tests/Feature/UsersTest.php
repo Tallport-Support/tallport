@@ -143,7 +143,7 @@ class UsersTest extends FeatureTestCase
         $this->get($setup_url)->assertStatus(200)->assertSee('invited@example.org');
 
         \Session::start();
-        $response = $this->post($setup_url, [
+        $response = $this->postJson($setup_url, [
             '_token'                => csrf_token(),
             'email'                 => 'invited@example.org',
             'password'              => 'chosen-password',
@@ -152,7 +152,7 @@ class UsersTest extends FeatureTestCase
             'time_format'           => User::TIME_FORMAT_24,
         ]);
 
-        $response->assertRedirect(route('dashboard'));
+        $response->assertOk()->assertExactJson(['redirect' => route('dashboard')]);
         $user->refresh();
         $this->assertTrue(\Hash::check('chosen-password', $user->password));
         $this->assertEquals(User::INVITE_STATE_ACTIVATED, $user->invite_state);

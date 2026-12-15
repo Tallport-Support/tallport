@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Attachment;
 use App\Conversation;
+use App\Misc\BrowserApp;
 use App\Option;
 use App\Thread;
 use App\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Validator;
 
 class OpenController extends Controller
@@ -49,7 +51,22 @@ class OpenController extends Controller
             $user = null;
         }
 
-        return view('open/user_setup', ['user' => $user]);
+        return BrowserApp::guest('user_setup', ['setup' => $user ? [
+            'company'          => Option::getCompanyName(),
+            'first_name'       => $user->first_name,
+            'email'            => $user->email,
+            'job_title'        => $user->job_title,
+            'phone'            => $user->phone,
+            'timezone'         => $user->timezone,
+            'timezones'        => collect(require resource_path('data/timezones.php'))->map(fn ($name, $value) => [$value, $name])->values(),
+            'time_format'      => (int) ($user->time_format ?: User::TIME_FORMAT_24),
+            'time_formats'     => [
+                [User::TIME_FORMAT_12, __('12-hour clock (e.g. 2:13pm)')],
+                [User::TIME_FORMAT_24, __('24-hour clock (e.g. 14:13)')],
+            ],
+            'photo_url'        => $user->photo_url ? $user->getPhotoUrl() : null,
+            'before_job_title' => BrowserApp::printed(fn () => \Eventy::action('user.setup.before_job_title', $user)),
+        ] : null]);
     }
 
     /**
@@ -97,22 +114,14 @@ class OpenController extends Controller
             }
         });
 
-        if ($validator->fails()) {
-            return redirect()->route('user_setup', ['hash' => $hash, 'invite_sent_at' => $invite_sent_at])
-                        ->withErrors($validator)
-                        ->withInput();
-        }
+        $validator->validate();
 
         // Photo, saved once everything else is valid.
         if ($request->hasFile('photo_url')) {
             $path_url = $user->savePhoto($request->file('photo_url'));
 
             if (!$path_url) {
-                $validator->errors()->add('photo_url', __('Error occurred processing the image. Make sure that PHP GD extension is enabled.'));
-
-                return redirect()->route('user_setup', ['hash' => $hash, 'invite_sent_at' => $invite_sent_at])
-                            ->withErrors($validator)
-                            ->withInput();
+                throw ValidationException::withMessages(['photo_url' => __('Error occurred processing the image. Make sure that PHP GD extension is enabled.')]);
             }
             $user->photo_url = $path_url;
         }
@@ -141,7 +150,7 @@ class OpenController extends Controller
 
         \Session::flash('flash_success_floating', __('Welcome to :company_name!', ['company_name' => htmlspecialchars(Option::getCompanyName())]));
 
-        return redirect()->route('dashboard');
+        return response()->json(['redirect' => route('dashboard')]);
     }
 
     public function isInviteExpirationValid($invite_sent_at_encrypted, $user)

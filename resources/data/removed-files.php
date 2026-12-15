@@ -374,6 +374,7 @@ return [
     'public/js/summernote/summernote.js' => ['3a8ef769543ccce4b5edd1fabbd149fca323cab1'],
     'public/js/summernote/summernote.min.js' => ['552419b617d5be113d18374da82de2e685df76ba'],
     'public/js/taphold.js' => ['efc4a9ecfa1363895b9fbf1f55b97d29f37f13a4'],
+    'public/js/users.js' => ['043daa2965170e6cf46a74eec69889237cb6840f', '359f9f6b66abc4bf2ddca175ced59b77a163dde8', '40b03886e8ef568cf133ebb22d7356e6fd1d4a5a', '8a481281ebb0cc7eae559cc762c7c1a9c7267355', '97ef4b621ef8dfd585df68196c455062d3ad5d92', 'b8aef12f92e272ed5e6fbe09f53261048e478940', 'cfa9934398203c3fc312ba0cb88aa57ef990138c', 'ffd1f14f3c7c2a162b9de4289429272fce3fe7f4'],
     'public/js/workflows.js' => ['0a30c8505cdc1dd0b8ec81bccd4ac6956caa1e69', '3ef3ed625972b19da3e37efbe4cf17fee98fefd6', '53ca7cd6bcd164e2dde7c7c070583c16779b22b6', '6b224d05ee388e8957a2c61df226164905706ce8', '7b056881b1a3702cbfb00e3c402b5ee420dc6942', 'b071168228a597d4e2938fbdcbc00f751842ef27', 'ec9048f460b2e8b0539ba7019425fe011ae38652'],
     'public/mstile-150x150.png' => ['0df50a4feb5f96dc1de732b113794ea7aedbb496', '46a75e54b514da1fc96e92f0b41f50be746c2ce3'],
     'public/tools.php' => ['d1c3a5d504749ee218b295e63b2e95bd71c675c3'],

@@ -142,7 +142,7 @@
         "name": "auth.password_reset_available",
         "arguments": 1,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1187,7 +1187,7 @@
         "name": "login.banner",
         "arguments": 1,
         "files": [
-            "resources/views/auth/banner.blade.php"
+            "resources/views/guest.blade.php"
         ]
     },
     {
@@ -1195,7 +1195,7 @@
         "name": "login.banner_dark",
         "arguments": 1,
         "files": [
-            "resources/views/auth/banner.blade.php"
+            "resources/views/guest.blade.php"
         ]
     },
     {
@@ -1212,7 +1212,7 @@
         "name": "login_form.after",
         "arguments": 0,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1220,7 +1220,7 @@
         "name": "login_form.before",
         "arguments": 0,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1228,7 +1228,7 @@
         "name": "login_form.before_submit",
         "arguments": 0,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1236,7 +1236,7 @@
         "name": "login_form.submit_attrs",
         "arguments": 0,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -1244,7 +1244,7 @@
         "name": "login_form.submit_class",
         "arguments": 0,
         "files": [
-            "resources/views/auth/login.blade.php"
+            "app/Misc/BrowserApp.php"
         ]
     },
     {
@@ -2085,7 +2085,7 @@
         "name": "user.setup.before_job_title",
         "arguments": 1,
         "files": [
-            "resources/views/open/user_setup.blade.php"
+            "app/Http/Controllers/OpenController.php"
         ]
     },
     {

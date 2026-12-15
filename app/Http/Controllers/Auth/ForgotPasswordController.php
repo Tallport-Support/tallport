@@ -42,6 +42,14 @@ class ForgotPasswordController extends Controller
     }
 
     /**
+     * Asking for a link to reset one's password (js/app/guest.js).
+     */
+    public function showLinkRequestForm()
+    {
+        return \App\Misc\BrowserApp::guest('password_request');
+    }
+
+    /**
      * Send a reset link to the given user.
      *
      * @param  \Illuminate\Http\Request  $request

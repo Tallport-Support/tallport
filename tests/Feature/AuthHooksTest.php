@@ -70,6 +70,28 @@ class AuthHooksTest extends FeatureTestCase
     }
 
     /**
+     * What modules add to the login form (login_form.*), for the browser to show as it is.
+     */
+    public function testModulesAddToTheLoginForm()
+    {
+        $this->addHook('action', 'login_form.before_submit', function () {
+            echo '<input name="directory" value="1">';
+        }, 0);
+        $this->addHook('action', 'login_form.submit_attrs', function () {
+            echo 'data-check="1"';
+        }, 0);
+        $this->addHook('filter', 'auth.password_reset_available', function () {
+            return false;
+        }, 0);
+
+        $login = $this->appConfig($this->get('/login')->assertOk())['login'];
+
+        $this->assertSame('<input name="directory" value="1">', $login['before_submit']);
+        $this->assertSame('data-check="1"', $login['submit_attrs']);
+        $this->assertFalse($login['password_reset']);
+    }
+
+    /**
      * A module can refuse a login with its own errors (login.custom_check).
      */
     public function testModuleCanRefuseALogin()

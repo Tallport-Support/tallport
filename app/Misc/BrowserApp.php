@@ -22,7 +22,7 @@ class BrowserApp
      * FruitUI's components, and the app's own modules, each address versioned by its file so a
      * release reaches browsers at once.
      */
-    public static function importMap()
+    public static function importMap($guest = false)
     {
         $libraries = json_decode((string) @file_get_contents(public_path('js/lib/importmap.json')), true)['imports'] ?? [];
         $imports = array_map(fn ($path) => asset($path), $libraries);
@@ -34,6 +34,11 @@ class BrowserApp
         foreach (self::modules() as $path) {
             $imports[asset($path)] = self::versioned($path);
         }
+        if ($guest) {
+            $own = array_map(fn ($name) => asset('js/app/'.$name.'.js'), ['api', 'config', 'icons', 'passkeys']);
+            $needed = array_merge(['preact', 'preact/hooks', 'htm', 'htm/preact', 'fruitui/preact', 'tallport/labels'], $own);
+            $imports = array_intersect_key($imports, array_flip($needed));
+        }
 
         return ['imports' => $imports];
     }
@@ -41,17 +46,48 @@ class BrowserApp
     /**
      * Every module the app loads, to fetch at once rather than one import after another.
      */
-    public static function preloads()
+    public static function preloads($guest = false)
     {
-        return array_values(self::importMap()['imports']);
+        return array_values(self::importMap($guest)['imports']);
     }
 
     /**
-     * The app's entry module.
+     * The app's entry module; on a page before signing in, that page's.
      */
-    public static function entry()
+    public static function entry($guest = false)
     {
-        return self::versioned('js/app/main.js');
+        return self::versioned('js/app/'.($guest ? 'guest' : 'main').'.js');
+    }
+
+    /**
+     * A page before signing in (the guest view), drawn in the browser (js/app/guest.js): which one it
+     * is, where its forms go, and what modules add to them. $more is what only that page needs.
+     */
+    public static function guest($page, array $more = [])
+    {
+        return view('guest', ['guest' => $more + [
+            'page'     => $page,
+            'title'    => __(self::PAGE_LABELS['guest']['title_'.$page]),
+            'app_name' => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
+            'urls'     => [
+                'login'            => route('login'),
+                'two_factor'       => route('two-factor.login'),
+                'password_request' => route('password.request'),
+                'password_email'   => route('password.email'),
+                'password_reset'   => route('password.update'),
+                'passkey_options'  => route('passkey.login-options'),
+                'passkey_login'    => route('passkey.login'),
+            ],
+            'login'    => [
+                'before'         => self::printed(fn () => \Eventy::action('login_form.before')),
+                'before_submit'  => self::printed(fn () => \Eventy::action('login_form.before_submit')),
+                'after'          => self::printed(fn () => \Eventy::action('login_form.after')),
+                'submit_class'   => self::printed(fn () => \Eventy::action('login_form.submit_class')),
+                'submit_attrs'   => self::printed(fn () => \Eventy::action('login_form.submit_attrs')),
+                'password_reset' => (bool) \Eventy::filter('auth.password_reset_available', true),
+            ],
+            'trusted_days' => \App\Auth\TrustedDevices::DAYS,
+        ]]);
     }
 
     protected static function modules()
@@ -400,6 +436,7 @@ class BrowserApp
         // With this installation's name and sizes in them.
         $app_name = ['app_name' => config('app.name')];
         $pages['users']['photo_help'] = __('Image will be re-sized to :dimensions. JPG, GIF, PNG accepted.', ['dimensions' => config('app.user_photo_size').'x'.config('app.user_photo_size')]);
+        $pages['guest']['photo_help'] = __('Only visible in :app_name.', $app_name).' '.$pages['users']['photo_help'];
         $pages['preferences']['notify_user'] = __(self::PAGE_LABELS['preferences']['notify_user'], $app_name);
         $pages['settings']['next_number_help'] = __(self::PAGE_LABELS['settings']['next_number_help'], $app_name);
         $pages['settings']['spread_word_help'] = __(self::PAGE_LABELS['settings']['spread_word_help'], $app_name);
@@ -423,6 +460,23 @@ class BrowserApp
      * Words only some pages show (key => English), by page (words()).
      */
     const PAGE_LABELS = [
+        'guest' => [
+            'title_login' => 'Login', 'title_two_factor' => 'Two-Factor Authentication', 'title_password_request' => 'Reset Password',
+            'title_password_reset' => 'Reset Password', 'title_user_setup' => 'User Setup Wizard',
+            'email_address' => 'Email Address', 'password' => 'Password', 'confirm_password' => 'Confirm Password', 'remember_me' => 'Remember Me',
+            'login' => 'Login', 'forgot_password' => 'Forgot Your Password?', 'passkey_login' => 'Sign In with a Passkey',
+            'passkey_failed' => 'The passkey could not be used. Please try again.',
+            'code' => 'Code', 'code_help' => 'Enter the code from your authenticator app.', 'recovery_code' => 'Recovery Code',
+            'use_recovery_code' => 'Use a recovery code', 'remember_device' => 'Remember this device for :days days',
+            'send_reset_link' => 'Send Password Reset Link', 'too_many_attempts' => 'Too many attempts. Please try again in :seconds seconds.',
+            'ajax_error' => 'Error occurred. Please check your internet connection and try again.',
+            'setup_problem' => 'User Setup Problem',
+            'no_invite' => 'No invite was found. Please contact your administrator to have a new invite email sent.',
+            'welcome' => 'Welcome to :company_name, :first_name!', 'setup_profile' => "Let's setup your profile.", 'your_email' => 'Your Email',
+            'create_password' => 'Create a Password', 'password_help' => 'Your password must be at least 8 characters',
+            'job_title' => 'Job Title', 'phone_number' => 'Phone Number', 'optional' => '(optional)', 'timezone' => 'Timezone',
+            'time_format' => 'Time Format', 'profile_image' => 'Profile Image', 'photo' => 'Photo', 'save_profile' => 'Save Profile',
+        ],
         'dashboard' => [
             'dashboard' => 'Dashboard', 'archived' => 'Archived', 'view_conversations' => 'View conversations',
             'not_configured' => 'Administrator has not configured mailbox connection settings yet.', 'configure' => 'Configure',

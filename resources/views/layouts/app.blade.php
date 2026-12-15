@@ -38,10 +38,10 @@
 
     @yield('stylesheets')
     @action('layout.after_stylesheets')
-    @if (Auth::user())
+    @if (Auth::user() || !empty($guest))
         {{-- The app the browser runs (App\Misc\BrowserApp): where its modules are, fetched at once. --}}
-        <script type="importmap" {!! \Helper::cspNonceAttr() !!}>{!! json_encode(App\Misc\BrowserApp::importMap(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
-        @foreach (App\Misc\BrowserApp::preloads() as $module_url)
+        <script type="importmap" {!! \Helper::cspNonceAttr() !!}>{!! json_encode(App\Misc\BrowserApp::importMap(!Auth::user()), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG) !!}</script>
+        @foreach (App\Misc\BrowserApp::preloads(!Auth::user()) as $module_url)
             <link rel="modulepreload" href="{{ $module_url }}">
         @endforeach
     @endif
@@ -186,7 +186,7 @@
     @php
         try {
     @endphp
-    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/users.js', '/js/conversations.js', '/js/main.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
+    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/vendor/fruitui/editor.global.js', '/js/tallport.js', '/js/conversations.js', '/js/main.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
     @php
         } catch (\Exception $e) {
             // To prevent 500 errors on update.
@@ -214,9 +214,9 @@
     {{-- FruitUI's components on the server's pages: Alpine (FruitUI's standalone build) starts once the
          page and what it registers (alpine:init) are there. --}}
     {!! Minify::javascript(['/vendor/fruitui/standalone.global.js']) !!}
-    @if (Auth::user())
-        <script type="application/json" id="app-config">{!! json_encode(App\Misc\BrowserApp::config(Auth::user()), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
-        <script type="module" src="{{ App\Misc\BrowserApp::entry() }}" {!! \Helper::cspNonceAttr() !!}></script>
+    @if (Auth::user() || !empty($guest))
+        <script type="application/json" id="app-config">{!! json_encode(Auth::user() ? App\Misc\BrowserApp::config(Auth::user()) : $guest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>
+        <script type="module" src="{{ App\Misc\BrowserApp::entry(!Auth::user()) }}" {!! \Helper::cspNonceAttr() !!}></script>
     @endif
 </body>
 </html>

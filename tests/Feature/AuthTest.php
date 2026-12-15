@@ -16,11 +16,14 @@ use Tests\FeatureTestCase;
  */
 class AuthTest extends FeatureTestCase
 {
+    /**
+     * As the sign-in pages send their forms (js/app/guest.js).
+     */
     protected function postForm($uri, array $data)
     {
         \Session::start();
 
-        return $this->post($uri, array_merge(['_token' => csrf_token()], $data));
+        return $this->postJson($uri, array_merge(['_token' => csrf_token()], $data));
     }
 
     // Logging in and out.
@@ -29,10 +32,35 @@ class AuthTest extends FeatureTestCase
     {
         $user = $this->createUser(['email' => 'agent@example.org', 'password' => \Hash::make('secret-password')]);
 
-        $this->get('/login')->assertStatus(200);
-        $response = $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password']);
+        $page = $this->get('/login')->assertStatus(200)->assertSee('data-app-guest', false)->assertSee('js/app/guest.js', false)->assertDontSee('js/app/main.js', false);
+        $config = $this->appConfig($page);
+        $this->assertSame('login', $config['page']);
+        $this->assertSame(route('login'), $config['urls']['login']);
+        $this->assertTrue($config['login']['password_reset']);
 
-        $response->assertRedirect('/home');
+        $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password'])
+            ->assertOk()->assertExactJson(['redirect' => url('/home')]);
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function testLoginOpensThePageAskedForBefore()
+    {
+        $this->createAdmin(['email' => 'admin@example.org', 'password' => \Hash::make('secret-password')]);
+        $this->get('/users')->assertRedirect(route('login'));
+
+        $this->postForm('/login', ['email' => 'admin@example.org', 'password' => 'secret-password'])->assertExactJson(['redirect' => url('/users')]);
+    }
+
+    /**
+     * Sent as a plain form (a page from before an update, still open).
+     */
+    public function testLoginAsAForm()
+    {
+        $user = $this->createUser(['email' => 'agent@example.org', 'password' => \Hash::make('secret-password')]);
+        \Session::start();
+
+        $this->post('/login', ['_token' => csrf_token(), 'email' => 'agent@example.org', 'password' => 'secret-password'])->assertRedirect('/home');
+
         $this->assertAuthenticatedAs($user);
     }
 
@@ -42,7 +70,7 @@ class AuthTest extends FeatureTestCase
 
         $response = $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'wrong-password']);
 
-        $response->assertSessionHasErrors('email');
+        $response->assertJsonValidationErrors(['email' => 'These credentials do not match our records.']);
         $this->assertGuest();
     }
 
@@ -55,7 +83,7 @@ class AuthTest extends FeatureTestCase
 
         $response = $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password']);
 
-        $this->assertStringContainsString('Too many login attempts', session('errors')->first('email'));
+        $response->assertStatus(429)->assertJsonValidationErrors(['email' => 'Too many login attempts']);
         $this->assertGuest();
     }
 
@@ -69,8 +97,7 @@ class AuthTest extends FeatureTestCase
 
         $response = $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password']);
 
-        $response->assertSessionHasErrors('email');
-        $this->assertSame('These credentials do not match our records.', session('errors')->first('email'));
+        $response->assertJsonValidationErrors(['email' => 'These credentials do not match our records.']);
         $this->assertGuest();
     }
 
@@ -80,7 +107,7 @@ class AuthTest extends FeatureTestCase
         $user->status = User::STATUS_DELETED;
         $user->save();
 
-        $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password'])->assertSessionHasErrors('email');
+        $this->postForm('/login', ['email' => 'agent@example.org', 'password' => 'secret-password'])->assertJsonValidationErrors('email');
         $this->assertGuest();
     }
 
@@ -89,7 +116,8 @@ class AuthTest extends FeatureTestCase
         $user = $this->createUser();
         $this->actingAs($user);
 
-        $this->postForm('/logout', [])->assertRedirect('/');
+        \Session::start();
+        $this->post('/logout', ['_token' => csrf_token()])->assertRedirect('/');
 
         $this->assertGuest();
     }
@@ -112,12 +140,12 @@ class AuthTest extends FeatureTestCase
     {
         $user = $this->createUser(['email' => 'agent@example.org']);
 
+        $this->assertSame('password_request', $this->appConfig($this->get('/password/reset')->assertStatus(200))['page']);
         $known = $this->postForm('/password/email', ['email' => 'agent@example.org']);
         $unknown = $this->postForm('/password/email', ['email' => 'nobody@example.org']);
 
-        $this->assertSame(session('status'), 'If an account exists for this email, you will receive a password reset link.');
-        $known->assertSessionHas('status', 'If an account exists for this email, you will receive a password reset link.');
-        $unknown->assertSessionHas('status', 'If an account exists for this email, you will receive a password reset link.');
+        $known->assertOk()->assertExactJson(['message' => 'If an account exists for this email, you will receive a password reset link.']);
+        $unknown->assertOk()->assertExactJson(['message' => 'If an account exists for this email, you will receive a password reset link.']);
         $this->assertCount(1, $this->sentEmailsTo('agent@example.org'));
         $this->assertCount(0, $this->sentEmailsTo('nobody@example.org'));
     }
@@ -127,13 +155,15 @@ class AuthTest extends FeatureTestCase
         $user = $this->createUser(['email' => 'agent@example.org']);
         $token = \Password::broker()->createToken($user);
 
-        $this->get('/password/reset/'.$token)->assertStatus(200);
+        $config = $this->appConfig($this->get('/password/reset/'.$token.'?email=agent%40example.org')->assertStatus(200));
+        $this->assertSame('password_reset', $config['page']);
+        $this->assertSame(['token' => $token, 'email' => 'agent@example.org'], $config['reset']);
         $response = $this->postForm('/password/reset', [
             'token' => $token, 'email' => 'agent@example.org',
             'password' => 'brand-new-password', 'password_confirmation' => 'brand-new-password',
         ]);
 
-        $response->assertRedirect('/');
+        $response->assertOk()->assertJson(['message' => 'Your password has been reset!']);
         $this->assertTrue(\Hash::check('brand-new-password', $user->fresh()->password));
         $this->assertFalse(\DB::table('password_resets')->where('email', 'agent@example.org')->exists(), 'The token is used up.');
         $this->assertGuest();
@@ -149,7 +179,7 @@ class AuthTest extends FeatureTestCase
 
         $this->postForm('/password/reset', [
             'token' => $token, 'email' => 'agent@example.org', 'password' => 'seven77', 'password_confirmation' => 'seven77',
-        ])->assertSessionHasErrors('password');
+        ])->assertJsonValidationErrors('password');
 
         $this->assertFalse(\Hash::check('seven77', $user->fresh()->password), 'Minimum password length is 8 everywhere (U5).');
     }
@@ -161,7 +191,7 @@ class AuthTest extends FeatureTestCase
         $this->postForm('/password/reset', [
             'token' => 'not-a-token', 'email' => 'agent@example.org',
             'password' => 'brand-new-password', 'password_confirmation' => 'brand-new-password',
-        ])->assertSessionHasErrors('email');
+        ])->assertJsonValidationErrors('email');
 
         $this->assertFalse(\Hash::check('brand-new-password', $user->fresh()->password));
     }

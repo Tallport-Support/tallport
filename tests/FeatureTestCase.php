@@ -247,13 +247,21 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * What a page tells the app that draws it (App\Misc\BrowserApp::config(), or guest() before signing in).
+     */
+    protected function appConfig($response)
+    {
+        $this->assertTrue((bool) preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $response->getContent(), $match));
+
+        return json_decode($match[1], true);
+    }
+
+    /**
      * The page's account menu and bell (App\Misc\BrowserApp::config()'s account), drawn in the sidebar's footer.
      */
     protected function accountData($response)
     {
-        $this->assertTrue((bool) preg_match('#<script type="application/json" id="app-config">(.*?)</script>#s', $response->getContent(), $match));
-
-        return json_decode($match[1], true)['account'];
+        return $this->appConfig($response)['account'];
     }
 
     /**

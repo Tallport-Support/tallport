@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Auth\Login\MarkPasswordConfirmed;
 use App\Auth\Login\RedirectIfTwoFactorAuthenticatable;
 use App\Auth\Login\RunCustomLoginChecks;
+use App\Auth\Login\SignedInResponse;
 use App\Auth\TrustedDevices;
+use App\Misc\BrowserApp;
 use App\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -32,15 +34,18 @@ class FortifyServiceProvider extends ServiceProvider
 
         // Five failed logins lock the login for 10 minutes (as before).
         $this->app->bind(\Laravel\Fortify\LoginRateLimiter::class, \App\Auth\LoginRateLimiter::class);
+
+        $this->app->bind(\Laravel\Fortify\Contracts\LoginResponse::class, SignedInResponse::class);
+        $this->app->bind(\Laravel\Fortify\Contracts\TwoFactorLoginResponse::class, SignedInResponse::class);
     }
 
     public function boot()
     {
         Fortify::loginView(function () {
-            return view('auth.login');
+            return BrowserApp::guest('login');
         });
         Fortify::twoFactorChallengeView(function () {
-            return view('auth.two_factor_challenge');
+            return BrowserApp::guest('two_factor');
         });
 
         Fortify::authenticateUsing(function (Request $request) {

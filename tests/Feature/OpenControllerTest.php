@@ -62,8 +62,11 @@ class OpenControllerTest extends FeatureTestCase
     {
         $user = $this->invitedUser(['locale' => 'nl']);
 
-        $this->get($user->urlSetup())->assertStatus(200)->assertSee('invited@example.org');
+        $config = $this->appConfig($this->get($user->urlSetup())->assertStatus(200)->assertSee('/app/labels/nl', false));
 
+        $this->assertSame('user_setup', $config['page']);
+        $this->assertSame('invited@example.org', $config['setup']['email']);
+        $this->assertSame(User::TIME_FORMAT_24, $config['setup']['time_format']);
         $this->assertSame('nl', app()->getLocale());
     }
 
@@ -74,7 +77,8 @@ class OpenControllerTest extends FeatureTestCase
             'hash'           => $user->invite_hash,
             'invite_sent_at' => \Helper::encrypt((string) (time() - (User::INVITE_TTL_DAYS + 1) * 86400), $user->password),
         ]);
-        $this->get($expired)->assertStatus(200)->assertDontSee('invited@example.org');
+        $config = $this->appConfig($this->get($expired)->assertStatus(200)->assertDontSee('invited@example.org'));
+        $this->assertNull($config['setup']);
 
         // A plain timestamp instead of an encrypted one.
         $forged = route('user_setup', ['hash' => $user->invite_hash, 'invite_sent_at' => time()]);
@@ -88,7 +92,7 @@ class OpenControllerTest extends FeatureTestCase
         $user = $this->invitedUser();
 
         $this->post($user->urlSetup(), $this->setupFields(['photo_url' => UploadedFile::fake()->image('me.png', 120, 120)]))
-            ->assertRedirect(route('dashboard'));
+            ->assertOk()->assertExactJson(['redirect' => route('dashboard')]);
 
         $user->refresh();
         $this->assertSame(User::INVITE_STATE_ACTIVATED, (int) $user->invite_state);

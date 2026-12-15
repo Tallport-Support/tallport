@@ -872,6 +872,7 @@ class ComposerStaticInite17c55bbc80d9ce853ad9ea83b44fcad
         'App\\Auth\\Login\\MarkPasswordConfirmed' => __DIR__ . '/../..' . '/app/Auth/Login/MarkPasswordConfirmed.php',
         'App\\Auth\\Login\\RedirectIfTwoFactorAuthenticatable' => __DIR__ . '/../..' . '/app/Auth/Login/RedirectIfTwoFactorAuthenticatable.php',
         'App\\Auth\\Login\\RunCustomLoginChecks' => __DIR__ . '/../..' . '/app/Auth/Login/RunCustomLoginChecks.php',
+        'App\\Auth\\Login\\SignedInResponse' => __DIR__ . '/../..' . '/app/Auth/Login/SignedInResponse.php',
         'App\\Auth\\PasswordConfirmation' => __DIR__ . '/../..' . '/app/Auth/PasswordConfirmation.php',
         'App\\Auth\\TrustedDevices' => __DIR__ . '/../..' . '/app/Auth/TrustedDevices.php',
         'App\\AutoReply\\AutoReplies' => __DIR__ . '/../..' . '/app/AutoReply/AutoReplies.php',
