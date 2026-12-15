@@ -2,13 +2,14 @@ import { h } from 'preact';
 import { html } from 'htm/preact';
 import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { signal, computed } from '@preact/signals';
-import { ContextMenu, Menu, MenuCheckbox, MenuLink, MenuSeparator } from 'fruitui/preact';
+import { ContextMenu, Menu, MenuCheckbox, MenuItem, MenuLink, MenuSeparator } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import { sidebarRow } from './router.js';
 import { setMuted } from './listbar.js';
 import { Notifications } from './notifications.js';
+import * as shortcuts from './shortcuts.js';
 
 /*
  * The app's sidebar: Team Chat, All Mailboxes' folders and each mailbox's,
@@ -238,10 +239,6 @@ export function SidebarFooter() {
     const photo = account.photo
         ? html`<img class="person-photo" src=${account.photo} alt="" />`
         : html`<i class="person-photo person-photo-auto" data-initial=${account.initials}></i>`;
-    const shortcuts = event => {
-        event.preventDefault();
-        document.querySelector('[data-fruit-dialog=keyboard-shortcuts]').showModal();
-    };
     return html`<div class="web-notifications-host"><${Notifications} /></div>
         <${Menu} title=${label('account')} placement="above" class="app-sidebar__account"
             trigger=${html`<span class="photo-sm">${photo}</span><span class="app-sidebar__account-name">${account.name}<${Raw} html=${account.nameAppend} /></span>`}
@@ -250,7 +247,7 @@ export function SidebarFooter() {
             <${MenuSeparator} />
             ${account.own.map(link => html`<${MenuLink} href=${link.url}>${link.label}<//>`)}
             <${MenuSeparator} />
-            ${account.shortcuts && html`<${MenuLink} href="#" shortcut="?" onClick=${shortcuts}>${label('keyboard_shortcuts')}<//>`}
+            ${shortcuts.enabled.value && html`<${MenuItem} shortcut="?" onClick=${shortcuts.showShortcuts}>${label('keyboard_shortcuts')}<//>`}
             <${Raw} as="ul" class="app-sidebar__module-items" html=${account.afterProfile} />
             <${MenuSeparator} />
             <${MenuLink} href="#" id="logout-link" onClick=${logOut}>${label('log_out')}<//>

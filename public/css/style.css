@@ -1365,7 +1365,7 @@ a.disabled:focus {
 .app-workspace[data-list][data-inspector] {
     --f-workspace-columns: var(--f-sidebar-width, 240px) var(--f-list-width, 360px) minmax(0, 1fr) var(--f-inspector-width, 280px);
 }
-/* No conversation beside the list (an empty folder, public/js/conversations.js): without the
+/* No conversation beside the list (an empty folder, public/js/app/inboxpage.js): without the
    conversation's toolbar and customer, the page taking their place. */
 .app-workspace--empty[data-inspector] {
     --f-workspace-columns: var(--f-sidebar-width, 240px) minmax(0, 1fr);
@@ -3233,7 +3233,7 @@ a.disabled:focus {
 .conv-sending .f-message {
     opacity: 0.6;
 }
-/* Markdown as written (public/js/conversations.js), until the history shows the message. */
+/* Markdown as written (public/js/app/composer.js), until the history shows the message. */
 .conv-sending__markdown {
     white-space: pre-wrap;
 }

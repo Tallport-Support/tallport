@@ -163,7 +163,7 @@ class SettingsController extends Controller
         $validator = $this->getValidator($section);
 
         if ($validator && $validator->fails()) {
-            // Saved as it changes (Tallport.autoSave()): what's wrong, nothing saved.
+            // A script's request: what's wrong, nothing saved.
             if (request()->ajax()) {
                 return response()->json(['status' => 'error', 'msg' => $validator->errors()->first(), 'errors' => $validator->errors()], 422);
             }
@@ -275,7 +275,7 @@ class SettingsController extends Controller
 
         $response = \Eventy::filter('settings.after_save', $response, $request, $section, $settings);
 
-        // Saved as it changes (Tallport.autoSave()).
+        // A script's request.
         if ($request->ajax()) {
             return response()->json(['status' => 'success', 'reload' => false]);
         }

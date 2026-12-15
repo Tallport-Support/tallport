@@ -34,6 +34,7 @@ import * as kb from './kb.js';
 import * as dashboard from './dashboard.js';
 import * as inbox from './inboxpage.js';
 import * as push from './push.js';
+import * as shortcuts from './shortcuts.js';
 
 /*
  * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
@@ -115,6 +116,7 @@ router.useFrames(shell);
 router.listen();
 router.start(loaded, modulePage(loaded.kind));
 composer.showSentBefore();
+shortcuts.listen();
 push.start();
 // Team Chat's room, for when it's opened (not in a page shown alone).
 if (loaded.kind !== 'bare') {

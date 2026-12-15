@@ -2,7 +2,7 @@ import { html } from 'htm/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
     Alert, Attachment, Avatar, Badge, Button, Disclosure, Divider, EmptyState, History, Menu, MenuGroup, MenuItem, MenuLink,
-    MenuSeparator, Message, MessageEvent, More, Spinner, Thread, confirm, toast,
+    MenuSeparator, Message, MessageEvent, More, Spinner, Thread, confirm, copyText, toast,
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
@@ -756,7 +756,7 @@ function MessageActions({ message, conversation, isDraft, onEdit }) {
         ${message.type === CUSTOMER ? html`<${MenuItem} class="clone-conv" onClick=${() => cloneConversation(message)}>${label('clone_conversation')}<//>` : null}
         <${MenuItem} class="thread-copy-link" onClick=${() => {
             const address = actions.shareUrl(conversation.id) + '/' + message.id;
-            Promise.resolve(window.copyToClipboard ? window.copyToClipboard(address) : navigator.clipboard.writeText(address)).then(() => toast(label('copied')));
+            copyText(address).then(() => toast(label('copied')));
         }}>${label('copy_link')}<//>
         ${isAdmin() ? html`<${OutgoingEmailsItem} message=${message} />` : null}
         ${isReply ? html`<${MenuItem} onClick=${() => openOriginal(message)}>${label('show_original')}<//>` : null}

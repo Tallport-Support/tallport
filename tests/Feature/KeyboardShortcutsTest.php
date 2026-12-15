@@ -2,10 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Misc\BrowserApp;
 use Tests\FeatureTestCase;
 
 /**
- * Keyboard shortcuts: on unless a user turns them off; ? lists them.
+ * Keyboard shortcuts: on unless a user turns them off; ? lists them (public/js/app/shortcuts.js).
  */
 class KeyboardShortcutsTest extends FeatureTestCase
 {
@@ -14,45 +15,39 @@ class KeyboardShortcutsTest extends FeatureTestCase
         $user = $this->createUser();
         $mailbox = $this->createMailbox([$user]);
 
-        $this->actingAs($user)->get($mailbox->url())->assertOk()
-            ->assertSee('data-keyboard-shortcuts="1"', false)
-            ->assertSee('data-fruit-dialog="keyboard-shortcuts"', false);
-        // The account menu's item opens it (js/app/sidebar.js).
-        $this->assertTrue($this->accountData($this->get($mailbox->url()))['shortcuts']);
+        // The app follows them, and the account menu shows them (js/app/sidebar.js).
+        $this->assertTrue($this->accountData($this->actingAs($user)->get($mailbox->url())->assertOk())['shortcuts']);
 
         $this->assertTrue($this->preferencesPage($this->get(route('own.preferences')))['preferences']['list'][0]['keyboardShortcuts']);
         $this->assertNull($this->changePreferences($user, ['keyboardShortcuts' => false]));
         $this->assertFalse($user->fresh()->hasKeyboardShortcuts());
 
-        $this->actingAs($user->fresh())->get($mailbox->url())
-            ->assertDontSee('data-keyboard-shortcuts', false)
-            ->assertDontSee('data-fruit-dialog="keyboard-shortcuts"', false);
-    }
-
-    public function testTheSheetShowsTheSendKeysTheComposersUse()
-    {
-        $user = $this->createUser();
-        $mailbox = $this->createMailbox([$user]);
-
-        // The composers' keys (tallportSendKey()) and the sheet: one definition.
-        $this->actingAs($user)->get($mailbox->url())->assertOk()
-            ->assertSee('data-send-keys="'.e(json_encode(\App\Misc\KeyboardShortcuts::SEND)).'"', false)
-            ->assertSeeInOrder(['Send a Chat Message', '<kbd>Enter</kbd>', 'New Line in a Chat Message', '<kbd>Shift</kbd><kbd>Enter</kbd>', 'Send a Reply or Note', '<kbd>Ctrl</kbd><kbd>Enter</kbd>'], false);
-        $this->withHeader('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)')->get($mailbox->url())
-            ->assertSeeInOrder(['Send a Chat Message', '<kbd>Return</kbd>', '<kbd>⇧</kbd><kbd>Return</kbd>', '<kbd>⌘</kbd><kbd>Return</kbd>'], false);
+        $this->assertFalse($this->accountData($this->actingAs($user->fresh())->get($mailbox->url()))['shortcuts']);
     }
 
     /**
-     * * stars or unstars the open conversation (public/js/shortcuts.js clicks the header's star).
+     * The composers' keys and the sheet's are one definition.
      */
-    public function testTheSheetShowsTheStarKey()
+    public function testTheSendKeys()
     {
-        $user = $this->createUser();
-        $mailbox = $this->createMailbox([$user]);
+        $config = BrowserApp::config($this->createUser());
 
-        $this->actingAs($user)->get($mailbox->url())
-            ->assertSeeInOrder(['Star or Unstar', '<kbd>*</kbd>'], false);
-        $this->assertStringContainsString("key == '*'", file_get_contents(public_path('js/shortcuts.js')));
+        $this->assertSame(['chat' => ['Enter', 'Mod+Enter'], 'message' => ['Mod+Enter']], $config['send_keys']);
+        $this->assertSame('Shift+Enter', $config['chat_new_line']);
+        $this->assertSame(['chat' => 'submit', 'message' => 'newline'], $config['editor_enter']);
+    }
+
+    /**
+     * Each word the sheet shows is one the app has, in the user's language.
+     */
+    public function testTheSheetsWords()
+    {
+        preg_match('/function groups\(\) \{.*?\n\}/s', file_get_contents(public_path('js/app/shortcuts.js')), $groups);
+        preg_match_all("/label\('(\w+)'\)|\['(shortcuts_\w+)'/", $groups[0], $keys);
+        $keys = array_filter(array_merge($keys[1], $keys[2]));
+
+        $this->assertGreaterThan(20, count($keys));
+        $this->assertSame([], array_diff($keys, array_keys(BrowserApp::LABELS)));
     }
 
     public function testNoreplyPatternsFromTheEnvironmentFile()

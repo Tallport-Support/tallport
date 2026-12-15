@@ -10,6 +10,7 @@ import { current, inFolder, rowIds, view } from './list.js';
 import { detailsOf, ensureDetails, patchDetails } from './details.js';
 import { conversationUrl, openConversation, openNext } from './navigate.js';
 import { MergeDialog, MoveDialog } from './convdialogs.js';
+import { focusComposer } from './composer.js';
 
 /*
  * The open conversation's toolbar: Reply, Note, Delete and Draft with AI, the More menu (Follow,
@@ -73,7 +74,7 @@ export function Toolbar() {
     const disabled = !online;
     const compose = mode => {
         window.dispatchEvent(new CustomEvent('composer-open', { detail: { mode } }));
-        window.composerFocus && window.composerFocus();
+        focusComposer();
     };
     const remove = async () => {
         const rows = rowIds();

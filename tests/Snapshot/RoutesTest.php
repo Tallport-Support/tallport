@@ -41,7 +41,7 @@ class RoutesTest extends TestCase
 
     /**
      * Ajax endpoints switch on $request->action; the list of actions is part of
-     * the contract with the frontend (public/js/main.js) and with modules.
+     * the contract with the frontend (public/js/app) and with modules.
      */
     public function testAjaxActions()
     {

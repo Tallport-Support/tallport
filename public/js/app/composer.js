@@ -14,6 +14,7 @@ import { openConversation } from './navigate.js';
 import { go } from './router.js';
 import { refreshSoon } from './list.js';
 import { uploadForMessage } from './uploads.js';
+import { sends } from './shortcuts.js';
 
 /*
  * The open conversation's composer: a reply, a note or a forward, its recipients, files and
@@ -24,7 +25,7 @@ import { uploadForMessage } from './uploads.js';
  * The page's other scripts reach it as they reached the server's composer: the toolbar's Reply,
  * Note and Forward ("composer-open" events), saved replies and articles (fruit-editor-insert on the
  * editor, #body), push.js (who is writing a reply: .conv-composer .conv-reply-body,
- * getReplyFormMode()), shortcuts.js (.form-reply).
+ * replyText()), shortcuts.js (.form-reply).
  */
 
 const CLOSED = 3;
@@ -32,6 +33,8 @@ const ACTIVE = 1;
 const PENDING = 2;
 const NOTE = 3;
 const DRAFT = 1;
+/** A draft being written is saved this often. */
+export const DRAFT_MS = 12000;
 
 /** The draft the page's address names (?show_draft=, Undo Send's): read once, before the app gives the conversation its folder's address. */
 let shownDraft = new URLSearchParams(window.location.search).get('show_draft');
@@ -86,7 +89,50 @@ const insertEditor = (text, markdown) => window.dispatchEvent(new CustomEvent('f
 /** An uploaded image in the text: where the editor asked (insert), else at the cursor. */
 export const embedImage = (url, name, insert) => (insert ? insert(url, name)
     : insertEditor('<img src="' + url + '" alt="' + name.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';') + '">'));
-const focusEditor = atEnd => window.editorFocus && window.editorFocus('body', atEnd);
+/** The editor's own text field (FruitUI's), or without one (a chat's message) the field itself. */
+function editorSurface() {
+    const editor = field() && field().closest('.f-editor');
+    return editor ? editor.querySelector('.f-editor__surface [contenteditable="true"]') : field();
+}
+
+/** atEnd: the cursor after the text. */
+function focusEditor(atEnd) {
+    const surface = editorSurface() || field();
+    if (!surface) {
+        return;
+    }
+    surface.focus();
+    if (atEnd && surface.setSelectionRange) {
+        surface.setSelectionRange(surface.value.length, surface.value.length);
+    } else if (atEnd) {
+        window.getSelection().selectAllChildren(surface);
+        window.getSelection().collapseToEnd();
+    }
+}
+
+/**
+ * Reply, Note or Forward (the toolbar, R, N): the composer in view and its editor focused, so typing
+ * can start at once, when it has opened and FruitUI's editor has started.
+ */
+export function focusComposer() {
+    const started = Date.now();
+    const attempt = () => {
+        const surface = editorSurface();
+        if (surface) {
+            (surface.closest('.conv-action-wrapper') || surface).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            surface.focus({ preventScroll: true });
+        } else if (Date.now() - started < 3000) {
+            requestAnimationFrame(attempt);
+        }
+    };
+    requestAnimationFrame(attempt);
+}
+
+/** The text of the reply being written; null when none is (push.js: who is replying). */
+export function replyText() {
+    const composer = document.querySelector('.conv-action-wrapper[data-mode]');
+    return composer && composer.getAttribute('data-mode') === 'reply' ? textOf(editorValue()) : null;
+}
 
 /** Once the editor drawn for this composer state has started (content sent before then is lost). */
 function whenEditor(generation) {
@@ -244,14 +290,35 @@ async function events(url, body, onEvent, signal) {
     }
 }
 
-/** Notes kept in the browser while they're written (main.js: loadNotesFromStorage). */
+/** Notes kept in this browser while they're written, by conversation, for so many days. */
+const NOTES_KEY = 'conversation_notes';
+const NOTES_DAYS = 30;
+
 function notes() {
-    return (window.loadNotesFromStorage && window.loadNotesFromStorage()) || {};
+    try {
+        return JSON.parse(localStorage.getItem(NOTES_KEY)) || {};
+    } catch (error) {
+        return {};
+    }
+}
+
+function keepNotes(all) {
+    try {
+        localStorage.setItem(NOTES_KEY, JSON.stringify(all));
+    } catch (error) {
+        // Not kept (private mode).
+    }
+}
+
+/** The note kept for a conversation ({ note, markdown }), or null. */
+function keptNote(conversationId) {
+    const kept = notes()[conversationId];
+    return kept && kept.note && textOf(kept.note) ? kept : null;
 }
 
 function rememberNote(conversationId, text, markdown) {
     const all = notes();
-    const expired = Date.now() - (window.fs_keep_conversation_notes || 30) * 24 * 60 * 60 * 1000;
+    const expired = Date.now() - NOTES_DAYS * 24 * 60 * 60 * 1000;
     for (const key of Object.keys(all)) {
         if (all[key].time && all[key].time < expired) {
             delete all[key];
@@ -262,13 +329,13 @@ function rememberNote(conversationId, text, markdown) {
     } else {
         delete all[conversationId];
     }
-    window.saveNoteToStorage && window.saveNoteToStorage(all);
+    keepNotes(all);
 }
 
 function forgetNote(conversationId) {
     const all = notes();
     delete all[conversationId];
-    window.saveNoteToStorage && window.saveNoteToStorage(all);
+    keepNotes(all);
 }
 
 /** The rich editor, loaded when a composer first shows (it brings TipTap). */
@@ -546,6 +613,12 @@ function ComposerFor({ conversation, context, chat }) {
         if (current.mode === 'note') {
             forgetNote(conversation.id);
         }
+        const before = nextMode === 'note' && !hasText(text, kept.markdown) && !kept.attachments.length ? keptNote(conversation.id) : null;
+        if (before) {
+            // Nothing written yet: the note kept before (a chat's field is always open).
+            reset('note', before.note, { markdown: !!before.markdown });
+            return;
+        }
         reset(nextMode, text, kept);
         if (nextMode === 'note') {
             rememberNote(conversation.id, text, kept.markdown);
@@ -573,7 +646,7 @@ function ComposerFor({ conversation, context, chat }) {
             attachments: draft.attachments || [],
         });
         if (!chat) {
-            window.composerFocus && window.composerFocus();
+            focusComposer();
         }
     };
 
@@ -667,8 +740,8 @@ function ComposerFor({ conversation, context, chat }) {
             editDraftNow(draft);
             return;
         }
-        const note = notes()[conversation.id];
-        if (!chat && note && note.note && textOf(note.note)) {
+        const note = keptNote(conversation.id);
+        if (!chat && note) {
             // Notes kept before Markdown are rich text.
             reset('note', note.note, { markdown: !!note.markdown });
         }
@@ -680,7 +753,7 @@ function ComposerFor({ conversation, context, chat }) {
             if (dirty.current) {
                 save(false);
             }
-        }, (window.fs_draft_autosave_period || 12) * 1000);
+        }, DRAFT_MS);
         return () => {
             clearInterval(timer);
             if (dirty.current) {
@@ -1024,7 +1097,7 @@ function ComposerFor({ conversation, context, chat }) {
         if (chat || !event.target.closest || !event.target.closest('.f-editor')) {
             return;
         }
-        if (window.tallportSendKey && window.tallportSendKey(event, 'message')) {
+        if (sends(event, 'message')) {
             event.preventDefault();
             event.stopPropagation();
             submit();

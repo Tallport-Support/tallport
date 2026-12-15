@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal, computed, batch, effect, untracked } from '@preact/signals';
 import {
     ItemList, ItemLink, ListHeader, SelectionBar, Menu, MenuItem, MenuLink, MenuRadio, MenuCheckbox, MenuGroup,
-    MenuSeparator, ContextMenu, EmptyState, Checkbox, Button, Badge, toast,
+    MenuSeparator, ContextMenu, EmptyState, Checkbox, Button, Badge, copyText, toast,
 } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label, choice } from './config.js';
@@ -564,8 +564,7 @@ export function RowMenu() {
     const url = ids.length ? actions.shareUrl(ids[0]) : '#';
     const title = ids.length > 1 ? choice('actions_for', ids.length) : label('actions');
     const copy = () => {
-        const copied = window.copyToClipboard ? Promise.resolve(window.copyToClipboard(url)) : navigator.clipboard.writeText(url);
-        copied.then(() => toast(label('copied')));
+        copyText(url).then(() => toast(label('copied')));
     };
     return html`<${ContextMenu} targets="li.conv-row" title=${title} onTarget=${element => (menuTarget.value = element)}>
         <${MenuLink} href=${url} target="_blank">${label('open_new_tab')}</${MenuLink}>

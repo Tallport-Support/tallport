@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { appConfig, label } from './config.js';
 import * as store from './store.js';
+import { replyText } from './composer.js';
 
 /*
  * What happens elsewhere, as it does: the server's push (App\Jmap\EventSource, JMAP's event
@@ -241,10 +242,10 @@ function reportViewing() {
 
     const isReplying = () => {
         const message = document.querySelector('.conv-composer .conv-reply-body');
-        if (!message || window.getReplyFormMode() !== 'reply') {
+        const text = replyText();
+        if (!message || text === null) {
             return false;
         }
-        const text = window.stripTags(window.getReplyBody()).trim();
         return Date.now() - typedAt < REPLYING_MS || (text !== '' && text !== message.getAttribute('data-template-text'));
     };
     const report = () => {

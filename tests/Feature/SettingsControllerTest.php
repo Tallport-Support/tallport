@@ -130,15 +130,14 @@ class SettingsControllerTest extends FeatureTestCase
     }
 
     /**
-     * Saved as they change (Tallport.autoSave(); General, Mail Settings and Alerts in the browser), in
-     * the background: the section as a level beside the sidebar, no Save button; what's wrong is
-     * answered, and nothing is saved then.
+     * Tallport's sections are drawn in the browser and saved as they change; a module's is the
+     * server's, which a script may save too: it's answered, what's wrong as well.
      */
     public function testSavedAsTheyChange()
     {
         $this->settingsPage($this->actingAs($this->admin)->get(route('settings', ['section' => 'general']))->assertDontSee('form="page-form"', false));
 
-        // A module's section, saved in the background (Tallport.autoSave()): nothing to show on the next page.
+        // A module's section, saved by a script: nothing to show on the next page.
         $this->addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
         $this->addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings);
         // Its page is the server's, in the sidebar beside Tallport's own (drawn in the browser).

@@ -3,9 +3,8 @@
 namespace App\Misc;
 
 /**
- * The keys that send what's being written, in one place: the Keyboard Shortcuts
- * sheet (partials/keyboard_shortcuts) shows them and the composers follow them
- * (tallportSendKey() in public/js/main.js, through the body's data-send-keys).
+ * The keys that send what's being written, in one place: the keyboard shortcuts'
+ * sheet shows them and the composers follow them (public/js/app/shortcuts.js).
  */
 class KeyboardShortcuts
 {
@@ -30,15 +29,5 @@ class KeyboardShortcuts
     public static function editorEnter($kind)
     {
         return in_array('Enter', self::SEND[$kind]) ? 'submit' : 'newline';
-    }
-
-    /**
-     * A key combination as the user's keyboard labels it: "⌘ + Return", "Ctrl + Enter".
-     */
-    public static function label($keys, $mac)
-    {
-        $names = $mac ? ['Mod' => '⌘', 'Enter' => 'Return', 'Shift' => '⇧'] : ['Mod' => 'Ctrl'];
-
-        return implode(' + ', array_map(fn ($key) => $names[$key] ?? $key, explode('+', $keys)));
     }
 }

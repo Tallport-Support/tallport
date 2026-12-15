@@ -5,6 +5,7 @@ import { AccentPicker, Button, Dialog, Field, FormSection, Select, Switch } from
 import { addLabels, appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import { go, route } from './router.js';
+import { enabled as shortcutsEnabled } from './shortcuts.js';
 
 /*
  * One's own Preferences, Notifications and Change Your Password (App\Jmap\Types\Preferences),
@@ -109,6 +110,12 @@ export function Preferences() {
         document.documentElement.dataset.fruitAccent = accent || choices.installationAccent;
         save({ accent });
     };
+    const shortcuts = async event => {
+        const on = event.currentTarget.checked;
+        if (await save({ keyboardShortcuts: on })) {
+            shortcutsEnabled.value = on;
+        }
+    };
     const languages = async event => {
         const language = event.currentTarget.value;
         // Shown in it after a reload.
@@ -124,7 +131,7 @@ export function Preferences() {
                 onChange=${event => save({ timeFormat: Number(event.currentTarget.value) })} />
             <${Field} label=${label('keyboard_shortcuts')} for="preferences-keyboardShortcuts" layout="row" description=${label('keyboard_shortcuts_help')}>
                 <${Switch} id="preferences-keyboardShortcuts" checked=${settings.keyboardShortcuts} aria-describedby="preferences-keyboardShortcuts-description"
-                    onChange=${event => save({ keyboardShortcuts: event.currentTarget.checked })} />
+                    onChange=${shortcuts} />
             <//>
         <//>
         <${FormSection} title=${label('replies')} level=${3}>

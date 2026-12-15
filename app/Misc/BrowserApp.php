@@ -195,6 +195,9 @@ class BrowserApp
             'translation_chars' => \App\Ai\Summaries::MAX_THREAD_CHARS,
             // What Enter does in a chat's field and in another message's (App\Misc\KeyboardShortcuts).
             'editor_enter' => ['chat' => KeyboardShortcuts::editorEnter('chat'), 'message' => KeyboardShortcuts::editorEnter('message')],
+            // The keys that send what's being written, and a new line in a chat (js/app/shortcuts.js).
+            'send_keys' => KeyboardShortcuts::SEND,
+            'chat_new_line' => KeyboardShortcuts::CHAT_NEW_LINE,
             // Addresses with :name for each value.
             'urls'      => [
                 'conversation'       => route('conversations.view', ['id' => ':id']),
@@ -372,6 +375,11 @@ class BrowserApp
         'create_customer' => 'Create a New Customer', 'confirm_change_customer' => 'Change the customer to :customer_email?', 'customer_changed' => 'Customer changed',
         'block_visitor' => 'Block Visitor', 'visitor_blocked' => 'Visitor blocked: their messages are dropped.', 'visitor_unblocked' => 'Visitor unblocked.',
         'legal_hold' => 'Legal Hold', 'legal_hold_on' => 'On legal hold: it will not be deleted.', 'legal_hold_lifted' => 'Legal hold lifted.',
+        // The keyboard shortcuts' sheet (js/app/shortcuts.js).
+        'shortcuts_conversation' => 'In a Conversation', 'shortcuts_writing' => 'Writing', 'shortcuts_list' => 'In the List',
+        'shortcuts_everywhere' => 'Everywhere', 'shortcuts_turn_off' => 'Turn them off in your preferences.', 'edit_draft' => 'Edit Draft',
+        'assign' => 'Assign', 'star_or_unstar' => 'Star or Unstar', 'send_chat' => 'Send a Chat Message', 'chat_new_line' => 'New Line in a Chat Message',
+        'send_message' => 'Send a Reply or Note', 'then' => 'then', 'or' => 'or',
         'restore' => 'Restore', 'not_spam' => 'Not Spam', 'newer' => 'Newer', 'older' => 'Older', 'run_workflow' => 'Run Workflow',
         // The customer inspector (js/app/inspector.js).
         'settings' => 'Settings', 'edit_profile' => 'Edit Profile', 'change_customer' => 'Change Customer', 'hide_external_images' => 'Hide images from other servers',

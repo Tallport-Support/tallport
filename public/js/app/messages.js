@@ -240,4 +240,11 @@ export function translationProgress({ messageId, content, at }) {
 
 export function listen() {
     window.addEventListener('tallport:translating', event => translationProgress(event.detail || {}));
+    // Links in messages open in a new tab.
+    document.addEventListener('click', event => {
+        const link = event.target.closest && event.target.closest('.thread-content a[href]');
+        if (link) {
+            link.target = '_blank';
+        }
+    });
 }

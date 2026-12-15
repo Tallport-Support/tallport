@@ -1,7 +1,7 @@
 import { html } from 'htm/preact';
 import { Component, createRef } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Avatar, Badge, Button, Menu, MenuItem, MenuLink, Select } from 'fruitui/preact';
+import { Avatar, Badge, Button, Menu, MenuItem, MenuLink, Select, copyText } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
@@ -147,7 +147,7 @@ export function Snippet({ customer, mainEmail, details }) {
     for (const email of emails) {
         items.push(html`<${Detail} key=${'e' + email.id} icon="mail" name=${label('email')} class="customer-email"><button type="button" class="contact-main"
             title=${email.email + ' · ' + label('copy')} aria-label=${label('copy') + ': ' + email.email}
-            onClick=${() => { window.copyToClipboard && window.copyToClipboard(email.email); window.Tallport.toast(label('copied')); }}>${email.email}</button><//>`);
+            onClick=${() => copyText(email.email).then(() => window.Tallport.toast(label('copied')))}>${email.email}</button><//>`);
         if (email.deliveryProblem) {
             // Emails to it failed (App\Misc\DeliveryReports), until cleared.
             items.push(html`<li key=${'p' + email.id} class="customer-delivery-problem"><${Icon} name="triangle-alert" />

@@ -26,6 +26,7 @@ import { fruitConfirmer } from '../js/confirm.js';
  */
 
 export { attach } from '../js/attach.js';
+export { copyText } from '../js/copy.js';
 export { toast } from '../js/toast.js';
 export { confirm } from '../js/confirm.js';
 export { dialog } from '../js/remote-dialog.js';

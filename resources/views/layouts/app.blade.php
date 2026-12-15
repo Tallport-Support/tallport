@@ -43,7 +43,7 @@
         @endforeach
     @endif
 </head>
-<body class="fruit-ui locale-{{ app()->getLocale() }} @if (Helper::isLocaleRtl()) rtl @endif @if (!Auth::user()) user-is-guest @endif @if (Auth::user() && Auth::user()->isAdmin()) user-is-admin @endif @yield('body_class') @action('body.class')" @yield('body_attrs') @if (Auth::user()) data-auth_user_id="{{ Auth::user()->id }}" data-rendered-at="{{ time() }}" data-send-keys="{{ json_encode(App\Misc\KeyboardShortcuts::SEND) }}" data-inbox="{{ json_encode(App\Inbox\Sync::config(Auth::user())) }}" @endif @if (Auth::user() && Auth::user()->hasKeyboardShortcuts()) data-keyboard-shortcuts="1" @endif>
+<body class="fruit-ui locale-{{ app()->getLocale() }} @if (Helper::isLocaleRtl()) rtl @endif @if (!Auth::user()) user-is-guest @endif @if (Auth::user() && Auth::user()->isAdmin()) user-is-admin @endif @yield('body_class') @action('body.class')" @yield('body_attrs') @if (Auth::user()) data-auth_user_id="{{ Auth::user()->id }}" data-rendered-at="{{ time() }}" data-inbox="{{ json_encode(App\Inbox\Sync::config(Auth::user())) }}" @endif>
 @php
     // The window around the page (the browser draws it, js/app/shell.js), and a module's page when it's
     // one: a view of its own on this layout, among a mailbox's settings with mailboxes/sidebar_menu.
@@ -77,7 +77,7 @@
     @php
         try {
     @endphp
-    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/js/tallport.js', '/js/conversations.js', '/js/main.js', '/js/inbox.js', '/js/shortcuts.js', '/js/attachments.js'))) !!}
+    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/js/tallport.js', '/js/inbox.js', '/js/attachments.js'))) !!}
     @php
         } catch (\Exception $e) {
             // To prevent 500 errors on update.
@@ -98,9 +98,6 @@
         <script type="text/javascript" {!! \Helper::cspNonceAttr() !!}>
             {!! $inline_javascript !!}
         </script>
-    @endif
-    @if (Auth::user() && Auth::user()->hasKeyboardShortcuts())
-        @include('partials/keyboard_shortcuts')
     @endif
     @if (Auth::user() || !empty($guest))
         <script type="application/json" id="app-config">{!! json_encode($window ? App\Misc\BrowserApp::config(Auth::user()) + ['window' => $window] : $guest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) !!}</script>

@@ -11,8 +11,9 @@ import { customerCard, detailsRevision } from './details.js';
 import { CustomerCard, InspectorBar } from './inspector.js';
 import {
     AddressField, AttachmentList, Footer, Pickers, confirmAttachments, editorMessages, embedImage, hasText, noreplyText, showToast, showToastNext,
-    tokens, uploadFile, useEditorModule, uuid,
+    tokens, uploadFile, useEditorModule, uuid, DRAFT_MS,
 } from './composer.js';
+import { sends } from './shortcuts.js';
 
 /*
  * A new conversation (conversations/create): an email to customers, or a phone conversation noted
@@ -296,7 +297,7 @@ function NewForm({ data, context, setContext, mailboxes }) {
             if (dirty.current) {
                 save(false);
             }
-        }, (window.fs_draft_autosave_period || 12) * 1000);
+        }, DRAFT_MS);
         // Left (another page drawn in its place): saved, the other page's address kept.
         return () => {
             clearInterval(timer);
@@ -571,7 +572,7 @@ function NewForm({ data, context, setContext, mailboxes }) {
             }
         };
         const keydown = event => {
-            if (event.target.closest && event.target.closest('.f-editor') && window.tallportSendKey && window.tallportSendKey(event, 'message')) {
+            if (event.target.closest && event.target.closest('.f-editor') && sends(event, 'message')) {
                 event.preventDefault();
                 event.stopPropagation();
                 submit();

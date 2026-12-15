@@ -11,6 +11,7 @@ import { api, ref, result, upload } from './api.js';
 import { size } from './composer.js';
 import { unavailable } from './navigate.js';
 import { go, load, route } from './router.js';
+import { sends } from './shortcuts.js';
 import { clock, dayKey, dayName, full } from './time.js';
 
 /*
@@ -645,7 +646,7 @@ function RoomComposer({ current }) {
                 <textarea id=${id} class="f-input f-composer__input" rows="1" value=${body.value} placeholder=${label('message_team', { mailbox: current.name })}
                     aria-describedby="team-room-help" onInput=${event => { body.value = event.target.value; }}
                     onKeyDown=${event => {
-                        if (window.tallportSendKey && window.tallportSendKey(event, 'chat')) {
+                        if (sends(event, 'chat')) {
                             event.preventDefault();
                             event.target.form.requestSubmit();
                         }
