@@ -158,13 +158,94 @@ class WebChat
     }
 
     /**
+     * What the window is drawn from (public/js/webchat.js): the team, the limits and its words, in the
+     * visitor's language. $origin: the website that frames it, '' on its own.
+     */
+    public static function windowConfig(Mailbox $mailbox, $origin)
+    {
+        $settings = self::settings($mailbox);
+        $team = self::teamName($mailbox);
+
+        return [
+            'widget'        => $settings['widget'],
+            'origin'        => $origin,
+            'team'          => $team,
+            'teamPhoto'     => self::teamPhoto($mailbox),
+            'replyTime'     => $settings['reply_time'],
+            // Replies by email: only from a mailbox with email (a channel it may not have).
+            'emailReplies'  => $mailbox->hasEmail(),
+            'greeting'      => self::greeting($mailbox),
+            'poll'          => ['active' => self::POLL_ACTIVE, 'idle' => self::POLL_IDLE, 'closed' => self::POLL_CLOSED, 'hidden' => self::POLL_HIDDEN],
+            'available'     => Spam::available($mailbox),
+            'workerVersion' => self::assetVersion('x'),
+            'maxLength'     => self::MAX_LENGTH,
+            'maxFiles'      => self::MAX_FILES,
+            'maxFileMb'     => self::MAX_FILE_MB,
+            'text'          => [
+                'label'        => __('Chat with :name', ['name' => $team]),
+                'sound'        => __('Sound'),
+                'soundOn'      => __('Sound On'),
+                'soundOff'     => __('Sound Off'),
+                'more'         => __('More Actions'),
+                'end'          => __('End Chat'),
+                'ended'        => __('You ended the chat.'),
+                'close'        => __('Close Chat'),
+                'offline'      => __('You’re offline. Your messages will be sent when you’re back.'),
+                'latest'       => __('Jump to Latest'),
+                'you'          => __('You'),
+                'typing'       => __(':name is typing…'),
+                'sending'      => __('Sending…'),
+                'waiting'      => __('Waiting to send'),
+                'failed'       => __('Not sent'),
+                'retry'        => __('Try Again'),
+                'error'        => __('Something went wrong. Try again.'),
+                'unavailable'  => __('Chat isn’t available right now. Try again later.'),
+                // :time: "in 40 seconds", in the visitor's language (the browser's Intl.RelativeTimeFormat).
+                'waitMessages' => __('You’re sending messages quickly. You can send the next one :time.'),
+                'waitFiles'    => __('You’ve sent a lot of files. You can send more :time.'),
+                'waitOver'     => __('You can send messages again.'),
+                'message'      => __('Message'),
+                'placeholder'  => __('Message :name', ['name' => $team]),
+                'help'         => __('Enter to send, Shift+Enter for a new line.'),
+                'send'         => __('Send'),
+                'attach'       => __('Attach Files'),
+                'files'        => __('Files to send'),
+                'remove'       => __('Remove :name'),
+                'tooLarge'     => __('Files can be up to :size MB.', ['size' => self::MAX_FILE_MB]),
+                'tooMany'      => __('Up to :count files per message.', ['count' => self::MAX_FILES]),
+                'repliesTo'    => __('Replies also go to :email.'),
+                'emailTitle'   => __('Get the Reply by Email'),
+                'emailText'    => __('We’ll answer here. If you leave, we can email you the reply.'),
+                'email'        => __('Email'),
+                'emailInvalid' => __('Enter an email address, like name@example.com.'),
+                'sendCode'     => __('Send Code'),
+                'codeText'     => __('Enter the code we sent to :email.'),
+                'code'         => __('Code'),
+                'codeInvalid'  => __('Enter the 6-digit code from the email.'),
+                'codeSent'     => __('It can take a minute to arrive.'),
+                'codeAgain'    => __('We sent a new code.'),
+                'codeLast'     => __('We sent a new code. You can ask for another one later.'),
+                'confirm'      => __('Confirm'),
+                'confirmed'    => __('Email confirmed.'),
+                'again'        => __('Send Again'),
+                'change'       => __('Change Address'),
+                // An answer the visitor may miss (the window closed, or the website's tab in the
+                // background): the website's tab says ":name replied", the card beside the launcher
+                // can be dismissed.
+                'replied'      => __(':name replied'),
+                'dismiss'      => __('Dismiss'),
+            ],
+        ];
+    }
+
+    /**
      * The window's styles (s) and script (j): files under public/, joined (WebChatController::asset()).
      */
     public static function assetFiles($name)
     {
         return [
             's' => ['vendor/fruitui/fruitui.css', 'css/webchat.css'],
-            'j' => ['js/webchat.js', 'vendor/fruitui/standalone.global.js'],
+            'j' => ['vendor/fruitui/preact.global.js', 'js/webchat-icons.js', 'js/webchat.js'],
             'x' => ['js/webchat-worker.js'],
         ][$name] ?? null;
     }

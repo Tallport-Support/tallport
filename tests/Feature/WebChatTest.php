@@ -78,6 +78,16 @@ class WebChatTest extends FeatureTestCase
         return $method == 'GET' ? $this->getJson($uri, $headers) : $this->post($uri, $data, $headers);
     }
 
+    /**
+     * What the window is drawn from (WebChat::windowConfig()), as its page has it.
+     */
+    protected function windowConfig($response)
+    {
+        $this->assertSame(1, preg_match('#<script type="application/json" id="chat-config">(.+?)</script>#s', $response->getContent(), $matches));
+
+        return json_decode($matches[1], true);
+    }
+
     protected function visitorToken()
     {
         return $this->api('POST', '/t/v')->assertOk()->json('token');
@@ -93,19 +103,22 @@ class WebChatTest extends FeatureTestCase
     public function testTheWindowIsOnlyForItsWebsites()
     {
         $response = $this->get('/t/w?widget=forma&origin='.urlencode(self::SITE.'/'), ['Accept-Language' => 'nl-NL,nl;q=0.9']);
-        $response->assertOk()->assertSee('Forma')->assertSee('We usually reply within an hour')->assertSee('data-fruit-accent="green"', false)
-            ->assertSee('Chat met Forma')->assertHeaderMissing('X-Frame-Options')->assertHeaderMissing('Set-Cookie');
-        $this->assertStringContainsString("frame-ancestors 'self' ".self::SITE, $response->headers->get('Content-Security-Policy'));
+        $response->assertOk()->assertSee('data-fruit-accent="green"', false)->assertSee('<title>Chat met Forma</title>', false)->assertHeaderMissing('X-Frame-Options')->assertHeaderMissing('Set-Cookie');
+        $policy = $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString("frame-ancestors 'self' ".self::SITE, $policy);
+        // Only its own script file runs, and no text as code.
+        $this->assertStringContainsString("script-src 'self';", $policy);
 
-        // An answer the visitor may miss: its words for the launcher (the tab's title, the card), in their
-        // language, and the chime's Sound button in the header.
-        $response->assertSee('\u0022replied\u0022:\u0022:name heeft geantwoord\u0022', false)->assertSee('\u0022dismiss\u0022:\u0022Verbergen\u0022', false)
-            ->assertSeeInOrder(['widget-sound', 'aria-label="Geluid"', 'title="Geluid Aan"', 'x-show="chatOpen"', 'Chat Beëindigen', 'widget-close'], false)
-            // Asked often enough for the card while closed, slowly from a tab in the background.
-            ->assertSee('\u0022closed\u0022:15,\u0022hidden\u0022:60', false);
+        // What the browser draws (public/js/webchat.js), in the visitor's language: also the words for the
+        // launcher about an answer they may miss (the tab's title, the card).
+        $config = $this->windowConfig($response);
+        $this->assertSame(['forma', self::SITE, 'Forma', 'We usually reply within an hour', true], [$config['widget'], $config['origin'], $config['team'], $config['replyTime'], $config['available']]);
+        $this->assertSame([':name heeft geantwoord', 'Verbergen', 'Geluid Aan', 'Chat Beëindigen'], [$config['text']['replied'], $config['text']['dismiss'], $config['text']['soundOn'], $config['text']['end']]);
+        // Asked often enough for the card while closed, slowly from a tab in the background.
+        $this->assertSame(['active' => 3, 'idle' => 20, 'closed' => 15, 'hidden' => 60], $config['poll']);
 
         // Opened on its own (the website's link).
-        $this->get('/t/w?widget=forma')->assertOk();
+        $this->assertSame('', $this->windowConfig($this->get('/t/w?widget=forma')->assertOk())['origin']);
 
         $this->get('/t/w?widget=forma&origin='.urlencode('https://elsewhere.example'))->assertNotFound()->assertHeader('Content-Security-Policy', "frame-ancestors 'none'");
         $this->get('/t/w?widget=unknown')->assertNotFound();
@@ -116,7 +129,9 @@ class WebChatTest extends FeatureTestCase
     public function testTheWindowsFilesAreBesideIt()
     {
         $this->get('/t/s')->assertOk()->assertHeader('Content-Type', 'text/css; charset=utf-8')->assertSee('.widget-bubble', false);
-        $this->get('/t/j')->assertOk()->assertSee('tallportWebChat', false);
+        // One script, without a framework of its own beside it or an import map: FruitUI with Preact, the icons, the window.
+        $this->get('/t/j')->assertOk()->assertHeader('Content-Type', 'text/javascript; charset=utf-8')
+            ->assertSeeInOrder(['var FruitUI=', 'window.TallportIcons = ', "document.getElementById('chat-config')"], false);
         $this->assertFileExists(public_path('t/t.js'));
 
         // The PHP proxy example passes on every one of them (a path it drops breaks the chat there).
@@ -130,6 +145,22 @@ class WebChatTest extends FeatureTestCase
         foreach ($paths as $path) {
             $this->assertSame(1, preg_match($example[1], $path), '/t/'.$path);
         }
+    }
+
+    /**
+     * The words and icons the window's script uses are those it's given, and all of them are used.
+     */
+    public function testTheWindowHasItsWordsAndIcons()
+    {
+        $script = file_get_contents(public_path('js/webchat.js'));
+        $given = array_keys($this->windowConfig($this->get('/t/w?widget=forma'))['text']);
+        preg_match_all('/\btext\.(\w+)/', $script, $matches);
+        // A message's state names its word.
+        $this->assertEqualsCanonicalizing($given, array_values(array_unique(array_merge($matches[1], ['sending', 'waiting']))));
+
+        preg_match('/window\.TallportIcons = (\{.*\});/s', file_get_contents(public_path('js/webchat-icons.js')), $icons);
+        preg_match_all('/<\$\{Icon\} name=(?:"([a-z0-9-]+)"|\$\{[^}]*\? \'([a-z0-9-]+)\' : \'([a-z0-9-]+)\'\})/', $script, $matches);
+        $this->assertEqualsCanonicalizing(array_keys(json_decode($icons[1], true)), array_values(array_unique(array_filter(array_merge($matches[1], $matches[2], $matches[3])))));
     }
 
     public function testAVisitorWritesAndTheTeamAnswers()
@@ -485,7 +516,7 @@ class WebChatTest extends FeatureTestCase
             return array_map(fn ($message) => [$message['team'], $message['author'], $message['initials'], $message['photo']], array_slice($this->api('GET', '/t/m?after=0', [], $token)->json('messages'), 1));
         };
 
-        $this->get('/t/w?widget=forma')->assertSee('<span class="f-avatar widget-team-mark" aria-hidden="true">F</span>', false);
+        $this->assertNull($this->windowConfig($this->get('/t/w?widget=forma'))['teamPhoto']);
         $this->assertSame([[false, 'Alex', 'A', null], [true, 'Forma', 'F', null]], $team());
 
         $this->mailbox->savePhoto(UploadedFile::fake()->image('forma.png', 300, 300));
@@ -495,8 +526,7 @@ class WebChatTest extends FeatureTestCase
         $mailbox_photo = 'a?m='.$this->mailbox->photo_url;
         $agent_photo = 'a?u='.$this->agent->photo_url;
 
-        $this->get('/t/w?widget=forma')->assertSee('<span class="f-avatar widget-team-mark" aria-hidden="true"><img src="'.$mailbox_photo.'" alt=""></span>', false)
-            ->assertSee('teamPhoto', false);
+        $this->assertSame($mailbox_photo, $this->windowConfig($this->get('/t/w?widget=forma'))['teamPhoto']);
         $this->assertSame([[false, 'Alex', 'A', $agent_photo], [true, 'Forma', 'F', $mailbox_photo]], $team());
         foreach ([$mailbox_photo, $agent_photo] as $photo) {
             $this->get('/t/'.$photo)->assertOk()->assertHeader('Content-Type', 'image/jpeg')->assertHeader('X-Content-Type-Options', 'nosniff')
@@ -554,7 +584,7 @@ class WebChatTest extends FeatureTestCase
 
         $this->api('POST', '/t/m', ['body' => 'Three'], $this->visitorToken())->assertStatus(503)->assertJson(['unavailable' => true]);
         $this->assertFalse(\App\WebChat\Spam::available($this->mailbox));
-        $this->get('/t/w?widget=forma')->assertSee('\u0022available\u0022:false', false);
+        $this->assertFalse($this->windowConfig($this->get('/t/w?widget=forma'))['available']);
         $this->api('POST', '/t/m', ['body' => 'Still here'], $first)->assertOk();
         $this->assertSame(2, Conversation::count());
     }

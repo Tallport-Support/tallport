@@ -1630,8 +1630,7 @@
         "name": "nostr.message_source",
         "arguments": 2,
         "files": [
-            "app/Jmap/Types/Messages.php",
-            "resources/views/nostr/partials/thread_sender.blade.php"
+            "app/Jmap/Types/Messages.php"
         ]
     },
     {

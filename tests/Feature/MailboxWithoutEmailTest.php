@@ -120,7 +120,7 @@ class MailboxWithoutEmailTest extends FeatureTestCase
         WebChat::saveSettings($mailbox, ['enabled' => true, 'widget' => 'forma', 'origins' => ['https://www.forma.example']]);
 
         // (The window's config, as @js writes it.)
-        $this->get('/t/w?widget=forma')->assertOk()->assertSee('\u0022emailReplies\u0022:false', false);
+        $this->get('/t/w?widget=forma')->assertOk()->assertSee('"emailReplies":false', false);
         $token = $this->postJson('/t/v?widget=forma')->json('token');
         $this->post('/t/e?widget=forma', ['email' => 'casey@customer.example.org'], ['Authorization' => 'Bearer '.$token, 'Accept' => 'application/json'])->assertNotFound();
     }

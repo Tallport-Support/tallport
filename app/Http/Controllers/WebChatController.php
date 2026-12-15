@@ -38,20 +38,15 @@ class WebChatController extends Controller
         $this->locale($request);
 
         $response = response()->view('webchat/window', [
-            'available' => Spam::available($mailbox),
-            'mailbox'  => $mailbox,
-            'settings' => $settings,
-            'team'     => WebChat::teamName($mailbox),
-            'team_photo' => WebChat::teamPhoto($mailbox),
-            'origin'   => $origin !== '' ? WebChat::origin($origin) : '',
-            'nonce'    => \Helper::cspNonce(),
-            'poll'     => ['active' => WebChat::POLL_ACTIVE, 'idle' => WebChat::POLL_IDLE, 'closed' => WebChat::POLL_CLOSED, 'hidden' => WebChat::POLL_HIDDEN],
+            'team'   => WebChat::teamName($mailbox),
+            'accent' => $settings['accent'],
+            'config' => WebChat::windowConfig($mailbox, $origin !== '' ? WebChat::origin($origin) : ''),
         ]);
 
         // Only the widget's websites may frame it (frame-ancestors makes browsers ignore X-Frame-Options).
         return $response->header('Content-Security-Policy', implode('; ', [
             "default-src 'self'",
-            "script-src 'self' 'nonce-".\Helper::cspNonce()."' 'unsafe-eval'",
+            "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:",
             "connect-src 'self'",
@@ -408,7 +403,7 @@ class WebChatController extends Controller
 
     /**
      * The window's styles (s) and script (j), from beside it (/t/), so a proxied website serves them
-     * too: FruitUI, Alpine (FruitUI's standalone build) and its own.
+     * too: FruitUI (with Preact, its one-file build) and its own.
      */
     public function asset($name)
     {
