@@ -6,7 +6,7 @@ import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import * as store from './store.js';
 import * as actions from './actions.js';
-import { current, rowIds, view } from './list.js';
+import { current, inFolder, rowIds, view } from './list.js';
 import { detailsOf, ensureDetails, patchDetails } from './details.js';
 import { conversationUrl, openConversation, openNext } from './navigate.js';
 import { MergeDialog, MoveDialog } from './convdialogs.js';
@@ -41,9 +41,9 @@ function afterChange(id, changed, rows, { stay = false } = {}) {
     if (!changed.length || stay || appConfig().stay_in_conversation) {
         return;
     }
-    const folderId = view.value.folderId;
+    const folder = store.folders.value[view.value.folderId];
     const now = store.conversation(id);
-    if (current.value === id && folderId && now && !(now.folderIds && now.folderIds[folderId])) {
+    if (current.value === id && folder && now && !inFolder(now, folder)) {
         openNext(id, { rows, activeOnly: true });
     }
 }

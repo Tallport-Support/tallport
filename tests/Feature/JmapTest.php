@@ -253,6 +253,8 @@ class JmapTest extends FeatureTestCase
         foreach (\App\Misc\AllMailboxes::folders($this->agent) as $folder) {
             if ($folder->type == \App\Misc\AllMailboxes::TYPE_SENT) {
                 $this->assertNull($folders[$folder->id]['sort'], "Sent: the server's list.");
+                // How the app knows not to look for it in folderIds (inFolder() in public/js/app/list.js).
+                $this->assertNull($folders[$folder->id]['totalConversations']);
                 continue;
             }
             $listed = collect($this->folderList($folder))->sort()->values()->all();

@@ -1,6 +1,6 @@
 import { h } from 'preact';
 import { html } from 'htm/preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal, computed, batch, effect, untracked } from '@preact/signals';
 import {
     ItemList, ItemLink, ListHeader, SelectionBar, Menu, MenuItem, MenuLink, MenuRadio, MenuCheckbox, MenuGroup,
@@ -87,6 +87,18 @@ function stays(conversation, folder) {
     }
 }
 
+/**
+ * Whether a folder's list has a conversation: as the server last said, or as a change made here
+ * leaves it. Conversations don't say whether they're in Sent (it has no total either): its list
+ * does, and one in it stays.
+ */
+export function inFolder(conversation, folder) {
+    if (store.previewed(conversation.id) || folder.totalConversations === null) {
+        return stays(conversation, folder);
+    }
+    return !!(conversation.folderIds && conversation.folderIds[folder.id]);
+}
+
 function passes(conversation, filter) {
     return (!filter.unread || !conversation.keywords.$seen)
         && (filter.status === null || conversation.status === filter.status)
@@ -111,8 +123,11 @@ function compare(a, b, sort) {
 
 /** Whether the browser's copy holds the whole folder: its list is then drawn from it. */
 function local(folder) {
-    return store.copyReady.value && !!folder.sort && folder.totalConversations !== null && store.countIn(folder.id) >= folder.totalConversations;
+    return store.copyReady.value && !!folder.sort && store.holds(folder.id);
 }
+
+/** The list last shown ({ view, rows }): it stays while the server's is on its way for the same view. */
+let last = null;
 
 /**
  * The rows, as shown: { rows, known, total, more } (known: false while the server's first page comes).
@@ -125,17 +140,22 @@ const listed = computed(() => {
         return { rows: [], known: false, total: 0, more: false };
     }
     const open = current.value;
-    const shows = conversation => conversation && (conversation.id === open || passes(conversation, filter))
-        && (store.previewed(conversation.id) ? stays(conversation, folder) : !!(conversation.folderIds && conversation.folderIds[folder.id]));
+    const shows = conversation => conversation && (conversation.id === open || passes(conversation, filter)) && inFolder(conversation, folder);
     if (local(folder)) {
         const rows = store.all().filter(shows).sort((a, b) => compare(a, b, folder.sort));
+        last = { view: view.value, rows };
         return { rows, known: true, total: rows.length, more: false, local: true };
     }
     const list = serverLists.value[listKey(folder, filter)];
     if (!list || !list.loaded) {
-        return { rows: [], known: false, total: 0, more: false };
+        if (!last || last.view !== view.value) {
+            return { rows: [], known: false, total: 0, more: false };
+        }
+        const rows = last.rows.map(conversation => store.conversation(conversation.id)).filter(shows);
+        return { rows, known: true, total: rows.length, more: false };
     }
     const rows = list.ids.map(store.conversation).filter(shows);
+    last = { view: view.value, rows };
     return { rows, known: true, total: list.total - (list.ids.length - rows.length), more: list.ids.length < list.total };
 });
 
@@ -590,6 +610,11 @@ export function List() {
     const { rows, known, total, more } = listed.value;
     const open = current.value;
     const presence = store.presence.value;
+    // The list whose rows are drawn: its last one leaves (ItemList) before the folder says it's empty.
+    const drawn = useRef(null);
+    const [, redraw] = useState(0);
+    const before = drawn.current;
+    drawn.current = null;
     useEffect(() => {
         const ids = rows.slice(0, shownCount.value).map(conversation => conversation.id).filter(id => !(id in presence));
         if (ids.length) {
@@ -602,8 +627,12 @@ export function List() {
     if (!known) {
         return html`<section class="table-conversations conv-list" aria-busy="true" aria-label=${label('conversations')}></section>`;
     }
+    const key = listKey(folder, filter);
+    if (rows.length || before === key) {
+        drawn.current = key;
+    }
     const empty = html`<${EmptyState} icon=${html`<${Icon} name="inbox" />`}>${label('empty')}</${EmptyState}>`;
-    if (!rows.length && !filtered(filter)) {
+    if (!rows.length && !filtered(filter) && !drawn.current) {
         return empty;
     }
     // The open one in reach (Newer and Older step from what's drawn).
@@ -615,14 +644,15 @@ export function List() {
         data-folder_id=${folder.id} data-mailbox_id=${allMailboxes ? folder.id : folder.mailboxId} data-folder-type=${folder.type}>
         <${Header} folder=${folder} filter=${filter} rows=${rows} />
         <div class="f-pane__scroll split-view__list">
-            <${ItemList} class="conv-list__items" id="conversations" selection="multiple" aria-label=${label('conversations')}>
+            <${ItemList} key=${key} class="conv-list__items" id="conversations" selection="multiple" aria-label=${label('conversations')}
+                animated=${true} onEmptied=${() => { drawn.current = null; redraw(count => count + 1); }}>
                 ${rows.slice(0, count).map(conversation => html`<${Row} key=${conversation.id} conversation=${conversation} folder=${folder}
                     isCurrent=${conversation.id === open} isSelected=${ids.includes(conversation.id)} viewers=${presence[conversation.id]}
                     clock=${clock.value} users=${store.users.value} mailboxes=${store.mailboxes.value} />`)}
             </${ItemList}>
             ${(rows.length > count || more) && html`<${More} count=${count} total=${rows.length} more=${more} />`}
             <${RowMenu} />
-            ${!rows.length && empty}
+            ${!rows.length && filtered(filter) && empty}
         </div>
     </section>`;
 }

@@ -1,3 +1,4 @@
+import { toChildArray } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
@@ -142,12 +143,75 @@ export function Checkbox({ children, ...rest }) {
 }
 
 /**
+ * An animated list's items: those there are, and those just gone, which stay for their leave where
+ * and as they were, inert: they fade while the rows below close up. Gone at once: an item out of
+ * view, and every item with reduced motion.
+ */
+function Leaving({ list, onEmptied, children }) {
+  const items = toChildArray(children);
+  const keys = new Set(items.map(item => item.key));
+  const drawn = useRef([]);
+  const leaving = useRef(new Map());
+  const filled = useRef(false);
+  const [, redraw] = useState(0);
+  const all = [...items];
+  if (drawn.current.some(item => !keys.has(item.key)) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let place = 0;
+    for (const item of drawn.current) {
+      if (keys.has(item.key)) place = all.findIndex(other => other.key === item.key) + 1;
+      else all.splice(place++, 0, item);
+    }
+  }
+  const left = key => {
+    leaving.current.delete(key);
+    drawn.current = drawn.current.filter(item => item.key !== key);
+    redraw(count => count + 1);
+  };
+  useLayoutEffect(() => {
+    drawn.current = all;
+    all.forEach(({ key }, index) => {
+      const leave = leaving.current.get(key);
+      if (keys.has(key)) {
+        if (!leave) return;
+        // Back again (Undo): as it was.
+        leaving.current.delete(key);
+        leave.cancel();
+        list.current.children[index].inert = false;
+        list.current.children[index].style.overflow = '';
+      } else if (!leave) {
+        const item = list.current.children[index];
+        const { top, bottom, height } = item.getBoundingClientRect();
+        if (bottom <= 0 || top >= innerHeight) return left(key);
+        item.inert = true;
+        item.style.overflow = 'clip';
+        const animation = item.animate(
+          [
+            { height: `${height}px`, opacity: 1 },
+            { height: 0, opacity: 0 },
+          ],
+          { duration: 220, easing: 'ease', fill: 'forwards' },
+        );
+        animation.onfinish = () => left(key);
+        leaving.current.set(key, animation);
+      }
+    });
+    if (filled.current && !all.length) onEmptied?.();
+    filled.current = all.length > 0;
+  });
+  return all;
+}
+
+/**
  * An item list. `selection="multiple"`: the items' checkboxes stay hidden, and Cmd/Ctrl+click,
  * Shift+click and Shift+arrows check them (fruitListSelection); keep each item's checkbox state in
- * the host's state, through its onChange.
+ * the host's state, through its onChange. `animated`: an item that goes fades while the rows below
+ * close up, instead of the list jumping; `onEmptied` is called once the last one has left. Each
+ * child is then one li with a key, and the list has a key of its own for what it shows (a folder,
+ * a filter), so that showing something else is no leave.
  */
-export function ItemList({ selection = 'none', class: extra, children, ...rest }) {
+export function ItemList({ selection = 'none', animated = false, onEmptied, class: extra, children, ...rest }) {
   check('ItemList', 'selection', selection, ['none', 'multiple']);
+  check('ItemList', 'animated', animated, [true, false]);
   const ref = useRef();
   const multiple = selection === 'multiple';
   useEffect(() => (multiple ? attach(ref.current, fruitListSelection).destroy : undefined), [multiple]);
@@ -158,7 +222,7 @@ export function ItemList({ selection = 'none', class: extra, children, ...rest }
     data-fruit-selection=${multiple ? 'multiple' : undefined}
     ...${rest}
   >
-    ${children}
+    ${animated ? html`<${Leaving} list=${ref} onEmptied=${onEmptied}>${children}<//>` : children}
   </ul>`;
 }
 

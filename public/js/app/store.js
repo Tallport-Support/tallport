@@ -53,6 +53,7 @@ export function put(list) {
     for (const object of list) {
         conversations.set(object.id, object);
     }
+    weigh();
     changed();
 }
 
@@ -83,6 +84,7 @@ export function putOthers({ folders: folderList, mailboxes: mailboxList, users: 
     batch(() => {
         if (folderList) {
             folders.value = keyed(folderList);
+            weigh(true);
         }
         if (mailboxList) {
             mailboxes.value = keyed(mailboxList);
@@ -133,15 +135,32 @@ export function all() {
     return Array.from(conversations.keys(), conversation);
 }
 
-/** How many known conversations a folder's list has, as the server last said (not the changes made here). */
-export function countIn(folderId) {
-    let count = 0;
+/**
+ * Folders whose every conversation is known here. Judged by their totals when those come: a change
+ * says what left a folder before the next sync says how many it has now.
+ */
+const whole = new Set();
+
+/** totals: the folders' totals are new (else more conversations are known). */
+function weigh(totals = false) {
+    const counts = {};
     for (const object of conversations.values()) {
-        if (object.folderIds && object.folderIds[folderId]) {
-            count++;
+        for (const id of Object.keys(object.folderIds || {})) {
+            counts[id] = (counts[id] || 0) + 1;
         }
     }
-    return count;
+    for (const folder of Object.values(folders.value)) {
+        if (folder.totalConversations !== null && (counts[folder.id] || 0) >= folder.totalConversations) {
+            whole.add(folder.id);
+        } else if (totals) {
+            whole.delete(folder.id);
+        }
+    }
+}
+
+/** Whether every conversation in a folder is known here. */
+export function holds(folderId) {
+    return whole.has(folderId);
 }
 
 /**
@@ -270,6 +289,7 @@ async function fromCopy() {
                 conversations.set(object.id, object);
             }
         }
+        weigh();
         changed();
         if (snapshot.folders && !Object.keys(folders.value).length) {
             putOthers(snapshot);
