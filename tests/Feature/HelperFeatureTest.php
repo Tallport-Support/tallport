@@ -51,9 +51,8 @@ class HelperFeatureTest extends FeatureTestCase
         $agent = $this->createUser();
 
         // A mailbox's settings aren't: they're in the mailbox, beside its folders.
-        $html = $this->actingAs($admin)->get(route('mailboxes.matrix', ['id' => $mailbox->id]))->assertOk()->getContent();
-        $this->assertStringNotContainsString('app-settings-sidebar-data', $html);
-        $this->assertStringContainsString('app-sidebar-data', $html);
+        $window = $this->windowData($this->actingAs($admin)->get(route('mailboxes.matrix', ['id' => $mailbox->id]))->assertOk());
+        $this->assertSame(['app', true, (string) $mailbox->id], [$window['kind'], $window['settings'], $window['sidebar']['open']]);
         // A log beside the Logs: Logs leads there.
         $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($admin)->get(route('logs.telegram'))->assertOk()));
         $this->assertArrayHasKey(route('logs'), $rows);

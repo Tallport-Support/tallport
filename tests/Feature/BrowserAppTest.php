@@ -50,6 +50,106 @@ class BrowserAppTest extends FeatureTestCase
     }
 
     /**
+     * The window a page starts with (js/app/shell.js draws it), and its outline until then, with the
+     * same panes: the inbox's, a mailbox's settings beside their list, Settings', or a page alone.
+     */
+    public function testThePageStartsWithItsWindow()
+    {
+        $admin = $this->createAdmin();
+        $mailbox = $this->createMailbox([$admin]);
+        $this->receiveEmail($mailbox, $this->makeEmail(['from' => 'casey@customer.example.org', 'to' => $mailbox->email]));
+        $conversation = \App\Conversation::where('mailbox_id', $mailbox->id)->first();
+        $this->actingAs($admin);
+        $conversation_url = route('conversations.view', ['id' => $conversation->id]);
+        // [kind, the inbox, with a conversation, a mailbox's settings], and the panes outlined.
+        $windows = [
+            [$mailbox->url(), ['app', true, false, false], ['app-workspace__list', 'app-workspace__toolbar', 'app-workspace__inspector']],
+            [$conversation_url, ['app', true, true, false], ['app-workspace__list', 'app-workspace__inspector', 'split-view--open']],
+            [route('mailboxes.update', ['id' => $mailbox->getSlug()]), ['app', false, false, true], ['app-workspace__list', 'split-view--open']],
+            [route('reports.conversations'), ['app', false, false, false], ['app-workspace__pane--full']],
+            [route('own.preferences'), ['settings', false, false, false], ['app-drilldown', 'f-drilldown__column']],
+            [$conversation_url.'?print=1', ['bare', false, false, false], []],
+            [$conversation_url.'?x_embed=1', ['bare', false, false, false], []],
+        ];
+        foreach ($windows as [$address, $expected, $panes]) {
+            $page = $this->get($address)->assertOk()->assertSee('class="app-loading"', false);
+            $window = $this->windowData($page);
+            $this->assertSame($expected, [$window['kind'], $window['inbox'], $window['conversation'], $window['settings']], $address);
+            $this->assertSame($window['kind'] == 'bare', $window['sidebar'] === null, $address);
+            $html = strstr(strstr($page->getContent(), '<div id="app">'), '<script', true);
+            foreach ($panes as $pane) {
+                $this->assertStringContainsString($pane, $html, $address);
+            }
+            foreach (array_diff(['app-workspace__inspector', 'app-workspace__list', 'app-drilldown', 'app-sidebar'], $panes) as $pane) {
+                $here = $pane == 'app-sidebar' ? $window['kind'] != 'bare' : false;
+                $this->assertSame($here, str_contains($html, $pane), $address.': '.$pane);
+            }
+        }
+        // FruitUI's words for what's drawn in the browser: its own translations.
+        $this->assertSame(['ok', 'cancel', 'close', 'loading', 'failed', 'retry'], array_keys(BrowserApp::config($admin)['frame']['words']));
+    }
+
+    /**
+     * What the page before said happened (a floating flash message): a toast, its text (some are HTML).
+     */
+    public function testAFlashedMessageIsAToast()
+    {
+        $admin = $this->createAdmin();
+        $agent = $this->createUser();
+        $toast = fn (array $session, $user = null) => $this->windowData($this->actingAs($user ?: $agent)->withSession($session)->get(route('own.preferences'))->assertOk())['toast'];
+
+        $this->assertSame(['message' => 'Saved & sent', 'tone' => 'success'], $toast(['flash_success_floating' => '<b>Saved</b> &amp; sent']));
+        $this->flushSession();
+        $this->assertSame(['message' => 'It failed', 'tone' => 'danger'], $toast(['flash_error_floating' => 'It failed']));
+        $this->flushSession();
+        $flashes = ['flashes_floating' => [
+            ['type' => 'danger', 'text' => 'For admins', 'role' => User::ROLE_ADMIN], ['type' => 'success', 'text' => 'For everyone'],
+        ]];
+        $this->assertSame(['message' => 'For everyone', 'tone' => 'success'], $toast($flashes));
+        $this->assertNull(session('flashes_floating'), 'Said once.');
+        $this->assertSame(['message' => 'For admins', 'tone' => 'danger'], $toast($flashes, $admin));
+        $this->flushSession();
+        $this->assertNull($toast([]));
+    }
+
+    /**
+     * A module's own page (a view on layouts/app): the server's, with its title, in the window the
+     * browser draws (js/app/modulepage.js); a module's Settings section in Settings'.
+     */
+    public function testModulesPagesShowInTheWindow()
+    {
+        $admin = $this->createAdmin();
+        \Route::get('/module-page', fn () => \Blade::render('@extends("layouts.app") @section("title_full", "Tom & Jerry") @section("content") <form id="theirs"></form> @endsection'))->middleware('web');
+        $page = $this->actingAs($admin)->get('/module-page')->assertOk()->assertSee('<form id="theirs"></form>', false)->assertDontSee('class="app-loading"', false);
+        $this->assertSame('app', $this->windowData($page)['kind']);
+        $this->assertSame(['title' => 'Tom & Jerry', 'mailbox' => null, 'current' => null], $this->modulePage($page));
+
+        $views = sys_get_temp_dir().'/tallport-module-'.uniqid();
+        mkdir($views);
+        file_put_contents($views.'/demo_section.blade.php', '<form id="demo"></form> @section("page_footer") <button form="demo">Save</button> @endsection');
+        try {
+            view()->addLocation($views);
+            \Eventy::addFilter('settings.sections', fn ($sections) => $sections + ['demo' => ['title' => 'Demo', 'icon' => 'cog', 'order' => 900]]);
+            \Eventy::addFilter('settings.section_settings', fn ($settings, $section) => $section == 'demo' ? ['demo.note' => ''] : $settings, 20, 2);
+            \Eventy::addFilter('settings.view', fn ($view, $section) => $section == 'demo' ? 'demo_section' : $view, 20, 2);
+            $address = route('settings', ['section' => 'demo']);
+            $page = $this->get($address)->assertOk()->assertSeeInOrder(['<form id="demo"></form>', '<button form="demo">Save</button>'], false);
+            $this->assertArrayHasKey($address, $this->settingsSidebarRows($this->settingsSidebarData($page)));
+            $this->assertSame(['title' => 'Demo', 'mailbox' => null, 'current' => $address], $this->modulePage($page));
+        } finally {
+            unlink($views.'/demo_section.blade.php');
+            rmdir($views);
+        }
+    }
+
+    protected function modulePage($page)
+    {
+        $this->assertTrue((bool) preg_match('#<div data-app-page="([^"]*)"#', $page->getContent(), $match));
+
+        return json_decode(html_entity_decode($match[1], ENT_QUOTES), true);
+    }
+
+    /**
      * The alerts above the inbox's list: what modules and the app add (flash_messages.flashes).
      */
     public function testTheInboxGivesItsAlerts()
@@ -99,9 +199,7 @@ class BrowserAppTest extends FeatureTestCase
         $this->assertStringNotContainsString('<b>before</b>', $page->getContent(), 'Printed into the data only.');
 
         // Settings: its own sidebar, from its own data.
-        $settings = $this->get(route('own.preferences'))->assertOk();
-        $this->settingsSidebarData($settings);
-        $this->assertStringNotContainsString('app-sidebar-data', $settings->getContent());
+        $this->settingsSidebarData($this->get(route('own.preferences'))->assertOk());
     }
 
     /**
@@ -127,7 +225,6 @@ class BrowserAppTest extends FeatureTestCase
         );
         $status = $manage['rows'][4];
         $this->assertSame([2, 'Status, 2 need attention'], [$status['badge'], $status['label']]);
-        $this->assertNull($sidebar['current'], 'A page drawn in the browser says its own row.');
 
         // An agent who may edit users: Manage with Users and what modules add; no settings of the app's.
         $agent = $this->createUser(['permissions' => [User::PERM_EDIT_USERS => true]]);
@@ -255,8 +352,8 @@ class BrowserAppTest extends FeatureTestCase
         $agent = $this->createUser();
         $mailbox = $this->createMailbox([$agent]);
 
-        $this->actingAs($agent)->get(route('own.preferences'))->assertOk()->assertSee('data-app-routes', false);
-        $this->actingAs($agent)->get($mailbox->url())->assertOk()->assertSee('data-app-routes="app"', false);
+        $this->assertSame('settings', $this->windowData($this->actingAs($agent)->get(route('own.preferences'))->assertOk())['kind']);
+        $this->assertSame('app', $this->windowData($this->actingAs($agent)->get($mailbox->url())->assertOk())['kind']);
 
         $config = BrowserApp::config($agent);
         $this->assertSame([false, false, $agent->email], [$config['is_admin'], $config['may_manage_users'], $config['email']]);

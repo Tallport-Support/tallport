@@ -132,10 +132,10 @@ class JmapMessageTest extends FeatureTestCase
     {
         $conversation = $this->conversation();
         $page = $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id]))->assertOk()
-            ->assertSee('data-app-routes="app"', false)->assertSee('id="app-sidebar"', false)->assertDontSee('Where is my order?');
+            ->assertSee('app-sidebar', false)->assertDontSee('Where is my order?');
         foreach (['print', 'x_embed'] as $alone) {
             $this->actingAs($this->agent)->get(route('conversations.view', ['id' => $conversation->id, $alone => 1]))->assertOk()
-                ->assertSee('data-app-routes', false)->assertDontSee('id="app-sidebar"', false)->assertDontSee('Where is my order?');
+                ->assertSee('class="app-loading"', false)->assertDontSee('class="f-pane', false)->assertDontSee('Where is my order?');
         }
 
         $pane = $this->paneData($page);

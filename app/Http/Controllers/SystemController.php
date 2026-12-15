@@ -308,7 +308,7 @@ class SystemController extends Controller
     }
 
     /**
-     * The sidebar's Status badge (partials/app_sidebar_settings): how many problems
+     * The sidebar's Status badge (BrowserApp::settingsSidebarData()): how many problems
      * System Status found last; kept by the page and every few minutes (App\Console\Kernel).
      */
     const PROBLEM_COUNT_CACHE = 'system_problem_count';

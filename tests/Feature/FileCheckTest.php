@@ -326,6 +326,6 @@ class FileCheckTest extends FeatureTestCase
         $this->app->instance(FileCheck::class, $this->fileCheck());
 
         $this->assertSame(['error' => 'forbidden'], $this->systemRun($this->createUser(), 'checkFiles'));
-        $this->actingAs($this->createAdmin())->get(route('system'))->assertOk()->assertSee('data-app-routes', false);
+        $this->actingAs($this->createAdmin())->get(route('system'))->assertOk()->assertSee('class="app-loading"', false);
     }
 }

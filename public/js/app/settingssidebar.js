@@ -1,45 +1,40 @@
-import { render } from 'preact';
 import { html } from 'htm/preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { signal, computed } from '@preact/signals';
+import { signal } from '@preact/signals';
 import { Avatar, BackLink, Search } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, result } from './api.js';
 import { sidebarRow } from './router.js';
-import { Raw, SidebarFooter } from './sidebar.js';
+import { Raw, SidebarFooter, ensure, scrollBack } from './sidebar.js';
 
 /*
  * Settings' sidebar (BrowserApp::settingsSidebarData()): the user's account and its pages, the app's
  * settings and Manage, with what modules add, and Settings' search, which finds pages by their names
  * and what's on them (each row's search words); Return opens the first found. At its foot the
- * notifications and the account menu, as beside the inbox. As the server's page brought it (mount()),
- * else asked for (Sidebar/get); its current row the router's, else the page's.
+ * notifications and the account menu, as beside the inbox. As the page loaded has it (seed()), else
+ * asked for (Sidebar/get); its current row the router's.
  */
 
 const data = signal(null);
 const query = signal('');
-let host = null;
 let asked = null;
-/** Whether the data is the server's page's, just brought (not asked for again when the browser draws the sidebar at once). */
+/** Whether the data came with the page (not asked for again as the sidebar is drawn at once). */
 let fresh = false;
 
 const pathOf = url => new URL(url, window.location.href).pathname;
 
-/** The row of the page shown: the router's, else the server's page's ({ path, kind }). */
-const currentRow = computed(() => {
-    if (sidebarRow.value) {
-        return sidebarRow.value;
-    }
-    const seeded = data.value && data.value.current;
-    return seeded ? { path: pathOf(seeded[0]), kind: seeded[1] } : null;
-});
+/** The sidebar's data as the page loaded has it. */
+export function seed(given) {
+    data.value = given;
+    fresh = true;
+}
 
 /** The sidebar's data anew (shown as it was meanwhile). */
 function refresh() {
     asked = asked || api([['Sidebar/get', { kind: 'settings' }, 's']])
         .then(answers => {
-            data.value = { ...result(answers, 's').sidebar, current: null };
+            data.value = result(answers, 's').sidebar;
         })
         .catch(() => {})
         .finally(() => {
@@ -49,7 +44,7 @@ function refresh() {
 }
 
 function Row({ row }) {
-    const current = currentRow.value;
+    const current = sidebarRow.value;
     return html`<a href=${row.url} class="f-sidebar__item" data-search=${row.search} aria-label=${row.label}
         aria-current=${current && current.path === pathOf(row.url) ? current.kind : undefined}>
         <${Icon} name=${row.icon} /><span class="f-sidebar__identity">${row.text}</span>
@@ -95,16 +90,21 @@ function filter(nav, text) {
 }
 
 /**
- * Settings' sidebar, its rows straight in its nav (FruitUI's sidebar); as the first level of
- * Settings' drill-down (column), the brand and the way back to the inbox at its top.
+ * Settings' sidebar, its rows straight in its nav (FruitUI's sidebar), the first level of Settings'
+ * drill-down: the brand and the way back to the inbox at its top.
  */
-export function SettingsSidebar({ column = false }) {
+export function SettingsSidebar() {
     const marker = useRef();
     const seeded = data.value;
+    useLayoutEffect(scrollBack, []);
     useEffect(() => {
-        if (!seeded) {
+        query.value = '';
+        if (!fresh) {
             refresh();
         }
+        fresh = false;
+        // The inbox's folders, for it to open in place from here.
+        ensure();
     }, []);
     // The rows the words typed find (some are modules', drawn by them), anew as the rows change.
     useLayoutEffect(() => {
@@ -126,10 +126,10 @@ export function SettingsSidebar({ column = false }) {
     };
     const account = seeded && seeded.account;
     return html`
-        ${column && html`<div class="app-sidebar__brand-row">
+        <div class="app-sidebar__brand-row">
             <${Raw} as="div" class="app-sidebar__brand-host" html=${config.frame.brand} />
             <${BackLink} href=${config.urls.start} class="app-sidebar__back">${label('inbox_back')}<//>
-        </div>`}
+        </div>
         <div class="f-sidebar__header app-sidebar__header" role="search" ref=${marker}>
             <${Search} name="settings_q" id="settings-search" class="app-settings-search" label=${label('search_settings')}
                 placeholder=${label('search_settings')} value=${query.value} onInput=${event => { query.value = event.currentTarget.value; }}
@@ -144,38 +144,4 @@ export function SettingsSidebar({ column = false }) {
             : [html`<p key=${'h' + index} class="f-sidebar__heading">${group.heading}</p>`, ...rows(group.rows)]))}
         <p class="app-sidebar__no-results f-help" hidden>${label('no_settings_found')}</p>
         <div class="f-sidebar__footer app-sidebar__footer"><${SidebarFooter} /></div>`;
-}
-
-/** The server's page's Settings sidebar, drawn in its nav from what it brought; again the next time one comes. */
-export function mount() {
-    const nav = document.getElementById('app-sidebar');
-    const seed = nav && nav.querySelector(':scope > .app-settings-sidebar-data');
-    if (host && host !== nav) {
-        render(null, host);
-        host = null;
-    }
-    if (!seed) {
-        return;
-    }
-    try {
-        data.value = JSON.parse(seed.textContent);
-    } catch (error) {
-        // Asked for.
-    }
-    seed.remove();
-    fresh = true;
-    query.value = '';
-    nav.textContent = '';
-    render(html`<${SettingsSidebar} column=${nav.classList.contains('app-sidebar--column')} />`, nav);
-    host = nav;
-}
-
-/** Settings' sidebar as the browser draws it again (shell.js): shown as it was, its data asked for anew. */
-export function renew() {
-    query.value = '';
-    if (fresh) {
-        fresh = false;
-    } else if (data.value) {
-        refresh();
-    }
 }

@@ -478,6 +478,7 @@
     "kind": "composition",
     "classes": ["f-toast"],
     "blade": ["toaster"],
+    "preact": ["Toaster"],
     "uses": [],
     "contracts": {
       "toaster": {
@@ -494,6 +495,7 @@
     "kind": "composition",
     "classes": ["f-confirm"],
     "blade": ["confirmer"],
+    "preact": ["Confirmer"],
     "uses": [],
     "contracts": {
       "confirmer": {
@@ -510,6 +512,7 @@
     "kind": "composition",
     "classes": ["f-dialog"],
     "blade": ["remote-dialog"],
+    "preact": ["RemoteDialog"],
     "uses": ["support.html"],
     "contracts": {
       "remote-dialog": {

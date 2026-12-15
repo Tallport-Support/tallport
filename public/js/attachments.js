@@ -26,13 +26,19 @@
 		return native_heic;
 	};
 
-	// heic2any (public/js/heic2any), loaded the first time a HEIC photo needs it.
+	// heic2any (public/js/heic2any), loaded the first time a HEIC photo needs it. Its decoder makes
+	// functions from text, which the page's CSP doesn't allow, nor in the worker heic2any starts (a
+	// blob: one has the page's CSP): in a worker from a file of its own (decoder.js) it may.
 	var heicLibrary = function () {
 		if (!heic_library) {
 			heic_library = new Promise(function (resolve, reject) {
 				var script = document.createElement('script');
 				script.src = Vars.public_url+'/js/heic2any/heic2any.min.js';
-				script.onload = function () { resolve(window.heic2any); };
+				script.onload = function () {
+					window.__heic2any__worker.terminate();
+					window.__heic2any__worker = new Worker(Vars.public_url+'/js/heic2any/decoder.js');
+					resolve(window.heic2any);
+				};
 				script.onerror = function () { heic_library = null; reject(new Error('heic2any')); };
 				document.head.appendChild(script);
 			});

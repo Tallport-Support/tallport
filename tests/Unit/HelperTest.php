@@ -414,6 +414,7 @@ class HelperTest extends TestCase
         $this->assertStringContainsString('connect-src https://api.example.org;', $csp);
         $this->assertStringNotContainsString('unsafe-inline\'  cdn', $csp);
         $this->assertSame(1, substr_count($csp, 'unsafe-inline'), 'Only for styles.');
+        $this->assertStringNotContainsString('unsafe-eval', $csp, 'The app runs no text as code.');
         $this->assertStringStartsWith('<meta http-equiv="Content-Security-Policy" content="base-uri', Helper::cspMetaTag());
     }
 

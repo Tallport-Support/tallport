@@ -245,13 +245,11 @@ class AllMailboxesTest extends FeatureTestCase
         $response = $this->actingAs($admin)->get(route('settings', ['section' => 'emails']))->assertOk();
         $sidebar = $this->settingsSidebarData($response);
         $rows = $this->settingsSidebarRows($sidebar);
-        $this->assertSame([route('settings', ['section' => 'emails']), 'page'], $sidebar['current']);
         $this->assertSame(route('own.profile'), $sidebar['account']['url']);
         $this->assertSame($admin->getFullName(), $sidebar['account']['name']);
         $this->assertSame([null, 'Settings', 'Manage'], array_column($sidebar['groups'], 'heading'));
         $this->assertSame('Settings', $rows[route('settings', ['section' => 'emails'])]['heading']);
         $this->assertNull($rows[route('own.preferences')]['heading']);
-        $this->assertStringNotContainsString('class="app-sidebar-data"', $response->getContent());
 
         // A mailbox's settings are in the mailbox, beside its folders (its pages in the list, not in the
         // sidebar); an agent sees only the account.
@@ -272,7 +270,7 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertNotContains(route('workflows'), array_column($this->accountData($this->actingAs($this->agent)->get($this->support->url()))['app'], 'url'));
 
         // Elsewhere the mailboxes, as ever.
-        $this->assertStringNotContainsString('app-settings-sidebar-data', $this->get($this->support->url())->getContent());
+        $this->sidebarData($this->get($this->support->url()));
     }
 
     /**
@@ -331,7 +329,7 @@ class AllMailboxesTest extends FeatureTestCase
     {
         $this->actingAs($this->agent)->get($this->support->url())
             ->assertSee('class="app-sidebar__brand" href="'.route('dashboard', ['dashboard' => 1]).'"', false)
-            ->assertSee('id="app-sidebar"', false);
+            ->assertSee('class="f-pane f-pane--column f-pane--scroll f-pane--border-end f-sidebar app-sidebar"', false);
     }
 
     public function testSettingsSearchFindsSettings()
@@ -346,6 +344,6 @@ class AllMailboxesTest extends FeatureTestCase
         $this->assertSame('Account', $this->settingsSidebarData($this->get(route('own.profile')))['account']['search']);
 
         // Elsewhere the sidebar is the app's.
-        $this->assertStringNotContainsString('app-settings-sidebar-data', $this->get(route('reports.conversations'))->getContent());
+        $this->sidebarData($this->get(route('reports.conversations')));
     }
 }

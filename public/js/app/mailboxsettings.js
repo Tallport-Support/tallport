@@ -13,7 +13,7 @@ import { go as goTo, load, route } from './router.js';
  * and Permissions (saved as they change), with MailboxSettings/get and /set; the list and these
  * pages drawn by router.js (mailboxPage()). Its Email is in mailboxemail.js, Website Chat, Telegram,
  * Matrix and Nostr in mailboxchannels.js and so on, drawn the same way; a module's page among them is
- * the server's, with the list beside it (SettingsMenu, BrowserApp::mailboxSettingsData()).
+ * the server's, with the list beside it (besideSettings(), modulepage.js).
  */
 
 /** Settings › Mailboxes: the mailboxes, in its order. */
@@ -22,7 +22,6 @@ const mailboxes = signal([]);
 /** A mailbox's settings: its page's data with their choices, and the settings (MailboxSettings/get). */
 const settingsPage = signal(null);
 export const settings = signal(null);
-let settingsFrom = null;
 
 /** What every page of a mailbox's settings shows (the list of its pages). */
 const PAGE_PROPERTIES = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
@@ -47,21 +46,12 @@ let asked = 0;
 /** Where the focus goes once the list loads again after a delete: a row's mailbox ID, or 'new'. */
 let focusAfter = null;
 
-/**
- * The open page's data with the settings (a page drawn here, or a module's: the server's); for a page
- * (its ID in the list of its pages) only its own: another page's comes in just before it opens.
- */
+/** The open page's data with the settings; for a page (its ID in the list of its pages) only its own: another page's comes in just before it opens. */
 export function loadSettings(page = null) {
-    const element = document.querySelector('.app-mailbox-settings-data');
-    if (element && element !== settingsFrom) {
-        settingsFrom = element;
-        addLabels('mailboxes');
-        useSettings(attempt(() => JSON.parse(element.textContent)) || { methodResponses: [] });
-    }
     return page && settingsPage.value && settingsPage.value.current !== page ? null : settingsPage.value;
 }
 
-/** A mailbox's settings as a module's page came with them or as asked for: the page's data, the settings and their choices. */
+/** A mailbox's settings as asked for: the page's data, the settings and their choices. */
 function useSettings(data) {
     const answer = attempt(() => result(byId(data.methodResponses), 'settings'));
     settings.value = (answer && answer.list[0]) || null;
@@ -129,21 +119,39 @@ export async function mailboxPage(slug, page, listFirst = false) {
     return {
         title: item.label + ' - ' + mailbox.name,
         fullTitle: page.fullTitle ? page.fullTitle(mailbox, item) : null,
-        // The list of its pages in the list's place, under the mailbox's name.
-        list: {
-            label: label('mailbox_settings'),
-            toolbar: html`<div class="app-list-title"><h1>${label('settings')}</h1><p>${mailbox.name}</p></div>`,
-            content: html`<nav class="mailbox-settings f-pane__scroll" aria-label=${label('mailbox_settings')}>
-                <div class="f-page f-page--start" style="--f-page-background: var(--f-grouped-background)">
-                    <div class="f-page__body"><div class="mailbox-settings-host"><${SettingsMenu} /></div></div>
-                </div>
-            </nav>`,
-        },
-        pane: {
-            key: page.key || page.current, title: item.label, width: page.width || 'narrow', navClass: 'mailbox-settings-nav', listFirst, align: 'start',
-            content: page.content(), back: { href: url('settings', mailbox), text: label('settings') },
-        },
+        list: pageList(mailbox.name),
+        pane: { ...SETTINGS_PANE, key: page.key || page.current, title: item.label, width: page.width || 'narrow', listFirst, content: page.content(), back: backToList(mailbox.slug) },
     };
+}
+
+/** What every page of a mailbox's settings has beside the list: it starts at the pane's edge, its way back shown in a narrow window. */
+const SETTINGS_PANE = { navClass: 'mailbox-settings-nav', align: 'start' };
+
+const backToList = slug => ({ href: appConfig().urls.mailbox_settings.replace(':id', encodeURIComponent(slug)), text: label('settings') });
+
+/** The list of a mailbox's pages in the list's place, under the mailbox's name. */
+function pageList(name) {
+    return {
+        label: label('mailbox_settings'),
+        toolbar: html`<div class="app-list-title"><h1>${label('settings')}</h1><p>${name}</p></div>`,
+        content: html`<nav class="mailbox-settings f-pane__scroll" aria-label=${label('mailbox_settings')}>
+            <div class="f-page f-page--start" style="--f-page-background: var(--f-grouped-background)">
+                <div class="f-page__body"><div class="mailbox-settings-host"><${SettingsMenu} /></div></div>
+            </div>
+        </nav>`,
+    };
+}
+
+/** A module's page (its content) among a mailbox's settings ({ id, name, url: the page's in the list }): the list beside it, once it's known. */
+export function besideSettings(mailbox, title, content) {
+    const mine = ++asked;
+    addLabels('mailboxes');
+    api([['MailboxSettings/get', { ids: [mailbox.id], properties: PAGE_PROPERTIES }, 'settings']]).then(answers => {
+        if (mine === asked) {
+            useSettings({ mailboxId: mailbox.id, current: null, currentModule: mailbox.url, methodResponses: Object.values(answers) });
+        }
+    }).catch(() => {});
+    return { list: pageList(mailbox.name), pane: { ...SETTINGS_PANE, key: 'module', title, width: 'narrow', content, back: backToList(mailbox.id) } };
 }
 
 /**

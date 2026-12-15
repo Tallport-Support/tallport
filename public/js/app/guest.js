@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
-import { Alert, Avatar, Button, Checkbox, Field, Select } from 'fruitui/preact';
+import { Alert, Avatar, Button, Checkbox, Field, Select, listen } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { addLabels, appConfig, label } from './config.js';
 import { renewToken } from './api.js';
@@ -282,6 +282,8 @@ function draw(name, message = null) {
 }
 
 addLabels('guest');
+// A busy button ignores clicks.
+listen();
 host.textContent = '';
 draw(config.page);
 window.history.replaceState({ guest: config.page }, '', window.location.href);

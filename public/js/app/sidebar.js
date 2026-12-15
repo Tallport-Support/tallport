@@ -1,6 +1,6 @@
-import { h, render } from 'preact';
+import { h } from 'preact';
 import { html } from 'htm/preact';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useLayoutEffect } from 'preact/hooks';
 import { signal, computed } from '@preact/signals';
 import { ContextMenu, Menu, MenuCheckbox, MenuLink, MenuSeparator } from 'fruitui/preact';
 import { Icon } from './icons.js';
@@ -11,9 +11,9 @@ import { setMuted } from './listbar.js';
 import { Notifications } from './notifications.js';
 
 /*
- * The app's sidebar (partials/app_sidebar): Team Chat, All Mailboxes' folders and each mailbox's,
- * as the server decides them (BrowserApp::sidebarData(), with what modules add), and how many are
- * unread; at its foot the notifications and the account menu, in Settings too. The counts follow
+ * The app's sidebar: Team Chat, All Mailboxes' folders and each mailbox's,
+ * as the server decides them (BrowserApp::sidebarData(), with what modules add: the page loaded
+ * has them, seed(), else they're asked for), and how many are unread; at its foot the notifications and the account menu, in Settings too. The counts follow
  * the local inbox's syncs (tallport:sidebar-counts, inbox.js), Team Chat's its messages
  * (team-chat-unread: push.js, teamchat.js), the row of the page shown the router (sidebarRow).
  * Kept while pages are drawn in place; its scroll kept when another page loads.
@@ -29,8 +29,9 @@ const muted = signal({});
 const openGroups = signal(new Set());
 /** The mailbox whose row's context menu is open. */
 const menuFor = signal(null);
-let host = null;
 let asked = null;
+/** Whether the data came with the page (not asked for again as the sidebar is drawn at once). */
+let fresh = false;
 /** The sidebar's scroll, kept for the next page (loaded in full) with the same sidebar. */
 const SCROLL_KEY = 'tallport:sidebar-scroll';
 /** Which sidebar the page has: Settings' (settingssidebar.js), or the app's. */
@@ -39,7 +40,7 @@ const sidebarKind = nav => (nav && nav.querySelector('.app-settings-search') ? '
 const urls = () => appConfig().urls;
 const pathOf = url => new URL(url, window.location.href).pathname;
 
-/** The row of the page shown: the router's, else the page's own ({ path, kind }; path null: none). */
+/** The row of the page shown: the router's, else the page's on its way ({ path, kind }; path null: none). */
 const currentRow = computed(() => {
     if (sidebarRow.value) {
         return sidebarRow.value;
@@ -283,18 +284,24 @@ async function catchUp() {
 }
 
 /** The sidebar's data as the page or the API gives it: its counts too, its mailbox open. */
-function use(fresh) {
-    data.value = fresh;
-    counts.value = fresh.counts || {};
-    teamUnread.value = fresh.teamUnread;
+function use(given) {
+    data.value = given;
+    counts.value = given.counts || {};
+    teamUnread.value = given.teamUnread;
     muted.value = {};
-    if (fresh.open && !openGroups.value.has(fresh.open)) {
-        setOpen(fresh.open, true);
+    if (given.open && !openGroups.value.has(given.open)) {
+        setOpen(given.open, true);
     }
     // One mailbox alone: open.
-    if (!fresh.all && fresh.mailboxes.length === 1) {
-        setOpen(fresh.mailboxes[0].id, true);
+    if (!given.all && given.mailboxes.length === 1) {
+        setOpen(given.mailboxes[0].id, true);
     }
+}
+
+/** The sidebar's data as the page loaded has it. */
+export function seed(given) {
+    use(given);
+    fresh = true;
 }
 
 /** The sidebar's data anew (shown as it was meanwhile). */
@@ -315,44 +322,21 @@ export function ensure() {
     }
 }
 
-/** The app's sidebar as the browser draws it with its frame (shell.js): as it was, then anew. */
+/** The app's sidebar, drawn with its frame (shell.js): as it was, then anew. */
 export function AppSidebar() {
+    useLayoutEffect(scrollBack, []);
     useEffect(() => {
-        refresh();
+        if (!fresh) {
+            refresh();
+        }
+        fresh = false;
     }, []);
     return html`<${Sidebar} />`;
 }
 
-/**
- * The sidebar of the server's page (main.js, on each page): drawn from its data when it has new
- * (a page loaded), with the scroll the page before left. One the browser drew with its frame
- * (shell.js) draws itself.
- */
-export function mount() {
+/** The page loaded with the sidebar of the one before: scrolled as it was there. */
+export function scrollBack() {
     const nav = document.getElementById('app-sidebar');
-    const framed = !!(nav && nav.closest('[data-app-frame]'));
-    const seeded = nav && !framed && nav.querySelector(':scope > .app-sidebar-data');
-    if (host && host !== nav) {
-        render(null, host);
-        host = null;
-    }
-    if (seeded) {
-        let fresh = null;
-        try {
-            fresh = JSON.parse(seeded.textContent);
-        } catch (error) {
-            // Not drawn.
-        }
-        seeded.remove();
-        if (fresh) {
-            use(fresh);
-            // The page's own row until the router draws one.
-            sidebarRow.value = null;
-            nav.textContent = '';
-            render(html`<${Sidebar} />`, nav);
-            host = nav;
-        }
-    }
     let scroll = null;
     try {
         scroll = JSON.parse(window.sessionStorage.getItem(SCROLL_KEY) || 'null');
@@ -360,7 +344,7 @@ export function mount() {
     } catch (error) {
         scroll = null;
     }
-    if (nav && scroll && scroll.kind === sidebarKind(nav)) {
+    if (scroll && scroll.kind === sidebarKind(nav)) {
         nav.scrollTop = Number(scroll.top) || 0;
     }
 }

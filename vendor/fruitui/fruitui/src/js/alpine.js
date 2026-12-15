@@ -3,16 +3,15 @@ export { fruitToast, toast } from './toast.js';
 import { confirm, fruitConfirmer } from './confirm.js';
 import { fruitCopy } from './copy.js';
 import { fruitListSelection } from './list-selection.js';
-import { dialog, listenForRemoteDialogs } from './remote-dialog.js';
+import { dialog } from './remote-dialog.js';
 export { dialog } from './remote-dialog.js';
 export { confirm, fruitConfirmer } from './confirm.js';
-import { fruitDialogModel, listenForDialogFrames, listenForNamedDialogs } from './dialog.js';
+import { fruitDialogModel } from './dialog.js';
+import { listen } from './listen.js';
 import { fruitSplitter } from './splitter.js';
 import { fruitHistory } from './history.js';
 import { fruitMore } from './more.js';
 import { fruitDrilldown } from './drilldown.js';
-import { listenForBusyButtons } from './busy.js';
-import { listenForDisabledControls } from './disabled.js';
 import { fruitAutocomplete } from './autocomplete.js';
 import { fruitCommandPalette } from './command-palette.js';
 import { fruitDropzone } from './dropzone.js';
@@ -20,8 +19,6 @@ import { fruitDatePicker, fruitColorPicker } from './pickers.js';
 import { fruitEditorFallback, EDITOR_PLUGIN } from './editor-content.js';
 import { fruitCombobox, fruitTokenField, fruitSelectionBar } from './selection.js';
 import { fruitMenu, fruitContextMenu, fruitTooltip, fruitTabs, fruitFloatingDisclosure } from './navigation.js';
-
-let listening = false;
 
 /** Register on your existing Alpine instance before it starts (including Livewire's instance). */
 export default function fruitUI(Alpine) {
@@ -52,12 +49,5 @@ export default function fruitUI(Alpine) {
   Alpine.data('fruitDrilldown', fruitDrilldown);
   Alpine.data('fruitFloatingDisclosure', fruitFloatingDisclosure);
   Alpine.data('fruitDialogModel', fruitDialogModel);
-  if (typeof window !== 'undefined' && !listening) {
-    listenForNamedDialogs(window);
-    listenForRemoteDialogs(document);
-    listenForDialogFrames(document);
-    listenForBusyButtons(document);
-    listenForDisabledControls(document);
-    listening = true;
-  }
+  listen();
 }

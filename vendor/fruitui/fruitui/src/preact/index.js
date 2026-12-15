@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { html } from 'htm/preact';
 import { attach } from '../js/attach.js';
 import { fruitListSelection } from '../js/list-selection.js';
@@ -11,6 +11,8 @@ import { fruitAutocomplete } from '../js/autocomplete.js';
 import { fruitCopy } from '../js/copy.js';
 import { fruitSplitter } from '../js/splitter.js';
 import { fruitDrilldown } from '../js/drilldown.js';
+import { fruitToast } from '../js/toast.js';
+import { fruitConfirmer } from '../js/confirm.js';
 
 /*
  * FruitUI's components for Preact: the markup, classes and behaviours of the Blade components, for
@@ -18,13 +20,15 @@ import { fruitDrilldown } from '../js/drilldown.js';
  * attributes, where Blade takes them, a `slots` entry ({ trailing: { title } }). Behaviours run
  * through attach(), on the element the component draws, for as long as it is drawn. Every other
  * prop goes to the component's element, as Blade's attributes do. Text the components show is the
- * host's, in its language: labels such as unreadLabel are props, in English by default.
+ * host's, in its language: labels such as unreadLabel are props, in English by default. A page without
+ * the Alpine plugin calls listen() once, for busy buttons, disabled controls and dialogs.
  */
 
 export { attach } from '../js/attach.js';
 export { toast } from '../js/toast.js';
 export { confirm } from '../js/confirm.js';
 export { dialog } from '../js/remote-dialog.js';
+export { listen } from '../js/listen.js';
 
 const ACCENTS = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'graphite'];
 
@@ -54,12 +58,13 @@ export function useBehaviour(ref, behaviour, onChange) {
 /**
  * Runs a behaviour as useBehaviour does and keeps the state it sets (Show More's `overflowing`, a
  * history's `awayFromLatest`) in the component's state, for the markup that follows it. Returns
- * that state and a ref to the behaviour, whose methods the component calls.
+ * that state and a ref to the behaviour, whose methods the component calls. `effect` says when it
+ * attaches: an outlet, as soon as it's drawn (useLayoutEffect), to miss nothing said right after.
  */
-function useBehaviourState(ref, behaviour, initial) {
+function useBehaviourState(ref, behaviour, initial, effect = useEffect) {
   const [state, setState] = useState(initial);
   const attached = useRef(null);
-  useEffect(() => {
+  effect(() => {
     const handle = attach(ref.current, behaviour, {
       onChange: (name, value) =>
         setState(previous =>
@@ -488,12 +493,106 @@ export function Dialog({ open = false, onClose, size = 'medium', class: extra, c
   }, []);
   useEffect(() => {
     const dialog = ref.current;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
+    if (open && !dialog.open) {
+      // Escape keeps the value it was closed with before.
+      dialog.returnValue = '';
+      dialog.showModal();
+    } else if (!open && dialog.open) dialog.close();
   }, [open]);
   return html`<dialog ref=${ref} class=${classes('f-dialog', size === 'large' && 'f-dialog--large', extra)} ...${rest}>
     ${children}
   </dialog>`;
+}
+
+/**
+ * The page's toast outlet (f-toast), one per window: shows what toast() says, one message at a time
+ * (fruitToast). `message` and `tone` are for one to open with; `duration` is in milliseconds.
+ */
+export function Toaster({ duration = 4000, message = null, tone = null, class: extra, ...rest }) {
+  const ref = useRef();
+  const behaviour = useMemo(() => () => fruitToast({ duration, message, tone: tone ?? 'neutral' }), []);
+  const silent = { notice: '', actionLabel: '' };
+  const [{ notice, actionLabel }, toaster] = useBehaviourState(ref, behaviour, silent, useLayoutEffect);
+  const shown = value => (value ? undefined : 'display: none');
+  return html`<div
+    ref=${ref}
+    role="status"
+    aria-live="polite"
+    class=${classes('f-toast', extra)}
+    style=${shown(notice)}
+    ...${rest}
+  >
+    <span>${notice}</span>
+    <div class="f-toast__action" style=${shown(actionLabel)}>
+      <button
+        type="button"
+        class="f-button f-button--ghost f-button--small"
+        onClick=${() => toaster.current.runAction()}
+      >
+        ${actionLabel}
+      </button>
+    </div>
+  </div>`;
+}
+
+/**
+ * The page's confirmation outlet (f-confirm), one per window: asks what confirm() asks, a question at
+ * a time (fruitConfirmer). `confirmLabel` and `cancelLabel` are for questions without their own.
+ */
+export function Confirmer({
+  id = 'fruit-confirm',
+  confirmLabel = 'OK',
+  cancelLabel = 'Cancel',
+  class: extra,
+  ...rest
+}) {
+  const ref = useRef();
+  const none = { request: { title: '', message: '', confirm: '', cancel: '', tone: 'default' } };
+  const [{ request }] = useBehaviourState(ref, fruitConfirmer, none, useLayoutEffect);
+  return html`<dialog
+    ref=${ref}
+    role="alertdialog"
+    id=${id}
+    aria-labelledby=${`${id}-title`}
+    aria-describedby=${`${id}-message`}
+    data-fruit-confirm-label=${confirmLabel}
+    data-fruit-cancel-label=${cancelLabel}
+    class=${classes('f-dialog', 'f-confirm', extra)}
+    ...${rest}
+  >
+    <form method="dialog">
+      <div class="f-confirm__body">
+        <h2 class="f-confirm__title" id=${`${id}-title`}>${request.title}</h2>
+        <p class="f-confirm__message" id=${`${id}-message`} hidden=${!request.message}>${request.message}</p>
+      </div>
+      <div class="f-confirm__actions">
+        <button class="f-button" type="submit" value="cancel">${request.cancel}</button>
+        <button
+          class=${`f-button f-button--${request.tone === 'danger' ? 'danger' : 'primary'}`}
+          type="submit"
+          value="confirm"
+        >
+          ${request.confirm}
+        </button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
+/** The words of dialogs that dialog() opens, one per window; it shows nothing itself. */
+export function RemoteDialog({
+  closeLabel = 'Close',
+  loadingLabel = 'Loading…',
+  errorMessage = 'Could not load this content.',
+  retryLabel = 'Try Again',
+}) {
+  return html`<template
+    data-fruit-remote-dialog
+    data-fruit-close-label=${closeLabel}
+    data-fruit-loading-label=${loadingLabel}
+    data-fruit-error-message=${errorMessage}
+    data-fruit-retry-label=${retryLabel}
+  ></template>`;
 }
 
 const COPY_MESSAGES = { copy: 'Copy', copied: 'Copied', failed: 'Could not copy' };

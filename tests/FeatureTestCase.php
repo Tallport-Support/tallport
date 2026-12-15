@@ -205,17 +205,23 @@ abstract class FeatureTestCase extends TestCase
     }
 
     /**
+     * The window a page starts with (App\Misc\BrowserApp::window()): the app's, Settings' or the page alone.
+     */
+    protected function windowData($response)
+    {
+        return $this->appConfig($response)['window'];
+    }
+
+    /**
      * What a page's sidebar is drawn from (App\Misc\BrowserApp::sidebarData()): All Mailboxes' folders
      * and each mailbox's, the unread counts, Team Chat's, and the row of the page shown.
      */
     protected function sidebarData($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-sidebar-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has the app\'s sidebar.'
-        );
+        $window = $this->windowData($response);
+        $this->assertSame('app', $window['kind'], 'The page has the app\'s sidebar.');
 
-        return json_decode($match[1], true);
+        return $window['sidebar'];
     }
 
     /**
@@ -223,12 +229,10 @@ abstract class FeatureTestCase extends TestCase
      */
     protected function settingsSidebarData($response)
     {
-        $this->assertTrue(
-            (bool) preg_match('#<script type="application/json" class="app-settings-sidebar-data">(.*?)</script>#s', $response->getContent(), $match),
-            'The page has Settings\' sidebar.'
-        );
+        $window = $this->windowData($response);
+        $this->assertSame('settings', $window['kind'], 'The page has Settings\' sidebar.');
 
-        return json_decode($match[1], true);
+        return $window['sidebar'];
     }
 
     /**
@@ -355,7 +359,7 @@ abstract class FeatureTestCase extends TestCase
      */
     protected function asks($response, array $calls)
     {
-        $response->assertOk()->assertSee('class="app-loading"', false)->assertSee('data-app-routes', false);
+        $response->assertOk()->assertSee('class="app-loading"', false);
         $answers = [];
         $responses = !$calls ? [] : $this->postJson(route('jmap.api'), [
             'using'       => [\App\Jmap\Session::CORE, \App\Jmap\Session::TALLPORT],

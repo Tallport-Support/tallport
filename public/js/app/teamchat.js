@@ -9,7 +9,8 @@ import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { api, ref, result, upload } from './api.js';
 import { size } from './composer.js';
-import { go, route } from './router.js';
+import { unavailable } from './navigate.js';
+import { go, load, route } from './router.js';
 import { clock, dayKey, dayName, full } from './time.js';
 
 /*
@@ -17,8 +18,10 @@ import { clock, dayKey, dayName, full } from './time.js';
  * members, a search of the messages shown), the room (a window of its messages, a divider for each
  * day and one at the first that was new when it opened, the composer docked below) and its details
  * where the inspector is (people, pinned messages, recent files). Drawn by the router in place of
- * the app's other pages (another room's too); opening a room makes it the one Team Chat opens
- * (TeamRoom/set isCurrent). New and pinned messages come by push (push.js: tallport:team-message).
+ * the app's other pages (another room's too) at once, as the browser had it (kept) or still empty,
+ * and as the API has it once it answers; opening a room makes it the one Team Chat opens
+ * (TeamRoom/set isCurrent), which is fetched ahead (aheadSoon()). New and pinned messages come by
+ * push (push.js: tallport:team-message).
  * What the user sees at the bottom of the newest window is read (TeamRoom/set). Files are uploaded
  * as they're attached (upload()) and sent with the message.
  */
@@ -26,6 +29,15 @@ import { clock, dayKey, dayName, full } from './time.js';
 /** The room drawn ({ mailboxId }), and which drawing of a room this is (an answer for another is dropped). */
 let data = null;
 let drawing = 0;
+/** What the API says about the room drawn is here, or it didn't answer: what changes the room waits for it. */
+let opened = Promise.resolve();
+/** Whether it answered ('loading' until then, 'failed' without: shown when the browser had nothing of the room). */
+const state = signal('ready');
+/** Rooms as they were here last, by ID, to draw at once: { room, messages (its newest), total, pinned }. */
+const kept = new Map();
+/** The room Team Chat opens ({ id, name }): config()'s, then the one opened here last. */
+let currentRoom = null;
+let aheadTimer = null;
 /** The rooms (the switcher's, with their unread messages) and this one. */
 const rooms = signal([]);
 const room = signal(null);
@@ -57,11 +69,10 @@ const mailboxId = () => data.mailboxId;
 const me = () => String(appConfig().user);
 const newest = () => shownAt.value.position + messages.value.length >= shownAt.value.total;
 
-/** The calls for a room's page: Team Chat opens this room next time (isCurrent). */
+/** The calls for a room: itself and its newest messages (first of them), the others' names and its pins. */
 function calls(id) {
-    const count = settings().window;
+    const count = settings().first;
     return [
-        ['TeamRoom/set', { update: { [id]: { isCurrent: true } } }, 'open'],
         ['TeamRoom/get', { ids: null, properties: ['name', 'unread'] }, 'rooms'],
         ['TeamRoom/get', { ids: [id] }, 'room'],
         ['TeamMessage/query', { filter: { mailboxId: id }, position: -count, limit: count, calculateTotal: true }, 'query'],
@@ -71,43 +82,103 @@ function calls(id) {
     ];
 }
 
-/**
- * A room's page; null when the room isn't the user's (the server's page says why).
- */
-async function teamPage({ id }) {
-    const responses = await api(calls(id));
-    const take = (call, fallback) => {
-        try {
-            return result(responses, call);
-        } catch (error) {
-            return fallback;
-        }
-    };
-    const current = take('room', { list: [] }).list[0];
+/** A room as the API says it is (as kept has them); null when it isn't the user's. */
+async function fetched(id, open = false) {
+    // Opened: Team Chat opens this room next time (isCurrent).
+    const responses = await api([...(open ? [['TeamRoom/set', { update: { [id]: { isCurrent: true } } }, 'open']] : []), ...calls(id)]);
+    const current = result(responses, 'room').list[0];
     if (!current) {
         return null;
     }
-    drawing++;
-    data = { mailboxId: id };
+    rooms.value = result(responses, 'rooms').list;
+    return { room: current, messages: result(responses, 'messages').list, total: result(responses, 'query').total, pinned: result(responses, 'pinned').list };
+}
+
+/** The room drawn last, as it is now: drawn at once when it's opened again. */
+function keep() {
+    if (data && state.value === 'ready' && newest()) {
+        kept.set(data.mailboxId, {
+            room: { ...room.value, lastReadId: acknowledged ? String(acknowledged) : null },
+            messages: messages.value.slice(-settings().first),
+            total: shownAt.value.total,
+            pinned: pinned.value,
+        });
+    }
+}
+
+/** The room's messages and the rest of it, in place of those shown. */
+function fill({ room: current, messages: list, total, pinned: pins }) {
     known.clear();
-    rooms.value = take('rooms', { list: [] }).list;
-    room.value = current;
-    const list = take('messages', { list: [] }).list;
     put(list);
+    room.value = current;
     messages.value = list;
-    const query = take('query', { position: 0, total: list.length });
-    shownAt.value = { position: query.position, total: query.total };
-    pinned.value = take('pinned', { list: [] }).list;
+    shownAt.value = { position: total - list.length, total };
+    pinned.value = pins;
     acknowledged = Number(current.lastReadId || 0);
     const first = list.find(message => Number(message.id) > acknowledged && message.userId !== me());
     firstNewId.value = first ? first.id : null;
+}
+
+/** A room drawn: as it was here last (before), else empty; then as the API has it (answer). */
+function open(id, name, before, answer) {
+    const mine = ++drawing;
+    data = { mailboxId: id };
+    currentRoom = { id, name };
+    state.value = 'loading';
+    loading.value = true;
     search.value = '';
     focusId.value = null;
     body.value = '';
     files.value = [];
     sending.value = false;
+    fill(before || { room: { id, name, unread: 0, lastReadId: null, members: [], recentFiles: [] }, messages: [], total: 0, pinned: [] });
+    opened = answer.then(now => {
+        if (mine !== drawing) {
+            return;
+        }
+        loading.value = false;
+        if (now) {
+            fill(now);
+            state.value = 'ready';
+        } else {
+            // Not the user's (any more): the server's page says why.
+            kept.delete(id);
+            load(address(id));
+        }
+    }, () => {
+        if (mine === drawing) {
+            loading.value = false;
+            state.value = 'failed';
+        }
+    });
+}
+
+const address = id => urls().team_chat.replace(':id', encodeURIComponent(id));
+
+/**
+ * A room's page; null when the room isn't the user's (the server's page says why). One whose name
+ * is known here is drawn at once, another once the API answers; offline, one the browser has.
+ */
+async function teamPage({ id }) {
+    keep();
+    const before = kept.get(id);
+    if (!before && navigator.onLine === false) {
+        unavailable();
+        return { stay: true };
+    }
+    const answer = fetched(id, true);
+    answer.catch(() => {});
+    let named = (before && before.room) || rooms.value.find(other => other.id === id) || (currentRoom && currentRoom.id === id ? currentRoom : null);
+    if (!named) {
+        const now = await answer;
+        if (!now) {
+            return null;
+        }
+        named = now.room;
+    }
     return {
-        title: label('team_title', { mailbox: current.name }),
+        title: label('team_title', { mailbox: named.name }),
+        enter: () => open(id, named.name, before, answer),
         main: { key: 'team-' + id, content: html`<${TeamRoom} />` },
         toolbar: html`<${TeamToolbar} />`,
         inspector: { label: label('details'), toolbar: html`<${DetailsBar} />`, content: html`<${TeamDetails} />` },
@@ -118,12 +189,33 @@ async function teamPage({ id }) {
 
 /** The addresses drawn here: a room, and Team Chat (the room the user opened last). */
 export function routes() {
+    currentRoom = settings().current;
     route(urls().team_chat, teamPage, params => /^\d+$/.test(params.id));
-    route(urls().chat, async () => {
-        const current = result(await api([['TeamRoom/get', { ids: null, properties: ['isCurrent'] }, 'rooms']]), 'rooms').list.find(other => other.isCurrent);
-        return current ? { redirect: urls().team_chat.replace(':id', encodeURIComponent(current.id)) } : null;
-    });
+    route(urls().chat, () => currentRoom ? { redirect: address(currentRoom.id) } : null);
 }
+
+/** The room Team Chat opens, fetched for when it is, once the page has what it needs itself. */
+export function aheadSoon(wait = 3000) {
+    clearTimeout(aheadTimer);
+    aheadTimer = setTimeout(async () => {
+        const mine = drawing;
+        const id = currentRoom && currentRoom.id;
+        try {
+            const now = id && !document.hidden && !shows() && await fetched(id);
+            // Opened meanwhile: that has its own.
+            if (now && mine === drawing) {
+                keep();
+                kept.set(id, now);
+                data = null;
+            }
+        } catch (error) {
+            // Fetched once it's opened.
+        }
+    }, wait);
+}
+
+/** Whether a room is on the page now. */
+const shows = () => !!data && !!document.querySelector('.team-room');
 
 function put(list) {
     for (const message of list) {
@@ -137,6 +229,10 @@ function put(list) {
  */
 async function show(args, extra = [], take = null) {
     const mine = drawing;
+    await opened;
+    if (mine !== drawing) {
+        return null;
+    }
     loading.value = true;
     try {
         const responses = await api([['TeamMessage/query', { filter: { mailboxId: mailboxId() }, limit: settings().window, calculateTotal: true, ...args }, 'q'], ...extra]);
@@ -195,7 +291,10 @@ function refresh(id) {
             if (ids.length) {
                 extra.push(['TeamMessage/get', { ids }, 'x']);
             }
-            const responses = await show({ position: newest() ? -settings().window : shownAt.value.position }, extra, answers => {
+            await opened;
+            // From the first one shown on, as many as a window has; a full one moves along with the newest.
+            const full = newest() && messages.value.length >= settings().window;
+            const responses = await show({ position: full ? -settings().window : shownAt.value.position }, extra, answers => {
                 if (ids.length) {
                     put(result(answers, 'x').list);
                 }
@@ -205,6 +304,7 @@ function refresh(id) {
             }
             pinned.value = result(responses, 'p').list;
             room.value = result(responses, 'room').list[0] || room.value;
+            state.value = 'ready';
         } while (again);
     })().catch(() => {}).finally(() => {
         refreshing = null;
@@ -215,7 +315,7 @@ function refresh(id) {
 async function acknowledge() {
     const scroller = document.querySelector('.team-room__history');
     const last = messages.value[messages.value.length - 1];
-    if (!scroller || !last || !newest() || Number(last.id) <= acknowledged || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= 24) {
+    if (state.value !== 'ready' || !scroller || !last || !newest() || Number(last.id) <= acknowledged || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= 24) {
         return;
     }
     acknowledged = Number(last.id);
@@ -226,9 +326,19 @@ async function acknowledge() {
     }
 }
 
-function older() {
-    const action = () => show({ position: Math.max(0, shownAt.value.position - settings().page) });
+/** Load Older: a page more of them, up to a window of messages (then it moves back). */
+function older(more = settings().page) {
+    const position = Math.max(0, shownAt.value.position - more);
+    const action = () => show({ position, limit: Math.min(settings().window, shownAt.value.position - position + messages.value.length) });
     return history.current ? history.current.preservePosition(action) : action();
+}
+
+/** The search is of the messages loaded: a whole window of them, once it's used. */
+function searching() {
+    const more = settings().window - messages.value.length;
+    if (more > 0 && shownAt.value.position > 0 && newest() && !loading.value) {
+        older(more).catch(() => {});
+    }
 }
 
 function newer() {
@@ -243,7 +353,7 @@ function latest(event) {
         return;
     }
     event.preventDefault();
-    show({ position: -settings().window }).then(() => requestAnimationFrame(() => {
+    show({ position: -settings().first }).then(() => requestAnimationFrame(() => {
         if (history.current) {
             history.current.jumpToLatest({ focus: true });
         }
@@ -270,6 +380,7 @@ async function jump(id) {
 
 /** Pinned for everyone, or not any more: shown at once. */
 async function pin(message) {
+    await opened;
     const swap = isPinned => {
         put([{ ...known.get(message.id) || message, isPinned }]);
         messages.value = messages.value.map(other => other.id === message.id ? known.get(message.id) : other);
@@ -319,7 +430,7 @@ async function send(event) {
     sending.value = true;
     const mine = drawing;
     try {
-        await Promise.all(files.value.map(file => file.done));
+        await Promise.all([opened, ...files.value.map(file => file.done)]);
         const text = body.value;
         const attached = files.value.filter(file => file.blobId);
         if (!text.trim() && !attached.length) {
@@ -350,7 +461,7 @@ async function send(event) {
             messages.value = messages.value.filter(message => message.id !== created.id).concat(created);
             shownAt.value = { ...shownAt.value, total: shownAt.value.position + messages.value.length };
         } else {
-            await show({ position: -settings().window });
+            await show({ position: -settings().first });
         }
         room.value = result(responses, 'room').list[0] || room.value;
         sidebar(responses);
@@ -362,11 +473,14 @@ async function send(event) {
     }
 }
 
-// A message written or pinned in a room the user sees (push.js): this room's, if it's open.
+// A message written or pinned in a room the user sees (push.js): this room's, if it's open; else
+// the one Team Chat opens is fetched again.
 window.addEventListener('tallport:team-message', event => {
     const detail = event.detail || {};
-    if (data && document.querySelector('.team-room') && detail.mailboxId === mailboxId()) {
+    if (shows() && detail.mailboxId === mailboxId()) {
         refresh(detail.messageId || null);
+    } else if (!shows() && currentRoom && detail.mailboxId === currentRoom.id) {
+        aheadSoon(1000);
     }
 });
 
@@ -412,7 +526,7 @@ function TeamToolbar() {
                         triggerProps=${{ class: 'f-button--ghost f-button--icon f-button--small', 'aria-label': label('switch_team_chat') }}>
                     ${list.map(other => html`<${MenuRadio} key=${other.id} checked=${other.id === current.id}
                             aria-label=${other.unread ? label('room_unread', { mailbox: other.name, count: other.unread }) : undefined}
-                            onClick=${() => go(urls().team_chat.replace(':id', encodeURIComponent(other.id)))}>
+                            onClick=${() => go(address(other.id))}>
                         ${other.name}${other.unread ? html` <span class="f-badge f-badge--accent">${other.unread}</span>` : null}
                     <//>`)}
                 <//>` : null}
@@ -421,7 +535,7 @@ function TeamToolbar() {
         </div>`,
         html`<span class="f-toolbar__spacer"></span>`,
         html`<${Search} label=${label('search_loaded')} placeholder=${label('search_loaded')} wrapper=${{ class: 'team-room__search' }}
-            value=${search.value} onInput=${event => { search.value = event.target.value; }} />`,
+            value=${search.value} onFocus=${searching} onInput=${event => { search.value = event.target.value; }} />`,
         html`<button type="button" class="f-button f-button--ghost f-button--icon app-inspector-toggle" aria-controls="app-inspector"
             aria-label=${label('show_chat_details')} title=${label('show_chat_details')}
             onClick=${event => {
@@ -491,7 +605,12 @@ function TeamRoom() {
                     ${section.items.map(item => html`<${Entry} key=${item.message.id} message=${item.message} continued=${item.continued} />`)}
                 <//>
             </div>`)}
-            ${!list.length ? html`<${EmptyState} class="team-room__empty" icon=${html`<${Icon} name="messages-square" />`} title=${label('room_empty_title')}>
+            ${state.value === 'loading' && !list.length ? html`<div class="app-loading" role="status"><${Spinner} /><span class="f-sr-only">${label('loading')}</span></div>` : null}
+            ${state.value === 'failed' && !list.length ? html`<${EmptyState} class="team-room__empty"
+                    actions=${html`<${Button} onClick=${() => go(address(current.id), { replace: true })}>${label('try_again')}<//>`}>
+                ${label('page_failed')}
+            <//>` : null}
+            ${state.value === 'ready' && !list.length ? html`<${EmptyState} class="team-room__empty" icon=${html`<${Icon} name="messages-square" />`} title=${label('room_empty_title')}>
                 ${label('room_empty', { mailbox: current.name })}
             <//>` : null}
             ${!newest() ? pager(label('load_newer'), newer) : null}
@@ -560,7 +679,8 @@ function DetailsBar() {
 /** The room's details: its people, pinned messages (each opens in the room) and newest files. */
 function TeamDetails() {
     const current = room.value;
-    if (!current) {
+    // Nothing to say about a room until the API answers.
+    if (!current || (state.value !== 'ready' && !current.members.length)) {
         return null;
     }
     return html`<div class="team-details">

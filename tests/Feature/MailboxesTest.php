@@ -293,7 +293,8 @@ class MailboxesTest extends FeatureTestCase
 
     /**
      * Modules' pages are in the list too (mailboxes.settings.menu), at its end; an open one, the
-     * server's beside that list (mailboxes/sidebar_menu), marks its own row and gives the title.
+     * server's (mailboxes/sidebar_menu says whose settings it's among), has its row's title there
+     * and the window beside that list (js/app/modulepage.js).
      */
     public function testModulePagesInTheList()
     {
@@ -306,12 +307,13 @@ class MailboxesTest extends FeatureTestCase
             ->middleware('web');
 
         $page = $this->actingAs($this->admin)->get('/module-page')->assertOk()
-            ->assertSeeInOrder(['>Settings</h1>', 'Support', 'data-app-mailbox-menu', 'href="'.route('mailboxes.update', ['id' => 'support']).'"', '>Announcements &amp; News</h1>', 'Theirs'], false);
-        $this->assertTrue((bool) preg_match('#<script type="application/json" class="app-mailbox-settings-data">(.*?)</script>#s', $page->getContent(), $match));
-        $data = json_decode($match[1], true);
+            ->assertSeeInOrder(['>Announcements &amp; News</h1>', 'Theirs'], false);
+        $window = $this->windowData($page);
+        $this->assertSame(['app', true, (string) $mailbox->id], [$window['kind'], $window['settings'], $window['sidebar']['open']]);
+        $this->assertTrue((bool) preg_match('#<div data-app-page="([^"]*)"#', $page->getContent(), $match));
         $url = 'https://tallport.test/mailbox/settings/1/nostr/announcements?a=1&b=2';
-        $this->assertSame([(string) $mailbox->id, null, $url], [$data['mailboxId'], $data['current'], $data['currentModule']]);
-        $settings = $data['methodResponses'][0][1]['list'][0];
+        $this->assertSame(['title' => 'Announcements & News', 'mailbox' => ['id' => (string) $mailbox->id, 'name' => 'Support', 'url' => $url], 'current' => null], json_decode(html_entity_decode($match[1], ENT_QUOTES), true));
+        $settings = $this->asks($this->get(route('mailboxes.update', ['id' => 'support'])), [['MailboxSettings/get', ['ids' => [(string) $mailbox->id], 'properties' => ['pages', 'modulePages']], 's']])['s']['list'][0];
         $this->assertSame([['label' => 'Announcements & News', 'url' => $url]], $settings['modulePages']);
         $this->assertContains('General', array_column($settings['pages'], 'label'));
     }

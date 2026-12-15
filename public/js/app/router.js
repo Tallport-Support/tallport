@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
 import { signal } from '@preact/signals';
-import { BackLink, Button, EmptyState } from 'fruitui/preact';
+import { BackLink, Button, EmptyState, Spinner } from 'fruitui/preact';
 import { appUpdated } from './api.js';
 import { appConfig, label } from './config.js';
 
@@ -9,8 +9,8 @@ import { appConfig, label } from './config.js';
  * Pages the browser draws itself, area by area: an address an area knows (route()) is drawn beside
  * the settings sidebar, a column per level, or beside the app's sidebar (a page column, or plain
  * content such as the search's); its data from the API. The window around them (shell.js) is drawn
- * as the page needs it, so from a page drawn here every other one opens in place, Back and Forward
- * too; the server's pages load in full.
+ * as the page needs it, so every other one opens in place, Back and Forward too; a module's page
+ * (the server's) loads in full and shows in the window (modulepage.js).
  * A page that can't be drawn here (not theirs to see) loads from the server, which says why.
  */
 
@@ -19,10 +19,6 @@ let seq = 0;
 /** The levels drawn ({ key, element }, in order; a page: the one), and where (root()). */
 let shown = [];
 let shownIn = null;
-/** The page drawn or being drawn: its drill-down and address. */
-let at = { root: null, address: null };
-/** The page as loaded in full, until it's drawn. */
-let first = true;
 /** What happened, said on the next page once it's loaded (away()). */
 const TOAST_KEY = 'tallport:toast';
 
@@ -81,30 +77,19 @@ export function match(address) {
     return null;
 }
 
-/** Where pages are drawn (layouts/app, shell.js): Settings' drill-down, a page column or plain content. */
+/** Where pages are drawn (shell.js): Settings' drill-down, a page column or plain content. */
 function root() {
     return document.querySelector('[data-app-routes]');
 }
 
-/** Whether a page (match()) is drawn here: one the app draws, from a window it draws in. */
-function fits(found) {
-    return !!found && !!root();
-}
-
 /**
  * The window around the pages (shell.js): current() says the frame it shows ('app', 'settings',
- * 'bare' or null: the server's), draw(kind) draws the one a page needs in its place.
+ * 'bare' or null: none yet), draw(kind) draws the one a page needs in its place.
  */
 let frames = null;
 
 export function useFrames(given) {
     frames = given;
-}
-
-/** Whether the page is one drawn here. */
-function drawn() {
-    const target = root();
-    return !!target && target === shownIn && shown.length > 0;
 }
 
 function toast(message, tone) {
@@ -129,17 +114,14 @@ function away(address, { replace = false, message = null, tone = 'success' } = {
     }
 }
 
-/** What the page before said happened (away()), said here. */
-function toastLeft() {
-    let left = null;
+/** What the page before said happened (away()), to say on this one ({ message, tone }); null without one. */
+export function toastLeft() {
     try {
-        left = JSON.parse(window.sessionStorage.getItem(TOAST_KEY) || 'null');
+        const left = JSON.parse(window.sessionStorage.getItem(TOAST_KEY) || 'null');
         window.sessionStorage.removeItem(TOAST_KEY);
+        return left;
     } catch (error) {
-        left = null;
-    }
-    if (left) {
-        setTimeout(() => toast(left.message, left.tone));
+        return null;
     }
 }
 
@@ -153,16 +135,16 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     const found = match(address);
     let page = null;
     try {
-        page = fits(found) ? await found.route.open(found.params, found.url) : null;
+        page = found ? await found.route.open(found.params, found.url) : null;
     } catch (error) {
         page = null;
     }
-    if (mine !== seq || !root()) {
+    if (mine !== seq) {
         return;
     }
     if (!page) {
         if (keep) {
-            failed();
+            failed.value = true;
         } else {
             away(address, { replace: history !== 'push', message, tone });
         }
@@ -174,7 +156,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     }
     if (page.stay) {
         if (keep) {
-            failed();
+            failed.value = true;
         }
         return;
     }
@@ -189,7 +171,7 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     if (history === 'push') {
         window.history.pushState({ tallport_route: true }, '', path);
     } else if (history === 'replace') {
-        window.history.replaceState({ ...(window.history.state || {}), tallport_route: true }, '', path);
+        window.history.replaceState({ ...(window.history.state || {}), tallport_route: true, tallport_module: false }, '', path);
     }
     show(page, keep);
     toast(message, tone);
@@ -198,15 +180,12 @@ async function draw(address, { history = 'push', message = null, tone = 'success
     }
 }
 
-/** Whether go() draws an address in place (from a page drawn here, one the app draws). */
+/** Whether go() draws an address in place (one the app draws). */
 export function inPlace(address) {
-    return drawn() && !appUpdated() && fits(match(address));
+    return !appUpdated() && !!match(address);
 }
 
-/**
- * Goes to an address: in place from a page drawn here when it's one too, else the server's page.
- * With a message, says what happened (a toast) once there.
- */
+/** Goes to an address: in place when the app draws it, else the server's page. With a message, says what happened (a toast) once there. */
 export function go(address, { replace = false, message = null, tone = 'success' } = {}) {
     if (inPlace(address)) {
         // To where it is: this entry (as the browser does for a link to its page).
@@ -244,8 +223,7 @@ const changed = () => {
 };
 
 /**
- * A page (x-page-nav's markup): its way back, title, actions and tabs (or its own nav) above its
- * content, and its save bar (layouts/app's page_footer).
+ * A page: its way back, title, actions and tabs (or its own nav) above its content, and its save bar.
  */
 function Pane({ pane }) {
     return html`${pane.nav ? html`<div class="f-page__nav">${pane.nav}</div>` : html`<${PaneNav} pane=${pane} />`}
@@ -269,6 +247,18 @@ function PaneNav({ pane }) {
         </div></div>`;
 }
 
+/** Whether the page loaded can't be drawn, the API doesn't answer. */
+const failed = signal(false);
+
+/** The page on its way (partials/app_loading); when it can't be drawn, it says so, to try again. */
+export function Loading() {
+    return html`<div class="app-loading" role="status">
+        ${failed.value
+            ? html`<${EmptyState} actions=${html`<${Button} onClick=${() => window.location.reload()}>${label('try_again')}<//>`}>${label('page_failed')}<//>`
+            : html`<${Spinner} /><span class="f-sr-only">${label('loading')}</span>`}
+    </div>`;
+}
+
 /** The page's levels after the sidebar's (shell.js draws them: a level the page had already stays as it is, its state too). */
 function showLevels(levels) {
     levelsShown.value = levels;
@@ -276,15 +266,11 @@ function showLevels(levels) {
 }
 
 /**
- * A page beside a list, in place of the one there (the server's, or another drawn here: its state
- * goes); in a narrow window the list or the page shows, as the page says. Loaded in full (full), the
+ * A page beside a list, in place of the one there (its state goes); in a narrow window the list or the page shows, as the page says. Loaded in full (full), the
  * focus stays where it is.
  */
 function showPane(target, pane, full) {
     const same = shown.length && shown[0].key === pane.key;
-    if (!shown.length) {
-        target.textContent = '';
-    }
     shown = [{ key: pane.key, element: target }];
     target.classList.remove('f-page--narrow', 'f-page--wide');
     if (pane.width !== 'medium') {
@@ -311,15 +297,9 @@ function showPane(target, pane, full) {
     }
 }
 
-/**
- * Plain content (Search), or content beside its card (aside), in place of the page there (the
- * server's, or another drawn here: its state goes).
- */
+/** Plain content (Search), or content beside its card (aside), in place of the page there (its state goes). */
 function showMain(target, main) {
     const same = shown.length && shown[0].key === main.key;
-    if (!shown.length) {
-        target.textContent = '';
-    }
     shown = [{ key: main.key, element: target }];
     const content = main.aside
         ? html`<div class="sidebar-2col">${main.aside}</div><div class="content-2col">${main.content}</div>`
@@ -342,8 +322,7 @@ function kindOf(element) {
 
 /**
  * The root as the page needs it, a page column (f-page), content beside its card (layout-2col) or
- * plain content: the server's or another kind's element replaced by one of the kind, with what was
- * drawn in it.
+ * plain content: another kind's element replaced by one of the kind, with what was drawn in it.
  */
 function shaped(target, kind, align) {
     if (kindOf(target) === kind) {
@@ -364,13 +343,12 @@ function shaped(target, kind, align) {
     return element;
 }
 
-/** Region elements the server drew (their content goes when a page is drawn in them); those drawn in. */
-const taken = new WeakSet();
+/** The workspace's regions drawn in. */
 const regions = new Set();
 
 /**
- * A region of the workspace with what the page draws in it (made where it goes when the server's
- * page had none), or gone when the page has nothing for it (with keep, there and empty).
+ * A region of the workspace with what the page draws in it (made where it goes when there was
+ * none), or gone when the page has nothing for it (with keep, there and empty).
  */
 function region(workspace, selector, make, content, key, keep = false) {
     let element = workspace.querySelector(':scope > ' + selector);
@@ -378,9 +356,7 @@ function region(workspace, selector, make, content, key, keep = false) {
         if (element) {
             render(null, element);
             regions.delete(element);
-            if (keep) {
-                element.textContent = '';
-            } else {
+            if (!keep) {
                 element.remove();
             }
         }
@@ -388,11 +364,6 @@ function region(workspace, selector, make, content, key, keep = false) {
     }
     if (!element) {
         element = make();
-        taken.add(element);
-    }
-    if (!taken.has(element)) {
-        element.textContent = '';
-        taken.add(element);
     }
     render(html`<${Main} key=${key}>${content}<//>`, element);
     regions.add(element);
@@ -400,16 +371,12 @@ function region(workspace, selector, make, content, key, keep = false) {
 }
 
 /**
- * The workspace as an app's page has it (layouts/app): its list (a toolbar and a pane) before it,
- * its toolbar above it, its inspector (a toolbar and a pane) beside it, the footer, and the
- * sidebar's current row. Settings' bar stays.
+ * The workspace as an app's page has it: its list (a toolbar and a pane) before it, its toolbar
+ * above it, its inspector (a toolbar and a pane) beside it, and the footer.
  */
 function showRegions(page) {
     const workspace = document.querySelector('.app-workspace');
     const content = document.getElementById('app-content');
-    if (!workspace || !content || workspace.querySelector(':scope > .settings-toolbar')) {
-        return;
-    }
     const key = (page.pane || page.main).key;
     const make = (tag, className, put) => () => {
         const element = document.createElement(tag);
@@ -417,7 +384,7 @@ function showRegions(page) {
         put(element);
         return element;
     };
-    // The list stays (hidden) without one, as its splitter needs it (layouts/app).
+    // The list stays (hidden) without one, as its splitter needs it.
     const list = page.list || {};
     const listPane = region(workspace, 'section.app-workspace__list', make('section', 'f-pane f-pane--column f-pane--border-end app-workspace__list', element => {
         element.id = 'app-list';
@@ -435,7 +402,7 @@ function showRegions(page) {
     const inspector = page.inspector || {};
     const bar = region(workspace, 'header.app-workspace__inspector-toolbar',
         make('header', 'f-toolbar app-workspace__inspector-toolbar', element => content.after(element)), inspector.content && inspector.toolbar, key);
-    // The inspector stays (hidden) without one, as its splitter needs it (layouts/app).
+    // The inspector stays (hidden) without one, as its splitter needs it.
     const pane = region(workspace, 'aside.app-workspace__inspector', make('aside', 'f-pane f-pane--scroll f-pane--border-start app-workspace__inspector', element => {
         element.id = 'app-inspector';
         (bar || content).after(element);
@@ -459,17 +426,15 @@ const embedded = () => new URLSearchParams(window.location.search).get('x_embed'
 /**
  * The page in its place (levels, a page column or plain content), in the frame it needs (Settings'
  * for levels; for a page alone, frame 'bare', or any embedded, the window without the app; else the
- * app's); the title and the sidebar's current row follow. Loaded in full (full), the levels are there
- * as the frame is drawn: the focus stays where it is, rather than go to a level that opened.
+ * app's); the title and the sidebar's current row follow. A frame drawn anew has the levels from the
+ * start: the focus stays where it is, rather than go to a level that opened.
  */
 function show(page, full = false) {
     const kind = page.levels ? 'settings' : page.frame === 'bare' || embedded() ? 'bare' : 'app';
     const row = { path: page.current ? new URL(page.current[0], window.location.href).pathname : null, kind: page.current ? page.current[1] : null };
-    if (full && page.levels) {
-        levelsShown.value = page.levels;
+    if (frames.current() !== kind) {
+        levelsShown.value = page.levels || [];
         sidebarRow.value = row;
-    }
-    if (frames && frames.current() !== kind) {
         frames.draw(kind);
     }
     let target = root();
@@ -486,11 +451,9 @@ function show(page, full = false) {
     if (kind === 'app') {
         showRegions(page);
     }
-    at = { root: target, address: window.location.href };
     document.title = page.fullTitle || page.title + ' - ' + appConfig().app_name;
     pageHeading.value = page.title;
     sidebarRow.value = row;
-    document.dispatchEvent(new CustomEvent('tallport:routed'));
 }
 
 /** What was drawn in a page since replaced (target is the page's root() now), its regions too: unmounted. */
@@ -508,37 +471,44 @@ function forget(target) {
     }
 }
 
-/** The page loaded in full (app.blade.php) can't be drawn, the API doesn't answer: it says so, to try again. */
-function failed() {
-    for (const loading of document.querySelectorAll('.app-loading')) {
-        loading.textContent = '';
-        render(html`<${EmptyState} actions=${html`<${Button} onClick=${() => window.location.reload()}>${label('try_again')}<//>`}>${label('page_failed')}<//>`, loading);
+/** The window of the page loaded, its page on its way: Settings' (its sidebar), the app's (for the inbox with its list and inspector, for a mailbox's settings with their list), or the page alone. */
+function open({ kind, inbox, conversation, settings }) {
+    frames.draw(kind);
+    const target = root();
+    forget(target);
+    if (kind === 'settings') {
+        return;
+    }
+    const main = { key: 'loading', content: html`<${Loading} />` };
+    showMain(target, main);
+    if (kind === 'app') {
+        const empty = () => html`<div></div>`;
+        showRegions(inbox ? {
+            main,
+            list: { label: label('conversations'), toolbar: empty(), content: html`<div class="conv-list-host"><${Loading} /></div>` },
+            toolbar: empty(),
+            inspector: { label: label('customer'), toolbar: empty(), content: empty() },
+        } : { main, list: settings ? { label: label('mailbox_settings'), toolbar: empty(), content: empty() } : null });
+        target.closest('.app-workspace').classList.toggle('split-view--open', conversation || settings);
     }
 }
 
-/** The page loaded: drawn here when its address is one. */
-export function start() {
-    const target = root();
-    const full = first;
-    if (first) {
-        toastLeft();
-    }
-    first = false;
-    forget(target);
-    if (!target || (target === at.root && window.location.href === at.address)) {
+/**
+ * The page loaded: its window at once (the config's: App\Misc\BrowserApp::window()), then the address
+ * drawn in it, or a module's page (module) as it came.
+ */
+export function start(loaded, module = null) {
+    if (module) {
+        window.history.replaceState({ ...(window.history.state || {}), tallport_module: true, tallport_route: false }, '');
+        show(module, true);
         return;
     }
-    if (!fits(match(window.location.href))) {
-        failed();
-        return;
-    }
-    at = { root: target, address: window.location.href };
-    // Loaded in full, the page stays as it is when it can't be drawn (rather than load again).
-    draw(window.location.href, { history: 'replace', keep: full });
+    open(loaded);
+    draw(window.location.href, { history: 'replace', keep: true });
 }
 
 export function listen() {
-    // A link to a page drawn here, and any link of one: in place (the server's pages load in full).
+    // A link to a page drawn here: in place (the server's pages load in full).
     document.addEventListener('click', event => {
         const link = event.target.closest && event.target.closest('a[href]');
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
@@ -573,16 +543,13 @@ export function listen() {
         url.search = new URLSearchParams(new FormData(form, event.submitter)).toString();
         go(url.href);
     });
-    // Back and Forward to entries of pages drawn here.
+    // Back and Forward: to a page drawn here in place, to a module's it loads again.
     window.addEventListener('popstate', event => {
         const state = event.state || {};
-        if (!state.tallport_route) {
-            return;
-        }
-        if (root() && !appUpdated()) {
-            draw(window.location.href, { history: null });
-        } else {
+        if (state.tallport_module || (state.tallport_route && appUpdated())) {
             window.location.reload();
+        } else if (state.tallport_route) {
+            draw(window.location.href, { history: null });
         }
     });
 }

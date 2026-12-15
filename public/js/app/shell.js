@@ -1,23 +1,22 @@
 import { render } from 'preact';
 import { html } from 'htm/preact';
-import { useEffect } from 'preact/hooks';
 import { Alert, BackLink, Drilldown, DrilldownColumn, Splitter, Workspace } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { levelsShown, pageHeading } from './router.js';
-import { AppSidebar, Raw, ensure } from './sidebar.js';
-import { SettingsSidebar, renew } from './settingssidebar.js';
+import { Loading, levelsShown, pageHeading } from './router.js';
+import { AppSidebar, Raw } from './sidebar.js';
+import { SettingsSidebar } from './settingssidebar.js';
 
 /*
- * The window around the pages the browser draws (layouts/app's, drawn here): the app's workspace
- * (its sidebar, a page's list, toolbar, content and inspector, with their splitters), Settings'
- * drill-down (its sidebar, then a column per level), or the page alone (printed, or embedded in
- * another page). The router draws the one a page needs in place
- * of the window's (current(), draw()), so Settings and the inbox open in place of each other; what
- * it draws in them is the router's (router.js). The columns keep the widths the user gave them.
+ * The window around the pages: the app's workspace (its sidebar, a page's list, toolbar, content and
+ * inspector, with their splitters), Settings' drill-down (its sidebar, then a column per level), or
+ * the page alone (printed, or embedded in another page). The router draws the one a page needs in
+ * place of the window's (current(), draw()), so Settings and the inbox open in place of each other;
+ * the first in place of the outline the page came with (partials/window, which has the same panes).
+ * What's drawn in them is the router's (router.js). The columns keep the widths the user gave them.
  */
 
-/** The columns' widths the user set (the splitters' fruit-resize, tallport.js keeps them), as layouts/app gives them. */
+/** The columns' widths the user set (the splitters' fruit-resize, tallport.js keeps them), as Helper::columnWidthsStyle() gives them. */
 function widths() {
     let set = {};
     try {
@@ -36,7 +35,7 @@ function toggleSidebar(event) {
     event.currentTarget.setAttribute('aria-expanded', String(document.body.classList.toggle('app-sidebar-open')));
 }
 
-/** The app's workspace (layouts/app's): what the router draws goes in its regions, the page in its content. */
+/** The app's workspace: what the router draws goes in its regions, the page in its content. */
 function AppFrame() {
     const config = appConfig();
     const pixels = config.frame.pixels;
@@ -81,20 +80,18 @@ function Level({ level }) {
     <//>`;
 }
 
-/** Settings' drill-down (layouts/app's): its sidebar, then the levels the router shows (levelsShown). */
+/** Settings' drill-down: its sidebar, then the levels the router shows (levelsShown); until there are, the page on its way. */
 function SettingsFrame() {
-    useEffect(() => {
-        renew();
-        // The inbox's folders, for it to open in place from here.
-        ensure();
-    }, []);
+    const levels = levelsShown.value;
     return html`<${Workspace} frame="fill" class="app-drilldown" style=${widths()} aria-label=${label('settings')} data-app-frame="settings">
         <h1 class="f-sr-only">${pageHeading.value}</h1>
-        <${Drilldown} data-app-routes="">
+        <${Drilldown} data-app-routes="" aria-busy=${levels.length ? undefined : 'true'}>
             <nav class="f-pane--scroll f-sidebar f-drilldown__column app-sidebar app-sidebar--column" id="app-sidebar" aria-label=${label('navigation')}>
-                <${SettingsSidebar} column />
+                <${SettingsSidebar} />
             </nav>
-            ${levelsShown.value.map(level => html`<${Level} key=${level.key} level=${level} />`)}
+            ${levels.length
+                ? levels.map(level => html`<${Level} key=${level.key} level=${level} />`)
+                : html`<div key="loading" class="f-drilldown__column"><${Loading} /></div>`}
         <//>
     <//>`;
 }
@@ -104,22 +101,15 @@ function BareFrame() {
     return html`<div class="app-bare" data-app-frame="bare"><div class="content" data-app-routes=""></div></div>`;
 }
 
-/**
- * The frame the window shows: 'app' (the app's workspace, the browser's or the server's), 'settings'
- * (the browser's drill-down), 'bare', or null (one of the server's the browser doesn't draw in).
- */
+/** The frame the window shows: 'app', 'settings' or 'bare'; null until one is drawn. */
 export function current() {
-    const own = document.querySelector('#app > [data-app-frame]');
-    if (own) {
-        return own.getAttribute('data-app-frame');
-    }
-    const frame = document.querySelector('#app > .f-workspace');
-    return frame && frame.classList.contains('app-workspace') && !frame.querySelector(':scope > .settings-toolbar') ? 'app' : null;
+    const frame = document.querySelector('#app > [data-app-frame]');
+    return frame && frame.getAttribute('data-app-frame');
 }
 
 let drawn = false;
 
-/** The frame of a kind ('app' or 'settings') in place of the window's (the server's goes: what was drawn in it, main.js unmounts). */
+/** The frame of a kind in place of the window's (the first time, the outline it came with). */
 export function draw(kind) {
     const app = document.getElementById('app');
     if (!drawn) {

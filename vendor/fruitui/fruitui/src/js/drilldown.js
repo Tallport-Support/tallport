@@ -35,7 +35,8 @@ const revealCurrentRows = root => {
  * Drill-Down's levels change, whoever changes them (Alpine, a Livewire morph). The row that opened a
  * level keeps focus while it's still shown. Where focus went out of view, it moves to the deepest
  * level's title; going back, to the row that leads where you were. Other updates, such as a morph
- * after a field's change, leave focus alone.
+ * after a field's change, leave focus alone, and so do the first levels of one that starts busy
+ * (aria-busy="true": drawn before what it shows is known), as a page that loads takes no focus.
  */
 export function fruitDrilldown() {
   let observer, frame;
@@ -44,14 +45,18 @@ export function fruitDrilldown() {
       const root = this.$el;
       let path = openPath(root);
       let state = JSON.stringify([path, levels(root)]);
+      let starting = root.getAttribute('aria-busy') === 'true';
       const settle = () => {
         frame = null;
+        const first = starting;
+        starting &&= root.getAttribute('aria-busy') === 'true';
         const from = path;
         path = openPath(root);
         const next = JSON.stringify([path, levels(root)]);
         if (next === state) return;
         state = next;
         revealCurrentRows(root);
+        if (first) return;
         const active = document.activeElement;
         if (active && active !== document.body && (!root.contains(active) || visible(active))) return;
         // Back: the open path got shorter along the same way.

@@ -153,9 +153,6 @@ class ConversationPagesTest extends FeatureTestCase
 
         $this->get($page)->assertRedirect(route('login'));
         $this->assertSame(url($page), session('url.intended'));
-
-        $this->actingAs($this->agent)->get($page)
-            ->assertSee('<meta name="login-url" content="'.route('login').'">', false);
     }
 
     public function testNewConversationPageRenders()

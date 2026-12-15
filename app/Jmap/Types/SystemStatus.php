@@ -284,7 +284,7 @@ class SystemStatus extends Type
             'value' => self::size(ini_get('upload_max_filesize')),
         ];
 
-        return ['id' => 'app', 'title' => __('Info'), 'rows' => $rows];
+        return ['id' => 'info', 'title' => __('Info'), 'rows' => $rows];
     }
 
     /**

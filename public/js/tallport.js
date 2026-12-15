@@ -184,20 +184,6 @@ window.Tallport = (function () {
 	return {csrf: csrf, post: post, isSuccess: isSuccess, toast: toast, result: result, busy: busy, confirm: confirm, autoSave: autoSave};
 })();
 
-document.addEventListener('fruit-dialog-error', function (event) {
-	var response = event.detail.response;
-	var login = document.querySelector('meta[name="login-url"]');
-	if (event.detail.reason != 'redirect' || !response || !login) {
-		return;
-	}
-	var destination = new URL(response.url, window.location.href);
-	var loginUrl = new URL(login.content, window.location.href);
-	if (destination.origin == loginUrl.origin && destination.pathname == loginUrl.pathname) {
-		// A full-page request replaces Laravel's intended fragment URL with this page.
-		window.location.reload();
-	}
-});
-
 // The columns' widths, as the user resizes them (FruitUI's splitters), for the
 // server to open every page with them (Helper::columnWidthsStyle()).
 document.addEventListener('fruit-resize', function (event) {
@@ -232,9 +218,8 @@ window.addEventListener('pageshow', function (event) {
 	}
 });
 
-// The progress bar along the top (.app-progress, style.css), shown after 150ms. It runs while a
-// page opens in place (#app-content busy, js/app) and while the browser loads another page (a
-// link, a form, a reload).
+// The progress bar along the top (.app-progress, style.css), shown after 150ms while the browser
+// loads another page (a link, a form, a reload).
 var tallportProgress = (function () {
 	var element = null;
 	var status = null;
@@ -309,26 +294,6 @@ var tallportProgress = (function () {
 		}
 	};
 })();
-document.addEventListener('DOMContentLoaded', function () {
-	var content = document.getElementById('app-content');
-	if (!content) {
-		return;
-	}
-	// Watched through the body (the pane may be replaced), its own attribute only.
-	new MutationObserver(function (mutations) {
-		mutations.forEach(function (mutation) {
-			if (mutation.target.id !== 'app-content') {
-				return;
-			}
-			if (mutation.target.getAttribute('aria-busy') === 'true') {
-				tallportProgress.start();
-			} else {
-				tallportProgress.done();
-			}
-		});
-	}).observe(document.body, {attributes: true, attributeFilter: ['aria-busy'], subtree: true});
-});
-// Another page loading the regular way.
 window.addEventListener('beforeunload', function () {
 	tallportProgress.start();
 });

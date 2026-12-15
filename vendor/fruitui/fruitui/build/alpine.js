@@ -468,16 +468,40 @@ function ee(e = document) {
 	return e.addEventListener("load", t, !0), () => e.removeEventListener("load", t, !0);
 }
 //#endregion
+//#region src/js/busy.js
+var te = ".f-button:is([aria-busy=\"true\"], [data-loading])";
+function ne(e = document) {
+	let t = (e) => {
+		e.target.closest?.(te) && (e.preventDefault(), e.stopImmediatePropagation());
+	};
+	return e.addEventListener("click", t, !0), () => e.removeEventListener("click", t, !0);
+}
+//#endregion
+//#region src/js/disabled.js
+var T = ":is(.f-button, .f-menu-item, .f-tab, summary)[aria-disabled=\"true\"]";
+function re(e = document) {
+	let t = (e) => {
+		e.target.closest?.(T) && (e.preventDefault(), e.stopImmediatePropagation());
+	};
+	return e.addEventListener("click", t, !0), () => e.removeEventListener("click", t, !0);
+}
+//#endregion
+//#region src/js/listen.js
+var E = !1;
+function D() {
+	E || typeof window > "u" || (E = !0, C(window), S(document), ee(document), ne(document), re(document));
+}
+//#endregion
 //#region src/js/popup.js
-var T = (e) => getComputedStyle(e).direction === "rtl";
-function E(e, t, { stretch: n = !1, above: r = !1, point: i = null, start: a = !1 } = {}) {
+var O = (e) => getComputedStyle(e).direction === "rtl";
+function k(e, t, { stretch: n = !1, above: r = !1, point: i = null, start: a = !1 } = {}) {
 	let o = typeof e.showPopover == "function", s = e.getAttribute("style"), c = !1;
 	o && (e.popover = "manual");
 	let l = () => {
 		if (!c || !o) return;
 		let s = t.getBoundingClientRect(), l = window.visualViewport, u = l?.offsetLeft || 0, d = l?.offsetTop || 0, f = l?.width || window.innerWidth, p = l?.height || window.innerHeight;
 		e.style.position = "fixed", e.style.inset = "auto", e.style.margin = "0", e.style.transform = "none", e.style.maxWidth = `${Math.max(0, f - 16)}px`, e.style.maxHeight = `${Math.max(40, p - 16)}px`, e.style.overflowY = "auto", n && (e.style.width = `${Math.min(s.width, f - 16)}px`);
-		let m = e.getBoundingClientRect(), h = i ? T(i) ? s.left - m.width : s.left : n || T(t) !== a ? s.left : s.right - m.width, g = (e) => e >= u + 8 && e + m.width <= u + f - 8, _ = i || n || g(h) ? h : [s.left, s.right - m.width].find(g) ?? h, v = d + p - s.bottom - 8, y = s.top - d - 8, b = r && y >= m.height || v < m.height && y > v, x = b ? y : v;
+		let m = e.getBoundingClientRect(), h = i ? O(i) ? s.left - m.width : s.left : n || O(t) !== a ? s.left : s.right - m.width, g = (e) => e >= u + 8 && e + m.width <= u + f - 8, _ = i || n || g(h) ? h : [s.left, s.right - m.width].find(g) ?? h, v = d + p - s.bottom - 8, y = s.top - d - 8, b = r && y >= m.height || v < m.height && y > v, x = b ? y : v;
 		e.style.maxHeight = `${Math.max(40, x)}px`;
 		let S = e.getBoundingClientRect().height;
 		e.style.left = `${Math.max(u + 8, Math.min(_, u + f - m.width - 8))}px`, e.style.top = `${Math.max(d + 8, Math.min(b ? s.top - S - 4 : s.bottom + 4, d + p - S - 8))}px`;
@@ -494,8 +518,8 @@ function E(e, t, { stretch: n = !1, above: r = !1, point: i = null, start: a = !
 		}
 	};
 }
-function D(e, t, { above: n = !1, owns: r = (t) => t?.closest("details") === e, onToggle: i } = {}) {
-	let a = e.querySelector("summary"), o = E(t, a, { above: n }), s = new AbortController(), c = { signal: s.signal }, l = (t) => {
+function A(e, t, { above: n = !1, owns: r = (t) => t?.closest("details") === e, onToggle: i } = {}) {
+	let a = e.querySelector("summary"), o = k(t, a, { above: n }), s = new AbortController(), c = { signal: s.signal }, l = (t) => {
 		e.open = !1, o.hide(), t && a.focus();
 	};
 	return e.addEventListener("toggle", (t) => {
@@ -515,7 +539,7 @@ function D(e, t, { above: n = !1, owns: r = (t) => t?.closest("details") === e, 
 }
 //#endregion
 //#region src/js/splitter.js
-function te({ pane: e, variable: t, min: n = 160, max: r = 420, reserve: i = 280, flexible: a, edge: o = "end" }) {
+function ie({ pane: e, variable: t, min: n = 160, max: r = 420, reserve: i = 280, flexible: a, edge: o = "end" }) {
 	if (!e || !a || e === a || !/^--f-[\w-]+$/.test(t) || !["start", "end"].includes(o) || ![
 		n,
 		r,
@@ -577,7 +601,7 @@ function te({ pane: e, variable: t, min: n = 160, max: r = 420, reserve: i = 280
 		},
 		move(e) {
 			if (!h || e.pointerId !== h.id) return;
-			let t = (T(l) ? -1 : 1) * (o === "start" ? -1 : 1);
+			let t = (O(l) ? -1 : 1) * (o === "start" ? -1 : 1);
 			this.set(h.width + (e.clientX - h.x) * t);
 		},
 		end(e = !0) {
@@ -605,7 +629,7 @@ function te({ pane: e, variable: t, min: n = 160, max: r = 420, reserve: i = 280
 				e.preventDefault(), e.stopPropagation(), this.cancel();
 				return;
 			}
-			let { width: t, upper: r } = this.bounds(), i = (T(l) ? -1 : 1) * (o === "start" ? -1 : 1), a = e.shiftKey ? 32 : 8, s = {
+			let { width: t, upper: r } = this.bounds(), i = (O(l) ? -1 : 1) * (o === "start" ? -1 : 1), a = e.shiftKey ? 32 : 8, s = {
 				ArrowLeft: t - a * i,
 				ArrowRight: t + a * i,
 				Home: n,
@@ -627,7 +651,7 @@ function te({ pane: e, variable: t, min: n = 160, max: r = 420, reserve: i = 280
 }
 //#endregion
 //#region src/js/history.js
-function ne({ threshold: e = 160 } = {}) {
+function ae({ threshold: e = 160 } = {}) {
 	let t, n, r, i, a, o, s, c = !0, l = 0, u = !1, d = () => t.scrollHeight - t.scrollTop - t.clientHeight;
 	return {
 		awayFromLatest: !1,
@@ -680,7 +704,7 @@ function ne({ threshold: e = 160 } = {}) {
 }
 //#endregion
 //#region src/js/more.js
-function re(e) {
+function oe(e) {
 	let t = e.getBoundingClientRect().top - e.scrollTop, n = e.ownerDocument.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = e.ownerDocument.createRange(), i = [];
 	for (; n.nextNode();) {
 		let a = n.currentNode.parentElement.closest("h1, h2, h3, h4, h5, h6");
@@ -700,7 +724,7 @@ function re(e) {
 	}
 	return a;
 }
-function ie() {
+function se() {
 	let e, t, n;
 	return {
 		overflowing: !1,
@@ -710,7 +734,7 @@ function ie() {
 			let r = this.$el, i = r.querySelector(":scope > .f-more__content");
 			if (!i) return;
 			let a = () => {
-				let e = getComputedStyle(i), t = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2, n = parseFloat(getComputedStyle(r).getPropertyValue("--f-more-shown")) || 4, a = re(i);
+				let e = getComputedStyle(i), t = parseFloat(e.lineHeight) || parseFloat(e.fontSize) * 1.2, n = parseFloat(getComputedStyle(r).getPropertyValue("--f-more-shown")) || 4, a = oe(i);
 				this.height = Math.ceil(a[n - 1]?.bottom ?? n * t), this.overflowing = a.length > n + 2 || i.scrollHeight - this.height > 4 * t;
 			}, o = () => {
 				cancelAnimationFrame(n), n = requestAnimationFrame(a);
@@ -733,32 +757,33 @@ function ie() {
 }
 //#endregion
 //#region src/js/drilldown.js
-var O = (e) => !!(e?.isConnected && e.getClientRects().length), k = "a:is(.f-form-row--link, .f-sidebar__item, .f-item-row)", A = `${k}[aria-current]:not([aria-current="false"])`, j = (e) => [...e.querySelectorAll(A)].map((e) => e.getAttribute("href")), M = (e) => [...e.querySelectorAll(".f-drilldown__column")].map((e) => `${e.getAttribute("aria-labelledby")} ${e.classList.contains("f-drilldown__column--optional")}`), N = (e) => {
+var j = (e) => !!(e?.isConnected && e.getClientRects().length), M = "a:is(.f-form-row--link, .f-sidebar__item, .f-item-row)", N = `${M}[aria-current]:not([aria-current="false"])`, P = (e) => [...e.querySelectorAll(N)].map((e) => e.getAttribute("href")), F = (e) => [...e.querySelectorAll(".f-drilldown__column")].map((e) => `${e.getAttribute("aria-labelledby")} ${e.classList.contains("f-drilldown__column--optional")}`), I = (e) => {
 	for (let t of e.querySelectorAll(".f-drilldown__column")) {
-		let e = t.querySelector(A), n = e?.closest(".f-pane__scroll, .f-pane--scroll");
-		if (!n || !t.contains(n) || !O(e)) continue;
+		let e = t.querySelector(N), n = e?.closest(".f-pane__scroll, .f-pane--scroll");
+		if (!n || !t.contains(n) || !j(e)) continue;
 		let r = n.getBoundingClientRect(), i = e.getBoundingClientRect();
 		i.top >= r.top && i.bottom <= r.bottom || (n.scrollTop += i.top + i.height / 2 - (r.top + r.height / 2));
 	}
 };
-function P() {
+function ce() {
 	let e, t;
 	return {
 		init() {
-			let n = this.$el, r = j(n), i = JSON.stringify([r, M(n)]), a = () => {
+			let n = this.$el, r = P(n), i = JSON.stringify([r, F(n)]), a = n.getAttribute("aria-busy") === "true", o = () => {
 				t = null;
-				let e = r;
-				r = j(n);
-				let a = JSON.stringify([r, M(n)]);
-				if (a === i) return;
-				i = a, N(n);
-				let o = document.activeElement;
-				if (o && o !== document.body && (!n.contains(o) || O(o))) return;
-				let s = r.length < e.length && r.every((t, n) => t === e[n]), c = [...n.querySelectorAll(`.f-drilldown__column ${k}[href]`)].filter((e) => O(e) && !e.closest(".f-drilldown__header")).filter((t) => e.includes(t.getAttribute("href"))).at(-1), l = [...n.querySelectorAll(".f-drilldown__title")].filter(O).at(-1);
-				(s ? c ?? l : l ?? c)?.focus({ preventScroll: !0 });
+				let e = a;
+				a &&= n.getAttribute("aria-busy") === "true";
+				let o = r;
+				r = P(n);
+				let s = JSON.stringify([r, F(n)]);
+				if (s === i || (i = s, I(n), e)) return;
+				let c = document.activeElement;
+				if (c && c !== document.body && (!n.contains(c) || j(c))) return;
+				let l = r.length < o.length && r.every((e, t) => e === o[t]), u = [...n.querySelectorAll(`.f-drilldown__column ${M}[href]`)].filter((e) => j(e) && !e.closest(".f-drilldown__header")).filter((e) => o.includes(e.getAttribute("href"))).at(-1), d = [...n.querySelectorAll(".f-drilldown__title")].filter(j).at(-1);
+				(l ? u ?? d : d ?? u)?.focus({ preventScroll: !0 });
 			};
-			requestAnimationFrame(() => N(n)), e = new MutationObserver(() => {
-				t ??= requestAnimationFrame(a);
+			requestAnimationFrame(() => I(n)), e = new MutationObserver(() => {
+				t ??= requestAnimationFrame(o);
 			}), e.observe(n, {
 				subtree: !0,
 				childList: !0,
@@ -772,26 +797,8 @@ function P() {
 	};
 }
 //#endregion
-//#region src/js/busy.js
-var ae = ".f-button:is([aria-busy=\"true\"], [data-loading])";
-function oe(e = document) {
-	let t = (e) => {
-		e.target.closest?.(ae) && (e.preventDefault(), e.stopImmediatePropagation());
-	};
-	return e.addEventListener("click", t, !0), () => e.removeEventListener("click", t, !0);
-}
-//#endregion
-//#region src/js/disabled.js
-var se = ":is(.f-button, .f-menu-item, .f-tab, summary)[aria-disabled=\"true\"]";
-function ce(e = document) {
-	let t = (e) => {
-		e.target.closest?.(se) && (e.preventDefault(), e.stopImmediatePropagation());
-	};
-	return e.addEventListener("click", t, !0), () => e.removeEventListener("click", t, !0);
-}
-//#endregion
 //#region src/js/suggestions.js
-function F(e, t, { query: n, pick: r, filter: i = !0, exclude: a = () => !1, anchor: o = t, messages: c = {
+function L(e, t, { query: n, pick: r, filter: i = !0, exclude: a = () => !1, anchor: o = t, messages: c = {
 	label: "label",
 	count: "count-message"
 } }) {
@@ -802,7 +809,7 @@ function F(e, t, { query: n, pick: r, filter: i = !0, exclude: a = () => !1, anc
 	d.id = f("fruit-suggestions"), d.className = "f-autocomplete__options", d.setAttribute("role", "listbox"), d.setAttribute("aria-label", s(e, c.label, "Suggestions")), d.hidden = !0;
 	let p = document.createElement("span");
 	p.className = "f-sr-only", p.setAttribute("role", "status"), (e.querySelector("[data-fruit-ui]") ?? e).append(d, p);
-	let m = E(d, o, { stretch: o.tagName !== "TEXTAREA" }), h = -1, g = [], _ = () => [...e.querySelector("datalist")?.options ?? []].filter((e) => !e.disabled && !a(e)), v = (e) => e.label || e.value, y = () => {
+	let m = k(d, o, { stretch: o.tagName !== "TEXTAREA" }), h = -1, g = [], _ = () => [...e.querySelector("datalist")?.options ?? []].filter((e) => !e.disabled && !a(e)), v = (e) => e.label || e.value, y = () => {
 		h = -1, g = [], d.hidden = !0, m.hide(), t.removeAttribute("aria-activedescendant");
 	}, b = (e) => {
 		h = e, [...d.children].forEach((e, t) => e.setAttribute("aria-selected", String(t === h)));
@@ -881,7 +888,7 @@ function le() {
 		init() {
 			if (e = this.$el, t = e.querySelector("input:not([type=\"hidden\"]), textarea"), !t) return;
 			let a = null;
-			n = F(e, t, {
+			n = L(e, t, {
 				query() {
 					return a = i(), a && a.query;
 				},
@@ -985,22 +992,22 @@ function fe() {
 }
 //#endregion
 //#region src/js/pickers.js
-var I = (e) => String(e).padStart(2, "0"), L = (e) => `${String(e.getFullYear()).padStart(4, "0")}-${I(e.getMonth() + 1)}-${I(e.getDate())}`, R = (e) => {
+var R = (e) => String(e).padStart(2, "0"), z = (e) => `${String(e.getFullYear()).padStart(4, "0")}-${R(e.getMonth() + 1)}-${R(e.getDate())}`, B = (e) => {
 	let t = /^(\d{4,})-(\d{2})-(\d{2})/.exec(e || "");
 	return t ? new Date(Number(t[1]), Number(t[2]) - 1, Number(t[3])) : null;
-}, z = (e, t) => new Date(e.getFullYear(), e.getMonth(), e.getDate() + t), B = (e, t) => {
+}, V = (e, t) => new Date(e.getFullYear(), e.getMonth(), e.getDate() + t), H = (e, t) => {
 	let n = new Date(e.getFullYear(), e.getMonth() + t, 1), r = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate();
 	return n.setDate(Math.min(e.getDate(), r)), n;
-}, V = (e, t) => !!(e && t) && L(e) === L(t), H = (e) => e.closest("[lang]")?.lang || navigator.language || "en";
-function U(e) {
+}, U = (e, t) => !!(e && t) && z(e) === z(t), W = (e) => e.closest("[lang]")?.lang || navigator.language || "en";
+function G(e) {
 	try {
 		let t = new Intl.Locale(e), n = t.getWeekInfo?.() ?? t.weekInfo;
 		if (n?.firstDay) return n.firstDay % 7;
 	} catch {}
 	return +!/^en(-US|-CA)?$/i.test(e);
 }
-function W(e, t, n, { onOpen: r, onFocus: i }) {
-	let a = E(n, t, { start: !0 }), o = new AbortController(), s = (e, t, n) => e.addEventListener(t, n, { signal: o.signal }), c = () => !n.hidden, l = () => {
+function K(e, t, n, { onOpen: r, onFocus: i }) {
+	let a = k(n, t, { start: !0 }), o = new AbortController(), s = (e, t, n) => e.addEventListener(t, n, { signal: o.signal }), c = () => !n.hidden, l = () => {
 		t.setAttribute("aria-haspopup", "dialog"), t.setAttribute("aria-controls", n.id);
 	}, u = (e) => {
 		c() && (a.hide(), n.hidden = !0, l(), e && t.focus());
@@ -1031,56 +1038,56 @@ function W(e, t, n, { onOpen: r, onFocus: i }) {
 	};
 }
 function pe() {
-	let e, t, n, r, i, a, o = /* @__PURE__ */ new Date(), c = /* @__PURE__ */ new Date(), l = () => R(t.value), u = () => [R(t.min), R(t.max)], d = (e) => {
+	let e, t, n, r, i, a, o = /* @__PURE__ */ new Date(), c = /* @__PURE__ */ new Date(), l = () => B(t.value), u = () => [B(t.min), B(t.max)], d = (e) => {
 		let [t, n] = u();
 		return !!(t && e < t || n && e > n);
 	}, p = (e) => {
 		let [t, n] = u();
 		return t && e < t ? t : n && e > n ? n : e;
 	}, h = () => {
-		let e = H(t);
+		let e = W(t);
 		r.textContent = new Intl.DateTimeFormat(e, {
 			month: "long",
 			year: "numeric"
 		}).format(o);
-		let n = z(o, -((o.getDay() - U(e) + 7) % 7)), a = new Intl.DateTimeFormat(e, { weekday: "narrow" }), s = new Intl.DateTimeFormat(e, { weekday: "long" }), u = new Intl.DateTimeFormat(e, { dateStyle: "full" }), f = document.createElement("tr");
+		let n = V(o, -((o.getDay() - G(e) + 7) % 7)), a = new Intl.DateTimeFormat(e, { weekday: "narrow" }), s = new Intl.DateTimeFormat(e, { weekday: "long" }), u = new Intl.DateTimeFormat(e, { dateStyle: "full" }), f = document.createElement("tr");
 		for (let e = 0; e < 7; e++) {
-			let t = z(n, e), r = document.createElement("th");
+			let t = V(n, e), r = document.createElement("th");
 			r.scope = "col", r.abbr = s.format(t), r.textContent = a.format(t), f.append(r);
 		}
 		let p = [];
 		for (let e = 0; e < 6; e++) {
 			let t = document.createElement("tr");
 			for (let r = 0; r < 7; r++) {
-				let i = z(n, e * 7 + r), a = document.createElement("td");
-				a.setAttribute("aria-selected", String(V(i, l())));
+				let i = V(n, e * 7 + r), a = document.createElement("td");
+				a.setAttribute("aria-selected", String(U(i, l())));
 				let s = document.createElement("button");
-				s.type = "button", s.className = "f-calendar__day", s.tabIndex = V(i, c) ? 0 : -1, s.textContent = String(i.getDate()), s.dataset.date = L(i), s.setAttribute("aria-label", u.format(i)), i.getMonth() !== o.getMonth() && (s.dataset.outside = ""), V(i, /* @__PURE__ */ new Date()) && s.setAttribute("aria-current", "date"), d(i) && s.setAttribute("aria-disabled", "true"), a.append(s), t.append(a);
+				s.type = "button", s.className = "f-calendar__day", s.tabIndex = U(i, c) ? 0 : -1, s.textContent = String(i.getDate()), s.dataset.date = z(i), s.setAttribute("aria-label", u.format(i)), i.getMonth() !== o.getMonth() && (s.dataset.outside = ""), U(i, /* @__PURE__ */ new Date()) && s.setAttribute("aria-current", "date"), d(i) && s.setAttribute("aria-disabled", "true"), a.append(s), t.append(a);
 			}
 			p.push(t);
 		}
 		i.tHead.replaceChildren(f), i.tBodies[0].replaceChildren(...p);
 	}, g = (e, t = !0) => {
-		c = e, o = new Date(e.getFullYear(), e.getMonth(), 1), h(), t && i.querySelector(`[data-date="${L(e)}"]`)?.focus();
+		c = e, o = new Date(e.getFullYear(), e.getMonth(), 1), h(), t && i.querySelector(`[data-date="${z(e)}"]`)?.focus();
 	}, _ = (e) => {
 		if (d(e)) return;
-		let n = L(e);
+		let n = z(e);
 		if (t.type === "datetime-local") {
 			let e = /* @__PURE__ */ new Date();
-			n += `T${t.value.split("T")[1] || `${I(e.getHours())}:${I(e.getMinutes())}`}`;
+			n += `T${t.value.split("T")[1] || `${R(e.getHours())}:${R(e.getMinutes())}`}`;
 		}
 		m(t, n), a.close(!0);
 	}, v = (e, n) => {
-		let r = T(t) ? -1 : 1;
+		let r = O(t) ? -1 : 1;
 		return {
-			ArrowLeft: () => z(n, -r),
-			ArrowRight: () => z(n, r),
-			ArrowUp: () => z(n, -7),
-			ArrowDown: () => z(n, 7),
-			Home: () => z(n, -((n.getDay() - U(H(t)) + 7) % 7)),
-			End: () => z(n, 6 - (n.getDay() - U(H(t)) + 7) % 7),
-			PageUp: () => B(n, e.shiftKey ? -12 : -1),
-			PageDown: () => B(n, e.shiftKey ? 12 : 1)
+			ArrowLeft: () => V(n, -r),
+			ArrowRight: () => V(n, r),
+			ArrowUp: () => V(n, -7),
+			ArrowDown: () => V(n, 7),
+			Home: () => V(n, -((n.getDay() - G(W(t)) + 7) % 7)),
+			End: () => V(n, 6 - (n.getDay() - G(W(t)) + 7) % 7),
+			PageUp: () => H(n, e.shiftKey ? -12 : -1),
+			PageDown: () => H(n, e.shiftKey ? 12 : 1)
 		}[e.key]?.();
 	};
 	return {
@@ -1092,10 +1099,10 @@ function pe() {
 			let d = (t, n, r) => {
 				let i = document.createElement("button");
 				return i.type = "button", i.className = "f-calendar__nav", i.dataset.direction = t, i.setAttribute("aria-label", s(e, n, r)), i.addEventListener("click", () => {
-					c = p(B(c, t === "next" ? 1 : -1)), o = new Date(c.getFullYear(), c.getMonth(), 1), h();
+					c = p(H(c, t === "next" ? 1 : -1)), o = new Date(c.getFullYear(), c.getMonth(), 1), h();
 				}), i;
 			};
-			u.append(r, d("previous", "previous-label", "Previous Month"), d("next", "next-label", "Next Month")), i = document.createElement("table"), i.className = "f-calendar__grid", i.setAttribute("role", "grid"), i.setAttribute("aria-labelledby", r.id), i.append(document.createElement("thead"), document.createElement("tbody")), n.append(u, i), (e.querySelector("[data-fruit-ui]") ?? e).append(n), a = W(e, t, n, {
+			u.append(r, d("previous", "previous-label", "Previous Month"), d("next", "next-label", "Next Month")), i = document.createElement("table"), i.className = "f-calendar__grid", i.setAttribute("role", "grid"), i.setAttribute("aria-labelledby", r.id), i.append(document.createElement("thead"), document.createElement("tbody")), n.append(u, i), (e.querySelector("[data-fruit-ui]") ?? e).append(n), a = K(e, t, n, {
 				onOpen: () => g(p(l() ?? /* @__PURE__ */ new Date()), !1),
 				onFocus: () => i.querySelector(".f-calendar__day[tabindex=\"0\"]")?.focus()
 			}), e.setAttribute("data-ready", ""), a.listen(t, "click", (e) => {
@@ -1107,11 +1114,11 @@ function pe() {
 				a.isOpen() && e && g(e, !1);
 			}), a.listen(i, "click", (e) => {
 				let t = e.target.closest(".f-calendar__day");
-				t && _(R(t.dataset.date));
+				t && _(B(t.dataset.date));
 			}), a.listen(i, "keydown", (e) => {
 				let t = e.target.closest(".f-calendar__day");
 				if (!t) return;
-				let n = v(e, R(t.dataset.date));
+				let n = v(e, B(t.dataset.date));
 				n && (e.preventDefault(), g(n));
 			});
 		},
@@ -1134,7 +1141,7 @@ var me = [
 	["Pink", "#ff2d55"],
 	["Brown", "#a2845e"],
 	["Gray", "#8e8e93"]
-], G = 7, he = (e) => [
+], q = 7, he = (e) => [
 	1,
 	3,
 	5
@@ -1147,7 +1154,7 @@ function ge(e) {
 		i
 	];
 }
-function K(e, t, n) {
+function J(e, t, n) {
 	let r = (r) => {
 		let i = (r + e / 60) % 6;
 		return n - n * t * Math.max(0, Math.min(i, 4 - i, 1));
@@ -1176,7 +1183,7 @@ function _e() {
 		}));
 	}, v = () => {
 		let [n, r, i] = p;
-		a.style.setProperty("--f-picker-hue", K(n, 1, 1)), c.style.left = `${r * 100}%`, c.style.top = `${(1 - i) * 100}%`;
+		a.style.setProperty("--f-picker-hue", J(n, 1, 1)), c.style.left = `${r * 100}%`, c.style.top = `${(1 - i) * 100}%`;
 		let d = (e) => Math.round(e * 100);
 		o.setAttribute("aria-valuenow", String(d(r))), o.setAttribute("aria-valuetext", s(e, "area-text", "Saturation {saturation}%, brightness {brightness}%", {
 			saturation: d(r),
@@ -1190,7 +1197,7 @@ function _e() {
 			r
 		], v();
 	}, b = (e, n) => {
-		p = e, m(t, K(...p), { commit: n }), v();
+		p = e, m(t, J(...p), { commit: n }), v();
 	}, x = (e) => {
 		m(t, e.dataset.value), d.close(!0);
 	}, S = (e, t, n = {}) => {
@@ -1209,7 +1216,7 @@ function _e() {
 			}), n.hidden = !0, r = S("div", "f-color-palette__swatches", {
 				role: "listbox",
 				"aria-label": s(e, "colors-label", "Colors")
-			}), r.style.setProperty("--f-swatch-columns", String(G)), i = S("button", "f-button f-button--ghost f-button--small f-color-palette__other", {
+			}), r.style.setProperty("--f-swatch-columns", String(q)), i = S("button", "f-button f-button--ghost f-button--small f-color-palette__other", {
 				type: "button",
 				"aria-expanded": "false"
 			}), i.textContent = s(e, "other-label", "Other…"), a = S("div", "f-color-editor"), a.hidden = !0, a.style.setProperty("--f-picker-black", "#000"), a.style.setProperty("--f-picker-white", "#fff"), a.style.setProperty("--f-picker-spectrum", "linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)"), o = S("div", "f-color-editor__area", {
@@ -1230,7 +1237,7 @@ function _e() {
 				maxlength: "7",
 				spellcheck: "false",
 				autocomplete: "off"
-			}), h.append(v, u), a.append(o, l, h), i.setAttribute("aria-controls", a.id = `${n.id}-editor`), n.append(r, i, a), _(), (e.querySelector("[data-fruit-ui]") ?? e).append(n), d = W(e, t, n, {
+			}), h.append(v, u), a.append(o, l, h), i.setAttribute("aria-controls", a.id = `${n.id}-editor`), n.append(r, i, a), _(), (e.querySelector("[data-fruit-ui]") ?? e).append(n), d = K(e, t, n, {
 				onOpen: () => {
 					_(), a.hidden = !0, i.hidden = !1, i.setAttribute("aria-expanded", "false");
 				},
@@ -1248,11 +1255,11 @@ function _e() {
 			}), d.listen(r, "keydown", (e) => {
 				let n = g(), r = n.indexOf(document.activeElement);
 				if (r < 0) return;
-				let i = T(t) ? -1 : 1, a = {
+				let i = O(t) ? -1 : 1, a = {
 					ArrowRight: r + i,
 					ArrowLeft: r - i,
-					ArrowDown: r + G,
-					ArrowUp: r - G,
+					ArrowDown: r + q,
+					ArrowUp: r - q,
 					Home: 0,
 					End: n.length - 1
 				};
@@ -1336,7 +1343,7 @@ function ye(e, t, { insert: n, set: r, toMarkdown: i, commit: a }) {
 	]) e.addEventListener(t, s, { signal: o.signal }), window.addEventListener(t, s, { signal: o.signal });
 	return () => o.abort();
 }
-function q(e) {
+function Y(e) {
 	let t = new DOMParser().parseFromString(`<body>${e}</body>`, "text/html").body;
 	for (let e of t.querySelectorAll("br")) e.replaceWith("\n");
 	for (let e of t.querySelectorAll("p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre")) e.append("\n\n");
@@ -1350,9 +1357,9 @@ function be() {
 			t = (e) => {
 				e.key !== "Enter" || e.shiftKey || e.isComposing || e.defaultPrevented || this.$el.dataset.fruitEnter === "submit" && n.form && (e.preventDefault(), n.form.requestSubmit());
 			}, n.addEventListener("keydown", t);
-			let r = ({ html: e, markdown: t }) => this.$el.dataset.fruitMode === "markdown" ? t ?? (e ? q(e) : "") : e ?? t ?? "";
+			let r = ({ html: e, markdown: t }) => this.$el.dataset.fruitMode === "markdown" ? t ?? (e ? Y(e) : "") : e ?? t ?? "";
 			e = ye(this.$el, n, {
-				toMarkdown: () => m(n, n.value ? q(n.value) : "", { commit: !1 }),
+				toMarkdown: () => m(n, n.value ? Y(n.value) : "", { commit: !1 }),
 				insert: (e) => {
 					let t = r(e), i = n.selectionStart ?? n.value.length, a = n.selectionEnd ?? i;
 					m(n, n.value.slice(0, i) + t + n.value.slice(a), { commit: !1 }), n.setSelectionRange?.(i + t.length, i + t.length);
@@ -1391,7 +1398,7 @@ function xe() {
 	};
 	return {
 		init() {
-			e = this.$el, t = e.querySelector("select[data-fruit-control]"), !(!t || t.multiple || t.size > 1) && (n = document.createElement("input"), n.type = "text", n.className = "f-input", n.autocomplete = "off", n.setAttribute("role", "combobox"), n.setAttribute("aria-autocomplete", "list"), n.setAttribute("aria-expanded", "false"), r = document.createElement("ul"), r.id = f("fruit-options"), r.className = "f-combobox__options", r.setAttribute("role", "listbox"), r.hidden = !0, i = this.$el.querySelector("[data-fruit-ui]"), a = !i, i || (i = document.createElement("div"), i.setAttribute("data-fruit-ui", ""), this.$el.append(i)), n.setAttribute("aria-controls", r.id), i.append(n, r), t.hidden = !0, l = E(r, n, { stretch: !0 }), n.value = g(), n.addEventListener("input", (e) => {
+			e = this.$el, t = e.querySelector("select[data-fruit-control]"), !(!t || t.multiple || t.size > 1) && (n = document.createElement("input"), n.type = "text", n.className = "f-input", n.autocomplete = "off", n.setAttribute("role", "combobox"), n.setAttribute("aria-autocomplete", "list"), n.setAttribute("aria-expanded", "false"), r = document.createElement("ul"), r.id = f("fruit-options"), r.className = "f-combobox__options", r.setAttribute("role", "listbox"), r.hidden = !0, i = this.$el.querySelector("[data-fruit-ui]"), a = !i, i || (i = document.createElement("div"), i.setAttribute("data-fruit-ui", ""), this.$el.append(i)), n.setAttribute("aria-controls", r.id), i.append(n, r), t.hidden = !0, l = k(r, n, { stretch: !0 }), n.value = g(), n.addEventListener("input", (e) => {
 				e.isComposing || t.dispatchEvent(new CustomEvent("fruit-suggest", {
 					bubbles: !0,
 					detail: { query: n.value.trim() }
@@ -1453,7 +1460,7 @@ function Se() {
 				e.target.closest("button") || b(o);
 			}), o.addEventListener("keydown", (e) => {
 				let a = [...n.querySelectorAll(".f-chip")];
-				e.key === "ArrowLeft" || e.key === "ArrowRight" ? (e.preventDefault(), b(a[i + (e.key === "ArrowLeft" === T(n) ? 1 : -1)])) : e.key === "Escape" ? (e.preventDefault(), r.focus()) : (e.key === "Backspace" || e.key === "Delete") && t ? (e.preventDefault(), x(i)) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" ? document.getSelection()?.isCollapsed && b(o) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x" && t ? (e.preventDefault(), b(o), document.execCommand("copy") && x(i)) : e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && t && r.focus();
+				e.key === "ArrowLeft" || e.key === "ArrowRight" ? (e.preventDefault(), b(a[i + (e.key === "ArrowLeft" === O(n) ? 1 : -1)])) : e.key === "Escape" ? (e.preventDefault(), r.focus()) : (e.key === "Backspace" || e.key === "Delete") && t ? (e.preventDefault(), x(i)) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" ? document.getSelection()?.isCollapsed && b(o) : (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "x" && t ? (e.preventDefault(), b(o), document.execCommand("copy") && x(i)) : e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && t && r.focus();
 			}), o.addEventListener("copy", (e) => {
 				e.clipboardData && (e.preventDefault(), e.clipboardData.setData("text/plain", a));
 			}), o.addEventListener("focusout", (e) => {
@@ -1486,7 +1493,7 @@ function Se() {
 	};
 	return {
 		init() {
-			e = this.$el, t = e.querySelector("textarea[data-fruit-control]"), t && (n = document.createElement("div"), n.className = "f-token-field__entry", r = document.createElement("input"), r.type = "text", r.autocomplete = "off", r.placeholder = s(e, "placeholder", "Add an item"), i = document.createElement("span"), i.className = "f-sr-only", i.setAttribute("role", "status"), a = this.$el.querySelector("[data-fruit-ui]"), o = !a, a || (a = document.createElement("div"), a.setAttribute("data-fruit-ui", ""), this.$el.append(a)), n.append(r), a.append(n, i), t.hidden = !0, e.dataset.fruitSubmit === "list" && t.name && (d = t.name.replace(/\[\]$/, ""), t.removeAttribute("name"), f = document.createElement("div"), f.hidden = !0, a.append(f)), e.querySelector("datalist") && (u = F(e, r, {
+			e = this.$el, t = e.querySelector("textarea[data-fruit-control]"), t && (n = document.createElement("div"), n.className = "f-token-field__entry", r = document.createElement("input"), r.type = "text", r.autocomplete = "off", r.placeholder = s(e, "placeholder", "Add an item"), i = document.createElement("span"), i.className = "f-sr-only", i.setAttribute("role", "status"), a = this.$el.querySelector("[data-fruit-ui]"), o = !a, a || (a = document.createElement("div"), a.setAttribute("data-fruit-ui", ""), this.$el.append(a)), n.append(r), a.append(n, i), t.hidden = !0, e.dataset.fruitSubmit === "list" && t.name && (d = t.name.replace(/\[\]$/, ""), t.removeAttribute("name"), f = document.createElement("div"), f.hidden = !0, a.append(f)), e.querySelector("datalist") && (u = L(e, r, {
 				query: () => r.value.trim() || null,
 				pick: (e) => {
 					C(e.value), r.focus();
@@ -1543,34 +1550,34 @@ function Ce() {
 }
 //#endregion
 //#region src/js/navigation.js
-var J = "[role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"]", Y = (e, t) => [...e.querySelectorAll(J)].filter((e) => t(e) && !e.matches(":disabled") && e.getAttribute("aria-disabled") !== "true" && e.getClientRects().length), X = (e, t) => {
+var X = "[role=\"menuitem\"], [role=\"menuitemcheckbox\"], [role=\"menuitemradio\"]", Z = (e, t) => [...e.querySelectorAll(X)].filter((e) => t(e) && !e.matches(":disabled") && e.getAttribute("aria-disabled") !== "true" && e.getClientRects().length), Q = (e, t) => {
 	e.length && e[(t + e.length) % e.length].focus();
 }, we = (e) => [...e.childNodes].filter((e) => !e.classList?.contains("f-menu-item__shortcut")).map((e) => e.textContent).join("").trim().toLocaleLowerCase();
-function Z(e, t, n) {
+function $(e, t, n) {
 	let r = t.indexOf(document.activeElement);
 	return [
 		"ArrowDown",
 		"ArrowUp",
 		"Home",
 		"End"
-	].includes(e.key) ? (e.preventDefault(), X(t, e.key === "Home" ? 0 : e.key === "End" ? t.length - 1 : r + (e.key === "ArrowDown" ? 1 : -1)), !0) : e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && (e.preventDefault(), clearTimeout(n.timer), n.search += e.key.toLocaleLowerCase(), [...t.slice(r + 1), ...t.slice(0, r + 1)].find((e) => we(e).startsWith(n.search))?.focus(), n.timer = setTimeout(() => {
+	].includes(e.key) ? (e.preventDefault(), Q(t, e.key === "Home" ? 0 : e.key === "End" ? t.length - 1 : r + (e.key === "ArrowDown" ? 1 : -1)), !0) : e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && (e.preventDefault(), clearTimeout(n.timer), n.search += e.key.toLocaleLowerCase(), [...t.slice(r + 1), ...t.slice(0, r + 1)].find((e) => we(e).startsWith(n.search))?.focus(), n.timer = setTimeout(() => {
 		n.search = "";
 	}, 600), !0);
 }
-function Q() {
+function Te() {
 	let e, t, n, r, i, a, o, s = {
 		search: "",
 		timer: null
-	}, c = (t) => t?.closest("[data-fruit-menu], [x-data^=\"fruitMenu\"]") === e, l = () => Y(n, c), u = (e) => X(l(), e);
+	}, c = (t) => t?.closest("[data-fruit-menu], [x-data^=\"fruitMenu\"]") === e, l = () => Z(n, c), u = (e) => Q(l(), e);
 	return {
 		init() {
-			e = this.$el, e.setAttribute("data-fruit-menu", ""), t = e.querySelector("summary"), n = e.querySelector("[role=\"menu\"]"), t && n && (r = D(e, n, {
+			e = this.$el, e.setAttribute("data-fruit-menu", ""), t = e.querySelector("summary"), n = e.querySelector("[role=\"menu\"]"), t && n && (r = A(e, n, {
 				above: e.classList.contains("f-menu--above"),
 				owns: c,
 				onToggle: (e) => {
 					t.setAttribute("aria-expanded", String(e)), e && document.activeElement === t && u(0);
 				}
-			}), p(n, "fruit-menu"), t.setAttribute("aria-haspopup", "menu"), t.setAttribute("aria-controls", n.id), t.setAttribute("aria-expanded", String(e.open)), n.querySelectorAll(J).forEach((e) => {
+			}), p(n, "fruit-menu"), t.setAttribute("aria-haspopup", "menu"), t.setAttribute("aria-controls", n.id), t.setAttribute("aria-expanded", String(e.open)), n.querySelectorAll(X).forEach((e) => {
 				c(e) && (e.tabIndex = -1);
 			}), i = (n) => {
 				if (!c(n.target)) return;
@@ -1578,9 +1585,9 @@ function Q() {
 				if (n.target === t && ["ArrowDown", "ArrowUp"].includes(n.key)) {
 					if (t.getAttribute("aria-disabled") === "true") return;
 					n.preventDefault(), e.open = !0, r.show(), u(n.key === "ArrowDown" ? 0 : i.length - 1);
-				} else e.open && n.key === "Tab" ? o = setTimeout(() => r.close(!1), 0) : e.open && Z(n, i, s);
+				} else e.open && n.key === "Tab" ? o = setTimeout(() => r.close(!1), 0) : e.open && $(n, i, s);
 			}, a = (e) => {
-				let t = e.target.closest(J);
+				let t = e.target.closest(X);
 				c(t) && !t.matches(":disabled") && t.getAttribute("aria-disabled") !== "true" && r.close(!0);
 			}, e.addEventListener("keydown", i), n.addEventListener("click", a));
 		},
@@ -1589,7 +1596,7 @@ function Q() {
 		}
 	};
 }
-function Te() {
+function Ee() {
 	let e, t, n, r, i, a, o, s, c, l = {
 		x: 0,
 		y: 0
@@ -1607,15 +1614,15 @@ function Te() {
 		target: null,
 		init() {
 			if (e = this.$el, t = e.parentElement, !t) return;
-			n = e.dataset.fruitTargets, this.target = n ? null : t, e.setAttribute("data-fruit-menu", ""), p(e, "fruit-context-menu"), e.hidden = !0, a = E(e, { getBoundingClientRect: () => new DOMRect(l.x, l.y, 0, 0) }, { point: t });
+			n = e.dataset.fruitTargets, this.target = n ? null : t, e.setAttribute("data-fruit-menu", ""), p(e, "fruit-context-menu"), e.hidden = !0, a = k(e, { getBoundingClientRect: () => new DOMRect(l.x, l.y, 0, 0) }, { point: t });
 			let f = (t, n, o, c) => {
 				h(!1), i = t, s = c, l = {
 					x: n,
 					y: o
 				}, this.target = null, this.target = t, this.$nextTick(() => {
-					i === t && t.isConnected && (i = null, r = t, e.querySelectorAll(J).forEach((e) => {
+					i === t && t.isConnected && (i = null, r = t, e.querySelectorAll(X).forEach((e) => {
 						d(e) && (e.tabIndex = -1);
-					}), e.hidden = !1, t.setAttribute("data-fruit-context-open", ""), a.show(), X(Y(e, d), 0));
+					}), e.hidden = !1, t.setAttribute("data-fruit-context-open", ""), a.show(), Q(Z(e, d), 0));
 				});
 			};
 			o = new AbortController();
@@ -1628,11 +1635,11 @@ function Te() {
 				if (e.contains(n.target) || !r || !(n.key === "F10" && n.shiftKey || n.key === "ContextMenu")) return;
 				n.preventDefault(), _ = !0, c = setTimeout(() => _ = !1, 0);
 				let i = n.target.getBoundingClientRect();
-				f(r, T(t) ? i.right : i.left, i.bottom, n.target);
+				f(r, O(t) ? i.right : i.left, i.bottom, n.target);
 			}), g(e, "keydown", (t) => {
-				d(t.target) && (t.key === "Escape" ? (t.preventDefault(), t.stopPropagation(), h(!0)) : t.key === "Tab" ? (t.preventDefault(), h(!0)) : Z(t, Y(e, d), u));
+				d(t.target) && (t.key === "Escape" ? (t.preventDefault(), t.stopPropagation(), h(!0)) : t.key === "Tab" ? (t.preventDefault(), h(!0)) : $(t, Z(e, d), u));
 			}), g(e, "click", (e) => {
-				let t = e.target.closest(J);
+				let t = e.target.closest(X);
 				d(t) && !t.matches(":disabled") && t.getAttribute("aria-disabled") !== "true" && h(!0);
 			}), g(document, "pointerdown", (t) => {
 				e.contains(t.target) || h(!1);
@@ -1643,13 +1650,13 @@ function Te() {
 		}
 	};
 }
-function Ee() {
+function De() {
 	let e, t, n, r, i, a, o;
 	return {
 		init() {
 			e = this.$el;
 			let s = e.querySelector("[role=\"tooltip\"]");
-			s && (a = E(s, e.firstElementChild));
+			s && (a = k(s, e.firstElementChild));
 			let c = () => {
 				e.hasAttribute("data-dismissed") || a?.show();
 			};
@@ -1668,7 +1675,7 @@ function Ee() {
 		}
 	};
 }
-function De() {
+function Oe() {
 	let e, t, n, r, i = (t) => t?.closest("[data-fruit-tabs], [x-data^=\"fruitTabs\"]") === e, a = () => [...e.querySelectorAll("[role=\"tab\"]")].filter(i), o = () => a().filter((e) => !e.matches(":disabled") && e.getAttribute("aria-disabled") !== "true"), s = (t) => {
 		for (let n of a()) {
 			let r = n === t;
@@ -1691,7 +1698,7 @@ function De() {
 					"End"
 				].includes(t.key)) return;
 				t.preventDefault(), t.stopPropagation();
-				let i = T(e), a = t.key === "Home" ? 0 : t.key === "End" ? n.length - 1 : (r + (t.key === "ArrowRight" === i ? -1 : 1) + n.length) % n.length;
+				let i = O(e), a = t.key === "Home" ? 0 : t.key === "End" ? n.length - 1 : (r + (t.key === "ArrowRight" === i ? -1 : 1) + n.length) % n.length;
 				s(n[a]), n[a].focus();
 			}, e.addEventListener("click", n), e.addEventListener("keydown", t), r = new MutationObserver(c), r.observe(e, {
 				childList: !0,
@@ -1705,12 +1712,12 @@ function De() {
 		}
 	};
 }
-function Oe() {
+function ke() {
 	let e;
 	return {
 		init() {
 			let t = this.$el, n = t.querySelector(".f-floating-disclosure__content");
-			t.querySelector("summary") && n && (e = D(t, n, {
+			t.querySelector("summary") && n && (e = A(t, n, {
 				above: t.classList.contains("f-floating-disclosure--above"),
 				owns: (e) => e?.closest(".f-floating-disclosure") === t
 			}));
@@ -1725,9 +1732,8 @@ function Oe() {
 }
 //#endregion
 //#region src/js/alpine.js
-var $ = !1;
-function ke(e) {
-	e[ve] || e.data("fruitEditor", be), e.data("fruitToast", r), e.magic("toast", () => n), e.data("fruitConfirmer", o), e.magic("confirm", () => a), e.data("fruitCopy", l), e.data("fruitListSelection", u), e.magic("dialog", () => x), e.data("fruitCombobox", xe), e.data("fruitTokenField", Se), e.data("fruitSelectionBar", Ce), e.data("fruitAutocomplete", le), e.data("fruitCommandPalette", ue), e.data("fruitDropzone", fe), e.data("fruitMenu", Q), e.data("fruitDatePicker", pe), e.data("fruitColorPicker", _e), e.data("fruitContextMenu", Te), e.data("fruitTooltip", Ee), e.data("fruitTabs", De), e.data("fruitSplitter", te), e.data("fruitHistory", ne), e.data("fruitMore", ie), e.data("fruitDrilldown", P), e.data("fruitFloatingDisclosure", Oe), e.data("fruitDialogModel", w), typeof window < "u" && !$ && (C(window), S(document), ee(document), oe(document), ce(document), $ = !0);
+function Ae(e) {
+	e[ve] || e.data("fruitEditor", be), e.data("fruitToast", r), e.magic("toast", () => n), e.data("fruitConfirmer", o), e.magic("confirm", () => a), e.data("fruitCopy", l), e.data("fruitListSelection", u), e.magic("dialog", () => x), e.data("fruitCombobox", xe), e.data("fruitTokenField", Se), e.data("fruitSelectionBar", Ce), e.data("fruitAutocomplete", le), e.data("fruitCommandPalette", ue), e.data("fruitDropzone", fe), e.data("fruitMenu", Te), e.data("fruitDatePicker", pe), e.data("fruitColorPicker", _e), e.data("fruitContextMenu", Ee), e.data("fruitTooltip", De), e.data("fruitTabs", Oe), e.data("fruitSplitter", ie), e.data("fruitHistory", ae), e.data("fruitMore", se), e.data("fruitDrilldown", ce), e.data("fruitFloatingDisclosure", ke), e.data("fruitDialogModel", w), D();
 }
 //#endregion
-export { a as confirm, ke as default, x as dialog, o as fruitConfirmer, r as fruitToast, n as toast };
+export { a as confirm, Ae as default, x as dialog, o as fruitConfirmer, r as fruitToast, n as toast };

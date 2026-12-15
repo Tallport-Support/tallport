@@ -98,7 +98,7 @@ class ConversationOpenInPlaceTest extends FeatureTestCase
         $closed_folder = $this->mailbox->folders()->where('type', Folder::TYPE_CLOSED)->first();
 
         $page = $this->actingAs($this->agent)->get($closed_folder->url($this->mailbox->id))->assertOk()
-            ->assertSee('data-app-routes="app"', false)->assertSee('app-workspace__list-toolbar', false)
+            ->assertSee('app-workspace__list-toolbar', false)
             ->assertSee('app-workspace__toolbar', false)->assertSee('app-workspace__inspector', false);
         $data = $this->inboxData($page);
         $this->assertSame([(string) $closed_folder->id, null, $closed_folder->url($this->mailbox->id)], [$data['folderId'], $data['conversationId'], $data['address']]);

@@ -41,7 +41,8 @@ class TeamChatTest extends FeatureTestCase
         // Drawn in the browser (js/app/teamchat.js).
         $this->asks($this->actingAs($this->ann)->get(route('mailboxes.team_chat', ['id' => $id])), []);
         $config = \App\Misc\BrowserApp::config($this->ann);
-        $this->assertSame([\App\Jmap\Types\TeamMessages::WINDOW, 100, Blobs::maxSize()], array_values($config['team_chat']));
+        $this->assertSame(['first' => 60, 'window' => \App\Jmap\Types\TeamMessages::WINDOW, 'page' => 100, 'maxFileSize' => Blobs::maxSize(), 'current' => ['id' => $id, 'name' => 'Support']], $config['team_chat']);
+        $this->assertNull(\App\Misc\BrowserApp::config($this->createUser())['team_chat']['current'], 'No mailbox: no room.');
         $this->assertSame([route('team_chat'), route('mailboxes.team_chat', ['id' => ':id'])], [$config['urls']['chat'], $config['urls']['team_chat']]);
 
         $room = $this->result('TeamRoom/get', ['ids' => [$id]], $this->ann)['list'][0];
@@ -77,6 +78,7 @@ class TeamChatTest extends FeatureTestCase
         // A room opened (js/app/teamchat.js): the API makes it the one Team Chat opens.
         $this->result('TeamRoom/set', ['update' => [(string) $billing->id => ['isCurrent' => true]]], $this->ann);
         $this->assertSame($billing->id, $this->ann->fresh()->team_chat_mailbox_id);
+        $this->assertSame(['id' => (string) $billing->id, 'name' => 'Billing'], \App\Misc\BrowserApp::config($this->ann->fresh())['team_chat']['current']);
         $this->get(route('team_chat'))->assertRedirect(route('mailboxes.team_chat', ['id' => $billing->id]));
         $current = fn () => array_column($this->result('TeamRoom/get', ['ids' => null, 'properties' => ['isCurrent']], $this->ann)['list'], 'isCurrent', 'id');
         $this->assertEquals([(string) $this->mailbox->id => false, (string) $billing->id => true], $current());

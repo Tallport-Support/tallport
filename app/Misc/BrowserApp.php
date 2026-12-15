@@ -12,8 +12,8 @@ use App\User;
 
 /**
  * The app the browser runs (public/js/app, ES modules with Preact): its import map, what it needs
- * to know (the user, their language), the words it shows (words()) and the sidebars (layouts/app);
- * what its pages show, it asks the API.
+ * to know (the user, their language), the words it shows (words()), the window the page loaded has
+ * (layouts/app) and its sidebar; what its pages show, it asks the API.
  */
 class BrowserApp
 {
@@ -109,6 +109,7 @@ class BrowserApp
     public static function config(User $user)
     {
         $locale = app()->getLocale();
+        $team_room = TeamMessage::roomFor($user);
         $statuses = [];
         foreach (array_keys(Conversation::STATUS_TONES) as $status) {
             $statuses[$status] = ['name' => Conversation::statusCodeToName($status), 'tone' => Conversation::STATUS_TONES[$status]];
@@ -124,12 +125,20 @@ class BrowserApp
             // Push (js/app/push.js): its address, and the events since the page was made.
             'push'      => ['url' => str_replace(['{types}', '{closeafter}', '{ping}'], ['*', 'no', '15'], Session::eventSourceUrl()), 'since' => \App\Push\Broadcaster::latest()],
             'app_name'  => \Eventy::filter('layout.title.name', config('app.name', 'Tallport')),
-            // Around the pages the browser draws (js/app/shell.js): the brand atop the sidebar, the footer,
-            // and a splitter's width read aloud (FruitUI's words).
+            // Around the pages (js/app/shell.js): the brand atop the sidebar, the footer, and FruitUI's
+            // words (in its own translations): a splitter's width read aloud, confirmations and dialogs.
             'frame'     => [
                 'brand'  => view('partials/app_sidebar_brand')->render(),
                 'footer' => self::footer($user),
                 'pixels' => __('{count} pixels'),
+                'words'  => [
+                    'ok'      => __('OK'),
+                    'cancel'  => __('Cancel'),
+                    'close'   => __('Close'),
+                    'loading' => __('Loading…'),
+                    'failed'  => __('Could not load this content.'),
+                    'retry'   => __('Try Again'),
+                ],
             ],
             // A conversation's address to share: its ID in place of 0.
             'share_url' => route('conversations.view', ['id' => 0]),
@@ -146,9 +155,16 @@ class BrowserApp
             ],
             // A customer's Nostr page shows with Nostr in a mailbox (else only with keys: js/app/customer.js).
             'nostr_active' => \App\Nostr\NostrMailbox::anyActive(),
-            // A team chat's (js/app/teamchat.js): how many messages the room shows, how far Load Older
-            // and Load Newer move, and the largest file.
-            'team_chat' => ['window' => \App\Jmap\Types\TeamMessages::WINDOW, 'page' => 100, 'maxFileSize' => \App\Jmap\Blobs::maxSize()],
+            // A team chat's (js/app/teamchat.js): the newest messages the room opens with, how many it
+            // shows at most, how far Load Older and Load Newer move, the largest file, and the room
+            // Team Chat opens.
+            'team_chat' => [
+                'first'       => 60,
+                'window'      => \App\Jmap\Types\TeamMessages::WINDOW,
+                'page'        => 100,
+                'maxFileSize' => \App\Jmap\Blobs::maxSize(),
+                'current'     => $team_room ? ['id' => (string) $team_room->id, 'name' => (string) $team_room->name] : null,
+            ],
             'folder_types' => [
                 'unassigned' => Folder::TYPE_UNASSIGNED, 'mine' => Folder::TYPE_MINE, 'starred' => Folder::TYPE_STARRED,
                 'drafts' => Folder::TYPE_DRAFTS, 'assigned' => Folder::TYPE_ASSIGNED, 'closed' => Folder::TYPE_CLOSED,
@@ -291,7 +307,7 @@ class BrowserApp
         'customer' => 'Customer', 'search_conversations' => 'Search conversations', 'user' => 'User', 'just_now' => 'Just now', 'count' => ':count conversation|:count conversations',
         'error' => 'Error occurred. Please try again later.',
         // A page that couldn't be loaded (js/app/router.js).
-        'page_failed' => 'Something went wrong. Try again.', 'try_again' => 'Try Again',
+        'loading' => 'Loading', 'page_failed' => 'Something went wrong. Try again.', 'try_again' => 'Try Again',
         // The open conversation (js/app/pane.js).
         'star_conversation' => 'Star Conversation', 'unstar_conversation' => 'Unstar Conversation', 'subject' => 'Subject', 'save' => 'Save',
         'summary' => 'Summary', 'conversation_history' => 'Conversation History', 'jump_to_latest' => 'Jump to Latest', 'today' => 'Today',
@@ -1061,29 +1077,75 @@ class BrowserApp
     }
 
     /**
-     * What the API answers the user's method calls, for the browser to draw at once.
+     * The window of the page loaded, which the browser draws at once (js/app/shell.js), its page then
+     * in it: the kind it is (the app's workspace, Settings' drill-down, or the page alone: embedded
+     * with x_embed, or printed), whether it's the inbox (a list and an inspector beside the page)
+     * with a conversation open, or a page of a mailbox's settings (their list beside it), its sidebar,
+     * and what the page before said happened (toast()). $view_data: the view's mailbox, folder and
+     * conversation, and the mailbox a module's page is among the settings of (layouts/app).
      */
-    protected static function answers(User $user, array $calls)
+    public static function window(User $user, array $view_data = [])
     {
-        [$status, $response] = (new Api($user))->handle(json_encode(['using' => [Session::CORE, Session::TALLPORT], 'methodCalls' => $calls]));
+        $bare = !empty(request()->x_embed) || !empty(request()->input('print'));
+        $kind = $bare ? 'bare' : (Sidebar::isSettings() ? 'settings' : 'app');
+        $conversation = $view_data['conversation'] ?? null;
+        $inbox = $kind == 'app' && !empty($view_data['folder']) && !($conversation && $conversation->isDraft());
+        $sidebars = [
+            'app'      => fn () => self::sidebarData($user, ...Sidebar::current($view_data)),
+            'settings' => fn () => self::settingsSidebarData($user),
+            'bare'     => fn () => null,
+        ];
 
-        return ['methodResponses' => $status == 200 ? $response['methodResponses'] : []];
+        return [
+            'kind'         => $kind,
+            'inbox'        => $inbox,
+            'conversation' => $inbox && $conversation,
+            'settings'     => $kind == 'app' && (!empty($view_data['settings_mailbox']) || Sidebar::isMailboxSettings()),
+            'sidebar'      => $sidebars[$kind](),
+            'toast'        => self::toast(),
+        ];
     }
 
     /**
-     * The list of a mailbox's settings beside a module's page among them (mailboxes/settings_menu):
-     * its pages (MailboxSettings/get), and the module's address (currentModule).
+     * A module's page (a view of its own on layouts/app), for the browser to show in its window
+     * (js/app/modulepage.js): its title, the mailbox whose settings it's among (mailboxes/sidebar_menu)
+     * with its address there, and the row of Settings' sidebar it is.
      */
-    public static function mailboxSettingsData(User $user, Mailbox $mailbox)
+    public static function modulePage($title, ?Mailbox $mailbox = null)
     {
-        $properties = ['id', 'name', 'slug', 'pages', 'modulePages', 'myRights'];
-        $arguments = ['accountId' => Session::ACCOUNT_ID, 'ids' => [(string) $mailbox->id], 'properties' => $properties];
+        $link = $mailbox ? collect(MailboxSettings::moduleLinks($mailbox))->firstWhere('isCurrent', true) : null;
+        $route = request()->route();
 
         return [
-            'mailboxId'     => (string) $mailbox->id,
-            'current'       => null,
-            'currentModule' => collect(MailboxSettings::moduleLinks($mailbox))->firstWhere('isCurrent', true)['url'] ?? null,
-        ] + self::answers($user, [['MailboxSettings/get', $arguments, 'settings']]);
+            // A section's text, escaped (layouts/app).
+            'title'   => $link['label'] ?? html_entity_decode($title, ENT_QUOTES),
+            'mailbox' => $mailbox ? ['id' => (string) $mailbox->id, 'name' => (string) $mailbox->name, 'url' => $link['url'] ?? null] : null,
+            'current' => $route && $route->getName() == 'settings' ? route('settings', ['section' => $route->parameter('section') ?: 'general']) : null,
+        ];
+    }
+
+    /**
+     * What the page before said happened (a floating flash message in the session), as a toast: text,
+     * though some are HTML (a link); null without one.
+     */
+    protected static function toast()
+    {
+        foreach (['flash_success_floating' => 'success', 'flash_warning_floating' => 'success', 'flash_error_floating' => 'danger'] as $key => $tone) {
+            if (session($key)) {
+                return ['message' => html_entity_decode(strip_tags((string) session($key))), 'tone' => $tone];
+            }
+        }
+        $toast = null;
+        foreach ((array) session('flashes_floating') as $flash) {
+            if (!empty($flash['text']) && (empty($flash['role']) || User::checkRole($flash['role']))) {
+                $toast = ['message' => html_entity_decode(strip_tags((string) $flash['text'])), 'tone' => ($flash['type'] ?? '') == 'danger' ? 'danger' : 'success'];
+                break;
+            }
+        }
+        // Flashes set in a service provider may not be removed.
+        session()->forget('flashes_floating');
+
+        return $toast;
     }
 
     /**
@@ -1092,9 +1154,9 @@ class BrowserApp
      * and Deleted under More; Drafts and Deleted only with something in them), what modules add
      * (their hooks' HTML), the unread counts until the inbox's syncs give them, Team Chat's unread
      * messages, and the row of the page shown (current: its address) in the mailbox open
-     * (open: the one the user works in, Sidebar::current()); counts: the page's own, when it has them.
+     * (open: the one the user works in, Sidebar::current()).
      */
-    public static function sidebarData(User $user, $mailbox_id = null, $folder_id = null, $counts = null)
+    public static function sidebarData(User $user, $mailbox_id = null, $folder_id = null)
     {
         $mailboxes = Sidebar::mailboxes($user);
         $single = count($mailboxes) == 1;
@@ -1104,7 +1166,7 @@ class BrowserApp
             'open'         => $mailbox_id ? (string) $mailbox_id : null,
             'current'      => null,
             'teamUnread'   => $mailboxes ? TeamMessage::unreadTotal($user) : null,
-            'counts'       => $counts ?? Sidebar::unreadCounts($user),
+            'counts'       => Sidebar::unreadCounts($user),
             'afterButtons' => self::printed(fn () => \Eventy::action('mailbox.after_sidebar_buttons')),
             'append'       => self::printed(fn () => \Eventy::action('menu.append')),
         ];
@@ -1141,10 +1203,9 @@ class BrowserApp
     /**
      * Settings' sidebar (js/app/settingssidebar.js): the user's account and its pages, the app's settings
      * and Manage, each where the user may go; each row with what Settings' search finds it by (search),
-     * and where modules add theirs, what they print (html). current: the row of the page shown, for the
-     * server's pages (the browser's say their own).
+     * and where modules add theirs, what they print (html).
      */
-    public static function settingsSidebarData(User $user, $current = null)
+    public static function settingsSidebarData(User $user)
     {
         $row = fn ($url, $text, $icon, $search, $extra = []) => ['url' => $url, 'text' => $text, 'icon' => $icon, 'search' => $search] + $extra;
         $own = [
@@ -1201,26 +1262,11 @@ class BrowserApp
                 'search'   => __('Account'),
             ],
             'groups'  => $groups,
-            'current' => $current,
         ];
     }
 
     /**
-     * The row of a server's settings page in Settings' sidebar ([its address, 'page' or 'true' for
-     * a page under it]): a module's section of Settings; modules' own pages mark their rows.
-     */
-    public static function settingsSidebarCurrent()
-    {
-        $route = request()->route();
-        if ($route && $route->getName() == 'settings') {
-            return [route('settings', ['section' => $route->parameter('section') ?: 'general']), 'page'];
-        }
-
-        return null;
-    }
-
-    /**
-     * The app's footer (partials/app_footer): Tallport and its licence, or what modules say
+     * The app's footer: Tallport and its licence, or what modules say
      * (footer.text); for admins its version.
      */
     public static function footer(?User $user)
@@ -1272,7 +1318,7 @@ class BrowserApp
         if ($reply_mailbox) {
             $app[] = $link(__('Saved Replies'), route('mailboxes.saved_replies', ['id' => $reply_mailbox->getSlug()]));
         }
-        // Settings: the sidebar then lists them (partials/app_sidebar_settings).
+        // Settings: the sidebar then lists them (settingsSidebarData()).
         $app[] = $link(__('Settings'), $user->isAdmin() ? route('settings') : ($user->hasPermission(User::PERM_EDIT_USERS) ? route('users') : route('own.profile'))) + ['class' => 'app-sidebar__settings'];
         $own = [$link(__('Profile'), route('own.profile')), $link(__('Security'), route('own.security')), $link(__('Preferences'), route('own.preferences'))];
         if ($user->can('updateNotifications', $user)) {

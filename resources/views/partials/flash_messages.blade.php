@@ -12,7 +12,7 @@
     if (session('flash_error_unescaped')) {
         $flash_alerts[] = ['type' => 'danger', 'html' => safe_raw_html(session('flash_error_unescaped'))];
     }
-    // Floating flash messages are displayed in the layout.
+    // Floating flash messages show as a toast (App\Misc\BrowserApp::window()).
     $flashes = \Eventy::filter('flash_messages.flashes', $flashes ?? []);
     if (!empty($flashes) && is_array($flashes)) {
         foreach ($flashes as $flash) {
@@ -27,13 +27,13 @@
     }
 @endphp
 @foreach ($flash_alerts as $flash_alert)
-    <x-fruit::alert :tone="in_array($flash_alert['type'], ['success', 'warning', 'danger']) ? $flash_alert['type'] : 'info'" class="flash-alert" x-data>
+    <x-fruit::alert :tone="in_array($flash_alert['type'], ['success', 'warning', 'danger']) ? $flash_alert['type'] : 'info'" class="flash-alert">
         {!! $flash_alert['html'] !!}
         <x-slot:actions>
             @if (!empty($flash_alert['action']))
                 <a class="f-button f-button--small" href="{{ $flash_alert['action']['url'] }}">{{ $flash_alert['action']['label'] }}</a>
             @endif
-            <button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label="{{ __('Close') }}" x-on:click="$root.remove()"><x-icon.x class="f-icon" aria-hidden="true" /></button>
+            <button type="button" class="f-button f-button--ghost f-button--icon f-button--small" aria-label="{{ __('Close') }}" data-flash-close><x-icon.x class="f-icon" aria-hidden="true" /></button>
         </x-slot:actions>
     </x-fruit::alert>
 @endforeach

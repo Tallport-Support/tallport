@@ -12,14 +12,14 @@ use App\User;
 
 /**
  * The app's sidebar: All Mailboxes and the user's mailboxes with their
- * folders, then the rest of the app (partials/app_sidebar).
+ * folders, then the rest of the app (BrowserApp::sidebarData()).
  */
 class Sidebar
 {
     /**
      * Whether the page is one of the settings (the app's, a mailbox's, users',
      * the account's, Manage): the sidebar then lists the settings instead of the
-     * mailboxes (partials/app_sidebar_settings). Modules' pages may join in.
+     * mailboxes (BrowserApp::settingsSidebarData()). Modules' pages may join in.
      */
     public static function isSettings()
     {
@@ -31,7 +31,7 @@ class Sidebar
     }
 
     /**
-     * What Settings' search finds a page by (partials/app_sidebar_settings): the
+     * What Settings' search finds a page by (BrowserApp::settingsSidebarData()): the
      * labels and section titles in its views, in the user's language, read from
      * the templates so they follow the pages.
      */
@@ -368,10 +368,18 @@ class Sidebar
             return [$folder->id < 0 ? AllMailboxes::MAILBOX_ID : $folder->mailbox_id, $folder->id];
         }
         $mailbox_id = $mailbox instanceof Mailbox ? $mailbox->id : null;
-        // A mailbox's settings page (MailboxAddress): that mailbox, whichever the user works in.
-        $route = request()->route();
-        $settings = $mailbox_id && $route && in_array('mailbox.address', $route->gatherMiddleware());
 
-        return [$settings ? $mailbox_id : (self::scope() ?: $mailbox_id), null];
+        // A mailbox's settings page: that mailbox, whichever the user works in.
+        return [$mailbox_id && self::isMailboxSettings() ? $mailbox_id : (self::scope() ?: $mailbox_id), null];
+    }
+
+    /**
+     * Whether the page is one of a mailbox's settings (its address is by the mailbox's name: MailboxAddress).
+     */
+    public static function isMailboxSettings()
+    {
+        $route = request()->route();
+
+        return $route && in_array('mailbox.address', $route->gatherMiddleware());
     }
 }

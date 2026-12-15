@@ -1,5 +1,3 @@
-import { render } from 'preact';
-import { html } from 'htm/preact';
 import * as store from './store.js';
 import { current, start, rowIds } from './list.js';
 import * as messages from './messages.js';
@@ -12,6 +10,8 @@ import * as customer from './customer.js';
 import * as sidebar from './sidebar.js';
 import * as settingsSidebar from './settingssidebar.js';
 import * as shell from './shell.js';
+import * as outlets from './outlets.js';
+import { modulePage } from './modulepage.js';
 import * as teamChat from './teamchat.js';
 import * as reports from './reports.js';
 import * as system from './system.js';
@@ -39,11 +39,10 @@ import * as push from './push.js';
  * The app the browser runs (App\Misc\BrowserApp): the inbox (a folder's list of conversations and
  * the open conversation beside it, inboxpage.js), Settings, the search, a customer's pages, a new
  * conversation, a team chat and the app's other pages, drawn area by area (router.js) beside the
- * sidebar (sidebar.js, Settings' settingssidebar.js) in the window that fits them (shell.js); and
- * on a module's page (the server's), a mailbox's settings menu.
+ * sidebar (sidebar.js, Settings' settingssidebar.js) in the window that fits them (shell.js), or a
+ * module's page in it (modulepage.js); toasts, questions and dialogs over them (outlets.js).
  */
 
-const parts = new Map();
 let started = false;
 let aheadTimer = null;
 
@@ -79,62 +78,45 @@ function once() {
     document.addEventListener('tallport:conversation-opened', aheadSoon);
 }
 
-/** A part of a server's page drawn here (a mailbox's settings menu), on each page that has its element. */
-function mountPart(selector, component) {
-    const host = document.querySelector(selector);
-    const was = parts.get(selector);
-    if (was && was !== host) {
-        render(null, was);
-        parts.delete(selector);
-    }
-    if (!host || host === was) {
-        return;
-    }
-    host.textContent = '';
-    render(html`<${component} />`, host);
-    parts.set(selector, host);
-}
-
-function mountAll() {
-    sidebar.mount();
-    settingsSidebar.mount();
-    mountPart('[data-app-mailbox-menu]', mailboxSettings.SettingsMenu);
-}
-
 // The pages drawn here (router.js), by area.
-if (appConfig()) {
-    accounts.routes();
-    preferences.routes();
-    security.routes();
-    appSettings.routes();
-    logs.routes();
-    modules.routes();
-    system.routes();
-    mailboxSettings.routes();
-    mailboxEmail.routes();
-    mailboxChannels.routes();
-    mailboxMessages.routes();
-    mailboxAi.routes();
-    savedReplies.routes();
-    workflows.routes();
-    reports.routes();
-    kb.routes();
-    dashboard.routes();
-    search.routes();
-    customer.routes();
-    newConversation.routes();
-    teamChat.routes();
-    inbox.routes(once);
-}
+accounts.routes();
+preferences.routes();
+security.routes();
+appSettings.routes();
+logs.routes();
+modules.routes();
+system.routes();
+mailboxSettings.routes();
+mailboxEmail.routes();
+mailboxChannels.routes();
+mailboxMessages.routes();
+mailboxAi.routes();
+savedReplies.routes();
+workflows.routes();
+reports.routes();
+kb.routes();
+dashboard.routes();
+search.routes();
+customer.routes();
+newConversation.routes();
+teamChat.routes();
+inbox.routes(once);
 
+// The window the page loaded has, its sidebar and what the page before said happened.
+const loaded = appConfig().window;
+if (loaded.sidebar) {
+    (loaded.kind === 'settings' ? settingsSidebar : sidebar).seed(loaded.sidebar);
+}
+outlets.start(router.toastLeft() || loaded.toast);
 navigate.listen();
 uploads.listen();
 sidebar.listen();
 router.useFrames(shell);
 router.listen();
-mountAll();
-router.start();
+router.start(loaded, modulePage(loaded.kind));
 composer.showSentBefore();
 push.start();
-// A page drawn in place of another: the parts of the one before go.
-document.addEventListener('tallport:routed', mountAll);
+// Team Chat's room, for when it's opened (not in a page shown alone).
+if (loaded.kind !== 'bare') {
+    teamChat.aheadSoon();
+}
