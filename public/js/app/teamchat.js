@@ -12,6 +12,7 @@ import { size } from './composer.js';
 import { unavailable } from './navigate.js';
 import { go, load, route } from './router.js';
 import { sends } from './shortcuts.js';
+import { newestOf } from './teamnotice.js';
 import { clock, dayKey, dayName, full } from './time.js';
 
 /*
@@ -260,13 +261,15 @@ const pinnedCalls = () => [
     ['TeamMessage/query', { filter: { mailboxId: mailboxId(), isPinned: true } }, 'pq'],
     ['TeamMessage/get', { '#ids': ref('pq', 'TeamMessage/query', '/ids') }, 'p'],
 ];
-const roomsCall = () => ['TeamRoom/get', { ids: null, properties: ['name', 'unread'] }, 'rooms'];
+const roomsCall = () => ['TeamRoom/get', { ids: null, properties: ['name', 'unread', 'newestUnread'] }, 'rooms'];
 const unreadNotificationsCall = () => ['Notification/query', { filter: { isRead: false }, limit: 0, calculateTotal: true }, 'n'];
 
-/** The sidebar's Team Chat badge and the bell follow (push.js, notifications.js). */
+/** The sidebar's Team Chat badge, the message beside the logo and the bell follow (push.js, notifications.js). */
 function sidebar(responses) {
     rooms.value = result(responses, 'rooms').list;
-    window.dispatchEvent(new CustomEvent('team-chat-unread', { detail: { unread: rooms.value.reduce((sum, other) => sum + other.unread, 0) } }));
+    window.dispatchEvent(new CustomEvent('team-chat-unread', { detail: {
+        unread: rooms.value.reduce((sum, other) => sum + other.unread, 0), newest: newestOf(rooms.value),
+    } }));
     window.dispatchEvent(new CustomEvent('tallport:notifications-unread', { detail: result(responses, 'n').total }));
 }
 

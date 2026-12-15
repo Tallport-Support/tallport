@@ -126,7 +126,7 @@ function handle(name, data, leader) {
     case 'teamMessage':
         // The room shows it if it's open; it may be showing older messages, so the count follows.
         window.dispatchEvent(new CustomEvent('tallport:team-message', { detail: data }));
-        window.dispatchEvent(new CustomEvent('team-chat-unread', { detail: { unread: data.unread } }));
+        window.dispatchEvent(new CustomEvent('team-chat-unread', { detail: { unread: data.unread, newest: data.newest } }));
         break;
     case 'connection':
         if (data.lost && !lostShown) {

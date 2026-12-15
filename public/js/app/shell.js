@@ -6,6 +6,7 @@ import { appConfig, label } from './config.js';
 import { Loading, levelsShown, pageHeading } from './router.js';
 import { AppSidebar, Raw } from './sidebar.js';
 import { SettingsSidebar } from './settingssidebar.js';
+import { TeamNotice } from './teamnotice.js';
 
 /*
  * The window around the pages: the app's workspace (its sidebar, a page's list, toolbar, content and
@@ -44,6 +45,7 @@ function AppFrame() {
             <button type="button" class="f-button f-button--ghost f-button--icon app-sidebar-toggle" aria-controls="app-sidebar" aria-expanded="false"
                 aria-label=${label('toggle_navigation')} onClick=${toggleSidebar}><${Icon} name="menu" /></button>
             <${Raw} as="div" class="app-sidebar__brand-host" html=${config.frame.brand} />
+            <${TeamNotice} />
         </header>
         <nav class="f-pane f-pane--column f-pane--scroll f-pane--border-end f-sidebar app-sidebar" id="app-sidebar" aria-label=${label('navigation')}>
             <${AppSidebar} />

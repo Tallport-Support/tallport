@@ -1,7 +1,8 @@
 <?php
 /**
  * A message written or pinned in a mailbox's team chat (App\Jmap\Types\TeamMessages):
- * the open room shows it (js/app/teamchat.js), elsewhere the sidebar's unread badge follows.
+ * the open room shows it (js/app/teamchat.js), elsewhere it shows beside the logo (js/app/teamnotice.js)
+ * and the sidebar's unread badge follows.
  */
 namespace App\Events;
 
@@ -42,7 +43,7 @@ class RealtimeTeamMessage implements ShouldBroadcastNow
 
     /**
      * For users who see the mailbox (App\Jmap\EventSource), with their number of unread messages in
-     * all rooms.
+     * all rooms and the newest of them (its text isn't kept with the event, as it's encrypted).
      */
     public static function push(\App\User $user, $payload)
     {
@@ -56,6 +57,7 @@ class RealtimeTeamMessage implements ShouldBroadcastNow
             'messageId' => (string) ($payload->team_message_id ?? ''),
             'userId'    => (string) ($payload->user_id ?? ''),
             'unread'    => TeamMessage::unreadTotal($user),
+            'newest'    => TeamMessage::newestUnreadOfAll($user),
         ],];
     }
 }

@@ -221,6 +221,42 @@ class TeamChatTest extends FeatureTestCase
         $this->assertSame([2, (string) $read->id], [$room['unread'], $room['lastReadId']]);
     }
 
+    public function testTheNewestUnreadMessageShowsBesideTheLogo()
+    {
+        $billing = $this->createMailbox([$this->ann, $this->bob], ['name' => 'Billing']);
+        $closed = $this->createMailbox([$this->ann], ['name' => 'Closed']);
+        $write = fn ($mailbox, $user, $body) => TeamMessage::create(['mailbox_id' => $mailbox->id, 'user_id' => $user->id, 'body' => $body]);
+        // As the page (js/app/sidebar.js) and the API have it.
+        $newest = fn () => $this->sidebarData($this->actingAs($this->bob)->get($this->mailbox->url())->assertOk())['teamNewest'];
+        $texts = fn () => array_map(fn ($room) => $room['newestUnread']['text'] ?? null, array_column($this->result('TeamRoom/get', ['ids' => null, 'properties' => ['name', 'newestUnread']], $this->bob)['list'], null, 'name'));
+        $this->assertNull($newest());
+
+        $write($billing, $this->ann, "Can someone\ntake the  refund?");
+        $write($this->mailbox, $this->ann, 'Morning.');
+        $write($this->mailbox, $this->ann, str_repeat('long ', 100));
+        $last = $write($billing, $this->ann, "Never\n\n mind.");
+        // One's own, and a room they can't open.
+        $write($this->mailbox, $this->bob, 'Hi!');
+        $write($closed, $this->ann, 'Between us.');
+
+        $this->assertSame(['id' => (string) $last->id, 'mailboxId' => (string) $billing->id, 'mailboxName' => 'Billing', 'author' => 'Ann', 'text' => 'Never mind.'], $newest());
+        $this->assertEquals(['Billing' => 'Never mind.', 'Support' => trim(str_repeat('long ', 60)).'…'], $texts());
+
+        // Muted: not shown there, still counted. Read: the next newest.
+        $this->result('Mailbox/set', ['update' => [(string) $billing->id => ['isMuted' => true]]], $this->bob);
+        $this->assertSame((string) $this->mailbox->id, $newest()['mailboxId']);
+        $this->assertEquals(['Billing' => null, 'Support' => trim(str_repeat('long ', 60)).'…'], $texts());
+        $this->assertSame(4, TeamMessage::unreadTotal($this->bob));
+        TeamMessage::markRead($this->mailbox->id, $this->bob->id);
+        $this->assertNull($newest());
+
+        // Only a file: its name.
+        \Storage::fake(Blobs::DISK);
+        \Storage::fake(Attachment::getDiskName());
+        $this->send($this->ann, '', [['blobId' => $this->upload($this->ann, 'hello')->json()['blobId'], 'name' => 'notes.txt']]);
+        $this->assertSame('notes.txt', $newest()['text']);
+    }
+
     public function testRetentionDeletesOldMessagesWithTheirFiles()
     {
         \Storage::fake(Attachment::getDiskName());
@@ -283,9 +319,12 @@ class TeamChatTest extends FeatureTestCase
         $message = TeamMessage::create(['mailbox_id' => $this->mailbox->id, 'user_id' => $this->ann->id, 'body' => 'Hello']);
         // The unread messages of all the user's rooms.
         $billing = $this->createMailbox([$this->ann, $this->bob], ['name' => 'Billing']);
-        TeamMessage::create(['mailbox_id' => $billing->id, 'user_id' => $this->ann->id, 'body' => 'Invoice?']);
+        $invoice = TeamMessage::create(['mailbox_id' => $billing->id, 'user_id' => $this->ann->id, 'body' => 'Invoice?']);
         $pushed = RealtimeTeamMessage::push($this->bob, (object) ['mailbox_id' => $this->mailbox->id, 'team_message_id' => $message->id, 'user_id' => $this->ann->id]);
-        $this->assertSame(['teamMessage', ['mailboxId' => (string) $this->mailbox->id, 'messageId' => (string) $message->id, 'userId' => (string) $this->ann->id, 'unread' => 2]], $pushed);
+        $this->assertSame(['teamMessage', [
+            'mailboxId' => (string) $this->mailbox->id, 'messageId' => (string) $message->id, 'userId' => (string) $this->ann->id, 'unread' => 2,
+            'newest' => ['id' => (string) $invoice->id, 'mailboxId' => (string) $billing->id, 'mailboxName' => 'Billing', 'author' => 'Ann', 'text' => 'Invoice?'],
+        ]], $pushed);
 
         $this->assertNull(RealtimeTeamMessage::push($this->createUser(), (object) ['mailbox_id' => $this->mailbox->id]));
     }

@@ -147,6 +147,50 @@ class TeamMessage extends Model
             return [];
         }
 
+        return self::unread($user, $mailbox_ids)
+            ->selectRaw('COUNT(*) AS unread, team_messages.mailbox_id')
+            ->pluck('unread', 'mailbox_id')
+            ->map('intval')
+            ->all();
+    }
+
+    /**
+     * The newest message by others the user hasn't read in each room that has one, in short, as the
+     * browser shows it beside the logo (js/app/teamnotice.js): [mailbox_id => id, mailboxId,
+     * mailboxName, author, text]. Not of mailboxes whose notifications they muted.
+     */
+    public static function newestUnread(User $user, array $mailbox_ids)
+    {
+        // Not as remembered: an event stream runs on after the user mutes one.
+        $muted = $user->mailboxesSettings(false)->where('mute', true)->pluck('mailbox_id')->all();
+        $mailbox_ids = array_values(array_diff($mailbox_ids, $muted));
+        if (!$mailbox_ids) {
+            return [];
+        }
+        $ids = self::unread($user, $mailbox_ids)->selectRaw('MAX(team_messages.id) AS newest')->pluck('newest')->all();
+
+        return self::whereIn('id', $ids)->with(['user', 'mailbox', 'attachments'])->get()->keyBy('mailbox_id')->map(fn ($message) => [
+            'id'          => (string) $message->id,
+            'mailboxId'   => (string) $message->mailbox_id,
+            'mailboxName' => (string) $message->mailbox->name,
+            'author'      => $message->user ? (string) ($message->user->first_name ?: $message->user->getFullName()) : '',
+            'text'        => \Str::limit(\Str::squish((string) $message->body), 300, '…') ?: $message->attachments->pluck('file_name')->implode(', '),
+        ])->all();
+    }
+
+    /**
+     * The newest of them in all the user's rooms; null when they've read everything.
+     */
+    public static function newestUnreadOfAll(User $user)
+    {
+        return collect(self::newestUnread($user, self::rooms($user)->pluck('id')->all()))->sortByDesc(fn ($message) => (int) $message['id'])->first();
+    }
+
+    /**
+     * Messages by others the user hasn't read, grouped by room.
+     */
+    private static function unread(User $user, array $mailbox_ids)
+    {
         return self::query()
             ->leftJoin(self::READS_TABLE, function ($join) use ($user) {
                 $join->on(self::READS_TABLE.'.mailbox_id', '=', 'team_messages.mailbox_id')->where(self::READS_TABLE.'.user_id', $user->id);
@@ -154,11 +198,7 @@ class TeamMessage extends Model
             ->whereIn('team_messages.mailbox_id', $mailbox_ids)
             ->where('team_messages.user_id', '!=', $user->id)
             ->whereRaw('team_messages.id > COALESCE('.self::READS_TABLE.'.last_read_id, 0)')
-            ->groupBy('team_messages.mailbox_id')
-            ->selectRaw('COUNT(*) AS unread, team_messages.mailbox_id')
-            ->pluck('unread', 'mailbox_id')
-            ->map('intval')
-            ->all();
+            ->groupBy('team_messages.mailbox_id');
     }
 
     /**

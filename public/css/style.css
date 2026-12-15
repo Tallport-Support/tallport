@@ -1607,6 +1607,70 @@ a.disabled:focus {
     width: 28px;
     color: var(--f-accent);
 }
+/* The newest unread team chat message beside the logo (js/app/teamnotice.js): two lines of small
+   text, within the row's height. Its dismiss button shows over their end with the pointer there or
+   the focus, and has its own place where nothing hovers. */
+.team-notice {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 34rem;
+    container-type: inline-size;
+}
+.team-notice__message {
+    display: -webkit-box;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--f-secondary);
+    font-size: var(--f-text-xs);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.team-notice__message:hover {
+    color: var(--f-text);
+    text-decoration: none;
+}
+.team-notice__message strong {
+    color: var(--f-text);
+    font-weight: 600;
+}
+.team-notice__dismiss {
+    flex: none;
+    color: var(--f-secondary);
+}
+.team-notice__dismiss:hover {
+    color: var(--f-text);
+}
+.team-notice__dismiss .f-icon {
+    width: 14px;
+    height: 14px;
+}
+@media (hover: hover) {
+    .team-notice__dismiss {
+        position: absolute;
+        inset-block: 50% auto;
+        inset-inline-end: -6px;
+        background: linear-gradient(var(--f-material) 0 0), var(--f-surface);
+        opacity: 0;
+        translate: 0 -50%;
+    }
+    .team-notice:is(:hover, :focus-within) .team-notice__dismiss {
+        opacity: 1;
+    }
+}
+/* Beside a wide logo there's no room for words: the count on Team Chat's row says it. */
+@container (max-width: 80px) {
+    .team-notice > * {
+        display: none;
+    }
+}
 /* A mailbox whose notifications the user muted: a bell-slash beside its name (in the sidebar, in the
    list's toolbar), hidden while they aren't (an SVG: the attribute needs saying). */
 .app-sidebar__muted {

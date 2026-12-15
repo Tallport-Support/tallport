@@ -1161,7 +1161,7 @@ class BrowserApp
      * browser to draw (js/app/sidebar.js): All Mailboxes' folders and each mailbox's, in order (Spam
      * and Deleted under More; Drafts and Deleted only with something in them), what modules add
      * (their hooks' HTML), the unread counts until the inbox's syncs give them, Team Chat's unread
-     * messages, and the row of the page shown (current: its address) in the mailbox open
+     * messages and the newest of them, and the row of the page shown (current: its address) in the mailbox open
      * (open: the one the user works in, Sidebar::current()).
      */
     public static function sidebarData(User $user, $mailbox_id = null, $folder_id = null)
@@ -1174,6 +1174,7 @@ class BrowserApp
             'open'         => $mailbox_id ? (string) $mailbox_id : null,
             'current'      => null,
             'teamUnread'   => $mailboxes ? TeamMessage::unreadTotal($user) : null,
+            'teamNewest'   => TeamMessage::newestUnreadOfAll($user),
             'counts'       => Sidebar::unreadCounts($user),
             'afterButtons' => self::printed(fn () => \Eventy::action('mailbox.after_sidebar_buttons')),
             'append'       => self::printed(fn () => \Eventy::action('menu.append')),

@@ -10,13 +10,14 @@ import { sidebarRow } from './router.js';
 import { setMuted } from './listbar.js';
 import { Notifications } from './notifications.js';
 import * as shortcuts from './shortcuts.js';
+import * as teamNotice from './teamnotice.js';
 
 /*
  * The app's sidebar: Team Chat, All Mailboxes' folders and each mailbox's,
  * as the server decides them (BrowserApp::sidebarData(), with what modules add: the page loaded
  * has them, seed(), else they're asked for), and how many are unread; at its foot the notifications and the account menu, in Settings too. The counts follow
  * the local inbox's syncs (tallport:sidebar-counts, inbox.js), Team Chat's its messages
- * (team-chat-unread: push.js, teamchat.js), the row of the page shown the router (sidebarRow).
+ * (team-chat-unread: push.js, teamchat.js; the newest beside the logo, teamnotice.js), the row of the page shown the router (sidebarRow).
  * Kept while pages are drawn in place; its scroll kept when another page loads.
  */
 
@@ -273,8 +274,9 @@ async function catchUp() {
         return;
     }
     try {
-        const rooms = result(await api([['TeamRoom/get', { ids: null, properties: ['unread'] }, 'r']]), 'r').list;
+        const rooms = result(await api([['TeamRoom/get', { ids: null, properties: ['unread', 'newestUnread'] }, 'r']]), 'r').list;
         teamUnread.value = rooms.reduce((sum, room) => sum + room.unread, 0);
+        teamNotice.say(teamNotice.newestOf(rooms));
     } catch (error) {
         // The next message says.
     }
@@ -285,6 +287,7 @@ function use(given) {
     data.value = given;
     counts.value = given.counts || {};
     teamUnread.value = given.teamUnread;
+    teamNotice.say(given.teamNewest);
     muted.value = {};
     if (given.open && !openGroups.value.has(given.open)) {
         setOpen(given.open, true);
@@ -354,10 +357,13 @@ export function listen() {
     window.addEventListener('team-chat-unread', event => {
         if (teamUnread.value !== null && typeof event.detail.unread === 'number') {
             teamUnread.value = event.detail.unread;
+            teamNotice.say(event.detail.newest);
         }
     });
     window.addEventListener('tallport-mute', event => {
         muted.value = { ...muted.value, [String(event.detail.mailbox_id)]: event.detail.muted };
+        // Its messages no longer show beside the logo, or do again.
+        catchUp();
     });
     window.addEventListener('tallport:catch-up', catchUp);
     // Another page loads: the sidebar's scroll stays.

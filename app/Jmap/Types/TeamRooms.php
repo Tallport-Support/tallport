@@ -10,7 +10,8 @@ use App\TeamMessage;
 
 /**
  * The team chat rooms the user can open, one per mailbox they see (App\TeamMessage): its name,
- * the messages by others they haven't read and the last one they read, its members (as they
+ * the messages by others they haven't read (how many, and the newest in short: newestUnread, unless
+ * they muted the mailbox) and the last one they read, its members (as they
  * are mentioned: @mentionName), its newest files and whether Team Chat opens it for the user
  * (isCurrent: the one they opened last). Reading a room moves its marker forward (set, update:
  * lastReadId), which reads the user's mentions up to there too; opening one makes it current
@@ -18,7 +19,7 @@ use App\TeamMessage;
  */
 class TeamRooms extends Type
 {
-    const PROPERTIES = ['id', 'name', 'unread', 'lastReadId', 'isCurrent', 'members', 'recentFiles'];
+    const PROPERTIES = ['id', 'name', 'unread', 'newestUnread', 'lastReadId', 'isCurrent', 'members', 'recentFiles'];
 
     /**
      * How many files recentFiles lists.
@@ -35,18 +36,20 @@ class TeamRooms extends Type
             $rooms = $rooms->whereIn('id', array_map('intval', array_filter($ids, 'ctype_digit')));
         }
         $unread = TeamMessage::unreadCounts($this->user, $rooms->pluck('id')->all());
+        $newest = in_array('newestUnread', $wanted) ? TeamMessage::newestUnread($this->user, $rooms->pluck('id')->all()) : [];
         $current = TeamMessage::roomFor($this->user);
         $objects = [];
         foreach ($rooms as $mailbox) {
             $last_read_id = TeamMessage::lastReadId($mailbox->id, $this->user->id);
             $objects[$mailbox->id] = [
-                'id'          => (string) $mailbox->id,
-                'name'        => (string) $mailbox->name,
-                'unread'      => $unread[$mailbox->id] ?? 0,
-                'lastReadId'  => $last_read_id ? (string) $last_read_id : null,
-                'isCurrent'   => $current && $current->id == $mailbox->id,
-                'members'     => in_array('members', $wanted) ? $this->members($mailbox) : [],
-                'recentFiles' => in_array('recentFiles', $wanted) ? $this->files($mailbox) : [],
+                'id'           => (string) $mailbox->id,
+                'name'         => (string) $mailbox->name,
+                'unread'       => $unread[$mailbox->id] ?? 0,
+                'newestUnread' => $newest[$mailbox->id] ?? null,
+                'lastReadId'   => $last_read_id ? (string) $last_read_id : null,
+                'isCurrent'    => $current && $current->id == $mailbox->id,
+                'members'      => in_array('members', $wanted) ? $this->members($mailbox) : [],
+                'recentFiles'  => in_array('recentFiles', $wanted) ? $this->files($mailbox) : [],
             ];
         }
 
