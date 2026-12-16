@@ -38,6 +38,14 @@ class ConversationTest extends BrowserTestCase
         $this->click('.f-message__original summary');
         $this->waitForElement('.f-message__original[open]');
         $this->assertStringContainsString('Waar is mijn bestelling?', $this->js('document.querySelector(".conv-history").innerText'));
+
+        $this->waitForElement('.customer-snippet__avatar');
+        $this->waitForNoElement('.conv-heading__avatar');
+        $this->devtools('Emulation.setDeviceMetricsOverride', ['width' => 960, 'height' => 850, 'deviceScaleFactor' => 1, 'mobile' => false]);
+        $this->waitForNoElement('.customer-snippet__avatar');
+        $this->waitForElement('.conv-heading__avatar');
+        $this->waitForElement('.conv-heading__customer');
+        $this->waitForElement('.conv-heading__device', 'From: My phone');
     }
 
     public function test_a_reply_is_sent()

@@ -151,10 +151,12 @@ function ChatHeading({ conversation }) {
         </div>
         ${customer.id ? html`<${Avatar} class="conv-heading__avatar" src=${customer.photoUrl || null}>${customer.initials}<//>` : null}
         <p class="conv-heading__customer">${customer.id ? html`<strong>${customer.name}</strong>` : null}</p>
-        ${conversation.channelName
-            ? html`<p class="conv-heading__mailbox"><${Icon} name="message-circle" aria-hidden="true" /><span>${conversation.channelName}${mailbox ? ' · ' + mailbox.name : ''}</span></p>`
-            : html`<p class="conv-heading__mailbox"><${Icon} name="mail" aria-hidden="true" /><span>${mailbox ? mailbox.name : ''}${mailbox && mailbox.email ? ' · ' + mailbox.email : ''}</span></p>`}
-        ${latest ? html`<div class="conv-heading__device"><${NostrSender} sender=${latest.nostrSender} /></div>` : null}
+        <div class="conv-heading__details">
+            ${conversation.channelName
+                ? html`<p class="conv-heading__mailbox"><${Icon} name="message-circle" aria-hidden="true" /><span>${conversation.channelName}${mailbox ? ' · ' + mailbox.name : ''}</span></p>`
+                : html`<p class="conv-heading__mailbox"><${Icon} name="mail" aria-hidden="true" /><span>${mailbox ? mailbox.name : ''}${mailbox && mailbox.email ? ' · ' + mailbox.email : ''}</span></p>`}
+            ${latest ? html`<div class="conv-heading__device"><${NostrSender} sender=${latest.nostrSender} /></div>` : null}
+        </div>
         <${PresenceLine} conversation=${conversation} />
     </header>`;
 }

@@ -2812,7 +2812,7 @@ a.disabled:focus {
 .conv-heading__mailbox .f-icon {
     --f-icon-size: 14px;
 }
-/* The chat view (js/app/pane.js): a one-line heading, the history scrolling
+/* The chat view (js/app/pane.js): a compact heading, the history scrolling
    below it (FruitUI's history) and the composer docked at the bottom. */
 .app-main:has(.conv-chat, .team-room) > #app-content-scroll {
     display: flex;
@@ -2828,22 +2828,30 @@ a.disabled:focus {
     min-height: 0;
 }
 .conv-heading--chat {
+    container: chat-heading / inline-size;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    column-gap: 12px;
-    padding-block: 12px;
+    padding-block: 8px;
 }
 .conv-heading--chat .conv-heading__avatar {
     --f-avatar-size: 40px;
     --f-avatar-font-size: var(--f-text-md);
+    margin-inline-end: 10px;
     grid-column: 1;
     grid-row: 1 / span 2;
+}
+/* The inspector shows the picture on wide screens. Keep the name above the chat. */
+@container app (width > 1200px) {
+    .app-workspace[data-inspector] .conv-heading__avatar {
+        display: none;
+    }
 }
 .conv-heading--chat .conv-heading__overline {
     grid-column: 3;
     grid-row: 1 / span 2;
     margin: 0;
+    margin-inline-start: 10px;
 }
 .conv-heading--chat .conv-heading__customer {
     grid-column: 2;
@@ -2855,16 +2863,26 @@ a.disabled:focus {
 .conv-heading--chat .conv-heading__customer strong {
     font-weight: 600;
 }
-.conv-heading--chat .conv-heading__mailbox,
-.conv-heading--chat .conv-heading__device {
+.conv-heading__details {
     grid-column: 2;
-    margin-top: 2px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
     color: var(--f-secondary);
-    font-size: var(--f-text-sm);
+    font-size: var(--f-text-xs);
+    overflow-wrap: anywhere;
 }
-.conv-heading__device {
-    color: var(--f-secondary);
-    font-size: var(--f-text-sm);
+.conv-heading__details .conv-heading__mailbox {
+    margin: 0;
+    font-size: inherit;
+}
+@container chat-heading (max-width: 430px) {
+    .conv-heading--chat .conv-heading__overline {
+        grid-row: 1;
+    }
+    .conv-heading__details {
+        grid-column: 2 / -1;
+    }
 }
 .nostr-thread-from:not(:has(.nostr-message-source)):has(.nostr-device-label:empty) {
     display: none;
