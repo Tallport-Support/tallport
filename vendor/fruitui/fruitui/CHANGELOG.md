@@ -26,6 +26,7 @@ Added:
 - **`copyText()` from `fruitui/preact`**, for a command that copies (a menu's Copy Link) as the Copy Button does: also on pages without HTTPS.
 - **Rows that leave.** Preact's Item List takes `animated`: a row that goes (closed, moved, deleted) fades while the rows below close up, instead of the list jumping, at once with reduced motion; `onEmptied` says the last one has left.
 - **Dialog forgets its last answer.** Preact's Dialog opens without the value it was closed with before, so Escape never repeats one (Firefox kept it).
+- **Long names in a message's heading.** An address or a name too long for the line breaks, and a long meta line wraps, instead of running into the time or out of the message.
 - **A Drill-Down that starts busy.** With `aria-busy="true"` until its first levels are known, `fruitDrilldown` leaves focus alone as they come.
 - **Toast actions from the browser.** `toast(message, { action: { label, run } })` and `$toast(…)` show a button, such as Undo, that closes the toast and calls `run`. The toaster renders it (`actionLabel`, `runAction()`); a plain-HTML outlet adds the button to use it. Server toasts stay text only.
 - Blade adapters for Avatar, Badge, Tooltip, Sidebar (`sidebar`, `sidebar-group`, `sidebar-item`) and a managed `toaster` outlet.

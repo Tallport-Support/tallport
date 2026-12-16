@@ -4717,6 +4717,8 @@ textarea.f-composer__input,
 .f-message__author {
     font-size: var(--f-text-base);
     font-weight: 600;
+    /* An address or a long name breaks rather than running into the time. */
+    overflow-wrap: anywhere;
   }
 
 /* Inline messages keep the name, meta and time together on the first line, whatever header lines
@@ -4738,6 +4740,13 @@ textarea.f-composer__input,
   .f-message__time {
     color: var(--f-secondary);
     font-size: var(--f-text-2xs);
+  }
+
+.f-message__meta {
+    overflow-wrap: anywhere;
+  }
+
+.f-message__time {
     white-space: nowrap;
   }
 
