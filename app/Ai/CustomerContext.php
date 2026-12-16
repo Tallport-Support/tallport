@@ -2,16 +2,19 @@
 
 namespace App\Ai;
 
+use App\AutoReply\ChannelMessages;
 use App\Conversation;
 use App\Customer;
 use App\Email;
 use App\Mailbox;
+use App\Nostr\NostrEvent;
 use Illuminate\Support\Facades\Http;
 
 /**
  * Per mailbox: a URL that is sent the customer's email addresses when a
  * conversation's AI context is built and returns JSON about the customer (signed with a
- * secret, like Help Scout's dynamic apps), and guidance for the support team.
+ * secret, like Help Scout's dynamic apps), and guidance for the support team. Of a Nostr chat it
+ * gets the device's key too ("ticket": {"nostr_pubkey"}).
  *
  * The JSON may offer small tasks the AI agent can do for this customer (ChatAgent), each only
  * something they may do on the website themselves:
@@ -135,12 +138,18 @@ class CustomerContext
      */
     protected static function ask(array $settings, Conversation $conversation, array $more = [], ?float $deadline = null)
     {
-        $response = self::post($settings, array_merge(self::payload($conversation->mailbox, $conversation->customer, self::conversationEmails($conversation), [
+        $payload = self::payload($conversation->mailbox, $conversation->customer, self::conversationEmails($conversation), [
             'id'             => (int) $conversation->id,
             'number'         => (int) $conversation->number,
             'subject'        => $conversation->subject,
             'customer_email' => $conversation->customer_email,
-        ]), $more), $deadline);
+        ]);
+        // A Nostr chat's customer may have no email address here: the key replies go to tells who
+        // they are, named as the CustomApp module's requests do.
+        if (ChannelMessages::key($conversation) == 'nostr') {
+            $payload['ticket'] = ['nostr_pubkey' => NostrEvent::chatKey($conversation->id)];
+        }
+        $response = self::post($settings, array_merge($payload, $more), $deadline);
         if ($response['http_status'] < 200 || $response['http_status'] >= 300) {
             throw new \Exception('HTTP error: '.$response['http_status']);
         }

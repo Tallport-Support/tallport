@@ -303,6 +303,22 @@ class NostrTest extends FeatureTestCase
         $this->assertSame($this->customer_pubkey, $reply->pubkey);
     }
 
+    /**
+     * The website knows a customer without an email address here by their device's key, so the AI
+     * can look them up (App\Ai\CustomerContext).
+     */
+    public function testTheAiLooksTheCustomerUpByTheirKey()
+    {
+        $thread = $this->receive($this->setUpNostr(), 'Hello');
+        \Option::set('aiassistant.customer_context_url', [$this->mailbox->id => 'https://crm.example.org/context']);
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response(['plan' => 'Pro'])]);
+
+        $context = \App\Ai\CustomerContext::forConversation($thread->conversation);
+
+        $this->assertSame('available', $context['status']);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request['ticket'] == ['nostr_pubkey' => $this->customer_pubkey] && $request['emails'] == []);
+    }
+
     public function testEmailAutoReplyIsNotSentToNostrCustomers()
     {
         $cfg = $this->setUpNostr();
