@@ -40,7 +40,7 @@ class PagesTest extends BrowserTestCase
         $this->assertSame($inbox, $this->js($measure));
     }
 
-    public function test_account_menu_text_matches_the_sidebar()
+    public function test_account_menu_matches_the_sidebar()
     {
         $this->signIn($this->user, true);
         foreach (['/mailbox/support/unassigned', '/app-settings/emails'] as $path) {
@@ -50,6 +50,10 @@ class PagesTest extends BrowserTestCase
             $this->assertSame(
                 $this->js('getComputedStyle(document.querySelector(".app-sidebar__account-name")).fontSize'),
                 $this->js('getComputedStyle(document.querySelector("#logout-link")).fontSize')
+            );
+            $this->assertSame(
+                $this->js('document.querySelector("#app-sidebar a.f-sidebar__item:not(.app-sidebar__account-card, [hidden])").offsetHeight'),
+                $this->js('document.querySelector("#logout-link").offsetHeight')
             );
         }
     }
@@ -66,6 +70,8 @@ class PagesTest extends BrowserTestCase
         foreach (['.f-form-section .f-label', '#send_test', '#send-test-trigger'] as $selector) {
             $this->assertSame($navigation, $size($selector), $selector);
         }
+
+        $this->assertSame($size('.f-form-section__footer'), $size('.f-form-section .f-help'));
 
         $this->open('/mailbox/support/unassigned/'.$conversation->number);
         $this->waitForElement('.thread-content');

@@ -503,9 +503,6 @@ label.disabled {
 .subs-cb {
     text-align: center;
 }
-.subscriptions-table {
-    --f-table-cell-padding: 8px 10px;
-}
 .subscriptions-table .table-header > * {
     background: var(--f-surface-secondary);
     color: var(--f-secondary);
@@ -2042,9 +2039,6 @@ a.disabled:focus {
 .logs-file-actions {
     margin-top: 16px;
 }
-.logs-table {
-    --f-table-cell-padding: 8px 10px;
-}
 /* A wide table: one line per entry, the long text cut short. Narrow, entries stack as records (FruitUI's
    f-table__scroll) and wrap. */
 @container fruit-table (width >= 40rem) {
@@ -2110,9 +2104,6 @@ a.disabled:focus {
 .connection-imap-folders > select {
     flex: 1;
     min-width: 0;
-}
-.mailbox-access-table {
-    --f-table-cell-padding: 8px 10px;
 }
 .mailbox-access-table td:not(:first-child),
 .mailbox-access-table th:not(:first-child) {
@@ -3273,13 +3264,43 @@ a.disabled:focus {
 .conv-list .f-item-row__meta {
     margin-top: 8px;
 }
-/* Desktop interface text, including dialogs mounted outside #app. Page navigation
+body.fruit-ui {
+    --app-table-padding: 8px 10px;
+    --app-row-height: 32px;
+}
+/* These settings tables also use compact rows on small screens. */
+.subscriptions-table,
+.logs-table,
+.mailbox-access-table {
+    --f-table-cell-padding: var(--app-table-padding);
+}
+/* Desktop interface, including dialogs mounted outside #app. Page navigation
    starts a nested FruitUI scope, which resets the type scale. */
 @media screen and (min-width: 901px) {
     body:has(#app > :is(.app-workspace, .app-drilldown)),
     .fruit-ui.page-nav {
+        --f-table-cell-padding: var(--app-table-padding);
         --f-text-base: var(--f-text-sm);
         font-size: var(--f-text-base);
+    }
+    @media not (pointer: coarse) {
+        .f-menu-item {
+            min-height: var(--app-row-height);
+            padding-block: 4px;
+        }
+    }
+    .f-form-section .f-help {
+        font-size: var(--f-text-xs);
+    }
+    .f-dialog__header,
+    .f-dialog__footer {
+        padding: 12px 18px;
+    }
+    .f-dialog__header h2 {
+        font-size: var(--f-text-lg);
+    }
+    .f-dialog__body {
+        padding: 18px;
     }
     /* Keep reading and writing at the normal text size. */
     .f-message__author,
@@ -3319,7 +3340,7 @@ a.disabled:focus {
         padding-top: 12px;
     }
     .app-sidebar .f-sidebar__item {
-        min-height: 32px;
+        min-height: var(--app-row-height);
         margin-bottom: 1px;
         padding-block: 4px;
     }
