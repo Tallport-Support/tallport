@@ -1347,26 +1347,32 @@ a.disabled:focus {
 #app {
     container: app / inline-size;
 }
+@container app (width > 900px) {
+    .app-workspace,
+    .app-drilldown {
+        --f-sidebar-width: 240px;
+    }
+}
 .app-workspace {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) minmax(0, 1fr);
+    --f-workspace-columns: var(--f-sidebar-width) minmax(0, 1fr);
     --f-workspace-rows: 64px minmax(0, 1fr);
 }
 .app-workspace[data-list] {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) var(--f-list-width, 360px) minmax(0, 1fr);
+    --f-workspace-columns: var(--f-sidebar-width) var(--f-list-width, 360px) minmax(0, 1fr);
 }
 .app-workspace[data-inspector] {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) minmax(0, 1fr) var(--f-inspector-width, 280px);
+    --f-workspace-columns: var(--f-sidebar-width) minmax(0, 1fr) var(--f-inspector-width, 280px);
 }
 .app-workspace[data-list][data-inspector] {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) var(--f-list-width, 360px) minmax(0, 1fr) var(--f-inspector-width, 280px);
+    --f-workspace-columns: var(--f-sidebar-width) var(--f-list-width, 360px) minmax(0, 1fr) var(--f-inspector-width, 280px);
 }
 /* No conversation beside the list (an empty folder, public/js/app/inboxpage.js): without the
    conversation's toolbar and customer, the page taking their place. */
 .app-workspace--empty[data-inspector] {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) minmax(0, 1fr);
+    --f-workspace-columns: var(--f-sidebar-width) minmax(0, 1fr);
 }
 .app-workspace--empty[data-list][data-inspector] {
-    --f-workspace-columns: var(--f-sidebar-width, 240px) var(--f-list-width, 360px) minmax(0, 1fr);
+    --f-workspace-columns: var(--f-sidebar-width) var(--f-list-width, 360px) minmax(0, 1fr);
 }
 .app-workspace--empty .app-workspace__toolbar,
 .app-workspace--empty .app-workspace__inspector-toolbar,
@@ -1393,7 +1399,6 @@ a.disabled:focus {
 .app-sidebar {
     grid-column: 1;
     grid-row: 2;
-    padding: 12px 9px 14px;
     overflow-x: hidden;
 }
 .app-workspace__list-toolbar,
@@ -1449,10 +1454,10 @@ a.disabled:focus {
    the page and the list and the open page take turns. */
 @container app (max-width: 1200px) {
     .app-workspace[data-inspector] {
-        --f-workspace-columns: var(--f-sidebar-width, 240px) minmax(0, 1fr);
+        --f-workspace-columns: var(--f-sidebar-width) minmax(0, 1fr);
     }
     .app-workspace[data-list][data-inspector] {
-        --f-workspace-columns: var(--f-sidebar-width, 240px) var(--f-list-width, 360px) minmax(0, 1fr);
+        --f-workspace-columns: var(--f-sidebar-width) var(--f-list-width, 360px) minmax(0, 1fr);
     }
     .app-workspace__inspector-toolbar,
     .app-workspace__inspector,
@@ -3205,10 +3210,10 @@ a.disabled:focus {
 }
 /* Keep the sidebar steady as the workspace changes between pages. */
 @container app (min-width: 901px) {
-    .app-workspace .app-sidebar {
+    .app-sidebar {
         padding-top: 12px;
     }
-    .app-workspace .app-sidebar .f-sidebar__item {
+    .app-sidebar .f-sidebar__item {
         min-height: 32px;
         margin-bottom: 1px;
         padding-block: 4px;
@@ -3278,16 +3283,17 @@ a.disabled:focus {
 /* Keep the open message and unread senders prominent beside the quieter navigation and list. */
 @media (prefers-contrast: no-preference) and (forced-colors: none) {
     @container app (min-width: 901px) {
-        .app-workspace {
+        .app-sidebar,
+        .app-workspace[data-list] {
             --workspace-muted-text: color-mix(in srgb, var(--f-text) 55%, var(--f-secondary));
             --inbox-divider: color-mix(in srgb, var(--f-border) 70%, transparent);
         }
-        .app-workspace .app-sidebar .f-sidebar__item:not([aria-current], [data-current]),
+        .app-sidebar .f-sidebar__item:not([aria-current], [data-current]),
         .app-workspace[data-list] .conv-list .conv-row__link:not([data-unread], [aria-current]) .f-item-row__subtitle,
         .app-workspace[data-list] .conv-thread:not(.conv-history) .thread-auto-reply {
             color: var(--workspace-muted-text);
         }
-        .app-workspace .app-sidebar :is(.active-count, .app-sidebar__mailbox-count) {
+        .app-sidebar :is(.active-count, .app-sidebar__mailbox-count) {
             background: transparent;
         }
         .app-workspace[data-list] .conv-list__items {

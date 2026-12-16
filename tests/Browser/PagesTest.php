@@ -19,6 +19,27 @@ class PagesTest extends BrowserTestCase
      */
     const NOT_PAGES = ['ai_draft', 'reply_translation', 'enable_push', 'web_chat_examples', 'system_ajax', 'module', 'webhook'];
 
+    public function test_settings_and_inbox_share_the_same_sidebar_style()
+    {
+        $this->signIn($this->user, true);
+        $measure = <<<'JS'
+            (() => {
+                const sidebar = document.querySelector('#app-sidebar');
+                const item = sidebar.querySelector('a.f-sidebar__item:not([aria-current], .app-sidebar__account-card, [hidden])');
+                const style = getComputedStyle(item);
+                return [sidebar.offsetWidth, getComputedStyle(sidebar).paddingTop, item.offsetHeight, style.marginBottom, style.fontSize, style.color];
+            })()
+            JS;
+        $this->open('/mailbox/support/unassigned');
+        $this->waitForElement('.app-team-chat-link');
+        $inbox = $this->js($measure);
+
+        $this->open('/app-settings/emails');
+        $this->waitForElement('.app-sidebar--column a[data-search]:not(.app-sidebar__account-card)');
+
+        $this->assertSame($inbox, $this->js($measure));
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');
