@@ -1447,6 +1447,22 @@ a.disabled:focus {
 .app-workspace__splitter--inspector {
     --f-splitter-column: -2;
 }
+/* Leave the native scrollbar and the resize handle on opposite sides of the divider. */
+@media (hover: hover) and (pointer: fine) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    @container app (min-width: 901px) {
+        :is(.app-workspace, .app-drilldown) :is(.f-pane__scroll, .f-pane--scroll) {
+            scrollbar-color: color-mix(in srgb, var(--f-text) 24%, transparent) transparent;
+        }
+        :is(.app-workspace, .app-drilldown) :is(.f-pane__scroll, .f-pane--scroll):is(:hover, :focus-visible) {
+            scrollbar-color: color-mix(in srgb, var(--f-text) 58%, transparent) transparent;
+        }
+        .app-workspace__splitter:is(:hover, [data-resizing])::after {
+            inset-inline-start: 0;
+            width: 2px;
+            background: var(--f-accent);
+        }
+    }
+}
 .app-sidebar-toggle {
     display: none;
 }
