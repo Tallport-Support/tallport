@@ -14,6 +14,20 @@ class TeamChatTest extends BrowserTestCase
 {
     use BrowsesInbox;
 
+    public function test_the_sidebar_keeps_its_layout_when_opening_team_chat()
+    {
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned');
+        $this->waitForElement('.app-team-chat-link');
+        $measure = 'Array.from(document.querySelectorAll("#app-sidebar .f-sidebar__item"), item => [item.offsetTop, item.offsetHeight, getComputedStyle(item).fontSize])';
+        $inbox = $this->js($measure);
+
+        $this->click('.app-team-chat-link');
+        $this->waitForElement('.team-room');
+
+        $this->assertSame($inbox, $this->js($measure));
+    }
+
     public function test_a_colleagues_message_shows_beside_the_logo()
     {
         $ann = $this->createUser(['first_name' => 'Ann', 'last_name' => 'Lee']);

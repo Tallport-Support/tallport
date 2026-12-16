@@ -3203,15 +3203,16 @@ a.disabled:focus {
 .conv-list .f-item-row__meta {
     margin-top: 8px;
 }
-/* When the list and message share the window, keep the message at reading size. */
+/* Keep the sidebar steady as the workspace changes between pages. */
 @container app (min-width: 901px) {
-    .app-workspace[data-list] .app-sidebar {
+    .app-workspace .app-sidebar {
         padding-top: 12px;
     }
-    .app-workspace[data-list] .app-sidebar .f-sidebar__item {
+    .app-workspace .app-sidebar .f-sidebar__item {
         min-height: 32px;
         margin-bottom: 1px;
         padding-block: 4px;
+        font-size: var(--f-text-sm);
     }
     .conv-list-search {
         padding-top: 10px;
@@ -3229,7 +3230,6 @@ a.disabled:focus {
     .conv-list .f-item-row__meta {
         margin-top: 5px;
     }
-    .app-workspace[data-list] .app-sidebar .f-sidebar__item,
     .conv-list .f-item-row__title,
     .conv-list .f-item-row__subtitle,
     .app-workspace[data-list] .app-workspace__inspector,
@@ -3273,6 +3273,34 @@ a.disabled:focus {
     }
     .conv-inspector-host .inspector-section > h3 {
         margin-bottom: 8px;
+    }
+}
+/* Keep the open message and unread senders prominent beside the quieter navigation and list. */
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+    @container app (min-width: 901px) {
+        .app-workspace {
+            --workspace-muted-text: color-mix(in srgb, var(--f-text) 55%, var(--f-secondary));
+            --inbox-divider: color-mix(in srgb, var(--f-border) 70%, transparent);
+        }
+        .app-workspace .app-sidebar .f-sidebar__item:not([aria-current], [data-current]),
+        .app-workspace[data-list] .conv-list .conv-row__link:not([data-unread], [aria-current]) .f-item-row__subtitle,
+        .app-workspace[data-list] .conv-thread:not(.conv-history) .thread-auto-reply {
+            color: var(--workspace-muted-text);
+        }
+        .app-workspace .app-sidebar :is(.active-count, .app-sidebar__mailbox-count) {
+            background: transparent;
+        }
+        .app-workspace[data-list] .conv-list__items {
+            --f-item-current-background: light-dark(color-mix(in srgb, var(--f-selection) 80%, var(--f-surface)), var(--f-selection));
+        }
+        .app-workspace[data-list] .conv-list .conv-row__link:not([aria-current])::after,
+        .app-workspace[data-list] .conv-heading:not(.conv-heading--chat) {
+            border-bottom-color: var(--inbox-divider);
+        }
+        .app-workspace[data-list] .conv-inspector-host :is(.customer-snippet__details, .inspector-section),
+        .app-workspace[data-list] .conv-thread:not(.conv-history) .f-thread > li {
+            border-top-color: var(--inbox-divider);
+        }
     }
 }
 /* The conversation's toolbar stays one line, as in the example. */
