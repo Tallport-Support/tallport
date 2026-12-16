@@ -5,7 +5,7 @@ import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
 import { dateTitle } from './time.js';
 import * as store from './store.js';
-import { Badges, RowCustomer, RowMenu, RowTime, Selection, StatusDot, selected } from './list.js';
+import { Badges, RowCustomer, RowMenu, RowSubject, RowTime, Selection, StatusDot, selected } from './list.js';
 
 /*
  * Conversations found (the search page's, js/app/search.js) or a customer's (js/app/customer.js):
@@ -34,7 +34,7 @@ function Row({ conversation, snippet, showCustomer, selectable, timeProperty, is
     if (status && conversation.status !== 1) {
         meta.push(html`<span class="conv-row__status"><${StatusDot} status=${conversation.status} />${status.name}</span>`);
     }
-    const subject = conversation.translatedSubject ? html`<span title=${conversation.subject}>${conversation.translatedSubject}</span>` : conversation.subject;
+    const subject = html`<${RowSubject} conversation=${conversation} />`;
     // The search's excerpt: the server's HTML, the words found in <mark> (App\Search\ConversationSearch::snippet()).
     const preview = snippet ? html`<span class="search-snippet" dangerouslySetInnerHTML=${{ __html: snippet }}></span>` : conversation.listPreview;
     return html`<li class=${'conv-row' + (conversation.status === 1 ? ' conv-active' : '') + (conversation.status === 4 ? ' conv-spam' : '')} data-conversation_id=${conversation.id}>

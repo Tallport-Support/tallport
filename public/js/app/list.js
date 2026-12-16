@@ -481,6 +481,11 @@ export function RowCustomer({ customer }) {
     return html`<span title=${name}>${name}</span>`;
 }
 
+/** The subject leads a customer's history and follows the sender in folders and search. */
+export function RowSubject({ conversation }) {
+    return html`<span class="conv-row__subject" title=${conversation.translatedSubject ? conversation.subject : undefined}>${conversation.translatedSubject || conversation.subject}</span>`;
+}
+
 /** The channel and files stay beside the time, leaving the last line for people and status. */
 export function RowTime({ conversation, timeProperty }) {
     const channel = conversation.channel ? conversation.channelName : (conversation.type === 2 ? label('phone') : null);
@@ -540,9 +545,7 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
     if (showStatus && status) {
         meta.push(html`<span class="conv-row__status"><${StatusDot} status=${conversation.status} />${status.name}</span>`);
     }
-    const subject = conversation.translatedSubject
-        ? html`<span title=${conversation.subject}>${conversation.translatedSubject}</span>`
-        : conversation.subject;
+    const subject = html`<${RowSubject} conversation=${conversation} />`;
     const dated = ![kind.closed, kind.drafts, kind.deleted].includes(folder.type);
     return html`<li class=${'conv-row' + (conversation.status === 1 ? ' conv-active' : '') + (conversation.status === 4 ? ' conv-spam' : '')} data-conversation_id=${conversation.id}>
         <${Checkbox} class="conv-checkbox" id=${'cb-' + conversation.id} name=${'cb_' + conversation.id} value=${conversation.id} checked=${isSelected}

@@ -3323,12 +3323,13 @@ a.disabled:focus {
     .conv-list .f-item-row__meta {
         margin-top: 5px;
     }
-    .conv-list .f-item-row__title {
+    .conv-list .conv-row__subject {
         font-weight: 600;
     }
-    .conv-list .conv-row__link[data-unread] .f-item-row__title {
+    .conv-list .conv-row__link[data-unread] .conv-row__subject {
         font-weight: 700;
     }
+    .conv-list .conv-row__link .f-item-row__title,
     .conv-list .f-item-row__subtitle {
         font-weight: 400;
     }
@@ -3401,7 +3402,7 @@ a.disabled:focus {
         }
         .app-sidebar .f-sidebar__item:not([aria-current], [data-current]),
         .conv-inspector-host .sidebar-block-list a:not(:hover, :focus-visible),
-        .app-workspace[data-list] .conv-list .conv-row__link:not([data-unread], [aria-current]) .f-item-row__subtitle,
+        .app-workspace[data-list] .conv-list .conv-row__link:not([data-unread], [aria-current]) .f-item-row__title,
         .app-workspace[data-list] .conv-thread:not(.conv-history) .thread-auto-reply {
             color: var(--workspace-muted-text);
         }

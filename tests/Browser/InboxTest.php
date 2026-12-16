@@ -13,6 +13,21 @@ class InboxTest extends BrowserTestCase
 {
     use BrowsesInbox;
 
+    public function test_the_subject_stands_out_more_than_the_sender_even_when_unread()
+    {
+        [$open, $unread] = $this->receiveEmails('Order', 'Delivery');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$open->number);
+        $this->waitForRows([$open, $unread]);
+
+        $weight = fn ($selector) => $this->js('Number(getComputedStyle(document.querySelector(".conv-row__link'.$selector.'")).fontWeight)');
+        $sender = $weight('[aria-current] .f-item-row__title');
+        $subject = $weight('[aria-current] .conv-row__subject');
+        $this->assertSame($sender, $weight('[data-unread] .f-item-row__title'));
+        $this->assertGreaterThan($sender, $subject);
+        $this->assertGreaterThan($subject, $weight('[data-unread] .conv-row__subject'));
+    }
+
     public function test_chat_and_attachment_icons_do_not_add_a_line_to_the_conversation_row()
     {
         [$email, $chat] = $this->receiveEmails('Order', 'Delivery');
