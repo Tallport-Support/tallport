@@ -2906,12 +2906,17 @@ a.disabled:focus {
     flex: 1;
     --f-history-background: var(--f-surface);
     --f-message-original-gap: 5px;
+    --f-message-attachments-gap: 8px;
 }
 .conv-history .f-message {
     --f-message-body-gap: 6px;
 }
 .conv-history .thread-content {
     line-height: 1.55;
+}
+/* The translation label or files supply their own gap below the message. */
+.conv-history :is(.thread-body-html, .ai-translation-html) > :last-child {
+    margin-bottom: 0;
 }
 .conv-history .f-message__original > summary {
     font-size: var(--f-text-xs);

@@ -2,6 +2,7 @@
 
 namespace Tests\Browser;
 
+use App\Attachment;
 use App\Conversation;
 use App\Nostr\CustomerKey;
 use App\Nostr\NostrEvent;
@@ -15,6 +16,38 @@ use Tests\Concerns\BrowsesInbox;
 class ConversationTest extends BrowserTestCase
 {
     use BrowsesInbox;
+
+    public function test_chat_translation_and_attachments_stay_close_to_the_last_paragraph()
+    {
+        [$conversation] = $this->receiveEmails('Tracking');
+        $conversation->channel = config('nostr.channel');
+        $conversation->has_attachments = true;
+        $conversation->save();
+        $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->sole();
+        Attachment::create('tracking.txt', 'text/plain', null, 'Details', null, false, $thread->id);
+        $thread->has_attachments = true;
+        $thread->body = '<p>Waar is mijn bestelling?</p>';
+        $thread->ai_assistant = json_encode(['language' => 'nl', 'html' => ['en'], 'translations' => ['en' => '<p>Hello,</p><p>Where is my order?</p>']]);
+        $thread->save();
+        $this->signIn($this->user);
+
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->waitForElement('.conv-history .f-message__attachments');
+        $this->waitForElement('.conv-history .f-message__original');
+        [$paragraph, $translation, $file] = $this->js(<<<'JS'
+            (() => {
+                const rect = selector => document.querySelector('.conv-history ' + selector).getBoundingClientRect();
+                const first = rect('.thread-content p:first-child');
+                const last = rect('.thread-content p:last-child');
+                const label = rect('.f-message__original');
+                const attachment = rect('.f-message__attachments');
+                return [last.top - first.bottom, label.top - last.bottom, attachment.top - label.bottom];
+            })()
+            JS);
+        $this->assertGreaterThan(0, min($translation, $file));
+        $this->assertLessThan($paragraph, $translation);
+        $this->assertLessThan($paragraph, $file);
+    }
 
     public function test_a_translated_chat_shows_the_device_and_opens_the_original_message()
     {
