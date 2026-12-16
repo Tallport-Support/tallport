@@ -83,6 +83,28 @@ class PagesTest extends BrowserTestCase
         $this->assertSame($message, $size('.f-editor__surface [contenteditable=true]'));
     }
 
+    public function test_shortcuts_stack_the_short_groups_beside_the_conversation_on_wide_screens()
+    {
+        $this->signIn($this->user, true);
+        $this->open('/app-settings/emails');
+        $this->waitForElement('#send_test');
+        $this->press('?');
+        $this->waitForElement('#keyboard-shortcuts[open]');
+        $positions = 'Array.from(document.querySelectorAll(".keyboard-shortcuts__group"), group => group.getBoundingClientRect().left)';
+        [$conversation, $writing, $list, $everywhere] = $this->js($positions);
+        $this->assertGreaterThan($conversation, $writing);
+        $this->assertSame([$writing, $writing], [$list, $everywhere]);
+        $this->assertTrue($this->js(<<<'JS'
+            Array.from(document.querySelectorAll('.keyboard-shortcuts__list dd > * + *')).every(key =>
+                key.getBoundingClientRect().left > key.previousElementSibling.getBoundingClientRect().right)
+            JS));
+
+        $this->devtools('Emulation.setDeviceMetricsOverride', ['width' => 375, 'height' => 740, 'deviceScaleFactor' => 1, 'mobile' => true]);
+        $this->settle();
+        $this->assertCount(1, array_unique($this->js($positions)));
+        $this->assertTrue($this->js('(() => { const body = document.querySelector(".keyboard-shortcuts"); return body.scrollWidth <= body.clientWidth; })()'));
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');

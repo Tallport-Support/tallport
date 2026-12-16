@@ -2472,9 +2472,13 @@ a.disabled:focus {
 /* The keyboard shortcuts dialog: groups of actions with their keys on the right. */
 .keyboard-shortcuts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
     gap: 24px 32px;
     align-items: start;
+}
+.keyboard-shortcuts__column {
+    display: grid;
+    gap: 24px;
 }
 .keyboard-shortcuts .f-headline {
     margin: 0 0 8px;
@@ -2491,6 +2495,9 @@ a.disabled:focus {
     gap: 16px;
 }
 .keyboard-shortcuts__list dd {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
     margin: 0;
     white-space: nowrap;
 }

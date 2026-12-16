@@ -165,19 +165,24 @@ export function ShortcutsSheet() {
     const close = () => {
         showing.value = false;
     };
-    return showing.value && html`<${Dialog} open=${true} onClose=${close} size="large" class="f-dialog--scroll" id="keyboard-shortcuts"
+    if (!showing.value) {
+        return null;
+    }
+    const [conversation, ...remaining] = groups().map(([heading, shortcuts]) => html`<section class="keyboard-shortcuts__group">
+        <h3 class="f-headline">${label(heading)}</h3>
+        <dl class="keyboard-shortcuts__list">
+            ${shortcuts.map(([what, keys, other]) => html`<div>
+                <dt>${what}</dt>
+                <dd><${Keys} keys=${keys} />${other && html` <span class="keyboard-shortcuts__then">${label('or')}</span> <${Keys} keys=${other} />`}</dd>
+            </div>`)}
+        </dl>
+    </section>`);
+    return html`<${Dialog} open=${true} onClose=${close} size="large" class="f-dialog--scroll" id="keyboard-shortcuts"
         aria-labelledby="keyboard-shortcuts-title" closedby="any">
         <header class="f-dialog__header"><h2 id="keyboard-shortcuts-title">${label('keyboard_shortcuts')}</h2></header>
         <div class="f-dialog__body keyboard-shortcuts">
-            ${groups().map(([heading, shortcuts]) => html`<section class="keyboard-shortcuts__group">
-                <h3 class="f-headline">${label(heading)}</h3>
-                <dl class="keyboard-shortcuts__list">
-                    ${shortcuts.map(([what, keys, other]) => html`<div>
-                        <dt>${what}</dt>
-                        <dd><${Keys} keys=${keys} />${other && html` <span class="keyboard-shortcuts__then">${label('or')}</span> <${Keys} keys=${other} />`}</dd>
-                    </div>`)}
-                </dl>
-            </section>`)}
+            ${conversation}
+            <div class="keyboard-shortcuts__column">${remaining}</div>
         </div>
         <form class="f-dialog__footer keyboard-shortcuts__footer" method="dialog">
             <a href=${appConfig().urls.own_preferences} class="f-help" onClick=${close}>${label('shortcuts_turn_off')}</a>
