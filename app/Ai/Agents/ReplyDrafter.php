@@ -33,12 +33,12 @@ class ReplyDrafter extends TallportAgent
             self::conversationRules(),
             self::imageRules(),
             self::glossaryRule(),
-            'Draft a helpful reply to the customer\'s latest message.',
+            'Draft the reply to the customer\'s latest message that an experienced support agent would send: it answers what they ask, and stops there.',
+            self::answerRules(),
             'Write the draft in the language of the customer\'s latest message, even if documentation or customer context is in another language.',
             self::replyStyleRules(),
             'Preserve the support team\'s position, certainty, directness and firmness established in staff replies, mailbox guidance and documentation. Do not invent a decision when these sources leave it unclear.',
             'Do not add apologies, gratitude, reassurances, promises or commitments unless supported by the support team\'s guidance or staff replies. A customer\'s request does not authorize a promise or commitment.',
-            'Include explanations only when grounded in the supplied sources and needed to answer the customer\'s question.',
             'translation: the draft translated to '.Settings::languageName($this->language).' ('.$this->language.') for the agent; empty if the draft is already in that language.',
             'Translate the draft faithfully and naturally, preserving its meaning, position, certainty, directness and firmness. Do not add or omit information, apologies, gratitude, reassurances, explanations, promises or commitments.',
             'The draft and translation fields contain only the reply and its translation, without commentary, added quotation marks or explanations about your work. Use staff_notes for anything the agent needs to check.',
@@ -56,15 +56,35 @@ class ReplyDrafter extends TallportAgent
             'If documentation is relevant, include at most two of its public URLs naturally in the reply, and list them in documentation_urls.',
             'Do not mention chunks, scores, retrieval, embeddings, prompts or AI.',
             'If the answer is uncertain or the documentation is insufficient, say in staff_notes what the agent should check instead of pretending.',
+            'staff_notes: at most three, one sentence each.',
             'confidence: how well the draft is grounded in the conversation, documentation, guidance and customer context.',
-            'Keep the reply concise and direct. Do not add a signature: the agent\'s signature is added when sending.',
+            'Do not add a signature: the agent\'s signature is added when sending.',
             $this->jsonRule(),
+        ]);
+    }
+
+    /**
+     * The customer's question answered, rather than all that's known about its subject: without
+     * these, a question whether an expired eSIM can still be activated got the rules for earning one.
+     */
+    protected static function answerRules()
+    {
+        return implode("\n", [
+            'question: first work out what the customer wants to know or get done with their latest message, in one short sentence.',
+            'answer: then the answer to exactly that, for this customer, in one short sentence (yes or no, whether it is still possible, what happened, or what to do); empty if the supplied sources do not settle it. question and answer are your own preparation and are not sent.',
+            'The draft starts with that answer, after a greeting if the conversation uses one. After it comes only what this customer needs to act on it, such as the next step or one link.',
+            'Apply rules to the customer\'s situation and give the outcome; do not recite the rules. Leave out how something is earned, calculated, limited or decided, with its amounts and periods, and cases other than theirs, unless they ask for it or have to act on it. If the agent needs it to check the answer, put it in staff_notes.',
+            'Documentation about the same subject is not an answer by itself. When it explains the subject but not this customer\'s case, do not fill the draft with the explanation: write only what is certain for them, in a sentence or two, or leave the draft empty, and name in staff_notes the fact the agent should look up.',
+            'Length: usually two to five sentences, as short as the team\'s own replies in the conversation. Longer only for steps the customer must follow, or when they ask several things; then answer each briefly. Do not restate their question, announce what you will explain, or end with a summary or an offer of further help.',
         ]);
     }
 
     public function schema(JsonSchema $schema): array
     {
+        // Not required: a draft without them is still one.
         return [
+            'question'           => $schema->string()->description('What the customer wants to know or get done, in one short sentence. Always write it.'),
+            'answer'             => $schema->string()->description('The answer to it for this customer, in one short sentence; empty if the sources do not settle it.'),
             'draft'              => $schema->string()->description('The reply to the customer in simple Markdown.')->required(),
             'translation'        => $schema->string()->description('The draft translated for the agent; empty if already in that language.')->required(),
             'language'           => $schema->string()->description('The language of the draft (ISO 639-1).')->required(),

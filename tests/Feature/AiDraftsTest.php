@@ -59,6 +59,9 @@ class AiDraftsTest extends FeatureTestCase
     protected function draft(array $values = [])
     {
         return array_merge([
+            // The AI's own preparation: not part of the draft shown.
+            'question'           => 'Why does the Android app not start?',
+            'answer'             => 'Restarting and updating the app fixes it.',
             'draft'              => "Hallo Casey,\n\n- Herstart de app\n- **Update** Android",
             'translation'        => "Hello Casey,\n\n- Restart the app\n- Update Android",
             'language'           => 'nl',
