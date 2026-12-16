@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Http;
  * Per mailbox: a URL that is sent the customer's email addresses when a
  * conversation's AI context is built and returns JSON about the customer (signed with a
  * secret, like Help Scout's dynamic apps), and guidance for the support team. Of a Nostr chat it
- * gets the device's key too ("ticket": {"nostr_pubkey"}).
+ * gets the customer's public key too ("conversation": {"nostr_pubkey"}).
  *
  * The JSON may offer small tasks the AI agent can do for this customer (ChatAgent), each only
  * something they may do on the website themselves:
@@ -144,10 +144,9 @@ class CustomerContext
             'subject'        => $conversation->subject,
             'customer_email' => $conversation->customer_email,
         ]);
-        // A Nostr chat's customer may have no email address here: the key replies go to tells who
-        // they are, named as the CustomApp module's requests do.
+        // A Nostr chat's customer may have no email address here: the key replies go to tells who they are.
         if (ChannelMessages::key($conversation) == 'nostr') {
-            $payload['ticket'] = ['nostr_pubkey' => NostrEvent::chatKey($conversation->id)];
+            $payload['conversation']['nostr_pubkey'] = NostrEvent::chatKey($conversation->id);
         }
         $response = self::post($settings, array_merge($payload, $more), $deadline);
         if ($response['http_status'] < 200 || $response['http_status'] >= 300) {

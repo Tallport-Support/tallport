@@ -304,7 +304,7 @@ class NostrTest extends FeatureTestCase
     }
 
     /**
-     * The website knows a customer without an email address here by their device's key, so the AI
+     * The website knows a customer without an email address here by their key, so the AI
      * can look them up (App\Ai\CustomerContext).
      */
     public function testTheAiLooksTheCustomerUpByTheirKey()
@@ -316,7 +316,7 @@ class NostrTest extends FeatureTestCase
         $context = \App\Ai\CustomerContext::forConversation($thread->conversation);
 
         $this->assertSame('available', $context['status']);
-        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request['ticket'] == ['nostr_pubkey' => $this->customer_pubkey] && $request['emails'] == []);
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request['conversation']['nostr_pubkey'] == $this->customer_pubkey && !isset($request['ticket']) && $request['emails'] == []);
     }
 
     public function testEmailAutoReplyIsNotSentToNostrCustomers()

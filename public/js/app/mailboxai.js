@@ -166,7 +166,7 @@ function AiForm({ current, choices }) {
                         <//>
                     <//>
                     <${Field} label=${label('glossary')} for="ai_glossary" description=${label('glossary_help')} error=${error('glossary')}>
-                        <textarea class="f-input f-textarea" id="ai_glossary" rows="4" maxLength="3000" placeholder=${'12VPX\nserver = Server'} value=${form.glossary}
+                        <textarea class="f-input f-textarea" id="ai_glossary" rows="4" maxLength="3000" placeholder=${'Acme\nserver = Server'} value=${form.glossary}
                             aria-invalid=${error('glossary') ? 'true' : undefined} aria-describedby=${described('ai_glossary', true, error('glossary'))}
                             onInput=${event => set('glossary', event.currentTarget.value, false)} onChange=${event => save({ glossary: event.currentTarget.value })}></textarea>
                     <//>

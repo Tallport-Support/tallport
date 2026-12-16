@@ -416,7 +416,7 @@ class AiChatAgentTest extends FeatureTestCase
             }
 
             return \Illuminate\Support\Facades\Http::response(['plan' => 'Pro', 'tasks' => [
-                ['id' => 'restore:abc', 'title' => 'Restore account abc', 'instructions' => 'The customer must have stopped using BitTorrent.'],
+                ['id' => 'restore:abc', 'title' => 'Restore account abc', 'instructions' => 'The customer must have stopped sharing their password.'],
                 ['id' => '', 'title' => 'No ID'], 'nonsense',
             ]]);
         });
@@ -428,7 +428,7 @@ class AiChatAgentTest extends FeatureTestCase
     protected function taskAnswers(array $last = [])
     {
         return [
-            $this->answer(['message' => 'I’m the team’s AI and can restore it now. Have you stopped using BitTorrent?', 'has_request' => true, 'task' => 'restore:abc']),
+            $this->answer(['message' => 'I’m the team’s AI and can restore it now. Have you stopped sharing your password?', 'has_request' => true, 'task' => 'restore:abc']),
             $this->answer(array_merge([
                 'action' => 'do_task', 'message' => 'Your account works again.', 'message_if_failed' => 'That didn’t work; my human colleagues will reply here.', 'has_request' => true, 'task' => 'restore:abc',
             ], $last)),
@@ -450,8 +450,8 @@ class AiChatAgentTest extends FeatureTestCase
             return $answers[count($prompts) - 1];
         })->preventStrayPrompts();
 
-        $conversation = $this->write('My account is suspended for BitTorrent');
-        $this->assertStringContainsString('The customer must have stopped using BitTorrent.', $prompts[0]);
+        $conversation = $this->write('My account is suspended');
+        $this->assertStringContainsString('The customer must have stopped sharing their password.', $prompts[0]);
         $this->assertStringNotContainsString('No ID', $prompts[0]);
         $this->assertSame([], $performed);
         $this->assertTrue(ChatAgent::holds($conversation));
@@ -486,7 +486,7 @@ class AiChatAgentTest extends FeatureTestCase
             ChatIntake::fake($this->taskAnswers())->preventStrayPrompts();
             $this->customer = Customer::createWithoutEmail(['channel' => WebChat::CHANNEL, 'channel_id' => 'task'.$i]);
 
-            $conversation = $this->write('Yes', $this->write('My account is suspended for BitTorrent'));
+            $conversation = $this->write('Yes', $this->write('My account is suspended'));
             $this->assertSame(['restore:abc'], $performed);
             $this->assertSame('<p>That didn’t work; my human colleagues will reply here.</p>', $this->messages($conversation)[1]);
             $this->assertStringContainsString($note, $this->messages($conversation, Thread::TYPE_NOTE)[0]);
@@ -511,7 +511,7 @@ class AiChatAgentTest extends FeatureTestCase
             ChatIntake::fake($answers)->preventStrayPrompts();
             $this->customer = Customer::createWithoutEmail(['channel' => WebChat::CHANNEL, 'channel_id' => 'task'.$i]);
 
-            $conversation = $this->write('Yes', $this->write('My account is suspended for BitTorrent'));
+            $conversation = $this->write('Yes', $this->write('My account is suspended'));
             $this->assertSame([], $performed);
             $this->assertNull($conversation->user_id);
         }
@@ -530,7 +530,7 @@ class AiChatAgentTest extends FeatureTestCase
             $email = fn (array $options) => $this->receiveEmail($this->mailbox, $this->makeEmail(array_merge([
                 'from' => $name.'@customer.example.org', 'to' => $this->mailbox->email, 'subject' => 'Suspended', 'message_id' => 'first-'.$name.'@customer.example.org',
             ], $options)));
-            $email(['body' => 'My account is suspended for BitTorrent.']);
+            $email(['body' => 'My account is suspended.']);
             $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->orderBy('id', 'desc')->firstOrFail();
             $question = $conversation->threads()->where('created_by_user_id', ChatAgent::userId())->where('type', Thread::TYPE_MESSAGE)->firstOrFail();
 

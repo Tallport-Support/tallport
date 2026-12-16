@@ -65,7 +65,7 @@ class ReplyDrafter extends TallportAgent
 
     /**
      * The customer's question answered, rather than all that's known about its subject: without
-     * these, a question whether an expired eSIM can still be activated got the rules for earning one.
+     * these, a question whether an expired voucher can still be used got the rules for earning one.
      */
     protected static function answerRules()
     {
