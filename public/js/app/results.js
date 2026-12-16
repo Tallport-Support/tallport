@@ -3,9 +3,9 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ItemList, ItemLink, ListHeader, EmptyState, Checkbox } from 'fruitui/preact';
 import { Icon } from './icons.js';
 import { appConfig, label } from './config.js';
-import { ago, dateTitle } from './time.js';
+import { dateTitle } from './time.js';
 import * as store from './store.js';
-import { Badges, RowMenu, Selection, StatusDot, selected } from './list.js';
+import { Badges, RowCustomer, RowMenu, RowTime, Selection, StatusDot, selected } from './list.js';
 
 /*
  * Conversations found (the search page's, js/app/search.js) or a customer's (js/app/customer.js):
@@ -28,15 +28,8 @@ function Row({ conversation, snippet, showCustomer, selectable, timeProperty, is
     const users = store.users.value;
     const assignee = conversation.assigneeId && conversation.assigneeId !== appConfig().user ? users[conversation.assigneeId] : null;
     const meta = [];
-    if (conversation.channel || conversation.type === 2) {
-        const channel = conversation.channel ? conversation.channelName : label('phone');
-        meta.push(html`<span class="conv-channel" title=${channel}><${Icon} name=${conversation.channel ? 'message-square' : 'phone'} /><span class="f-sr-only">${channel}</span></span>`);
-    }
     if (assignee) {
         meta.push(html`<span class="conv-owner-name"><${Icon} name="user" /> <span class="conv-owner-name__text">${assignee.name}</span></span>`);
-    }
-    if (conversation.hasAttachment) {
-        meta.push(html`<${Icon} name="paperclip" aria-label=${label('attachments')} role="img" />`);
     }
     if (status && conversation.status !== 1) {
         meta.push(html`<span class="conv-row__status"><${StatusDot} status=${conversation.status} />${status.name}</span>`);
@@ -53,8 +46,9 @@ function Row({ conversation, snippet, showCustomer, selectable, timeProperty, is
         <${ItemLink} href=${url(conversation.id)} target="_blank" data-conversation_id=${conversation.id} class="conv-row__link"
             unread=${!conversation.keywords.$seen} unreadLabel=${label('unread')}
             mark=${marked ? ((mailbox && mailbox.accent) || 'blue') : null} markLabel=${marked ? label('mailbox', { name: mailbox ? mailbox.name : '' }) : null}
-            title=${showCustomer ? (conversation.customer.name || conversation.customer.email) : subject}
-            trailing=${ago(conversation[timeProperty] || conversation.updatedAt)} slots=${{ trailing: { title: dateTitle(conversation) }, meta: { class: 'conv-row__meta' } }}
+            title=${showCustomer ? html`<${RowCustomer} customer=${conversation.customer} />` : subject}
+            trailing=${html`<${RowTime} conversation=${conversation} timeProperty=${timeProperty} />`}
+            slots=${{ trailing: { title: dateTitle(conversation) }, meta: { class: 'conv-row__meta' } }}
             subtitle=${html`<${Badges} conversation=${conversation} folder=${NO_FOLDER} /><span class="conv-number">#${conversation.number}</span> ${showCustomer ? subject : ''}`}
             preview=${preview}
             meta=${meta.length ? meta : null} />

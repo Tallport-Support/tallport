@@ -475,6 +475,22 @@ function Presence({ viewers }) {
         >${named.map(viewer => label(viewer.replying ? 'replying' : 'viewing', { user: viewer.firstName })).join(' · ')}</span></span>`;
 }
 
+/** The full name remains available when the time and icons leave little room. */
+export function RowCustomer({ customer }) {
+    const name = customer.name || customer.email;
+    return html`<span title=${name}>${name}</span>`;
+}
+
+/** The channel and files stay beside the time, leaving the last line for people and status. */
+export function RowTime({ conversation, timeProperty }) {
+    const channel = conversation.channel ? conversation.channelName : (conversation.type === 2 ? label('phone') : null);
+    return html`<span class="conv-row__time">
+        ${channel && html`<span class="conv-channel" title=${channel}><${Icon} name=${conversation.channel ? 'message-square' : 'phone'} /><span class="f-sr-only">${channel}</span></span>`}
+        ${conversation.hasAttachment && html`<span title=${label('attachments')}><${Icon} name="paperclip" aria-label=${label('attachments')} role="img" /></span>`}
+        ${ago(conversation[timeProperty] || conversation.updatedAt)}
+    </span>`;
+}
+
 export function Badges({ conversation, folder }) {
     const kind = types();
     const parts = [];
@@ -512,18 +528,11 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
     const mailbox = store.mailboxes.value[conversation.mailboxId];
     const allMailboxes = Number(folder.id) < 0;
     const assignee = conversation.assigneeId && conversation.assigneeId !== me() ? users[conversation.assigneeId] : null;
-    const channel = conversation.channel ? conversation.channelName : (conversation.type === 2 ? label('phone') : null);
     const showStatus = folder.type !== kind.closed && folder.type !== kind.spam && conversation.status !== 1;
     const status = appConfig().statuses[conversation.status];
     const meta = [];
-    if (channel) {
-        meta.push(html`<span class="conv-channel" title=${channel}><${Icon} name=${conversation.channel ? 'message-square' : 'phone'} /><span class="f-sr-only">${channel}</span></span>`);
-    }
     if (assignee) {
         meta.push(html`<span class="conv-owner-name"><${Icon} name="user" /> <span class="conv-owner-name__text">${assignee.name}</span></span>`);
-    }
-    if (conversation.hasAttachment) {
-        meta.push(html`<${Icon} name="paperclip" aria-label=${label('attachments')} role="img" />`);
     }
     if (viewers && viewers.length) {
         meta.push(html`<${Presence} viewers=${viewers} />`);
@@ -544,8 +553,9 @@ const Row = memo(function Row({ conversation, folder, isCurrent, isSelected, vie
         <${ItemLink} href=${folder.url + '/' + conversation.number} data-conversation_id=${conversation.id} class="conv-row__link"
             current=${isCurrent} unread=${!conversation.keywords.$seen && !isCurrent} unreadLabel=${label('unread')}
             mark=${allMailboxes ? ((mailbox && mailbox.accent) || 'blue') : null} markLabel=${allMailboxes ? label('mailbox', { name: mailbox ? mailbox.name : '' }) : null}
-            title=${conversation.customer.name || conversation.customer.email}
-            trailing=${ago(conversation[folder.timeProperty] || conversation.updatedAt)} slots=${{ trailing: { title: dated ? dateTitle(conversation) : undefined }, meta: { class: 'conv-row__meta' } }}
+            title=${html`<${RowCustomer} customer=${conversation.customer} />`}
+            trailing=${html`<${RowTime} conversation=${conversation} timeProperty=${folder.timeProperty} />`}
+            slots=${{ trailing: { title: dated ? dateTitle(conversation) : undefined }, meta: { class: 'conv-row__meta' } }}
             subtitle=${html`<${Badges} conversation=${conversation} folder=${folder} />${subject}`}
             preview=${conversation.listPreview}
             meta=${meta.length ? meta : null} />

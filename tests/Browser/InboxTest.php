@@ -13,6 +13,22 @@ class InboxTest extends BrowserTestCase
 {
     use BrowsesInbox;
 
+    public function test_chat_and_attachment_icons_do_not_add_a_line_to_the_conversation_row()
+    {
+        [$email, $chat] = $this->receiveEmails('Order', 'Delivery');
+        $chat->channel = config('nostr.channel');
+        $chat->has_attachments = true;
+        $chat->save();
+        $this->signIn($this->user);
+
+        $this->open('/mailbox/support/unassigned/'.$email->number);
+        $this->waitForRows([$email, $chat]);
+
+        $this->waitForElement('.conv-row .conv-channel svg');
+        $this->waitForElement('.conv-row svg[aria-label="Attachments"]');
+        $this->assertSame(1, $this->js('new Set([...document.querySelectorAll(".conv-row")].map(row => row.offsetHeight)).size'));
+    }
+
     public function test_folders_show_their_conversations()
     {
         // With another mailbox there's All Mailboxes, with Sent.

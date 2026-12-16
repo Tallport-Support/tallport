@@ -2178,6 +2178,12 @@ a.disabled:focus {
     background: var(--f-selection);
     color: var(--f-selection-text);
 }
+.conv-row__time .f-icon {
+    display: inline-block;
+    --f-icon-size: 13px;
+    vertical-align: -2px;
+    margin-inline-end: 5px;
+}
 .conv-row__meta {
     display: flex;
     align-items: center;
@@ -3257,6 +3263,15 @@ a.disabled:focus {
     }
     .conv-list .f-item-row__meta {
         margin-top: 5px;
+    }
+    .conv-list .f-item-row__title {
+        font-weight: 600;
+    }
+    .conv-list .conv-row__link[data-unread] .f-item-row__title {
+        font-weight: 700;
+    }
+    .conv-list .f-item-row__subtitle {
+        font-weight: 400;
     }
     .conv-list .f-item-row__title,
     .conv-list .f-item-row__subtitle,
