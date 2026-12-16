@@ -3288,6 +3288,9 @@ a.disabled:focus {
     .app-sidebar__account-trigger {
         --f-control-font-size: var(--f-text-sm);
     }
+    .app-sidebar__account .f-menu-item {
+        font-size: var(--f-text-sm);
+    }
     .app-workspace > .f-toolbar .f-search,
     .app-sidebar .f-search,
     .conv-list-search .f-search {

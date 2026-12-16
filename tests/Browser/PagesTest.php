@@ -40,6 +40,20 @@ class PagesTest extends BrowserTestCase
         $this->assertSame($inbox, $this->js($measure));
     }
 
+    public function test_account_menu_text_matches_the_sidebar()
+    {
+        $this->signIn($this->user, true);
+        foreach (['/mailbox/support/unassigned', '/app-settings/emails'] as $path) {
+            $this->open($path);
+            $this->click('.app-sidebar__account-trigger');
+            $this->waitForElement('#logout-link');
+            $this->assertSame(
+                $this->js('getComputedStyle(document.querySelector(".app-sidebar__account-name")).fontSize'),
+                $this->js('getComputedStyle(document.querySelector("#logout-link")).fontSize')
+            );
+        }
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');
