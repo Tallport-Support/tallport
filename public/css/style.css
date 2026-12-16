@@ -3106,12 +3106,22 @@ a.disabled:focus {
     display: inline-flex;
     gap: inherit;
 }
+/* Let the email controls follow the resizable pane, keeping Send at the end. */
 .conv-composer__footer {
-    flex-wrap: wrap;
+    container: composer-footer / inline-size;
+}
+.conv-composer__options {
+    display: flex;
     align-items: center;
+    gap: var(--f-composer-action-gap);
+    min-width: 0;
+}
+.conv-composer__footer .btn-group-send {
+    margin-inline-start: auto;
 }
 .conv-composer__field {
     display: inline-flex;
+    min-width: 0;
     align-items: center;
     gap: 6px;
     margin: 0;
@@ -3157,12 +3167,43 @@ a.disabled:focus {
     gap: 4px;
 }
 .conv-composer__field .f-input {
+    min-width: 0;
     width: auto;
     min-height: 30px;
     padding-block: 2px;
 }
-.conv-composer__footer .f-button {
+.conv-composer__footer .btn-group-send > .f-button,
+.conv-composer__footer .dropdown-send-status > summary {
+    padding-block: 3px;
     min-height: 30px;
+}
+@container composer-footer (width < 34rem) {
+    .conv-composer__options {
+        flex: 1 1 14rem;
+        align-items: end;
+    }
+    .conv-composer__field {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 3px;
+    }
+    .conv-composer__field:last-child {
+        flex: 1;
+    }
+    .conv-composer__footer .btn-group-send {
+        align-self: end;
+    }
+}
+@media not (pointer: coarse) {
+    .conv-composer .f-editor:not(.f-editor--inline) .f-editor__toolbar {
+        gap: 2px;
+    }
+    .conv-composer .f-editor:not(.f-editor--inline) .f-editor__toolbar .f-button--icon {
+        --f-icon-size: 16px;
+        min-width: 28px;
+        min-height: 28px;
+        padding: 4px;
+    }
 }
 .draft-saved {
     container-type: inline-size; /* no intrinsic width: the status never makes the toolbar wrap */

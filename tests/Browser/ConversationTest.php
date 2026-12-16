@@ -81,6 +81,33 @@ class ConversationTest extends BrowserTestCase
         $this->waitForElement('.conv-heading__device', 'From: My phone');
     }
 
+    public function test_email_reply_controls_follow_the_pane_width()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->write('.conv-reply', 'It is on its way.');
+        $layout = <<<'JS'
+            (() => {
+                const rect = selector => document.querySelector('.form-reply ' + selector).getBoundingClientRect();
+                const footer = rect('.conv-composer__footer');
+                const status = rect('select[name=status]');
+                const assignee = rect('select[name=user_id]');
+                const send = rect('.btn-group-send');
+                return [status.bottom, assignee.bottom, send.bottom, footer.right, send.right];
+            })()
+            JS;
+        [$status, $assignee, $send, $end, $right] = $this->js($layout);
+        $this->assertSame([$status, $status, $end], [$assignee, $send, $right]);
+
+        $this->devtools('Emulation.setDeviceMetricsOverride', ['width' => 1205, 'height' => 850, 'deviceScaleFactor' => 1, 'mobile' => false]);
+        $this->settle();
+        [$status, $assignee, $send, $end, $right] = $this->js($layout);
+        $this->assertSame($status, $assignee);
+        $this->assertGreaterThan($status, $send);
+        $this->assertSame($end, $right);
+    }
+
     public function test_a_reply_is_sent()
     {
         // Their preference: not on to the folder once it's sent.

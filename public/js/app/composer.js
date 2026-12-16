@@ -1417,19 +1417,20 @@ export function Footer({ context, form, update, isNote, isForward, hasChannel, s
     const history = !hasChannel && !isNote && context.history.length > 0;
     const exclude = isForward ? ['global', 'none'] : [];
     return html`<div id="editor_bottom_toolbar" class="f-composer__footer conv-composer__footer">
-        <label class="conv-composer__field"><span class="editor-btm-text">${label('status')}</span>
-            <select name="status" class="f-input" value=${String(form.status)} onChange=${event => update({ status: Number(event.target.value) })}>
-                ${context.statuses.map(status => html`<option value=${String(status.id)}>${status.name}</option>`)}
-            </select>
-        </label>
-        <label class="conv-composer__field"><span class="editor-btm-text">${label('assign_to')}</span>
-            <select name="user_id" class="f-input" value=${form.assigneeId || '-1'} onChange=${event => update({ assigneeId: event.target.value === '-1' ? null : event.target.value })}>
-                <option value="-1">${label('anyone')}</option>
-                <option value=${store.me()}>${label('me')}</option>
-                ${context.assignees.map(user => html`<option value=${user.id}>${user.name}</option>`)}
-            </select>
-        </label>
-        <span class="f-toolbar__spacer"></span>
+        <div class="conv-composer__options">
+            <label class="conv-composer__field"><span class="editor-btm-text">${label('status')}</span>
+                <select name="status" class="f-input" value=${String(form.status)} onChange=${event => update({ status: Number(event.target.value) })}>
+                    ${context.statuses.map(status => html`<option value=${String(status.id)}>${status.name}</option>`)}
+                </select>
+            </label>
+            <label class="conv-composer__field"><span class="editor-btm-text">${label('assign_to')}</span>
+                <select name="user_id" class="f-input" value=${form.assigneeId || '-1'} onChange=${event => update({ assigneeId: event.target.value === '-1' ? null : event.target.value })}>
+                    <option value="-1">${label('anyone')}</option>
+                    <option value=${store.me()}>${label('me')}</option>
+                    ${context.assignees.map(user => html`<option value=${user.id}>${user.name}</option>`)}
+                </select>
+            </label>
+        </div>
         <div class="f-button-group btn-group-send">
             <button type="submit" class="f-button f-button--primary btn-reply-submit" aria-busy=${busy ? 'true' : undefined}>${sendLabel}</button>
             <${Menu} title=${label('more_send_options')} class="dropdown-send-status"
