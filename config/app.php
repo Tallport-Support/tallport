@@ -18,7 +18,7 @@ return [
     | or any other location as required by the application or its packages.
     */
 
-    'version' => '2.137.0',
+    'version' => '2.138.0',
 
     /*
     |--------------------------------------------------------------------------
