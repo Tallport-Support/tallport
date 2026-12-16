@@ -39,6 +39,31 @@ class SearchTest extends BrowserTestCase
         $this->waitForElement('#conv-subject h2', 'Refund');
     }
 
+    public function test_search_actions_wrap_together_to_leave_room_for_the_query()
+    {
+        $this->signIn($this->user);
+        $this->open('/search');
+        $this->waitForElement('.section-search input[name=q]');
+        $layout = <<<'JS'
+            (() => {
+                const row = document.querySelector('.search-field');
+                const query = row.querySelector('input[name=q]').getBoundingClientRect();
+                const filters = row.querySelector('summary').getBoundingClientRect();
+                const submit = row.querySelector('button[type=submit]').getBoundingClientRect();
+                return [query.width, row.clientWidth, query.top, filters.top, submit.top];
+            })()
+            JS;
+        [, , $query, $filters, $submit] = $this->js($layout);
+        $this->assertSame([$query, $query], [$filters, $submit]);
+
+        $this->devtools('Emulation.setDeviceMetricsOverride', ['width' => 375, 'height' => 740, 'deviceScaleFactor' => 1, 'mobile' => true]);
+        $this->settle();
+        [$width, $available, $query, $filters, $submit] = $this->js($layout);
+        $this->assertSame($available, $width);
+        $this->assertGreaterThan($query, $filters);
+        $this->assertSame($filters, $submit);
+    }
+
     private function waitForFound(array $conversations)
     {
         $ids = json_encode(array_map(fn ($conversation) => (string) $conversation->id, $conversations));

@@ -554,9 +554,13 @@ label.disabled {
     font-size: inherit;
     line-height: inherit;
 }
+/* Keep the actions together when the query needs a line of its own. */
 .search-field__input {
-    flex: 1;
+    flex: 1 1 16rem;
     min-width: 0;
+}
+.search-field__actions {
+    margin-inline-start: auto;
 }
 .search-title {
     margin: 0 0 12px;
@@ -564,7 +568,7 @@ label.disabled {
 }
 #search-filters {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
     gap: 12px 16px;
 }
 #search-filters:has(.search-filter) {
@@ -3336,7 +3340,8 @@ body.fruit-ui {
     .f-form-section {
         --f-form-row-padding: 9px 14px;
     }
-    .f-search {
+    /* In a row of controls, keep the same height as the adjacent buttons. */
+    .f-search:not(.f-row > .f-search) {
         --f-control-height: 32px;
         --f-control-padding-block: 4px;
     }

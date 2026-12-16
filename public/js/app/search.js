@@ -505,10 +505,12 @@ function Search({ first, query }) {
             <form action=${appConfig().urls.search} onSubmit=${submit}>
                 <div class="search-field f-row">
                     <${SearchField} name="q" value=${text} label=${label('search')} wrapper=${{ class: 'search-field__input' }} onInput=${event => setText(event.currentTarget.value)} />
-                    <${Menu} title=${label('filters')} class="search-filters-menu" triggerProps=${{ class: 'f-button--ghost' }} trigger=${html`<${Icon} name="funnel" /> ${label('filters')}`}>
-                        ${FILTERS.filter(([key]) => keys.includes(key)).map(([key, name]) => html`<${MenuCheckbox} key=${key} checked=${shown.includes(key)} onClick=${() => toggle(key)}>${label(name)}<//>`)}
-                    <//>
-                    <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined}>${label('search')}<//>
+                    <div class="search-field__actions f-row">
+                        <${Menu} title=${label('filters')} class="search-filters-menu" triggerProps=${{ class: 'f-button--ghost' }} trigger=${html`<${Icon} name="funnel" /> ${label('filters')}`}>
+                            ${FILTERS.filter(([key]) => keys.includes(key)).map(([key, name]) => html`<${MenuCheckbox} key=${key} checked=${shown.includes(key)} onClick=${() => toggle(key)}>${label(name)}<//>`)}
+                        <//>
+                        <${Button} type="submit" variant="primary" aria-busy=${busy ? 'true' : undefined}>${label('search')}<//>
+                    </div>
                 </div>
                 <div id="search-filters">
                     ${shown.filter(name => keys.includes(name)).map(name => html`<${Filter} key=${name} name=${name} f=${search.f} data=${choices}
