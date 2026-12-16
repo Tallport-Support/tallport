@@ -1,5 +1,5 @@
 /**
- * heic2any's decoder as a worker of its own (public/js/attachments.js): the library, as published,
+ * heic2any's decoder as a worker of its own (public/js/app/heic.js): the library, as published,
  * makes it from text in a blob: worker, which has the page's CSP; from a file it has none. What it
  * would give that worker runs here.
  */

@@ -2865,7 +2865,7 @@ class Helper
         //  frame-src https://recaptcha.net; connect-src https://recaptcha.net;
         //  The frame-ancestors is ignored when delivered via a meta element.
         //  "data:" in framce-src: https://github.com/freescout-help-desk/freescout/issues/5630
-        //  "blob:" in worker-src: heic2any decodes HEIC photos in a worker (public/js/attachments.js).
+        //  "blob:" in worker-src: heic2any decodes HEIC photos in a worker (public/js/app/heic.js).
         $csp = "base-uri 'none'; default-src 'self' ".self::sanitizeCsp($script_domains)."; worker-src 'self' blob:; img-src * 'self' data:; font-src * 'self' data:; style-src * 'self' 'unsafe-inline'; form-action 'self' ".self::sanitizeCsp(\Eventy::filter('csp.form_action', ''), true)."; frame-src * 'self' data:; script-src 'self' 'nonce-".$nonce."' "
             .self::sanitizeCsp($script_src).";"
             .self::sanitizeCsp(config('app.csp_custom').self::sanitizeCsp(\Eventy::filter('csp.custom', '')));

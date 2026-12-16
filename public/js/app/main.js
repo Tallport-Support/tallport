@@ -4,6 +4,7 @@ import * as messages from './messages.js';
 import * as composer from './composer.js';
 import * as navigate from './navigate.js';
 import * as uploads from './uploads.js';
+import * as viewer from './viewer.js';
 import * as newConversation from './new.js';
 import * as search from './search.js';
 import * as customer from './customer.js';
@@ -111,6 +112,7 @@ if (loaded.sidebar) {
 outlets.start(router.toastLeft() || loaded.toast);
 navigate.listen();
 uploads.listen();
+viewer.listen();
 sidebar.listen();
 router.useFrames(shell);
 router.listen();

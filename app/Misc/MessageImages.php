@@ -5,7 +5,7 @@ namespace App\Misc;
 /**
  * Pictures in a message as the agent sees it (the API's Message, App\Jmap\Types\Messages): thumbnails
  * (FruitUI caps them, --f-message-image-height) that open the full picture in the attachment
- * viewer (public/js/attachments.js), as an attachment does. Each picture
+ * viewer (public/js/app/viewer.js), as an attachment does. Each picture
  * not in a link gets one (f-message__image), named by its alt, else its file's name; an
  * email's inline width and height go, or the picture would be letterboxed. Small ones
  * (icons, tracking pixels) stay as they are. The email as sent is untouched.

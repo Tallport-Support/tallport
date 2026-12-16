@@ -327,6 +327,8 @@ class BrowserApp
         'only_first' => 'Only the first :count characters were translated.', 'edited_by' => 'Edited by :whom :when', 'edited' => 'Edited :when',
         'hide' => 'Hide', 'show_before_editing' => 'Show Before Editing', 'workflow' => 'Triggered by the :workflow workflow', 'from' => 'From',
         'to' => 'To', 'cc' => 'Cc', 'bcc' => 'Bcc', 'attachment_actions' => 'Attachment actions', 'download_all' => 'Download all',
+        // The attachment viewer (js/app/viewer.js), and the logs' pages.
+        'previous' => 'Previous', 'next' => 'Next', 'download' => 'Download',
         'delete_file' => 'Delete :file_name?', 'show_images' => 'Show Images', 'always_show_images' => 'Always Show Images from :customer',
         'images_not_shown' => 'Images from other servers are not shown.', 'other_conversations' => 'Other conversations: :count',
         'other_channels' => 'Other channels: :channels', 'delivery_notice_for' => 'Delivery notice for :link', 'original_message' => 'Original Message',
@@ -565,10 +567,10 @@ class BrowserApp
         ],
         'logs' => [
             'logs' => 'Logs', 'clear_log' => 'Clear Log…', 'clear_title' => 'Clear :log?', 'clear_message' => 'Its entries are deleted for good.', 'clear_button' => 'Clear Log',
-            'log_empty' => 'This log is empty.', 'log_details' => 'Details', 'done' => 'Done', 'download' => 'Download',
+            'log_empty' => 'This log is empty.', 'log_details' => 'Details', 'done' => 'Done',
             'delete_log_file' => 'Delete this log file?', 'delete_files' => 'Delete all log files?',
             'too_large' => 'This log file is larger than 50 MB. Download it to read it.',
-            'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'previous' => 'Previous', 'next' => 'Next', 'page_number' => 'Page :page',
+            'pagination' => 'Pagination', 'page_range' => ':first–:last of :total', 'page_number' => 'Page :page',
         ],
         'modules' => [
             'modules' => 'Modules', 'no_modules' => 'No modules are installed.', 'installed_modules' => 'Installed Modules', 'version' => 'Version',

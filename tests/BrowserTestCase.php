@@ -86,6 +86,11 @@ abstract class BrowserTestCase extends FeatureTestCase
         config(['cache.default' => 'file', 'cache.stores.file.path' => $storage.'/framework/cache/data', 'cache.stores.file.lock_path' => $storage.'/framework/cache/data']);
         $this->app['cache']->forgetDriver('file');
         $this->app['cache']->forgetDriver('array');
+        // Files (attachments) too, where the site keeps them.
+        foreach (['local' => '/app/public', \App\Attachment::DISK => '/app'] as $disk => $folder) {
+            config(['filesystems.disks.'.$disk.'.root' => $storage.$folder]);
+            \Storage::forgetDisk($disk);
+        }
 
         $this->startSite($storage);
         $this->openBrowser();
@@ -441,7 +446,7 @@ abstract class BrowserTestCase extends FeatureTestCase
         $names = explode('+', $keys);
         $key = array_pop($names);
         $modifiers = array_sum(array_map(fn ($name) => ['Alt' => 1, 'Ctrl' => 2, 'Shift' => 8][$name], $names));
-        $codes = ['Enter' => 13, 'Escape' => 27, 'Tab' => 9, 'Backspace' => 8, 'ArrowUp' => 38, 'ArrowDown' => 40];
+        $codes = ['Enter' => 13, 'Escape' => 27, 'Tab' => 9, 'Backspace' => 8, 'ArrowLeft' => 37, 'ArrowUp' => 38, 'ArrowRight' => 39, 'ArrowDown' => 40];
         $event = ['key' => $key, 'modifiers' => $modifiers, 'windowsVirtualKeyCode' => $codes[$key] ?? ord(strtoupper($key)),
             'code' => isset($codes[$key]) ? $key : (ctype_alpha($key) ? 'Key'.strtoupper($key) : '')];
         $text = $key == 'Enter' ? "\r" : (isset($codes[$key]) || $modifiers & 3 ? '' : $key);

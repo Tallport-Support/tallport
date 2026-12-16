@@ -77,7 +77,7 @@
     @php
         try {
     @endphp
-    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/js/tallport.js', '/js/inbox.js', '/js/attachments.js'))) !!}
+    {!! Minify::javascript(\Eventy::filter('javascripts', array('/js/lang.js', '/js/builds/vars.js', '/js/laroute.js', '/js/push/push.min.js', '/js/tallport.js', '/js/inbox.js'))) !!}
     @php
         } catch (\Exception $e) {
             // To prevent 500 errors on update.

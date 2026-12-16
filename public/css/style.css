@@ -749,8 +749,7 @@ label.disabled {
 .branding-image__item--dark .banner__default {
     color: #fff;
 }
-/* Attachment viewer. */
-/* The attachment viewer (public/js/attachments.js): one file in a FruitUI dialog. */
+/* The attachment viewer (js/app/viewer.js): one file in a dialog. */
 .attachment-viewer {
     display: grid;
     place-items: center;
@@ -776,18 +775,14 @@ label.disabled {
     display: contents;
 }
 /* An image's thumbnail (FruitUI's attachment thumbnail slot) that can't be shown: a paperclip
-   in its place (public/js/attachments.js). */
+   in its place (js/app/viewer.js). */
 .attachment-thumbnail {
     position: relative;
 }
-.attachment-thumbnail__icon {
-    display: none;
-}
-.conv-attachment--failed .attachment-thumbnail img {
+.attachment-thumbnail__failed {
     visibility: hidden;
 }
-.conv-attachment--failed .attachment-thumbnail__icon {
-    display: block;
+.attachment-thumbnail__icon {
     position: absolute;
     inset: 0;
     margin: auto;

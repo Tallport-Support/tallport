@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Process;
  * the thumbnails. They are made on first request, kept on the attachments'
  * disk under attachment_previews/ and deleted with the attachment
  * (Attachment::deleteForever()). Where the server can't convert HEIC,
- * browsers decode it (public/js/attachments.js). AI models are shown a
+ * browsers decode it (public/js/app/heic.js). AI models are shown a
  * smaller copy, made each time (forAi()).
  */
 class AttachmentImages

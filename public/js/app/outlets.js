@@ -3,11 +3,12 @@ import { html } from 'htm/preact';
 import { Confirmer, RemoteDialog, Toaster, confirm, dialog, listen as listenAll, toast } from 'fruitui/preact';
 import { appConfig } from './config.js';
 import { ShortcutsSheet } from './shortcuts.js';
+import { Viewer } from './viewer.js';
 
 /*
- * What shows over the pages, whichever is drawn: the keyboard shortcuts (shortcuts.js), and toasts,
- * questions before an action and dialogs (FruitUI's), each from anywhere: the app's modules, and through window.FruitUI its other scripts
- * (tallport.js, attachments.js) and modules'.
+ * What shows over the pages, whichever is drawn: the keyboard shortcuts (shortcuts.js), the attachment
+ * viewer (viewer.js), and toasts, questions before an action and dialogs (FruitUI's), each from
+ * anywhere: the app's modules, and through window.FruitUI its other scripts (tallport.js) and modules'.
  */
 
 /** The outlets in the page, with the toast it opens with ({ message, tone }, or null). */
@@ -17,6 +18,7 @@ export function start(opening = null) {
     document.body.append(host);
     render(html`
         <${ShortcutsSheet} />
+        <${Viewer} />
         <${Toaster} message=${opening && opening.message} tone=${opening && opening.tone} />
         <${Confirmer} confirmLabel=${words.ok} cancelLabel=${words.cancel} />
         <${RemoteDialog} closeLabel=${words.close} loadingLabel=${words.loading} errorMessage=${words.failed} retryLabel=${words.retry} />`, host);

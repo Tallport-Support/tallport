@@ -14,6 +14,7 @@ import { current, picking } from './list.js';
 import { messagesOf, ensure, failed, fetching, patch, refresh, translating } from './messages.js';
 import { Composer, SendingList, editDraft, discardDraft, editorMessages, useEditorModule } from './composer.js';
 import { openOriginal, openSendLog } from './messagedialogs.js';
+import { Thumbnail } from './viewer.js';
 import { openConversation } from './navigate.js';
 import { ensureDetails, refreshCustomer } from './details.js';
 
@@ -609,12 +610,12 @@ function NostrSender({ sender }) {
     </div>`;
 }
 
-/** Its files: images as thumbnails, opening in the viewer (public/js/attachments.js). */
+/** Its files: images as thumbnails, opening in the viewer (viewer.js). */
 function Attachments({ message }) {
     const mayDelete = appConfig().may_delete_attachments && !printing();
     return html`${message.attachments.map(attachment => html`<span
         key=${attachment.id}
-        class=${'conv-attachment' + (attachment.hasThumbnail ? ' conv-attachment--thumbnail' : '')}
+        class="conv-attachment"
         data-attachment-id=${attachment.id}
         data-mime=${attachment.type}
         data-file-name=${attachment.name}
@@ -626,7 +627,7 @@ function Attachments({ message }) {
             href=${attachment.url}
             class="attachment-link"
             target="_blank"
-            thumbnail=${attachment.hasThumbnail ? html`<${Icon} name="paperclip" class="f-icon attachment-thumbnail__icon" aria-hidden="true" /><img src=${attachment.thumbnailUrl || undefined} alt="" width="256" height="160" loading="lazy" decoding="async" />` : undefined}
+            thumbnail=${attachment.hasThumbnail ? html`<${Thumbnail} attachment=${attachment} />` : undefined}
             slots=${{ thumbnail: { class: 'attachment-thumbnail' } }}
             leading=${attachment.hasThumbnail ? undefined : html`<${Icon} name="paperclip" aria-hidden="true" />`}
             detail=${attachment.sizeName}
