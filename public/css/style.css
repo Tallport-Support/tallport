@@ -3203,6 +3203,26 @@ a.disabled:focus {
 .conv-list .f-item-row__meta {
     margin-top: 8px;
 }
+/* When the list and message share the window, keep the message at reading size. */
+@container app (min-width: 901px) {
+    .app-workspace[data-list] .app-sidebar .f-sidebar__item,
+    .conv-list .f-item-row__title,
+    .conv-list .f-item-row__subtitle,
+    .app-workspace[data-list] .app-workspace__inspector,
+    .app-workspace[data-list] .customer-snippet__name {
+        font-size: var(--f-text-sm);
+    }
+    .conv-list .f-item-row__preview {
+        font-size: var(--f-text-xs);
+    }
+    .app-list-title h1 {
+        font-size: var(--f-text-lg);
+    }
+    .app-workspace[data-list] .conv-heading:not(.conv-heading--chat) h2 {
+        font-size: var(--f-text-2xl);
+        font-weight: 600;
+    }
+}
 /* The conversation's toolbar stays one line, as in the example. */
 #conv-toolbar {
     flex-wrap: nowrap;
