@@ -16,7 +16,8 @@ use App\User;
 /**
  * The AI agent: a robot user (like Workflows') who takes new conversations on the channels a mailbox
  * turns it on for, email and chats alike. It asks the customer for what the team needs to know
- * (Agents\ChatIntake), never answering, at most MAX_QUESTIONS times, then hands the conversation to
+ * (Agents\ChatIntake), never answering, at most MAX_QUESTIONS times, or does a small task the website
+ * offers for this customer once they agree (doTask()), then hands the conversation to
  * the team: a reply drafted for them, unassigned, notified as a new conversation. While it has one, it's
  * Assigned to it and nobody is notified; a person replying or reassigning it takes it. What the
  * customer's app sends (their logs: app_text) the team sees at once: it asks there too, the
@@ -40,9 +41,11 @@ class ChatAgent
 
     /**
      * Minutes without an answer to its question: a chat with a request goes to the team, one
-     * without (a greeting only) closes.
+     * without (a greeting only) closes. A task waits longer: it's up to the customer (doTask()).
      */
     const HAND_OVER_AFTER = 10;
+
+    const HAND_OVER_TASK_AFTER = 1440;
 
     const CLOSE_AFTER = 120;
 
@@ -53,7 +56,7 @@ class ChatAgent
 
     /**
      * Its state in a chat (conversation meta): questions asked, whether the customer has said what
-     * they need; 'done' once handed over.
+     * they need, the task it asked them about; 'done' once handed over.
      */
     const META = 'ai_agent';
 
@@ -263,10 +266,18 @@ class ChatAgent
             // Their language as far as known (a website chat's browser): for a greeting that doesn't tell.
             $customer_language = ChatTranslation::customerLanguage($conversation);
             $prompt = $context['prompt'].($customer_language ? "\n\n".ChatIntake::data('customer_language', Settings::languageName($customer_language).' ('.$customer_language.')') : '');
-            $answer = (new ChatIntake($language, $questions, ChannelMessages::key($conversation) == 'email'))->recordFor(Usage::FEATURE_AGENT, $conversation)->withImages(ConversationContext::images($context))->prompt($prompt)->toArray();
+            $tasks = $context['customer_context']['tasks'];
+            if ($tasks) {
+                $prompt .= "\n\n".ChatIntake::data('tasks', array_values($tasks));
+            }
+            // Only the one it asked about, and only when the answer is certainly the customer's.
+            $asked_task = isset($tasks[$state['task'] ?? '']) && self::answersQuestion($conversation, $last) ? $state['task'] : '';
+            $answer = (new ChatIntake($language, $questions, ChannelMessages::key($conversation) == 'email', $tasks, $asked_task))->recordFor(Usage::FEATURE_AGENT, $conversation)->withImages(ConversationContext::images($context))->prompt($prompt)->toArray();
             $action = $answer['action'] ?? null;
             $message = trim((string) ($answer['message'] ?? ''));
-            if (!in_array($action, ['ask', 'hand_over', 'close'], true) || ($action == 'ask' && $message === '') || ($action == 'close' && !$questions)) {
+            $task = $tasks[trim((string) ($answer['task'] ?? ''))] ?? null;
+            if (!in_array($action, ['ask', 'hand_over', 'close', 'do_task'], true) || (in_array($action, ['ask', 'do_task']) && $message === '') || ($action == 'close' && !$questions)
+                || ($action == 'do_task' && ($asked_task === '' || !$task || $task['id'] !== $asked_task))) {
                 throw new \UnexpectedValueException('The AI gave no usable answer.');
             }
         } catch (\Throwable $e) {
@@ -284,13 +295,16 @@ class ChatAgent
         // The customer needs nothing more: closed, and still its when they write again (as silence()).
         if ($action == 'close') {
             $conversation->changeStatus(Conversation::STATUS_CLOSED, self::user());
+        } elseif ($action == 'do_task') {
+            self::doTask($conversation, $task, $message, $answer);
         } elseif ($action == 'ask' && $questions < self::MAX_QUESTIONS) {
             $thread = self::send($conversation, $message, $answer);
             $has_request = !empty($answer['has_request']);
             $state = (array) $conversation->getMeta(self::META, []);
-            $conversation->setMeta(self::META, ['questions' => $questions + 1, 'has_request' => $has_request] + $state, true);
+            $conversation->setMeta(self::META, ['questions' => $questions + 1, 'has_request' => $has_request, 'task' => $task['id'] ?? '', 'solved' => false] + $state, true);
             // One the team sees isn't closed (silence()).
-            AiChatAgentSilence::dispatch($conversation->id, $thread->id)->delay(now()->addMinutes($has_request || !empty($state['open']) ? self::HAND_OVER_AFTER : self::CLOSE_AFTER));
+            $hand_over_after = $task ? self::HAND_OVER_TASK_AFTER : self::HAND_OVER_AFTER;
+            AiChatAgentSilence::dispatch($conversation->id, $thread->id)->delay(now()->addMinutes($has_request || !empty($state['open']) ? $hand_over_after : self::CLOSE_AFTER));
         } else {
             // What it's about, in the list, instead of a greeting; an email keeps its subject (the
             // customer's, which their replies carry).
@@ -307,8 +321,69 @@ class ChatAgent
     }
 
     /**
+     * Do the task the customer agreed to (CustomerContext::perform()), and tell them: the chat stays
+     * its own, and closes when they write nothing more (silence()). When it didn't work, the team gets
+     * the chat. A note says what was done either way.
+     */
+    protected static function doTask(Conversation $conversation, array $task, $message, array $answer)
+    {
+        // Never twice for one agreement, whatever comes of it.
+        $state = (array) $conversation->getMeta(self::META, []);
+        $conversation->setMeta(self::META, ['task' => ''] + $state, true);
+        try {
+            [$done, $note] = CustomerContext::perform($conversation, $task['id']);
+        } catch (\Throwable $e) {
+            $done = false;
+            $note = Errors::message($e, 'AI agent\'s task in conversation #'.$conversation->number.':');
+        }
+        if (!$done) {
+            self::handOver($conversation, trim((string) ($answer['message_if_failed'] ?? '')), ['translation' => ''] + $answer, self::taskNote(__('The AI tried to do this for the customer, but it didn’t work: :task', ['task' => $task['title']]), $note));
+
+            return;
+        }
+        $conversation->createUserThread(self::user(), self::html(self::taskNote(__('The AI did this for the customer: :task', ['task' => $task['title']]), $note)), ['type' => Thread::TYPE_NOTE]);
+        $thread = self::send($conversation, $message, $answer);
+        $conversation->setMeta(self::META, ['has_request' => false, 'solved' => true] + (array) $conversation->getMeta(self::META, []), true);
+        AiChatAgentSilence::dispatch($conversation->id, $thread->id)->delay(now()->addMinutes(self::CLOSE_AFTER));
+    }
+
+    protected static function taskNote($text, $note)
+    {
+        return $text.($note === '' ? '' : "\n\n".$note);
+    }
+
+    /**
+     * Whether a message is certainly from the customer who got its last question: in a chat, when
+     * it's theirs; an email's sender can be forged, so it has to answer the question's own email,
+     * whose ID only who got it knows.
+     */
+    protected static function answersQuestion(Conversation $conversation, Thread $message)
+    {
+        if ((int) $message->created_by_customer_id !== (int) $conversation->customer_id) {
+            return false;
+        }
+        if (ChannelMessages::key($conversation) != 'email') {
+            return true;
+        }
+        $question = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->where('state', Thread::STATE_PUBLISHED)
+            ->where('created_by_user_id', self::userId())->where('id', '<', $message->id)->orderBy('id', 'desc')->first();
+        if (!$question) {
+            return false;
+        }
+        preg_match_all('/<([^<>\s]+)>/', \MailHelper::getHeader($message->headers, 'In-Reply-To').' '.\MailHelper::getHeader($message->headers, 'References'), $ids);
+        foreach ($ids[1] as $id) {
+            if (hash_equals($question->getMessageId($conversation->mailbox), $id) || \App\SendLog::threadForProviderMessageId($id)?->id === $question->id) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * No answer to its question ($thread_id): a chat with a request, or one the team sees (open()),
-     * goes to the team; one without closes, and opens again (still its) when the customer writes.
+     * goes to the team; one without, or whose request it solved (doTask()), closes, and opens again
+     * (still its) when the customer writes.
      */
     public static function silence(Conversation $conversation, $thread_id)
     {
@@ -317,7 +392,7 @@ class ChatAgent
         if (!self::handles($conversation) || !$conversation->isActive() || !$last || $last->id != $thread_id) {
             return;
         }
-        if (!empty($state['has_request']) || !empty($state['open'])) {
+        if (empty($state['solved']) && (!empty($state['has_request']) || !empty($state['open']))) {
             self::handOver($conversation);
         } else {
             $conversation->changeStatus(Conversation::STATUS_CLOSED, self::user());

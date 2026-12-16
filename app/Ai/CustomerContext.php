@@ -12,6 +12,17 @@ use Illuminate\Support\Facades\Http;
  * Per mailbox: a URL that is sent the customer's email addresses when a
  * conversation's AI context is built and returns JSON about the customer (signed with a
  * secret, like Help Scout's dynamic apps), and guidance for the support team.
+ *
+ * The JSON may offer small tasks the AI agent can do for this customer (ChatAgent), each only
+ * something they may do on the website themselves:
+ *
+ *     "tasks": [{"id": "restore-service:abc",
+ *                "title": "Restore the suspended account abc",
+ *                "instructions": "What the customer must agree to first, and what happens."}]
+ *
+ * To do one, the same URL gets the same signed request with "event": "perform_task" and "task":
+ * its ID. It checks again whether the customer may, does it, and answers {"done": true, "note":
+ * "What was done, for the team."}, or {"done": false, "note": "Why not."}.
  */
 class CustomerContext
 {
@@ -22,6 +33,17 @@ class CustomerContext
     const MAX_PROMPT_CHARS = 12000;
 
     const MAX_GUIDANCE_CHARS = 6000;
+
+    /**
+     * Tasks the customer's details may offer (more are left out), and their texts' lengths.
+     */
+    const MAX_TASKS = 5;
+
+    const MAX_TASK_ID_CHARS = 191;
+
+    const MAX_TASK_TITLE_CHARS = 200;
+
+    const MAX_TASK_CHARS = 2000;
 
     /**
      * A mailbox's settings: url, secret_key, signature_header, guidance.
@@ -42,7 +64,7 @@ class CustomerContext
     }
 
     /**
-     * Shared conversation context: [status, data, guidance].
+     * Shared conversation context: [status, data, guidance, tasks].
      */
     public static function forConversation(Conversation $conversation, ?float $deadline = null)
     {
@@ -51,31 +73,23 @@ class CustomerContext
             'status'   => 'disabled',
             'data'     => null,
             'guidance' => mb_substr($settings['guidance'], 0, self::MAX_GUIDANCE_CHARS),
+            'tasks'    => [],
         ];
         if ($settings['url'] === '') {
             return $result;
         }
 
         try {
-            $response = self::post($settings, self::payload($conversation->mailbox, $conversation->customer, self::conversationEmails($conversation), [
-                'id'             => (int) $conversation->id,
-                'number'         => (int) $conversation->number,
-                'subject'        => $conversation->subject,
-                'customer_email' => $conversation->customer_email,
-            ]), $deadline);
-            if ($response['http_status'] < 200 || $response['http_status'] >= 300) {
-                throw new \Exception('HTTP error: '.$response['http_status']);
-            }
-            $data = json_decode($response['body'], true);
-            if (!is_array($data)) {
-                throw new \Exception('Invalid JSON response');
-            }
+            $data = self::ask($settings, $conversation, [], $deadline);
         } catch (\Throwable $e) {
             $result['status'] = 'failed: '.Errors::message($e, 'Customer context for conversation '.$conversation->id.':');
 
             return $result;
         }
 
+        // Only the agent that can do them is told (ChatAgent).
+        $result['tasks'] = self::tasks($data['tasks'] ?? null);
+        unset($data['tasks']);
         $json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $result['status'] = 'available';
         $result['data'] = mb_strlen($json) > self::MAX_PROMPT_CHARS
@@ -83,6 +97,59 @@ class CustomerContext
             : $data;
 
         return $result;
+    }
+
+    /**
+     * The tasks offered: id => [id, title, instructions].
+     */
+    protected static function tasks($offered)
+    {
+        $tasks = [];
+        foreach (is_array($offered) ? $offered : [] as $task) {
+            $text = fn ($name) => is_array($task) && is_string($task[$name] ?? null) ? trim($task[$name]) : '';
+            if ($text('id') === '' || mb_strlen($text('id')) > self::MAX_TASK_ID_CHARS || $text('title') === '' || count($tasks) >= self::MAX_TASKS) {
+                continue;
+            }
+            $tasks[$text('id')] = [
+                'id'           => $text('id'),
+                'title'        => mb_substr($text('title'), 0, self::MAX_TASK_TITLE_CHARS),
+                'instructions' => mb_substr($text('instructions'), 0, self::MAX_TASK_CHARS),
+            ];
+        }
+
+        return $tasks;
+    }
+
+    /**
+     * Have the website do a task it offered: [whether it's done, what it says about it, for the team].
+     */
+    public static function perform(Conversation $conversation, $task_id)
+    {
+        $answer = self::ask(self::settings($conversation->mailbox), $conversation, ['event' => 'perform_task', 'task' => $task_id]);
+
+        return [($answer['done'] ?? null) === true, is_string($answer['note'] ?? null) ? mb_substr(trim($answer['note']), 0, self::MAX_TASK_CHARS) : ''];
+    }
+
+    /**
+     * What the URL answers about a conversation's customer ($more: instead of the payload's own).
+     */
+    protected static function ask(array $settings, Conversation $conversation, array $more = [], ?float $deadline = null)
+    {
+        $response = self::post($settings, array_merge(self::payload($conversation->mailbox, $conversation->customer, self::conversationEmails($conversation), [
+            'id'             => (int) $conversation->id,
+            'number'         => (int) $conversation->number,
+            'subject'        => $conversation->subject,
+            'customer_email' => $conversation->customer_email,
+        ]), $more), $deadline);
+        if ($response['http_status'] < 200 || $response['http_status'] >= 300) {
+            throw new \Exception('HTTP error: '.$response['http_status']);
+        }
+        $data = json_decode($response['body'], true);
+        if (!is_array($data)) {
+            throw new \Exception('Invalid JSON response');
+        }
+
+        return $data;
     }
 
     /**

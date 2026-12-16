@@ -839,6 +839,7 @@ class BrowserApp
             'enter_customer_email' => 'Enter a customer\'s email address.', 'test_success' => ':status · :size in :time ms',
             'test_failure' => 'HTTP :status · The URL answered with an error.', 'show_response' => 'Show Response', 'test_result' => 'Test result',
             'context_footer_on' => 'When drafting a reply, the AI asks this URL about the customer, signed with the key, and uses the answer.',
+            'context_footer_tasks' => 'The answer can also offer small tasks, which the AI does once the customer agrees.',
             'context_footer_off' => 'Used when drafting replies. Turn on Drafts to use it.',
             // Documentation (js/app/mailboxai.js).
             'docs_unavailable' => 'The selected embedding provider does not support embeddings, so drafts are made without documentation. Summaries and translations are not affected.',

@@ -398,6 +398,150 @@ class AiChatAgentTest extends FeatureTestCase
     }
 
     /**
+     * The website offers a task for the customer (App\Ai\CustomerContext): $answer is what it says
+     * to doing it. Returns the IDs of the tasks it was told to do.
+     */
+    protected function offerTask($answer, &$performed)
+    {
+        Option::set('aiassistant.customer_context_url', [$this->mailbox->id => 'https://crm.example.org/context']);
+        Option::set('aiassistant.customer_context_secret_key', [$this->mailbox->id => encrypt('s3cret')]);
+        Option::$cache = [];
+        $performed = [];
+        \Illuminate\Support\Facades\Http::fake(function ($request) use ($answer, &$performed) {
+            $this->assertTrue($request->hasHeader('X-FREESCOUT-SIGNATURE', base64_encode(hash_hmac('sha1', $request->body(), 's3cret', true))));
+            if ($request['event'] == 'perform_task') {
+                $performed[] = $request['task'];
+
+                return $answer;
+            }
+
+            return \Illuminate\Support\Facades\Http::response(['plan' => 'Pro', 'tasks' => [
+                ['id' => 'restore:abc', 'title' => 'Restore account abc', 'instructions' => 'The customer must have stopped using BitTorrent.'],
+                ['id' => '', 'title' => 'No ID'], 'nonsense',
+            ]]);
+        });
+    }
+
+    /**
+     * The steps: the task asked about, the customer's yes, done.
+     */
+    protected function taskAnswers(array $last = [])
+    {
+        return [
+            $this->answer(['message' => 'I’m the team’s AI and can restore it now. Have you stopped using BitTorrent?', 'has_request' => true, 'task' => 'restore:abc']),
+            $this->answer(array_merge([
+                'action' => 'do_task', 'message' => 'Your account works again.', 'message_if_failed' => 'That didn’t work; my human colleagues will reply here.', 'has_request' => true, 'task' => 'restore:abc',
+            ], $last)),
+        ];
+    }
+
+    /**
+     * What the website lets it do for this customer, it does once they agree: they're told, the team
+     * reads what was done in a note, and it closes when the customer writes nothing more.
+     */
+    public function testItDoesATaskOnceTheCustomerAgrees()
+    {
+        $this->offerTask(\Illuminate\Support\Facades\Http::response(['done' => true, 'note' => 'Account abc is active.']), $performed);
+        $prompts = [];
+        $answers = $this->taskAnswers();
+        ChatIntake::fake(function ($prompt) use (&$prompts, $answers) {
+            $prompts[] = (string) $prompt;
+
+            return $answers[count($prompts) - 1];
+        })->preventStrayPrompts();
+
+        $conversation = $this->write('My account is suspended for BitTorrent');
+        $this->assertStringContainsString('The customer must have stopped using BitTorrent.', $prompts[0]);
+        $this->assertStringNotContainsString('No ID', $prompts[0]);
+        $this->assertSame([], $performed);
+        $this->assertTrue(ChatAgent::holds($conversation));
+        // It waits a day for their answer, not minutes.
+        \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\AiChatAgentSilence::class, fn ($job) => round(now()->diffInMinutes($job->delay)) == ChatAgent::HAND_OVER_TASK_AFTER);
+
+        $conversation = $this->write('Yes, I removed it.', $conversation);
+        $this->assertSame(['restore:abc'], $performed);
+        $this->assertSame('<p>Your account works again.</p>', $this->messages($conversation)[1]);
+        $notes = $this->messages($conversation, Thread::TYPE_NOTE);
+        $this->assertCount(1, $notes);
+        $this->assertStringContainsString('The AI did this for the customer: Restore account abc', $notes[0]);
+        $this->assertStringContainsString('Account abc is active.', $notes[0]);
+        $this->assertTrue(ChatAgent::holds($conversation));
+        $this->assertCount(0, $this->sentEmailsTo($this->agent->email));
+
+        ChatAgent::silence($conversation, $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->max('id'));
+        $this->assertTrue($conversation->fresh()->isClosed());
+    }
+
+    /**
+     * The website says no, or can't be reached: the customer is told, the team gets the chat.
+     */
+    public function testATaskThatDoesntWorkGoesToTheTeam()
+    {
+        foreach ([
+            ['Not allowed any more.', \Illuminate\Support\Facades\Http::response(['done' => false, 'note' => 'Not allowed any more.'])],
+            ['it didn’t work', \Illuminate\Support\Facades\Http::response('', 500)],
+        ] as $i => [$note, $answer]) {
+            \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory());
+            $this->offerTask($answer, $performed);
+            ChatIntake::fake($this->taskAnswers())->preventStrayPrompts();
+            $this->customer = Customer::createWithoutEmail(['channel' => WebChat::CHANNEL, 'channel_id' => 'task'.$i]);
+
+            $conversation = $this->write('Yes', $this->write('My account is suspended for BitTorrent'));
+            $this->assertSame(['restore:abc'], $performed);
+            $this->assertSame('<p>That didn’t work; my human colleagues will reply here.</p>', $this->messages($conversation)[1]);
+            $this->assertStringContainsString($note, $this->messages($conversation, Thread::TYPE_NOTE)[0]);
+            $this->assertNull($conversation->user_id);
+            $this->assertNotEmpty($this->sentEmailsTo($this->agent->email));
+        }
+    }
+
+    /**
+     * Never a task it didn't ask about, or one that isn't offered, whatever the AI says.
+     */
+    public function testOnlyATaskItAskedAbout()
+    {
+        $this->assertStringNotContainsString('do_task', (new ChatIntake('en', 1))->instructions());
+        $this->assertStringNotContainsString('do_task', (new ChatIntake('en', 1, false, ['a' => ['id' => 'a', 'title' => 'A', 'instructions' => '']]))->instructions());
+
+        foreach ([[['task' => ''], []], [[], ['task' => 'restore:other']]] as $i => [$asked, $done]) {
+            \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory());
+            $this->offerTask(\Illuminate\Support\Facades\Http::response(['done' => true]), $performed);
+            $answers = $this->taskAnswers($done);
+            $answers[0] = array_merge($answers[0], $asked);
+            ChatIntake::fake($answers)->preventStrayPrompts();
+            $this->customer = Customer::createWithoutEmail(['channel' => WebChat::CHANNEL, 'channel_id' => 'task'.$i]);
+
+            $conversation = $this->write('Yes', $this->write('My account is suspended for BitTorrent'));
+            $this->assertSame([], $performed);
+            $this->assertNull($conversation->user_id);
+        }
+    }
+
+    /**
+     * An email's sender can be forged: only a reply to its own question counts as the customer's yes.
+     */
+    public function testATaskByEmail()
+    {
+        Option::set('aiassistant.mailbox_agent_channels', [$this->mailbox->id => ['email']]);
+        foreach (['casey' => true, 'robin' => false] as $name => $answers_it) {
+            \Illuminate\Support\Facades\Http::swap(new \Illuminate\Http\Client\Factory());
+            $this->offerTask(\Illuminate\Support\Facades\Http::response(['done' => true, 'note' => '']), $performed);
+            ChatIntake::fake($this->taskAnswers())->preventStrayPrompts();
+            $email = fn (array $options) => $this->receiveEmail($this->mailbox, $this->makeEmail(array_merge([
+                'from' => $name.'@customer.example.org', 'to' => $this->mailbox->email, 'subject' => 'Suspended', 'message_id' => 'first-'.$name.'@customer.example.org',
+            ], $options)));
+            $email(['body' => 'My account is suspended for BitTorrent.']);
+            $conversation = Conversation::where('mailbox_id', $this->mailbox->id)->orderBy('id', 'desc')->firstOrFail();
+            $question = $conversation->threads()->where('created_by_user_id', ChatAgent::userId())->where('type', Thread::TYPE_MESSAGE)->firstOrFail();
+
+            $email(['message_id' => 'second-'.$name.'@customer.example.org', 'in_reply_to' => $answers_it ? $question->getMessageId() : 'first-'.$name.'@customer.example.org', 'body' => 'Yes, I agree.']);
+            $this->assertSame(2, $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->count());
+            $this->assertSame($answers_it ? ['restore:abc'] : [], $performed);
+            $this->assertSame($answers_it, ChatAgent::holds($conversation->fresh()));
+        }
+    }
+
+    /**
      * A message in another language than the team's: the team reads it in theirs, the one sent beside it.
      */
     public function testTheTeamReadsItsMessagesInTheirLanguage()

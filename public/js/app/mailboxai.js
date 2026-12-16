@@ -190,7 +190,7 @@ function AiForm({ current, choices }) {
                 <fieldset class="mailbox-ai__context" disabled=${!drafts}>
                     <${CustomerContext} current=${current} choices=${choices} context=${form.customerContext} setContext=${setContext} error=${error}
                         save=${(name, value) => save({ customerContext: { [name]: value } })} />
-                    <p class="f-form-section__footer mailbox-ai__context-footer">${label(drafts ? 'context_footer_on' : 'context_footer_off')}</p>
+                    <p class="f-form-section__footer mailbox-ai__context-footer">${drafts ? label('context_footer_on') + ' ' + label('context_footer_tasks') : label('context_footer_off')}</p>
                 </fieldset>
             </fieldset>
         </form>`;
