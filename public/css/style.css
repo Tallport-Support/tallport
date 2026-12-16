@@ -1355,7 +1355,7 @@ a.disabled:focus {
 }
 .app-workspace {
     --f-workspace-columns: var(--f-sidebar-width) minmax(0, 1fr);
-    --f-workspace-rows: 64px minmax(0, 1fr);
+    --f-workspace-rows: max(54px, 3.375rem) minmax(0, 1fr);
 }
 .app-workspace[data-list] {
     --f-workspace-columns: var(--f-sidebar-width) var(--f-list-width, 360px) minmax(0, 1fr);
@@ -3208,8 +3208,31 @@ a.disabled:focus {
 .conv-list .f-item-row__meta {
     margin-top: 8px;
 }
-/* Keep the sidebar steady as the workspace changes between pages. */
+/* Desktop toolbars and the sidebar shared across pages. */
 @container app (min-width: 901px) {
+    .app-workspace > .f-toolbar {
+        padding-block: 4px;
+    }
+    .app-workspace > .f-toolbar .f-button {
+        --f-icon-size: 18px;
+    }
+    /* Let the switcher keep its hit area without pushing the member names down. */
+    .team-room__switcher {
+        margin-block: -5px;
+    }
+    .app-sidebar__account-trigger {
+        --f-control-font-size: var(--f-text-sm);
+    }
+    .app-workspace > .f-toolbar .f-search,
+    .app-sidebar .f-search,
+    .conv-list-search .f-search {
+        --f-control-font-size: var(--f-text-sm);
+        --f-control-height: 32px;
+        --f-control-padding-block: 4px;
+    }
+    .app-sidebar .app-sidebar__mailbox:not([open]) {
+        margin-bottom: 0;
+    }
     .app-sidebar {
         padding-top: 12px;
     }
