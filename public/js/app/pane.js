@@ -604,7 +604,7 @@ function Headers({ message, oldest, conversation }) {
 /** Where a Nostr message came from: the device's name, and the app when a module says. */
 function NostrSender({ sender }) {
     return html`<div class="nostr-thread-from">
-        <strong>${label('from')}:</strong>
+        <strong>${label('from')}:</strong>${' '}
         <span class="nostr-device-label" data-nostr-pubkey=${sender.pubkey}>${sender.label}</span>
         ${sender.source ? html`<span class="nostr-message-source">${sender.source}</span>` : null}
     </div>`;

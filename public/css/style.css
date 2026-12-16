@@ -2869,12 +2869,31 @@ a.disabled:focus {
 }
 .conv-history {
     flex: 1;
+    --f-history-background: var(--f-surface);
+    --f-message-original-gap: 5px;
 }
-/* On the chat's surface, as FruitUI's typing line and composer docked below a history (it's outside the history). */
+.conv-history .f-message {
+    --f-message-body-gap: 6px;
+}
+.conv-history .thread-content {
+    line-height: 1.55;
+}
+.conv-history .f-message__original > summary {
+    font-size: var(--f-text-xs);
+}
+.conv-history .f-message__original-icon {
+    --f-icon-size: 14px;
+    vertical-align: -2px;
+}
+@media (prefers-color-scheme: light) and (prefers-contrast: no-preference) and (forced-colors: none) {
+    .conv-history .f-message--mine {
+        --f-message-bar: color-mix(in srgb, var(--f-accent) 35%, transparent);
+    }
+}
+/* Keep the typing line and composer together on the grouped background. */
 .conv-chat .conv-typing {
     background: var(--f-history-background, var(--f-grouped-background));
 }
-/* On the chat's surface, as FruitUI's composer docked below a history (it's outside the history). */
 .conv-composer-docked .conv-composer {
     --f-composer-background: var(--f-history-background, var(--f-grouped-background));
     --f-composer-input-min-height: 0;

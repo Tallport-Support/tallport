@@ -3,6 +3,8 @@
 namespace Tests\Browser;
 
 use App\Conversation;
+use App\Nostr\CustomerKey;
+use App\Nostr\NostrEvent;
 use App\Thread;
 use Tests\BrowserTestCase;
 use Tests\Concerns\BrowsesInbox;
@@ -13,6 +15,30 @@ use Tests\Concerns\BrowsesInbox;
 class ConversationTest extends BrowserTestCase
 {
     use BrowsesInbox;
+
+    public function test_a_translated_chat_shows_the_device_and_opens_the_original_message()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $conversation->channel = config('nostr.channel');
+        $conversation->save();
+        $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->sole();
+        $thread->body = 'Waar is mijn bestelling?';
+        $thread->ai_assistant = json_encode(['language' => 'nl', 'translations' => ['en' => 'Where is my order?']]);
+        $thread->save();
+        $key = str_repeat('a', 64);
+        CustomerKey::link($conversation->customer, $key, CustomerKey::SOURCE_AUTO, 'My phone');
+        $event = NostrEvent::claim($this->mailbox->id, str_repeat('b', 64), $key, 14);
+        $event->forceFill(['conversation_id' => $conversation->id, 'thread_id' => $thread->id, 'status' => NostrEvent::STATUS_OK])->save();
+        $this->signIn($this->user);
+
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->waitForElement('.conv-history .f-message__original');
+        $this->assertStringContainsString('Where is my order?', $this->js('document.querySelector(".conv-history").innerText'));
+        $this->assertSame('From: My phone', $this->js('document.querySelector(".conv-heading__device").innerText'));
+        $this->click('.f-message__original summary');
+        $this->waitForElement('.f-message__original[open]');
+        $this->assertStringContainsString('Waar is mijn bestelling?', $this->js('document.querySelector(".conv-history").innerText'));
+    }
 
     public function test_a_reply_is_sent()
     {
