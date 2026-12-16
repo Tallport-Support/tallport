@@ -54,6 +54,29 @@ class PagesTest extends BrowserTestCase
         }
     }
 
+    public function test_desktop_settings_match_navigation_and_keep_messages_larger()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $this->signIn($this->user, true);
+        $size = fn ($selector) => $this->js('getComputedStyle(document.querySelector('.json_encode($selector).')).fontSize');
+
+        $this->open('/app-settings/emails');
+        $this->waitForElement('#send_test');
+        $navigation = $size('.f-sidebar__item');
+        foreach (['.f-form-section .f-label', '#send_test', '#send-test-trigger'] as $selector) {
+            $this->assertSame($navigation, $size($selector), $selector);
+        }
+
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->waitForElement('.thread-content');
+        $this->assertSame($navigation, $size('.f-item-row__title'));
+        $message = $size('.thread-content');
+        $this->assertGreaterThan((float) $navigation, (float) $message);
+        $this->click('.conv-reply');
+        $this->waitForElement('.f-editor__surface [contenteditable=true]');
+        $this->assertSame($message, $size('.f-editor__surface [contenteditable=true]'));
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');

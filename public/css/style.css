@@ -2611,7 +2611,7 @@ a.disabled:focus {
 }
 .customer-snippet__name {
     color: var(--f-text);
-    font-size: var(--f-text-md);
+    font-size: var(--f-text-base);
     font-weight: 600;
     text-decoration: none;
 }
@@ -3273,7 +3273,27 @@ a.disabled:focus {
 .conv-list .f-item-row__meta {
     margin-top: 8px;
 }
-/* Desktop toolbars and the sidebar shared across pages. */
+/* Desktop interface text, including dialogs mounted outside #app. Page navigation
+   starts a nested FruitUI scope, which resets the type scale. */
+@media screen and (min-width: 901px) {
+    body:has(#app > :is(.app-workspace, .app-drilldown)),
+    .fruit-ui.page-nav {
+        --f-text-base: var(--f-text-sm);
+        font-size: var(--f-text-base);
+    }
+    /* Keep reading and writing at the normal text size. */
+    .f-message__author,
+    .f-message__body,
+    .f-prose,
+    .f-editor__surface,
+    .f-composer__input,
+    .f-generated,
+    .f-suggestion {
+        --f-text-base: var(--f-text-md);
+        font-size: var(--f-text-base);
+    }
+}
+/* Shared desktop controls and inbox layout. */
 @container app (min-width: 901px) {
     .app-workspace > .f-toolbar {
         padding-block: 4px;
@@ -3285,16 +3305,10 @@ a.disabled:focus {
     .team-room__switcher {
         margin-block: -5px;
     }
-    .app-sidebar__account-trigger {
-        --f-control-font-size: var(--f-text-sm);
+    .f-form-section {
+        --f-form-row-padding: 9px 14px;
     }
-    .app-sidebar__account .f-menu-item {
-        font-size: var(--f-text-sm);
-    }
-    .app-workspace > .f-toolbar .f-search,
-    .app-sidebar .f-search,
-    .conv-list-search .f-search {
-        --f-control-font-size: var(--f-text-sm);
+    .f-search {
         --f-control-height: 32px;
         --f-control-padding-block: 4px;
     }
@@ -3308,7 +3322,6 @@ a.disabled:focus {
         min-height: 32px;
         margin-bottom: 1px;
         padding-block: 4px;
-        font-size: var(--f-text-sm);
     }
     .conv-list-search {
         padding-top: 10px;
@@ -3335,12 +3348,6 @@ a.disabled:focus {
     .conv-list .conv-row__link .f-item-row__title,
     .conv-list .f-item-row__subtitle {
         font-weight: 400;
-    }
-    .conv-list .f-item-row__title,
-    .conv-list .f-item-row__subtitle,
-    .app-workspace[data-list] .app-workspace__inspector,
-    .app-workspace[data-list] .customer-snippet__name {
-        font-size: var(--f-text-sm);
     }
     .conv-list .f-item-row__preview {
         font-size: var(--f-text-xs);
