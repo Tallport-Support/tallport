@@ -2587,6 +2587,7 @@ a.disabled:focus {
     align-items: center;
     padding: 23px 16px 20px;
     text-align: center;
+    overflow-wrap: anywhere;
 }
 .customer-snippet__avatar {
     --f-avatar-size: 54px;
@@ -2690,10 +2691,10 @@ a.disabled:focus {
 }
 .sidebar-block-list a {
     display: flex;
-    gap: 6px;
+    gap: 10px;
     padding: 3px 0;
     color: var(--f-text);
-    /* As the conversation list's previews. */
+    overflow-wrap: anywhere;
     font-size: var(--f-text-sm);
     line-height: 1.5;
     text-decoration: none;
@@ -3325,7 +3326,12 @@ a.disabled:focus {
         padding-block: 16px;
     }
     .conv-inspector-host .customer-snippet__avatar {
+        --f-avatar-size: 42px;
+        --f-avatar-font-size: var(--f-text-xl);
         margin-bottom: 8px;
+    }
+    .conv-inspector-host .customer-tags:not(:empty) {
+        margin-top: 4px;
     }
     .conv-inspector-host .customer-snippet__details {
         padding-block: 14px;
@@ -3334,18 +3340,28 @@ a.disabled:focus {
         padding-top: 14px;
     }
     .conv-inspector-host .inspector-section > h3 {
-        margin-bottom: 8px;
+        margin-bottom: 5px;
+    }
+    .conv-inspector-host .sidebar-block-list a,
+    .conv-inspector-host .sidebar-block-link {
+        font-size: var(--f-text-xs);
+    }
+    .conv-inspector-host .sidebar-block-list a {
+        line-height: 1.4;
+        padding-block: 4px;
     }
 }
 /* Keep the open message and unread senders prominent beside the quieter navigation and list. */
 @media (prefers-contrast: no-preference) and (forced-colors: none) {
     @container app (min-width: 901px) {
         .app-sidebar,
+        .conv-inspector-host,
         .app-workspace[data-list] {
             --workspace-muted-text: color-mix(in srgb, var(--f-text) 55%, var(--f-secondary));
             --inbox-divider: color-mix(in srgb, var(--f-border) 70%, transparent);
         }
         .app-sidebar .f-sidebar__item:not([aria-current], [data-current]),
+        .conv-inspector-host .sidebar-block-list a:not(:hover, :focus-visible),
         .app-workspace[data-list] .conv-list .conv-row__link:not([data-unread], [aria-current]) .f-item-row__subtitle,
         .app-workspace[data-list] .conv-thread:not(.conv-history) .thread-auto-reply {
             color: var(--workspace-muted-text);

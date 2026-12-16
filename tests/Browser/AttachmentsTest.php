@@ -15,6 +15,22 @@ class AttachmentsTest extends BrowserTestCase
 {
     use BrowsesInbox;
 
+    public function test_long_subjects_and_file_names_fit_the_customer_inspector()
+    {
+        $subject = 'Order-'.str_repeat('1234567890', 5);
+        $this->receiveEmail($this->mailbox, $this->makeEmail(['from' => 'photos@customer.example.org', 'to' => $this->mailbox->email, 'subject' => $subject]));
+        $name = 'diagnostics-'.str_repeat('abcdefghij', 4).'.txt';
+        $this->openFiles([$name => ['text/plain', 'Logs']]);
+        $this->waitForElement('#app-inspector .attachments-list a');
+        $this->waitForElement('#app-inspector .conv-sidebar-block:not(.attachments-block) a');
+
+        $this->js('document.querySelector(".app-workspace").style.setProperty("--f-inspector-width", "220px")');
+        $text = $this->js('document.querySelector("#app-inspector").innerText');
+        $this->assertStringContainsString($subject, $text);
+        $this->assertStringContainsString($name, $text);
+        $this->assertTrue($this->js('Array.from(document.querySelectorAll("#app-inspector .sidebar-block-list a")).every(link => link.scrollWidth <= link.clientWidth)'));
+    }
+
     /**
      * Open a conversation with a customer's message that has these files (name => [type, content]).
      */
