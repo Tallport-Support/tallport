@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09
+class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
@@ -2504,13 +2504,16 @@ class ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09
         'GuzzleHttp\\Handler\\HostValidator' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/HostValidator.php',
         'GuzzleHttp\\Handler\\InflateBodyStream' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/InflateBodyStream.php',
         'GuzzleHttp\\Handler\\MockHandler' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/MockHandler.php',
+        'GuzzleHttp\\Handler\\ProgressCallbackException' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/ProgressCallbackException.php',
         'GuzzleHttp\\Handler\\Protocols' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/Protocols.php',
         'GuzzleHttp\\Handler\\Proxy' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/Proxy.php',
         'GuzzleHttp\\Handler\\ProxyEnv' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/ProxyEnv.php',
+        'GuzzleHttp\\Handler\\ProxyTls' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/ProxyTls.php',
         'GuzzleHttp\\Handler\\RequestFraming' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/RequestFraming.php',
         'GuzzleHttp\\Handler\\StreamHandler' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/StreamHandler.php',
         'GuzzleHttp\\Handler\\StreamTlsSessionCache' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/StreamTlsSessionCache.php',
         'GuzzleHttp\\Handler\\Timeout' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/Timeout.php',
+        'GuzzleHttp\\Handler\\TlsGroups' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/TlsGroups.php',
         'GuzzleHttp\\Handler\\TlsVersion' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/TlsVersion.php',
         'GuzzleHttp\\Handler\\TransferByteCounter' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/TransferByteCounter.php',
         'GuzzleHttp\\Handler\\TransportStream' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/Handler/TransportStream.php',
@@ -9369,10 +9372,10 @@ class ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09::$prefixDirsPsr4;
-            $loader->prefixesPsr0 = ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInit1c3e071086aba3a044cc20d1eb3d3f09::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixDirsPsr4;
+            $loader->prefixesPsr0 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixesPsr0;
+            $loader->classMap = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$classMap;
 
         }, null, ClassLoader::class);
     }
