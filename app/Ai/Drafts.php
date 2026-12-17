@@ -26,6 +26,11 @@ class Drafts
     const MAX_DOCUMENT_CHARS = ConversationContext::MAX_DOCUMENT_CHARS;
 
     /**
+     * Searches of the documentation the AI may ask for when it lacks the answer.
+     */
+    const MAX_SEARCHES = 3;
+
+    /**
      * Whether a user can draft replies in a conversation (now).
      */
     public static function allowed($user, Conversation $conversation)
@@ -54,10 +59,36 @@ class Drafts
         if ($on_step) {
             $on_step('thinking');
         }
-        [$answer] = (new ReplyDrafter($language))->recordFor(Usage::FEATURE_DRAFT, $conversation)->withImages(ConversationContext::images($context))->streamJson(
-            $context['prompt'], $on_draft ? fn ($answer) => $on_draft((string) ($answer['draft'] ?? ''), (string) ($answer['translation'] ?? '')) : null, $deadline,
-            $on_step ? fn () => $on_step('activity') : null
-        );
+        $images = ConversationContext::images($context);
+        $ask = function ($can_search) use ($language, $conversation, &$context, $images, $on_draft, $deadline, $on_step) {
+            return (new ReplyDrafter($language, $can_search))->recordFor(Usage::FEATURE_DRAFT, $conversation)->withImages($images)->streamJson(
+                $context['prompt'], $on_draft ? fn ($answer) => $on_draft((string) ($answer['draft'] ?? ''), (string) ($answer['translation'] ?? '')) : null, $deadline,
+                $on_step ? fn () => $on_step('activity') : null
+            )[0];
+        };
+        $answer = $ask(Document::where('mailbox_id', $conversation->mailbox_id)->where('enabled', true)->exists());
+
+        // The documentation found with the customer's words doesn't have the answer: what the AI
+        // searches for instead, and the draft made with that (once).
+        $searches = array_slice(array_filter(array_map(fn ($search) => mb_substr(trim($search), 0, 200), $answer['searches'] ?? []), 'strlen'), 0, self::MAX_SEARCHES);
+        if ($searches && trim($answer['draft']) === '') {
+            if ($on_step) {
+                $on_step('documentation');
+            }
+            $found = ConversationContext::searchAgain($conversation, $context, $searches, $deadline);
+            if ($found) {
+                $context = $found;
+                if ($on_step) {
+                    $on_step('thinking');
+                }
+                try {
+                    $answer = $ask(false);
+                } catch (\Throwable $e) {
+                    // The first answer still says what's missing.
+                    Errors::report($e, 'Draft after searching again for conversation #'.$conversation->number.':');
+                }
+            }
+        }
 
         return [
             'draft'                   => trim((string) ($answer['draft'] ?? '')),

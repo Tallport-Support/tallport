@@ -506,6 +506,114 @@ class AiDraftsTest extends FeatureTestCase
         $this->assertSame(['Android app', 'https://docs.example.org/en/android'], [$draft['retrieved_documents'][0]['title'], $draft['retrieved_documents'][0]['url']]);
     }
 
+    /**
+     * Documentation the customer's own words don't find ("Mijn Android app start niet.").
+     */
+    protected function documentedLicence()
+    {
+        Embeddings::fake(fn ($prompt) => array_map(fn ($text) => [str_contains(strtolower($text), 'licence') ? 1.0 : 0.0, 0.1], $prompt->inputs));
+        $document = new Document();
+        $document->forceFill(['mailbox_id' => $this->mailbox->id, 'title' => 'Licences', 'source_url' => 'https://docs.example.org/en/licences', 'source_type' => 'url', 'content' => 'An expired licence keeps the app from starting.'])->save();
+        Documents::index($document);
+    }
+
+    /**
+     * The AI's answers in turn (the last again after them), and the prompt each call got.
+     */
+    protected function answersInTurn(array $answers, &$prompts)
+    {
+        $prompts = [];
+        ReplyDrafter::fake(function ($prompt) use (&$answers, &$prompts) {
+            $prompts[] = $prompt;
+            $answer = count($answers) > 1 ? array_shift($answers) : $answers[0];
+
+            return $answer instanceof \Throwable ? throw $answer : $answer;
+        });
+    }
+
+    /**
+     * The documentation found with the customer's words lacks the answer: the AI says what to
+     * search for, and drafts with what that finds.
+     */
+    public function testDraftAfterSearchingTheDocumentationAgain()
+    {
+        $this->documentedLicence();
+        $this->answersInTurn([
+            $this->draft(['draft' => '', 'translation' => '', 'confidence' => 'low', 'staff_notes' => ['Nothing about this.'], 'searches' => ['app does not start', ' ', 'expired licence']]),
+            $this->draft(['draft' => 'Je licentie is verlopen.', 'staff_notes' => []]),
+        ], $prompts);
+
+        $events = $this->draftEvents($this->agent, $steps);
+
+        $this->assertSame(['documentation', 'thinking', 'documentation', 'thinking'], $steps);
+        $this->assertCount(2, $prompts);
+        $this->assertStringNotContainsString('An expired licence keeps', $prompts[0]);
+        $this->assertStringContainsString('An expired licence keeps the app from starting.', $prompts[1]);
+        $this->assertStringContainsString('Mijn Android app start niet.', $prompts[1]);
+        // Searched again once, not over and over.
+        ReplyDrafter::assertPrompted(fn ($prompt) => $prompt->agent->can_search && str_contains($prompt->agent->instructions(), 'searches:'));
+        ReplyDrafter::assertPrompted(fn ($prompt) => !$prompt->agent->can_search && !str_contains($prompt->agent->instructions(), 'searches'));
+        $draft = end($events);
+        $this->assertSame(['Je licentie is verlopen.', [], 'available'], [$draft['draft'], $draft['staff_notes'], $draft['documentation_status']]);
+        $this->assertSame(['Licences'], array_column($draft['retrieved_documents'], 'title'));
+        $this->assertSame(1, DraftJob::countToday($this->agent), 'One draft of the day\'s.');
+    }
+
+    /**
+     * Searching again looks past what the AI already has, which would otherwise be all it finds.
+     */
+    public function testSearchingTheDocumentationAgainFindsOtherPassages()
+    {
+        Embeddings::fake(fn ($prompt) => array_map(fn ($text) => [str_contains($text, 'Android') ? 1.0 : 0.5, str_contains($text, 'licence') ? 1.0 : 0.5], $prompt->inputs));
+        Option::set('aiassistant.documentation.retrieval_limit', 1);
+        foreach (['Update Android first.', 'Renew a licence under Account.'] as $content) {
+            $document = new Document();
+            $document->forceFill(['mailbox_id' => $this->mailbox->id, 'title' => $content, 'source_url' => 'https://docs.example.org/en/'.md5($content), 'source_type' => 'url', 'content' => $content])->save();
+            Documents::index($document);
+        }
+        $this->answersInTurn([
+            $this->draft(['draft' => '', 'translation' => '', 'confidence' => 'low', 'searches' => ['Android version']]),
+            $this->draft(),
+        ], $prompts);
+
+        $draft = \App\Ai\Drafts::draft($this->conversation, 'en');
+
+        $this->assertSame(['Update Android first.', 'Renew a licence under Account.'], array_column($draft['retrieved_documents'], 'content'));
+        $this->assertStringNotContainsString('Renew a licence', $prompts[0]);
+        $this->assertStringContainsString('Renew a licence', $prompts[1]);
+    }
+
+    /**
+     * Without a better answer, the first one's notes say what's missing.
+     */
+    public function testSearchingTheDocumentationAgainInVain()
+    {
+        $missing = fn (array $searches) => $this->draft(['draft' => '', 'translation' => '', 'confidence' => 'low', 'staff_notes' => ['Nothing about this.'], 'searches' => $searches]);
+        $result = fn () => array_intersect_key(\App\Ai\Drafts::draft($this->conversation, 'en'), ['draft' => '', 'staff_notes' => '']);
+        $first = ['draft' => '', 'staff_notes' => ['Nothing about this.']];
+
+        // No documentation to search: not offered.
+        $this->answersInTurn([$this->draft()], $prompts);
+        $result();
+        ReplyDrafter::assertPrompted(fn ($prompt) => !$prompt->agent->can_search);
+
+        $this->documentedLicence();
+        // It finds nothing new: the AI isn't asked again.
+        $this->answersInTurn([$missing(['printer paper'])], $prompts);
+        $this->assertSame($first, $result());
+        $this->assertCount(1, $prompts);
+
+        // The second call fails.
+        $this->answersInTurn([$missing(['expired licence']), new \RuntimeException('AI down')], $prompts);
+        $this->assertSame($first, $result());
+        $this->assertCount(2, $prompts);
+
+        // A draft is kept as it is, whatever it would search for.
+        $this->answersInTurn([$this->draft(['searches' => ['expired licence']])], $prompts);
+        $this->assertStringStartsWith('Hallo Casey', $result()['draft']);
+        $this->assertCount(1, $prompts);
+    }
+
     public function testReplyFromDraftKeepsTheTranslation()
     {
         $this->sendReply($this->agent, [

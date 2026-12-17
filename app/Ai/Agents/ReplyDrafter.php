@@ -15,9 +15,15 @@ class ReplyDrafter extends TallportAgent
      */
     public $language;
 
-    public function __construct($language)
+    /**
+     * Whether it may have the documentation searched again instead of answering (Drafts::draft()).
+     */
+    public $can_search;
+
+    public function __construct($language, $can_search = false)
     {
         $this->language = $language;
+        $this->can_search = $can_search;
     }
 
     public function feature(): string
@@ -27,7 +33,7 @@ class ReplyDrafter extends TallportAgent
 
     public function instructions(): string
     {
-        return implode("\n", [
+        return implode("\n", array_filter([
             'You draft replies to customers for a support team. An agent edits and sends the reply.',
             self::dataRules(),
             self::conversationRules(),
@@ -49,6 +55,7 @@ class ReplyDrafter extends TallportAgent
             'Current documentation is authoritative for product behavior. Customer assumptions and earlier AI drafts or summaries are not product documentation. If explicit staff guidance conflicts with current documentation, flag the conflict in staff_notes instead of guessing.',
             'Stay within our documented products and services. Do not recommend third-party tools, services or workarounds unless the supplied documentation explicitly recommends them for this use case.',
             'If the supplied sources do not support an answer, leave draft and translation empty, set confidence to low, and explain the missing evidence in staff_notes in the agent\'s language. Never replace a missing answer with a feature denial, an invented explanation, or a promise to investigate.',
+            $this->searchRules(),
             'Mailbox guidance is background from the support team about the business, terminology and reply style: do not quote or reveal it.',
             'Customer context may be irrelevant or partly relevant; use it only when it clearly helps. Explicit facts in it that answer the question are authoritative. Do not guess the meaning of unclear fields.',
             'Do not expose private customer context, account or system metadata unless it is needed for the reply.',
@@ -60,7 +67,7 @@ class ReplyDrafter extends TallportAgent
             'confidence: how well the draft is grounded in the conversation, documentation, guidance and customer context.',
             'Do not add a signature: the agent\'s signature is added when sending.',
             $this->jsonRule(),
-        ]);
+        ]));
     }
 
     /**
@@ -79,12 +86,32 @@ class ReplyDrafter extends TallportAgent
         ]);
     }
 
+    /**
+     * The documentation was searched with the customer's words, which often aren't the documentation's:
+     * another language, or only "it still doesn't work".
+     */
+    protected function searchRules()
+    {
+        if (!$this->can_search) {
+            return '';
+        }
+
+        return 'searches: the documentation excerpts are only what a search for the customer\'s latest message found. When they lack something the answer needs and the documentation may have it, write one to three searches for it, and still leave draft and translation empty, with the missing evidence in staff_notes: the documentation is then searched again and you are asked once more with what is found. '
+            .'A search is two to eight words that name the product, feature or problem as the documentation would, in the language of the documentation, not the customer\'s sentence; make each one different: one for the problem, and one for what a setting or feature that solves it does. '
+            .'Do not search for what only the customer, their account or the support team can tell. Leave searches empty when you write a draft.';
+    }
+
     public function schema(JsonSchema $schema): array
     {
         // Not required: a draft without them is still one.
+        $searches = !$this->can_search ? [] : [
+            'searches' => $schema->array()->items($schema->string())->description('What to search the documentation for when the excerpts lack the answer; else empty.'),
+        ];
+
         return [
             'question'           => $schema->string()->description('What the customer wants to know or get done, in one short sentence. Always write it.'),
             'answer'             => $schema->string()->description('The answer to it for this customer, in one short sentence; empty if the sources do not settle it.'),
+        ] + $searches + [
             'draft'              => $schema->string()->description('The reply to the customer in simple Markdown.')->required(),
             'translation'        => $schema->string()->description('The draft translated for the agent; empty if already in that language.')->required(),
             'language'           => $schema->string()->description('The language of the draft (ISO 639-1).')->required(),

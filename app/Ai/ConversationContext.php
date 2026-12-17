@@ -38,7 +38,8 @@ class ConversationContext
         if ($on_step && Documents::available()) {
             $on_step('documentation');
         }
-        $documentation = self::documentation($conversation, $question, self::documentationLocale($latest), $deadline);
+        $locale = self::documentationLocale($latest);
+        $documentation = self::documentation($conversation, $question, $locale, $deadline);
         if ($on_step && CustomerContext::settings($conversation->mailbox)['url'] !== '') {
             $on_step('customer_context');
         }
@@ -54,20 +55,63 @@ class ConversationContext
             'history_incomplete' => $history['incomplete'],
         ];
 
-        return [
+        $context = [
             'conversation' => $data,
             'last_thread_id' => $history['last_thread_id'] ?: (int) ($summary['thread_id'] ?? 0),
             'documentation' => $documentation,
+            'documentation_locale' => $locale,
             'customer_context' => $customer_context,
-            'prompt' => implode("\n\n", array_filter([
-                TallportAgent::data('conversation', $data),
-                Settings::glossary($conversation->mailbox) === '' ? '' : TallportAgent::data('glossary', mb_substr(Settings::glossary($conversation->mailbox), 0, 6000)),
-                TallportAgent::data('mailbox_guidance', $customer_context['guidance']),
-                TallportAgent::data('documentation', $documentation['chunks']),
-                TallportAgent::data('documentation_status', $documentation['status']),
-                TallportAgent::data('customer_context', $customer_context['data']),
-            ])),
         ];
+
+        return $context + ['prompt' => self::prompt($conversation, $context)];
+    }
+
+    protected static function prompt(Conversation $conversation, array $context)
+    {
+        $glossary = Settings::glossary($conversation->mailbox);
+
+        return implode("\n\n", array_filter([
+            TallportAgent::data('conversation', $context['conversation']),
+            $glossary === '' ? '' : TallportAgent::data('glossary', mb_substr($glossary, 0, 6000)),
+            TallportAgent::data('mailbox_guidance', $context['customer_context']['guidance']),
+            TallportAgent::data('documentation', $context['documentation']['chunks']),
+            TallportAgent::data('documentation_status', $context['documentation']['status']),
+            TallportAgent::data('customer_context', $context['customer_context']['data']),
+        ]));
+    }
+
+    /**
+     * The context (build()) with what the AI's own searches find in the documentation added, up to
+     * MAX_DOCUMENTATION_CHARS more; null when that's nothing new.
+     */
+    public static function searchAgain(Conversation $conversation, array $context, array $searches, ?float $deadline = null)
+    {
+        $deadline = $deadline ?? microtime(true) + 120;
+        $chunks = $context['documentation']['chunks'];
+        $known = array_column($chunks, 'content');
+        $found = [];
+        foreach ($searches as $search) {
+            $found[] = self::documentation($conversation, $search, $context['documentation_locale'], $deadline, $known)['chunks'];
+        }
+        $remaining = self::MAX_DOCUMENTATION_CHARS;
+        // The best of each search first.
+        for ($i = 0; $i < Settings::retrievalLimit(); $i++) {
+            foreach (array_column($found, $i) as $chunk) {
+                $is_known = array_filter($chunks, fn ($other) => str_contains($other['content'], $chunk['content']));
+                if ($is_known || mb_strlen($chunk['content']) > $remaining) {
+                    continue;
+                }
+                $remaining -= mb_strlen($chunk['content']);
+                $chunks[] = $chunk;
+            }
+        }
+        if (count($chunks) == count($known)) {
+            return null;
+        }
+        $context['documentation'] = ['status' => 'available', 'chunks' => $chunks];
+        $context['prompt'] = self::prompt($conversation, $context);
+
+        return $context;
     }
 
     public static function threads(Conversation $conversation)
@@ -186,13 +230,18 @@ class ConversationContext
         return mb_substr(trim(preg_replace("/\n{3,}/", "\n\n", (string) $thread->getBodyAsText())), 0, self::MAX_MESSAGE_CHARS);
     }
 
-    protected static function documentation(Conversation $conversation, $question, $locale, $deadline)
+    /**
+     * The documentation for a question. $known: passages the AI already has, which don't take the
+     * place of others.
+     */
+    protected static function documentation(Conversation $conversation, $question, $locale, $deadline, array $known = [])
     {
-        $results = Documents::searchKnowledgeBase($conversation->mailbox_id, $question, Settings::retrievalLimit());
+        $limit = Settings::retrievalLimit() + count($known);
+        $results = Documents::searchKnowledgeBase($conversation->mailbox_id, $question, $limit);
         $status = Documents::available() ? 'no_matches' : 'disabled';
         if (Documents::available() && Document::where('mailbox_id', $conversation->mailbox_id)->where('enabled', true)->where('status', Document::STATUS_INDEXED)->exists()) {
             try {
-                $semantic = Documents::search($conversation->mailbox_id, $question, $locale, null, $deadline);
+                $semantic = Documents::search($conversation->mailbox_id, $question, $locale, $limit, $deadline);
                 $combined = [];
                 for ($i = 0; $i < max(count($results), count($semantic)); $i++) {
                     foreach ([$results[$i] ?? null, $semantic[$i] ?? null] as $result) {
@@ -217,6 +266,7 @@ class ConversationContext
             }
         }
 
+        $results = array_filter($results, fn ($result) => !array_filter($known, fn ($content) => str_contains($content, $result['content'])));
         $chunks = [];
         $remaining = self::MAX_DOCUMENTATION_CHARS;
         foreach (array_slice($results, 0, Settings::retrievalLimit()) as $result) {
