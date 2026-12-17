@@ -481,7 +481,7 @@ abstract class TallportAgent implements Agent, HasProviderOptions
      */
     public static function data($label, $value)
     {
-        return '<'.$label.">\n".json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n</".$label.'>';
+        return '<'.$label.">\n".json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n</".$label.'>';
     }
 
     /**

@@ -72,7 +72,7 @@ class AiResolvedTest extends FeatureTestCase
         $this->assertSame('AI marked as Closed', strip_tags($line->getActionText('', false, true, null, $line->getActionPerson())));
         // It read the customer's message with the team's answer before it.
         $this->assertCount(1, $prompts);
-        $this->assertMatchesRegularExpression('/"from": "staff",\s+"body": "Please update to version 2.3, which fixes it.".*"from": "customer",\s+"body": "Thanks, it works now!"/s', $prompts[0]);
+        $this->assertMatchesRegularExpression('/"from":"staff","body":"Please update to version 2.3, which fixes it.".*"from":"customer","body":"Thanks, it works now!"/s', $prompts[0]);
         $this->assertSame(Usage::FEATURE_CLOSING, Usage::where('conversation_id', $conversation->id)->value('feature'));
         // Nothing went to the customer.
         $this->assertCount($sent, $this->sentEmailsTo('casey@customer.example.org'));

@@ -497,7 +497,7 @@ class AiDraftsTest extends FeatureTestCase
         });
         ReplyDrafter::assertPrompted(function ($prompt) {
             return str_contains($prompt->prompt, 'Restart the Android app.')
-                && str_contains($prompt->prompt, '"plan": "Pro"')
+                && str_contains($prompt->prompt, '"plan":"Pro"')
                 && str_contains($prompt->prompt, 'We sell apps.');
         });
         $draft = end($events);
