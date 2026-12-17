@@ -105,6 +105,20 @@ class PagesTest extends BrowserTestCase
         $this->assertTrue($this->js('(() => { const body = document.querySelector(".keyboard-shortcuts"); return body.scrollWidth <= body.clientWidth; })()'));
     }
 
+    public function test_desktop_empty_state_and_dialog_titles_match_the_inbox_heading()
+    {
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned');
+        $this->waitForElement('.split-view__empty .f-empty-state__title');
+        $size = fn ($selector) => $this->js('getComputedStyle(document.querySelector('.json_encode($selector).')).fontSize');
+        $heading = $size('.app-list-title h1');
+        $this->assertSame($heading, $size('.split-view__empty .f-empty-state__title'));
+
+        $this->press('?');
+        $this->waitForElement('#keyboard-shortcuts[open]');
+        $this->assertSame($heading, $size('#keyboard-shortcuts-title'));
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');

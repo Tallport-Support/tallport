@@ -3344,6 +3344,8 @@ a.disabled:focus {
 body.fruit-ui {
     --app-table-padding: 8px 10px;
     --app-row-height: 32px;
+    --app-row-padding: var(--f-space-1);
+    --app-heading-size: var(--f-text-lg);
 }
 /* These settings tables also use compact rows on small screens. */
 .subscriptions-table,
@@ -3357,13 +3359,16 @@ body.fruit-ui {
     body:has(#app > :is(.app-workspace, .app-drilldown)),
     .fruit-ui.page-nav {
         --f-table-cell-padding: var(--app-table-padding);
+        --f-form-row-padding: 9px 14px;
+        --f-empty-title-size: var(--app-heading-size);
+        --f-empty-gap: var(--f-space-2);
         --f-text-base: var(--f-text-sm);
         font-size: var(--f-text-base);
     }
     @media not (pointer: coarse) {
         .f-menu-item {
             min-height: var(--app-row-height);
-            padding-block: 4px;
+            padding-block: var(--app-row-padding);
         }
     }
     .f-form-section .f-help {
@@ -3373,8 +3378,9 @@ body.fruit-ui {
     .f-dialog__footer {
         padding: 12px 18px;
     }
-    .f-dialog__header h2 {
-        font-size: var(--f-text-lg);
+    .f-dialog__header h2,
+    .app-list-title h1 {
+        font-size: var(--app-heading-size);
     }
     .f-dialog__body {
         padding: 18px;
@@ -3403,13 +3409,10 @@ body.fruit-ui {
     .team-room__switcher {
         margin-block: -5px;
     }
-    .f-form-section {
-        --f-form-row-padding: 9px 14px;
-    }
     /* In a row of controls, keep the same height as the adjacent buttons. */
     .f-search:not(.f-row > .f-search) {
-        --f-control-height: 32px;
-        --f-control-padding-block: 4px;
+        --f-control-height: var(--app-row-height);
+        --f-control-padding-block: var(--app-row-padding);
     }
     .app-sidebar .app-sidebar__mailbox:not([open]) {
         margin-bottom: 0;
@@ -3420,7 +3423,7 @@ body.fruit-ui {
     .app-sidebar .f-sidebar__item {
         min-height: var(--app-row-height);
         margin-bottom: 1px;
-        padding-block: 4px;
+        padding-block: var(--app-row-padding);
     }
     .conv-list-search {
         padding-top: 10px;
@@ -3450,9 +3453,6 @@ body.fruit-ui {
     }
     .conv-list .f-item-row__preview {
         font-size: var(--f-text-xs);
-    }
-    .app-list-title h1 {
-        font-size: var(--f-text-lg);
     }
     .app-workspace[data-list] .conv-heading:not(.conv-heading--chat) {
         padding-block: 14px;
