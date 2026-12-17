@@ -209,6 +209,7 @@ class SystemControllerTest extends FeatureTestCase
      */
     public function testQueueWorkerRunningTwiceIsRestarted()
     {
+        Option::set('app_updated_at', time());
         $identifier = \Helper::getWorkerIdentifier();
         $this->startProcess('artisan queue:work --queue=default,'.$identifier);
         $this->startProcess('artisan queue:work --queue=default,'.$identifier);
@@ -259,6 +260,36 @@ class SystemControllerTest extends FeatureTestCase
         Option::where('name', 'queue_work_last_run')->delete();
         $queue_work = $this->command(SystemController::statusData(), 'queue:work');
         $this->assertStringContainsString('Last successful run: '.User::dateFormat(Carbon::createFromTimestamp($last_successful_run)), $queue_work['status_text']);
+    }
+
+    public function testMissingWorkersAreExpectedOnlyDuringTheUpdateRestart()
+    {
+        Option::set('app_updated_at', time() - 60);
+        $status = $this->systemStatus($this->admin);
+        $workers = collect($status['tasks'])->filter(fn ($task) => str_contains($task['help'], 'queue:work'));
+        $this->assertGreaterThanOrEqual(2, $workers->count());
+        foreach ($workers as $worker) {
+            $this->assertFalse($worker['running']);
+            $this->assertTrue($worker['restarting']);
+            $this->assertSame('Restarting', $worker['value']);
+        }
+        $this->assertNotContains('command', array_column($status['problems'], 'key'));
+        $this->assertSame(count($status['problems']), \Cache::get(SystemController::PROBLEM_COUNT_CACHE));
+
+        Option::set('app_updated_at', time() - 300);
+        $status = $this->systemStatus($this->admin);
+        $this->assertNull($status['justUpdated']);
+        $this->assertContains('command', array_column($status['problems'], 'key'));
+        $this->assertNotContains(true, array_column($status['tasks'], 'restarting'));
+    }
+
+    public function testUnsuccessfulRunAfterTheUpdateStillNeedsAttention()
+    {
+        Option::set('app_updated_at', time() - 60);
+        Option::set('queue_work_last_run', time() - 10);
+        $data = SystemController::statusData();
+        $this->assertSame('error', $this->command($data, 'queue:work')['status']);
+        $this->assertContains('command', array_column(SystemController::problems($data), 0));
     }
 
     // Other checks.

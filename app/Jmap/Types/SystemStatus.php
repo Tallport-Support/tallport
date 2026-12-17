@@ -38,6 +38,26 @@ class SystemStatus extends Type
         'deleteLeftovers'    => [],
     ];
 
+    public function updates(array $arguments)
+    {
+        $this->authorize();
+
+        return [
+            'accountId' => Session::ACCOUNT_ID,
+            'version'   => config('app.version'),
+            'updates'   => $this->updateInfo(SystemController::updateData()),
+        ];
+    }
+
+    protected function updateInfo(array $data)
+    {
+        return config('app.disable_updating') ? null : [
+            'available' => $data['new_version_available'] ? $data['latest_version'] : null,
+            'url'       => config('app.tallport_url').'/releases',
+            'error'     => $data['latest_version_error'] ?: null,
+        ];
+    }
+
     public function status(array $arguments)
     {
         $this->authorize();
@@ -45,19 +65,13 @@ class SystemStatus extends Type
         $problems = SystemController::problems($data);
         SystemController::cacheProblemCount($problems);
         $crontab = '* * * * * php '.base_path().'/artisan schedule:run >> /dev/null 2>&1';
-        $updated_at = (int) \Option::get('app_updated_at');
-        $updating = !config('app.disable_updating');
+        $updated_at = $data['recent_update'];
 
         return [
             'accountId'   => Session::ACCOUNT_ID,
             'version'     => config('app.version'),
-            // Null where updating is turned off (APP_DISABLE_UPDATING).
-            'updates'     => $updating ? [
-                'available' => $data['new_version_available'] ? $data['latest_version'] : null,
-                'url'       => config('app.tallport_url').'/releases',
-                'error'     => $data['latest_version_error'] ?: null,
-            ] : null,
-            'justUpdated' => $updated_at && time() - $updated_at < 5 * 60
+            'updates'     => $this->updateInfo($data),
+            'justUpdated' => $updated_at
                 ? __('Tallport was updated :time. Background commands restart within a minute or two.', ['time' => Carbon::createFromTimestamp($updated_at)->diffForHumans()])
                 : null,
             'problems'    => array_map(fn ($problem) => $this->problem($problem, $crontab), $problems),
@@ -242,7 +256,7 @@ class SystemStatus extends Type
     protected function info(array $data)
     {
         $rows = [];
-        $rows[] = ['id' => 'version', 'label' => __('App Version'), 'help' => config('app.disable_updating') ? null : __('Tallport updates itself from its releases on GitHub.'), 'value' => config('app.version')];
+        $rows[] = ['id' => 'version', 'label' => __('App Version'), 'url' => config('app.disable_updating') ? null : route('system.updates'), 'value' => config('app.version')];
         $rows[] = ['label' => __('Date & Time'), 'value' => User::dateFormat(new \Illuminate\Support\Carbon(), 'M j, Y H:i', null, true, false)];
         $rows[] = [
             'label' => __('Timezone'),
@@ -375,6 +389,8 @@ class SystemStatus extends Type
         $ran = fn ($time) => __('Last ran :time', ['time' => $time->diffForHumans()]);
         if ($command['status'] == 'success') {
             $value = !empty($command['last_successful_run']) ? $ran($command['last_successful_run']) : self::plain($command['status_text']);
+        } elseif ($command['status'] == 'restarting') {
+            $value = __('Restarting');
         } elseif (array_key_exists('last_run', $command)) {
             $value = empty($command['last_run']) ? __('Hasn\'t run yet') : $ran($command['last_run']);
         } else {
@@ -387,6 +403,7 @@ class SystemStatus extends Type
             'note'       => $command['status'] != 'success' && !array_key_exists('last_run', $command) ? self::plain($command['status_text']) : null,
             'value'      => $value,
             'running'    => $command['status'] == 'success',
+            'restarting' => $command['status'] == 'restarting',
             'fetchNow'   => $command['name'] == 'tallport:fetch-emails',
         ];
     }

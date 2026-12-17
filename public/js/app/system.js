@@ -13,19 +13,20 @@ import { route } from './router.js';
  * through SystemController::ajax(), which keeps answering a page opened before the update.
  */
 
-/** Settings › Status, or null when it isn't the user's. */
-function statusPage() {
+/** The operator's two pages in Settings. */
+function systemPage(key, heading, Page) {
     const config = appConfig();
     if (!config.is_admin || !config.is_operator) {
         return null;
     }
     addLabels('system');
-    return { title: label('status'), current: [config.urls.system, 'page'], levels: [{ key: 'system', title: label('status'), width: 'narrow', content: html`<${SystemStatus} />` }] };
+    const title = label(heading);
+    return { title, current: [config.urls[key], 'page'], levels: [{ key, title, width: 'narrow', content: html`<${Page} />` }] };
 }
 
-/** The address drawn here. */
 export function routes() {
-    route(appConfig().urls.system, async () => statusPage());
+    route(appConfig().urls.system, async () => systemPage('system', 'status', SystemStatus));
+    route(appConfig().urls.system_updates, async () => systemPage('system_updates', 'software_update', SoftwareUpdate));
 }
 
 async function call(name, args) {
@@ -172,7 +173,7 @@ function Tasks({ status, openFetch }) {
             </div>
             <span class="f-row system-status__task-state">
                 ${task.value && html`<span class="f-muted">${task.value}</span>`}
-                ${!task.running && html`<${Badge} tone="danger">${label('not_running')}<//>`}
+                ${!task.running && !task.restarting && html`<${Badge} tone="danger">${label('not_running')}<//>`}
                 ${task.fetchNow && html`<${Button} size="small" onClick=${openFetch}>${label('fetch_now')}<//>`}
             </span>
         </div>`)}
@@ -342,31 +343,71 @@ function useUpdates(ajax, refresh) {
     };
     const checkUpdates = async () => {
         const response = await post({ action: 'check_updates' });
-        if (window.Tallport.isSuccess(response) && response.new_version_available) {
+        if (window.Tallport.isSuccess(response)) {
             await refresh();
-            return;
+            if (response.new_version_available) {
+                return;
+            }
         }
         window.Tallport.result(response);
     };
     return { update, checkUpdates };
 }
 
-function SystemStatus() {
+function useSystemData(method) {
     const [status, setStatus] = useState(null);
-    const [output, setOutput] = useState(null);
-    const [fetchOpen, setFetchOpen] = useState(false);
     const refresh = async () => {
         try {
-            setStatus(await call('System/status', {}));
+            setStatus(await call(method, {}));
         } catch (error) {
             toast(label('error'), 'danger');
         }
     };
-    const { update, checkUpdates } = useUpdates(appConfig().urls.system_ajax, refresh);
-
     useEffect(() => {
         refresh();
     }, []);
+    return [status, refresh];
+}
+
+function SoftwareUpdate() {
+    const [status, refresh] = useSystemData('System/updates');
+    const { update, checkUpdates } = useUpdates(appConfig().urls.system_ajax, refresh);
+    if (!status) {
+        return html`<${Skeleton} lines=${3} />`;
+    }
+    const { version, updates } = status;
+    return html`<div class="system-status f-stack" id="software-update">
+        <${FormSection} footer=${updates ? label('updates_help') : label('updating_disabled')}>
+            <div class="f-form-row">
+                <span>${label('app_version')}</span>
+                <span class="f-muted">${version}</span>
+            </div>
+            ${updates && html`<div class="f-form-row">
+                ${updates.available ? html`
+                    <div>
+                        <strong>${label('new_version')}: ${updates.available}</strong>
+                        <p class="f-help"><a href=${updates.url} target="_blank">${label('view_details')}</a></p>
+                    </div>
+                    <${ActionButton} variant="primary" class="update-trigger" run=${update}>${label('update_now')}<//>`
+                : html`
+                    ${updates.error ? html`<p class="f-error">${updates.error}</p>` : html`<span>${label('up_to_date')}</span>`}
+                    <${ActionButton} class="check-updates-trigger" run=${checkUpdates}>${label('check_for_updates')}<//>`}
+            </div>`}
+        <//>
+    </div>`;
+}
+
+function SystemStatus() {
+    const [status, refresh] = useSystemData('System/status');
+    const [output, setOutput] = useState(null);
+    const [fetchOpen, setFetchOpen] = useState(false);
+    const restarting = status && status.tasks.some(task => task.restarting);
+    useEffect(() => {
+        if (restarting) {
+            const timer = setTimeout(refresh, 30000);
+            return () => clearTimeout(timer);
+        }
+    }, [status]);
 
     /** An action, then the status anew: its message, or its output under Maintenance. */
     const runAction = async (action, args = {}) => {
@@ -386,32 +427,17 @@ function SystemStatus() {
     if (!status) {
         return html`<${Skeleton} lines=${12} />`;
     }
-    const info = status.sections[0];
     return html`<div class="system-status f-stack">
-        ${status.updates && status.updates.available && html`<${Alert} tone="info" id="update"
-            actions=${html`<${ActionButton} variant="primary" class="update-trigger" run=${update}>${label('update_now')}<//>`}>
-            <strong>${label('new_version')}: ${status.updates.available}</strong>
-            ${' ('}<a href=${status.updates.url} target="_blank">${label('view_details')}</a>)
+        ${status.updates && status.updates.available && html`<${Alert} tone="info" id="update">
+            <a href=${appConfig().urls.system_updates}>${label('new_version')}: ${status.updates.available}</a>
         <//>`}
 
-        ${status.problems.length ? html`<${FormSection} title=${label('needs_attention')} id="attention" footer=${status.justUpdated}>
+        ${restarting && html`<p class="f-help" role="status">${status.justUpdated}</p>`}
+        ${status.problems.length ? html`<${FormSection} title=${label('needs_attention')} id="attention">
             ${status.problems.map((problem, index) => html`<${Problem} key=${problem.key + index} problem=${problem} runAction=${runAction} refresh=${refresh} />`)}
-        <//>` : html`<p class="system-status__ok" role="status"><${Icon} name="circle-check" /> ${label('everything_working')}</p>`}
+        <//>` : !restarting && html`<p class="system-status__ok" role="status"><${Icon} name="circle-check" /> ${label('everything_working')}</p>`}
 
-        <${FormSection} title=${info.title} id=${info.id}>
-            ${info.rows.map((row, index) => row.id === 'version'
-                ? html`<div class="f-form-row" id="version" key="version">
-                    <div><span>${row.label}</span>${help(row.help)}</div>
-                    <span class="f-row">
-                        <span class="f-muted">${row.value}</span>
-                        ${status.updates && !status.updates.available && html`<${ActionButton} variant="ghost" class="check-updates-trigger" run=${checkUpdates}>${label('check_for_updates')}<//>`}
-                    </span>
-                </div>
-                ${status.updates && status.updates.error && html`<div class="f-form-row"><p class="f-error">${status.updates.error}</p></div>`}`
-                : html`<${Row} key=${index} row=${row} />`)}
-        <//>
-
-        ${status.sections.slice(1).map(section => html`<${FormSection} key=${section.id} title=${section.title} id=${section.id}>
+        ${status.sections.map(section => html`<${FormSection} key=${section.id} title=${section.title} id=${section.id}>
             ${section.rows.map((row, index) => html`<${Row} key=${index} row=${row} />`)}
         <//>`)}
 

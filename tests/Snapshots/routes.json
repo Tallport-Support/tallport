@@ -2365,6 +2365,23 @@
         "methods": [
             "GET"
         ],
+        "uri": "system/updates",
+        "name": "system.updates",
+        "action": "SystemController@status",
+        "middleware": [
+            "web",
+            "auth",
+            "roles",
+            "can:operate"
+        ],
+        "where": {
+            "id": "[0-9]+"
+        }
+    },
+    {
+        "methods": [
+            "GET"
+        ],
         "uri": "t/a",
         "name": "web_chat.photo",
         "action": "WebChatController@photo",

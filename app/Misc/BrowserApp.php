@@ -240,6 +240,7 @@ class BrowserApp
                 'modules'                => route('modules'),
                 'module'                 => route('modules.module', ['alias' => ':alias']),
                 'system'                 => route('system'),
+                'system_updates'         => route('system.updates'),
                 'mailboxes'              => route('mailboxes'),
                 'mailbox'                => route('mailboxes.view', ['id' => ':id']),
                 'mailbox_general'        => route('mailboxes.general', ['id' => ':id']),
@@ -535,6 +536,8 @@ class BrowserApp
             'duration_d' => ':value d', 'duration_h' => ':value h', 'duration_min' => ':value min',
         ],
         'system' => [
+            'software_update' => 'Software Update', 'app_version' => 'App Version', 'up_to_date' => 'You have the latest version installed',
+            'updating_disabled' => 'Updating is disabled (APP_DISABLE_UPDATING).', 'updates_help' => 'Tallport updates itself from its releases on GitHub.',
             'new_version' => 'A new version is available', 'view_details' => 'View details', 'update_now' => 'Update Now',
             'check_for_updates' => 'Check for Updates', 'update' => 'Update', 'confirm_update' => 'Please backup application files and database before you continue.',
             'update_failed' => 'Error occurred', 'needs_attention' => 'Needs Attention', 'everything_working' => 'Everything is working.',
@@ -1017,6 +1020,7 @@ class BrowserApp
      * section titles and row names, in English.
      */
     const PAGE_KEYWORDS = [
+        'system_updates' => ['Software Update', 'App Version', 'Check for Updates', 'Update Now'],
         'system' => [
             'Needs Attention', 'Info', 'App Version', 'Date & Time', 'Timezone', 'Protocol', 'Database', 'Search Index', 'Retention',
             'Web Server', 'PHP Version', 'Maximum Upload Size', 'Requirements', 'PHP Extensions', 'PHP Functions', 'Folders',
@@ -1233,6 +1237,9 @@ class BrowserApp
             $sections = [];
             foreach (app(\App\Http\Controllers\SettingsController::class)->getSections() as $name => $section) {
                 $sections[] = $row(route('settings', ['section' => $name]), (string) $section['title'], $icons[$name] ?? 'settings', Sidebar::sectionKeywords($name));
+                if ($name === 'general' && $user->can('operate') && !config('app.disable_updating')) {
+                    $sections[] = $row(route('system.updates'), __('Software Update'), 'download', Sidebar::pageKeywords('system_updates'));
+                }
             }
             $groups[] = ['heading' => __('Settings'), 'rows' => $sections];
         }
@@ -1285,7 +1292,7 @@ class BrowserApp
     {
         $footer = \Eventy::filter('footer.text', '') ?: '&copy; 2018-'.date('Y').' '.\Helper::productCreditHtml().' — '.e(__('Free open source help desk & shared mailbox'));
         if ($user && $user->isAdmin()) {
-            $footer .= '<br/>'.($user->can('operate') ? '<a href="'.e(route('system')).'">'.e(config('app.version')).'</a>' : e(config('app.version')));
+            $footer .= '<br/>'.($user->can('operate') ? '<a href="'.e(route(config('app.disable_updating') ? 'system' : 'system.updates')).'">'.e(config('app.version')).'</a>' : e(config('app.version')));
         }
 
         return $footer;

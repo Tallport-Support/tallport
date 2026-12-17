@@ -198,6 +198,7 @@ Route::get('/modules/list/{alias}', ['uses' => 'ModulesController@modules', 'mid
 
 // System
 Route::get('/system/status', ['uses' => 'SystemController@status', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system');
+Route::get('/system/updates', ['uses' => 'SystemController@status', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.updates');
 Route::get('/system/tools', ['uses' => 'SystemController@tools', 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.tools');
 Route::post('/system/ajax', ['uses' => 'SystemController@ajax', 'laroute' => true, 'middleware' => ['auth', 'roles', 'can:operate'], 'roles' => ['admin']])->name('system.ajax');
 

@@ -26,7 +26,7 @@ class SystemController extends Controller
     }
 
     /**
-     * System status.
+     * System Status and Software Update.
      */
     public function status(Request $request)
     {
@@ -128,7 +128,9 @@ class SystemController extends Controller
         $failed_jobs = \App\FailedJob::orderBy('failed_at', 'desc')->limit(100)->get();
         $failed_queues = $failed_jobs->pluck('queue')->unique();
 
-        // Commands
+        // The updater deliberately stops the queue workers. Allow the scheduler to restart them.
+        $updated_at = (int) Option::get('app_updated_at');
+        $recent_update = $updated_at && time() - $updated_at < 5 * 60 ? $updated_at : null;
         $commands_list = [
             'tallport:fetch-emails' => 'tallport:fetch-emails',
             \Helper::getWorkerIdentifier() => 'queue:work',
@@ -156,6 +158,7 @@ class SystemController extends Controller
                 continue;
             }
             $status_texts = [];
+            $missing_worker = false;
 
             // Check if command is running now
             if (function_exists('shell_exec')) {
@@ -170,6 +173,7 @@ class SystemController extends Controller
                             'status'      => 'error',
                             'status_text' => __h('Could not execute command via shell_exec()'),
                         ];
+                        continue;
                     } else {
                         $processes = preg_split("/[\r\n]/", $ps_output);
                         $pids = [];
@@ -187,6 +191,7 @@ class SystemController extends Controller
                             }
                         }
                     }
+                    $missing_worker = !$running_commands && str_starts_with($command_name, 'queue:work');
                 } catch (\Exception $e) {
                     // Do nothing
                 }
@@ -240,6 +245,8 @@ class SystemController extends Controller
             if ($last_successful_run && $last_run && (int) $last_successful_run >= (int) $last_run) {
                 unset($status_texts[0]);
                 $status = 'success';
+            } elseif ($missing_worker && $recent_update && (!$last_run || $last_run < $recent_update)) {
+                $status = 'restarting';
             }
 
             // If queue:work is not running, clear cache to let it start if something is wrong with the mutex
@@ -256,27 +263,6 @@ class SystemController extends Controller
                 'last_run'            => $last_run ? Carbon::createFromTimestamp($last_run) : null,
                 'last_successful_run' => $last_successful_run ? Carbon::createFromTimestamp($last_successful_run) : null,
             ];
-        }
-
-        // Check new version if enabled
-        $new_version_available = false;
-        if (!\Config::get('app.disable_updating')) {
-            // This check's error only, not an earlier one's.
-            SystemController::$latest_version_error = '';
-            $latest_version = \Cache::remember('latest_version', 15 * 60, function () {
-                try {
-                    return \Updater::getVersionAvailable();
-                } catch (\Exception $e) {
-                    SystemController::$latest_version_error = $e->getMessage();
-                    return '';
-                }
-            });
-
-            if ($latest_version && version_compare($latest_version, \Config::get('app.version'), '>')) {
-                $new_version_available = true;
-            }
-        } else {
-            $latest_version = \Config::get('app.version');
         }
 
         // Detect missing migrations.
@@ -296,14 +282,36 @@ class SystemController extends Controller
             'php_extensions'        => $php_extensions,
             'functions'             => $functions,
             'permissions'           => $permissions,
-            'new_version_available' => $new_version_available,
-            'latest_version'        => $latest_version,
-            'latest_version_error'  => SystemController::$latest_version_error,
+            'recent_update'         => $recent_update,
             'public_symlink_exists' => $public_symlink_exists,
             'env_is_writable'       => $env_is_writable,
             'non_writable_cache_file' => $non_writable_cache_file,
             'missing_migrations'    => $missing_migrations,
             'invalid_symlinks'      => \App\Module::checkSymlinks(),
+        ] + self::updateData();
+    }
+
+    /**
+     * The version check alone, without Status's diagnostics.
+     */
+    public static function updateData()
+    {
+        $current = config('app.version');
+        self::$latest_version_error = '';
+        $latest = $current;
+        if (!config('app.disable_updating')) {
+            try {
+                $latest = \Cache::remember('latest_version', 15 * 60, fn () => \Updater::getVersionAvailable());
+            } catch (\Exception $e) {
+                self::$latest_version_error = $e->getMessage();
+                $latest = '';
+            }
+        }
+
+        return [
+            'new_version_available' => $latest && version_compare($latest, $current, '>'),
+            'latest_version'        => $latest,
+            'latest_version_error'  => self::$latest_version_error,
         ];
     }
 
@@ -355,12 +363,9 @@ class SystemController extends Controller
         if ($data['invalid_symlinks']) {
             $problems[] = ['module_symlinks', __('Invalid or missing modules symlinks'), 'danger', collect($data['invalid_symlinks'])->map(fn ($to, $from) => $from.' → '.$to)->implode(', '), __('Modules\' files aren\'t linked into public/modules, so their pages may not load.')];
         }
-        // Just updated: background commands restart within a minute or two.
-        $updated_at = (int) \Option::get('app_updated_at');
-        $just_updated = $updated_at && time() - $updated_at < 5 * 60;
         foreach ($data['commands'] as $command) {
-            if ($command['status'] != 'success') {
-                $problems[] = ['command', __(':command isn\'t running', ['command' => self::taskName($command['name'])[0]]), $just_updated ? 'warning' : 'danger', $command, null];
+            if (!in_array($command['status'], ['success', 'restarting'], true)) {
+                $problems[] = ['command', __(':command isn\'t running', ['command' => self::taskName($command['name'])[0]]), 'danger', $command, null];
             }
         }
         // Count reported tokens from every outcome, and claims older than the maximum AI operation.

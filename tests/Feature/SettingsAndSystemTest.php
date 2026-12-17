@@ -189,6 +189,24 @@ class SettingsAndSystemTest extends FeatureTestCase
         $this->assertCommandCalled('schedule:run');
     }
 
+    public function testSoftwareUpdateHasItsOwnSearchablePage()
+    {
+        \Cache::put('latest_version', '99.0.0', 60);
+        $page = $this->actingAs($this->admin)->get(route('system.updates'))->assertOk();
+        $row = $this->settingsSidebarRows($this->settingsSidebarData($page))[route('system.updates')];
+        $this->assertSame('Software Update', $row['text']);
+        $this->assertStringContainsString('check for updates', $row['search']);
+        $answer = $this->asks($page, [['System/updates', [], 'u']])['u'];
+        $this->assertSame(config('app.version'), $answer['version']);
+        $this->assertSame('99.0.0', $answer['updates']['available']);
+        $this->assertArrayNotHasKey('tasks', $answer);
+
+        config(['app.disable_updating' => true]);
+        $page = $this->get(route('system.updates'))->assertOk();
+        $this->assertArrayNotHasKey(route('system.updates'), $this->settingsSidebarRows($this->settingsSidebarData($page)));
+        $this->assertNull($this->asks($page, [['System/updates', [], 'u']])['u']['updates']);
+    }
+
     public function testSystemStatusChecksLoadAfterThePage()
     {
         // The page starts the browser's app (its words a module: BrowserApp::words()); the checks (running commands and more) come from System/status after it.

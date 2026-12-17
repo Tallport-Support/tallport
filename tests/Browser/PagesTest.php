@@ -119,6 +119,39 @@ class PagesTest extends BrowserTestCase
         $this->assertSame($heading, $size('#keyboard-shortcuts-title'));
     }
 
+    public function test_software_update_is_in_settings_and_confirms_before_installing()
+    {
+        $this->signIn($this->user, true);
+        \Cache::put('latest_version', '99.0.0', 60);
+        $this->open('/app-settings/general');
+        $this->click('#app-sidebar a[href$="/system/updates"]');
+        $this->waitForElement('#software-update .update-trigger');
+        $this->assertStringContainsString('99.0.0', $this->js('document.querySelector("#software-update").innerText'));
+        $this->settle();
+        $this->click('.update-trigger');
+        $this->waitForElement('dialog[open]');
+        $this->press('Escape');
+        $this->waitForNoElement('dialog[open]');
+
+        \Cache::put('latest_version', config('app.version'), 60);
+        $this->open('/system/updates');
+        $this->waitForElement('#software-update .check-updates-trigger');
+        $this->waitForElement('#software-update span', 'You have the latest version installed');
+    }
+
+    public function test_status_shows_restarting_workers_without_a_failure_badge()
+    {
+        $this->signIn($this->user, true);
+        \Cache::put('latest_version', config('app.version'), 60);
+        \App\Option::set('app_updated_at', time());
+        $this->open('/system/status');
+        $this->waitForElement('#cron .system-status__task-state span', 'Restarting');
+        $this->assertStringNotContainsString("Queue Worker isn't running", $this->js('document.body.innerText'));
+        $this->assertFalse($this->js('Array.from(document.querySelectorAll("#cron .system-status__task-state")).some(row => row.innerText.includes("Restarting") && row.querySelector(".f-badge--danger"))'));
+        $this->click('#version a');
+        $this->waitForElement('#software-update .check-updates-trigger');
+    }
+
     public function test_every_page_is_drawn()
     {
         [$conversation] = $this->receiveEmails('Order');

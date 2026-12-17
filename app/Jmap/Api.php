@@ -151,6 +151,7 @@ class Api
         'Log/get'              => [Types\Logs::class, 'get', Session::TALLPORT],
         'Log/query'            => [Types\Logs::class, 'query', Session::TALLPORT],
         'Log/clear'            => [Types\Logs::class, 'clear', Session::TALLPORT],
+        'System/updates'       => [Types\SystemStatus::class, 'updates', Session::TALLPORT],
         'System/status'        => [Types\SystemStatus::class, 'status', Session::TALLPORT],
         'System/run'           => [Types\SystemStatus::class, 'run', Session::TALLPORT],
         'Module/get'           => [Types\Modules::class, 'get', Session::TALLPORT],

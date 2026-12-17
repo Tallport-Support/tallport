@@ -56,7 +56,7 @@ class OperatorTest extends FeatureTestCase
         $this->assertFalse($this->admin->can('operate'));
         $this->assertTrue($operator->can('operate'));
 
-        foreach ([route('modules'), route('modules.module', ['alias' => 'none']), route('system'), route('system.tools'), route('logs.app')] as $url) {
+        foreach ([route('modules'), route('modules.module', ['alias' => 'none']), route('system'), route('system.updates'), route('system.tools'), route('logs.app')] as $url) {
             $this->actingAs($this->admin)->get($url)->assertForbidden();
         }
         $this->postForm($this->admin, route('system.ajax'), ['action' => 'clear_cache'])->assertForbidden();
@@ -79,6 +79,8 @@ class OperatorTest extends FeatureTestCase
         $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($this->admin)->get(route('logs'))->assertOk()));
         $this->assertArrayNotHasKey(route('modules'), $rows);
         $this->assertArrayNotHasKey(route('system'), $rows);
+        $this->assertArrayNotHasKey(route('system.updates'), $rows);
+        $this->assertSame(['error' => 'forbidden'], $this->asks($this->get(route('own.preferences')), [['System/updates', [], 'u']])['u']);
         $this->assertNotContains('app', array_column($this->logApi($this->admin, 'Log/get', [])['list'], 'id'));
         $rows = $this->settingsSidebarRows($this->settingsSidebarData($this->actingAs($operator)->get(route('logs'))->assertOk()));
         $this->assertArrayHasKey(route('modules'), $rows);
