@@ -690,7 +690,6 @@ class AiDraftsTest extends FeatureTestCase
 
     /**
      * The customer context service failing: the draft is made without it, and says why.
-     * A long answer goes to the AI in part.
      */
     public function testCustomerContextFailures()
     {
@@ -713,10 +712,44 @@ class AiDraftsTest extends FeatureTestCase
             $this->assertMatchesRegularExpression('/^failed: Error occurred \(ID: [A-F0-9]{12}\)$/', $failed['status']);
         }
         Http::assertNothingSent();
+    }
 
-        $context = $status('https://crm.example.org/context', Http::response(['notes' => str_repeat('n', CustomerContext::MAX_PROMPT_CHARS)]));
-        $this->assertSame('available', $context['status']);
-        $this->assertTrue($context['data']['truncated']);
-        $this->assertSame(CustomerContext::MAX_PROMPT_CHARS, mb_strlen($context['data']['json_excerpt']));
+    /**
+     * A long answer goes to the AI in part: the start of its long fields, and the short ones whole,
+     * also those after them.
+     */
+    public function testLongCustomerContextKeepsShortFields()
+    {
+        Option::set('aiassistant.customer_context_url', [$this->mailbox->id => 'https://crm.example.org/context']);
+        $context = function (array $details) {
+            Http::swap(new \Illuminate\Http\Client\Factory());
+            Http::fake(['https://crm.example.org/*' => Http::response($details)]);
+            $context = CustomerContext::forConversation($this->conversation);
+            $this->assertSame('available', $context['status']);
+
+            return $context['data'];
+        };
+        $refund = ['status' => 'refundable', 'refund_url' => 'https://crm.example.org/refund'];
+        $accounts = array_fill(0, 1000, ['plan' => 'Pro', 'devices' => ['Phone', 'Laptop']]);
+
+        $data = $context(['name' => 'Ann', 'accounts' => $accounts, 'notes' => str_repeat('n', 5000), 'refund' => $refund]);
+
+        $this->assertSame(['accounts'], $data['truncated']);
+        $this->assertSame('Ann', $data['name']);
+        $this->assertSame(str_repeat('n', 5000), $data['notes']);
+        $this->assertSame($refund, $data['refund']);
+        $this->assertStringStartsWith($data['accounts'], json_encode($accounts));
+        // The long field gets all that the others leave.
+        $sent = mb_strlen($data['accounts']) + mb_strlen(json_encode(array_diff_key($data, ['truncated' => 0, 'accounts' => 0]), JSON_UNESCAPED_SLASHES));
+        $this->assertGreaterThan(CustomerContext::MAX_PROMPT_CHARS - 50, $sent);
+        $this->assertLessThanOrEqual(CustomerContext::MAX_PROMPT_CHARS, $sent);
+
+        // A list has no fields.
+        $data = $context($accounts);
+        $this->assertSame(['json_excerpt'], $data['truncated']);
+        $this->assertStringStartsWith($data['json_excerpt'], json_encode($accounts));
+
+        // Nothing is cut that fits.
+        $this->assertSame(['refund' => $refund], $context(['refund' => $refund]));
     }
 }

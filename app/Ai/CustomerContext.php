@@ -33,7 +33,10 @@ class CustomerContext
 
     const MAX_RESPONSE_BYTES = 131072;
 
-    const MAX_PROMPT_CHARS = 12000;
+    /**
+     * What goes in the prompt of the customer's details (fit()).
+     */
+    const MAX_PROMPT_CHARS = 24000;
 
     const MAX_GUIDANCE_CHARS = 6000;
 
@@ -93,13 +96,42 @@ class CustomerContext
         // Only the agent that can do them is told (ChatAgent).
         $result['tasks'] = self::tasks($data['tasks'] ?? null);
         unset($data['tasks']);
-        $json = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $result['status'] = 'available';
-        $result['data'] = mb_strlen($json) > self::MAX_PROMPT_CHARS
-            ? ['truncated' => true, 'json_excerpt' => mb_substr($json, 0, self::MAX_PROMPT_CHARS)]
-            : $data;
+        $result['data'] = self::fit($data);
 
         return $result;
+    }
+
+    /**
+     * The customer's details, or of long ones what fits: the short fields whole, wherever they
+     * are, and the start of the long ones' JSON. "truncated" names those.
+     */
+    protected static function fit(array $data)
+    {
+        $json = fn ($value) => json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (mb_strlen($json($data)) <= self::MAX_PROMPT_CHARS) {
+            return $data;
+        }
+        // Not fields, or too many to give each a part.
+        if (array_is_list($data) || count($data) > 100) {
+            $data = ['json_excerpt' => $data];
+        }
+        $lengths = array_map(fn ($value) => mb_strlen($json($value)), $data);
+        asort($lengths);
+        $left = self::MAX_PROMPT_CHARS - mb_strlen($json(array_fill_keys(array_keys($data), 0)));
+        $fields = count($data);
+        $truncated = [];
+        // The shortest first: what they leave of their part is for the longer ones.
+        foreach ($lengths as $name => $length) {
+            $part = max(0, intdiv($left, $fields--));
+            if ($length > $part) {
+                $data[$name] = mb_substr($json($data[$name]), 0, $part);
+                $truncated[] = $name;
+            }
+            $left -= min($length, $part);
+        }
+
+        return ['truncated' => $truncated] + $data;
     }
 
     /**
