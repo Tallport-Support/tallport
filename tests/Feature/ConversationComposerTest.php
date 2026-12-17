@@ -120,6 +120,32 @@ class ConversationComposerTest extends FeatureTestCase
         $this->assertSame('casey@customer.example.org', $this->composer()['toLabel']);
     }
 
+    public function testUnnamedCustomerShowsOnlyTheAddressBeingOffered()
+    {
+        $customer = $this->conversation->customer;
+        $customer->first_name = '';
+        $customer->last_name = '';
+        $customer->save();
+
+        $this->assertSame('casey@customer.example.org', $this->composer()['toLabel']);
+
+        $customer->addEmail('casey@work.example.org');
+        $this->assertEqualsCanonicalizing([
+            ['email' => 'casey@customer.example.org', 'name' => 'casey@customer.example.org'],
+            ['email' => 'casey@work.example.org', 'name' => 'casey@work.example.org'],
+        ], $this->composer()['to']);
+    }
+
+    public function testAddressAsDisplayNameIsNotRepeated()
+    {
+        $customer = $this->conversation->customer;
+        $customer->first_name = 'Casey@customer.example.org';
+        $customer->last_name = '';
+        $customer->save();
+
+        $this->assertSame('casey@customer.example.org', $this->composer()['toLabel']);
+    }
+
     public function testSendsAReplyWithCc()
     {
         $this->assertSame(['invalidProperties', 'Please enter a message'], [$this->send(['kind' => 'reply', 'bodyHtml' => '<p></p>'])['type'], $this->send(['kind' => 'reply', 'bodyHtml' => '<p></p>'])['description']]);

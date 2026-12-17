@@ -3099,6 +3099,12 @@ a.disabled:focus {
     border-color: var(--f-note-border);
     background: var(--f-note-background);
 }
+.conv-composer__recipients .f-field--inline {
+    column-gap: var(--f-space-2);
+}
+.conv-composer__recipients #toggle-cc {
+    margin-inline-end: calc(-1 * var(--f-button-padding-inline));
+}
 .conv-composer .f-editor__toolbar .f-toolbar__spacer {
     flex: 1;
 }

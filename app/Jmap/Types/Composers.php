@@ -103,6 +103,13 @@ class Composers extends Type
         ];
     }
 
+    protected static function recipientLabel($customer, $email)
+    {
+        $name = trim($customer?->getFullName() ?? '');
+
+        return $name === '' || strcasecmp($name, $email) === 0 ? $email : $name.' <'.$email.'>';
+    }
+
     protected function object(Conversation $conversation)
     {
         $mailbox = $conversation->mailbox;
@@ -112,11 +119,12 @@ class Composers extends Type
 
         $to = [];
         foreach ($page['to_customers'] as $to_customer) {
-            $to[$to_customer['email']] = ['email' => (string) $to_customer['email'], 'name' => $to_customer['customer']->getFullName(true).' <'.$to_customer['email'].'>'];
+            $email = (string) $to_customer['email'];
+            $to[$email] = ['email' => $email, 'name' => self::recipientLabel($to_customer['customer'], $email)];
         }
         $to_default = array_key_exists($conversation->customer_email, $to) ? (string) $conversation->customer_email : (string) (array_key_first($to) ?? '');
         // Shown read-only, as a token: a token splits at a comma, so a name with one shows the address alone.
-        $to_label = $to[$to_default]['name'] ?? ($customer ? $customer->getFullName(true).' <'.$conversation->customer_email.'>' : (string) $conversation->customer_email);
+        $to_label = $to[$to_default]['name'] ?? self::recipientLabel($customer, (string) $conversation->customer_email);
         if (str_contains($to_label, ',')) {
             $to_label = $to_default ?: (string) $conversation->customer_email;
         }

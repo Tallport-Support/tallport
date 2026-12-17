@@ -106,6 +106,11 @@ class ConversationTest extends BrowserTestCase
         $this->assertSame($status, $assignee);
         $this->assertGreaterThan($status, $send);
         $this->assertSame($end, $right);
+
+        $this->assertSame('order@customer.example.org', $this->js('document.querySelector(".conv-recipient-to .f-chip").textContent.trim()'));
+        $this->click('#toggle-cc');
+        $this->waitForElement('#cc-row input');
+        $this->waitForElement('#bcc-row input');
     }
 
     public function test_a_reply_is_sent()
