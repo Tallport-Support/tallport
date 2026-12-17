@@ -81,6 +81,47 @@ class ConversationTest extends BrowserTestCase
         $this->waitForElement('.conv-heading__device', 'From: My phone');
     }
 
+    public function test_long_chat_attachments_leave_room_for_the_editor_and_history()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $conversation->channel = config('nostr.channel');
+        $conversation->save();
+        $this->signIn($this->user);
+        $this->devtools('Emulation.setDeviceMetricsOverride', ['width' => 1205, 'height' => 850, 'deviceScaleFactor' => 1, 'mobile' => false]);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->waitForElement('.conv-composer-docked .tiptap');
+        $this->click('.conv-composer-docked .tiptap');
+        $this->type('I have attached the full diagnostic report for your reference.');
+        $this->js(<<<'JS'
+            (() => {
+                const input = document.querySelector('.editor-attach input');
+                const files = new DataTransfer();
+                for (let i = 0; i < 5; i++) {
+                    files.items.add(new File(['Details'], 'diagnostics-' + '0123456789'.repeat(10) + i + '.txt', {type: 'text/plain'}));
+                }
+                input.files = files.files;
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            })()
+            JS);
+        $this->waitForElement('.attachment-loaded:nth-child(5) button');
+        $this->settle();
+        [$fits, $scrolls, $editor, $history] = $this->js(<<<'JS'
+            (() => {
+                const files = document.querySelector('.conv-composer__attachments');
+                const dock = files.closest('.conv-action-block');
+                return [files.scrollWidth <= files.clientWidth, dock.scrollHeight > dock.clientHeight,
+                    dock.querySelector('.tiptap').getBoundingClientRect().bottom <= dock.getBoundingClientRect().bottom,
+                    document.querySelector('.conv-history').clientHeight];
+            })()
+            JS);
+        $this->assertTrue($fits);
+        $this->assertTrue($scrolls);
+        $this->assertTrue($editor);
+        $this->assertGreaterThan(0, $history);
+        $this->click('.attachment-loaded:last-child button');
+        $this->waitForNoElement('.attachment-loaded:nth-child(5)');
+    }
+
     public function test_email_reply_controls_follow_the_pane_width()
     {
         [$conversation] = $this->receiveEmails('Order');

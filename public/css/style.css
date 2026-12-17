@@ -2942,6 +2942,20 @@ a.disabled:focus {
     margin: 0;
     border-top: 1px solid var(--f-border);
 }
+/* Start at the editor and send actions when the draft, translation and files
+   together need more space than the dock. Scroll up for the rest. */
+.conv-composer-docked {
+    display: flex;
+    flex-direction: column;
+    max-height: 75%;
+    min-height: 0;
+}
+.conv-composer-docked .conv-action-block {
+    display: flex;
+    flex-direction: column-reverse;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
 /* No recipient rows above the chat's field: the composer's padding is its space. */
 .conv-composer-docked .conv-reply-body,
 .conv-composer-docked .conv-note-block .conv-reply-body {
@@ -3170,7 +3184,12 @@ a.disabled:focus {
 .conv-composer__uploading li {
     display: inline-flex;
     align-items: center;
+    max-width: 100%;
     gap: 4px;
+    overflow-wrap: anywhere;
+}
+.conv-composer__attachments .f-muted {
+    white-space: nowrap;
 }
 .conv-composer__field .f-input {
     min-width: 0;
