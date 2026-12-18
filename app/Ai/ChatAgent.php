@@ -18,7 +18,8 @@ use App\User;
  * turns it on for, email and chats alike. It asks the customer for what the team needs to know
  * (Agents\ChatIntake), never answering, at most MAX_QUESTIONS times, or does a small task the website
  * offers for this customer once they agree (doTask()), then hands the conversation to
- * the team: a reply drafted for them, unassigned, notified as a new conversation. While it has one, it's
+ * the team: a reply drafted for them, unassigned, notified as a new conversation. One that reads
+ * like research (Research) it hands over at once. While it has one, it's
  * Assigned to it and nobody is notified; a person replying or reassigning it takes it. What the
  * customer's app sends (their logs: app_text) the team sees at once: it asks there too, the
  * conversation nobody's (open()). ("Chat" in names here means any conversation.)
@@ -263,22 +264,28 @@ class ChatAgent
             }
             self::typing($conversation);
             $context = ConversationContext::build($conversation, $language, false, null, microtime(true) + Drafts::TIMEOUT);
-            // Their language as far as known (a website chat's browser): for a greeting that doesn't tell.
-            $customer_language = ChatTranslation::customerLanguage($conversation);
-            $prompt = $context['prompt'].($customer_language ? "\n\n".ChatIntake::data('customer_language', Settings::languageName($customer_language).' ('.$customer_language.')') : '');
-            $tasks = $context['customer_context']['tasks'];
-            if ($tasks) {
-                $prompt .= "\n\n".ChatIntake::data('tasks', array_values($tasks));
-            }
-            // Only the one it asked about, and only when the answer is certainly the customer's.
-            $asked_task = isset($tasks[$state['task'] ?? '']) && self::answersQuestion($conversation, $last) ? $state['task'] : '';
-            $answer = (new ChatIntake($language, $questions, ChannelMessages::key($conversation) == 'email', $tasks, $asked_task))->recordFor(Usage::FEATURE_AGENT, $conversation)->withImages(ConversationContext::images($context))->prompt($prompt)->toArray();
-            $action = $answer['action'] ?? null;
-            $message = trim((string) ($answer['message'] ?? ''));
-            $task = $tasks[trim((string) ($answer['task'] ?? ''))] ?? null;
-            if (!in_array($action, ['ask', 'hand_over', 'close', 'do_task'], true) || (in_array($action, ['ask', 'do_task']) && $message === '') || ($action == 'close' && !$questions)
-                || ($action == 'do_task' && ($asked_task === '' || !$task || $task['id'] !== $asked_task))) {
-                throw new \UnexpectedValueException('The AI gave no usable answer.');
+            // What reads like research goes to the team at once, without its questions.
+            Research::check($conversation, $last->id, $context);
+            if (Research::flagged($conversation)) {
+                [$action, $message, $answer, $task] = ['hand_over', '', [], null];
+            } else {
+                // Their language as far as known (a website chat's browser): for a greeting that doesn't tell.
+                $customer_language = ChatTranslation::customerLanguage($conversation);
+                $prompt = $context['prompt'].($customer_language ? "\n\n".ChatIntake::data('customer_language', Settings::languageName($customer_language).' ('.$customer_language.')') : '');
+                $tasks = $context['customer_context']['tasks'];
+                if ($tasks) {
+                    $prompt .= "\n\n".ChatIntake::data('tasks', array_values($tasks));
+                }
+                // Only the one it asked about, and only when the answer is certainly the customer's.
+                $asked_task = isset($tasks[$state['task'] ?? '']) && self::answersQuestion($conversation, $last) ? $state['task'] : '';
+                $answer = (new ChatIntake($language, $questions, ChannelMessages::key($conversation) == 'email', $tasks, $asked_task))->recordFor(Usage::FEATURE_AGENT, $conversation)->withImages(ConversationContext::images($context))->prompt($prompt)->toArray();
+                $action = $answer['action'] ?? null;
+                $message = trim((string) ($answer['message'] ?? ''));
+                $task = $tasks[trim((string) ($answer['task'] ?? ''))] ?? null;
+                if (!in_array($action, ['ask', 'hand_over', 'close', 'do_task'], true) || (in_array($action, ['ask', 'do_task']) && $message === '') || ($action == 'close' && !$questions)
+                    || ($action == 'do_task' && ($asked_task === '' || !$task || $task['id'] !== $asked_task))) {
+                    throw new \UnexpectedValueException('The AI gave no usable answer.');
+                }
             }
         } catch (\Throwable $e) {
             Errors::report($e, 'AI agent in conversation #'.$conversation->number.':');

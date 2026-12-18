@@ -154,6 +154,35 @@ class ConversationTest extends BrowserTestCase
         $this->waitForElement('#bcc-row input');
     }
 
+    public function test_a_research_warning_is_answered()
+    {
+        [$conversation] = $this->receiveEmails('Questions');
+        \DB::table('conversations')->where('id', $conversation->id)->update(['ai_assistant' => json_encode(['research' => [
+            'level' => 'likely', 'signals' => ['many_subjects', 'cant_find'], 'questions' => 7, 'subjects' => 4, 'documented' => 5,
+            'sensitive' => ['server hosting providers'], 'thread_id' => 1, 'at' => now()->toDateTimeString(),
+        ]])]);
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        $shows = fn ($text) => 'document.querySelector(".research-warning")?.innerText.includes('.json_encode($text).')';
+        $this->waitFor($shows('This reads like research'), 'The warning shows.');
+        $this->click('.research-warning summary', 'Why');
+        $this->waitFor('document.querySelector(".research-warning").innerText.includes("Questions: 7 · Subjects: 4 · Answered in the documentation: 5")', 'The reasons open.');
+        $this->assertStringContainsString('server hosting providers', $this->js('document.querySelector(".research-warning").innerText'));
+
+        $this->click('.research-warning button', 'Genuine');
+        $this->waitForNoElement('.research-warning');
+        $this->waitForElement('.f-toast button', 'Undo');
+        $this->assertSame('genuine', json_decode($conversation->fresh()->ai_assistant, true)['research']['answer']);
+        $this->click('.f-toast button', 'Undo');
+        $this->waitFor($shows('This reads like research'), 'The warning is back.');
+
+        $this->click('.research-warning button', 'Research');
+        $this->waitFor($shows('Admin Smith marked this as research.'), 'Who marked it shows.');
+        $this->settle();
+        $this->assertSame('research', json_decode($conversation->fresh()->ai_assistant, true)['research']['answer']);
+    }
+
     public function test_a_reply_is_sent()
     {
         // Their preference: not on to the folder once it's sent.

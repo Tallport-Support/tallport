@@ -67,6 +67,8 @@ abstract class FeatureTestCase extends TestCase
         // Where the AI is set up, a customer's reply is checked for being resolved (App\Ai\Resolved):
         // never by a real model, and never resolved but in the tests about it.
         \App\Ai\Agents\ResolvedCheck::fake(fn () => ['resolved' => false]);
+        // Likewise whether a conversation reads like research (App\Ai\Research): never in other tests.
+        \App\Ai\Agents\ResearchCheck::fake(fn () => ['level' => 'none', 'signals' => [], 'questions' => 0, 'subjects' => 0, 'documented' => 0, 'sensitive' => []]);
 
         // No customer photos looked up online (Gravatar unless set) but in
         // the tests about them.

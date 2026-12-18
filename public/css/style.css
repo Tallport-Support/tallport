@@ -1167,6 +1167,28 @@ a.disabled:focus {
 .ai-summary-line__text {
     min-width: 0;
 }
+/* Whether it reads like research (public/js/app/pane.js): under the summary; in a chat's heading,
+   across it. */
+.research-warning {
+    margin-top: 12px;
+    font-size: var(--f-text-sm);
+}
+.conv-heading--chat .research-warning {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+}
+.research-warning p {
+    margin: 0;
+}
+.research-warning p + p,
+.research-warning details + p,
+.research-warning details > p {
+    margin-top: 4px;
+}
+.research-warning ul {
+    margin: 4px 0 0;
+    padding-inline-start: 1.2em;
+}
 .ai-summary-line__text .ai-assistant-summary-list {
     margin-top: 4px;
 }

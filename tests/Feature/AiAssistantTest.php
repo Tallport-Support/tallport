@@ -176,7 +176,7 @@ class AiAssistantTest extends FeatureTestCase
         $data = $this->mailboxesPage($this->actingAs($this->admin)->get($page)->assertDontSee('app-sidebar__back', false));
         $ai = $data['ai']['list'][0];
         $this->assertSame([true, 'Dutch', ''], [$ai['isConfigured'], $ai['defaultLanguage'], $ai['language']]);
-        $this->assertSame(['summaries' => true, 'translations' => true, 'drafts' => true, 'closing' => true], $ai['features']);
+        $this->assertSame(['summaries' => true, 'translations' => true, 'drafts' => true, 'closing' => true, 'research' => true], $ai['features']);
         $this->assertSame(['url' => '', 'secretKey' => '', 'signatureHeader' => 'X-FREESCOUT-SIGNATURE', 'guidance' => ''], $ai['customerContext']);
         $this->assertContains(['code' => 'de', 'option' => 'German (Deutsch)'], $data['aiChoices']['languages']);
         $this->assertSame('Default (:language)', $this->words('mailboxes')['default_language']);
@@ -186,7 +186,7 @@ class AiAssistantTest extends FeatureTestCase
 
         // Saved as it changes: what's given.
         $this->assertNull($this->changeAi($this->admin, $this->mailbox, [
-            'features' => ['translations' => false, 'drafts' => false, 'closing' => false], 'language' => 'de', 'glossary' => " 12VPX\n", 'chatTranslation' => true,
+            'features' => ['translations' => false, 'drafts' => false, 'closing' => false, 'research' => false], 'language' => 'de', 'glossary' => " 12VPX\n", 'chatTranslation' => true,
             'translationNote' => true,
         ]));
         $this->assertSame('de', Settings::language($this->mailbox));

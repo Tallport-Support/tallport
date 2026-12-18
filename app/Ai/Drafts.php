@@ -60,8 +60,9 @@ class Drafts
             $on_step('thinking');
         }
         $images = ConversationContext::images($context);
-        $ask = function ($can_search) use ($language, $conversation, &$context, $images, $on_draft, $deadline, $on_step) {
-            return (new ReplyDrafter($language, $can_search))->recordFor(Usage::FEATURE_DRAFT, $conversation)->withImages($images)->streamJson(
+        $research = Research::flagged($conversation);
+        $ask = function ($can_search) use ($language, $conversation, &$context, $images, $on_draft, $deadline, $on_step, $research) {
+            return (new ReplyDrafter($language, $can_search, $research))->recordFor(Usage::FEATURE_DRAFT, $conversation)->withImages($images)->streamJson(
                 $context['prompt'], $on_draft ? fn ($answer) => $on_draft((string) ($answer['draft'] ?? ''), (string) ($answer['translation'] ?? '')) : null, $deadline,
                 $on_step ? fn () => $on_step('activity') : null
             )[0];

@@ -114,7 +114,7 @@ export function Pane() {
     </div>`;
 }
 
-/** The email view's heading: status, number and mailbox, the star, the subject, who wrote in, the summary and who else has it open. */
+/** The email view's heading: status, number and mailbox, the star, the subject, who wrote in, the summary, a research warning and who else has it open. */
 function Heading({ conversation }) {
     const mailbox = store.mailboxes.value[conversation.mailboxId];
     const status = appConfig().statuses[conversation.status];
@@ -131,6 +131,7 @@ function Heading({ conversation }) {
         <${Subject} conversation=${conversation} />
         ${conversation.customer && conversation.customer.name ? html`<p class="conv-heading__customer">${conversation.customer.name}${conversation.customer.email && conversation.customer.email !== conversation.customer.name ? ' · ' + conversation.customer.email : ''}</p>` : null}
         <${Summary} conversation=${conversation} />
+        <${ResearchWarning} conversation=${conversation} />
         <${PresenceLine} conversation=${conversation} />
     </div>`;
 }
@@ -157,6 +158,7 @@ function ChatHeading({ conversation }) {
                 : html`<p class="conv-heading__mailbox"><${Icon} name="mail" aria-hidden="true" /><span>${mailbox ? mailbox.name : ''}${mailbox && mailbox.email ? ' · ' + mailbox.email : ''}</span></p>`}
             ${latest ? html`<div class="conv-heading__device"><${NostrSender} sender=${latest.nostrSender} /></div>` : null}
         </div>
+        <${ResearchWarning} conversation=${conversation} />
         <${PresenceLine} conversation=${conversation} />
     </header>`;
 }
@@ -249,6 +251,62 @@ function Summary({ conversation }) {
             </details>`
             : html`<span class="ai-summary-line__text">${summary.oneLiner}</span>`}
     </div>`;
+}
+
+/**
+ * Whether it reads like research by competitors, reviewers or the press (App\Ai\Research), and the
+ * details it asks for that the documentation doesn't publish: for the team only. Research keeps it,
+ * also on the customer's later conversations; Genuine hides it (with Undo).
+ */
+function ResearchWarning({ conversation }) {
+    const research = conversation.research;
+    const [busy, setBusy] = useState(false);
+    if (!research) {
+        return null;
+    }
+    const answer = async (value, previous = research.answer) => {
+        setBusy(true);
+        const done = store.preview({ [conversation.id]: { research: value === 'genuine' ? null : { ...research, answer: value, answeredBy: value ? store.me() : null } } });
+        try {
+            const answered = result(await api([['Conversation/set', { update: { [conversation.id]: { 'research/answer': value } } }, 'set']]), 'set');
+            const refused = answered.notUpdated && answered.notUpdated[conversation.id];
+            if (refused) {
+                toast(refused.description || label('error'), { tone: 'danger' });
+            } else {
+                await store.refresh([conversation.id]);
+                if (value === 'genuine') {
+                    toast(label('research_hidden'), { tone: 'success', action: { label: label('undo'), run: () => answer(previous || null) } });
+                }
+            }
+        } catch (error) {
+            toast(label('error'), { tone: 'danger' });
+        }
+        done();
+        setBusy(false);
+    };
+    const who = research.answeredBy ? store.users.value[research.answeredBy] : null;
+    const title = research.answer === 'research' && who ? label('research_marked', { user: who.name })
+        : research.earlier && !research.level ? label('research_earlier', { number: research.earlier })
+        : research.level === 'possible' ? label('research_possible')
+        : research.isResearch ? label('research_likely') : null;
+    const sensitive = research.sensitive.length ? label('research_sensitive', { details: research.sensitive.join(', ') }) : null;
+    const facts = research.level && research.questions ? [
+        label('research_questions', { count: research.questions }),
+        label('research_subjects', { count: research.subjects }),
+        label('research_answered', { count: research.documented }),
+    ].join(' · ') : null;
+    const buttons = research.isResearch ? html`
+        ${research.answer !== 'research' && html`<${Button} size="small" title=${label('research_answer_help')} disabled=${busy} onClick=${() => answer('research')}>${label('research_answer')}<//>`}
+        <${Button} size="small" title=${label('research_genuine_help')} disabled=${busy} onClick=${() => answer('genuine')}>${label('research_genuine')}<//>` : null;
+    return html`<${Alert} tone="warning" class="research-warning" icon=${html`<${Icon} name="shield-alert" />`} actions=${buttons}>
+        ${title && html`<p><strong>${title}</strong> ${label('research_advice')}</p>`}
+        ${title && research.signals.length ? html`<details class="f-disclosure f-disclosure--quiet">
+            <summary>${label('research_why')}</summary>
+            <ul>${research.signals.map(signal => html`<li key=${signal}>${label('research_' + signal)}</li>`)}</ul>
+            ${facts && html`<p>${facts}</p>`}
+        </details>` : null}
+        ${sensitive && html`<p>${sensitive}</p>`}
+    <//>`;
 }
 
 /** Who else has it open: their faces and "Noah Williams is replying, Mia Patel is viewing". */

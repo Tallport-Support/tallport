@@ -32,7 +32,7 @@ class Conversations extends Type
         'id', 'number', 'mailboxId', 'folderIds', 'status', 'state', 'type', 'channel', 'channelName',
         'assigneeId', 'customer', 'subject', 'translatedSubject', 'preview', 'listPreview', 'keywords',
         'messageCount', 'hasAttachment', 'isExpired', 'createdBy', 'lastReplyBy', 'lastActivityAt', 'lastReplyAt', 'lastSentAt', 'closedAt',
-        'updatedAt', 'userUpdatedAt', 'createdAt', 'paneVersion', 'summary', 'isFollowing',
+        'updatedAt', 'userUpdatedAt', 'createdAt', 'paneVersion', 'summary', 'research', 'isFollowing',
     ];
 
     /**
@@ -177,7 +177,8 @@ class Conversations extends Type
     /**
      * What the user changes (/set), each as the app does it (its lineitem, notifications, hooks):
      * read, starred and followed by them (keywords $seen, $flagged; isFollowing), status, assignee,
-     * subject, and to the Deleted folder and back (state). Destroyed: deleted forever, only from
+     * subject, whether it's research (research/answer: research, genuine, or null to take it back),
+     * and to the Deleted folder and back (state). Destroyed: deleted forever, only from
      * Deleted. Each update is whole or not at all. New conversations aren't made here.
      */
     public function set(array $arguments)
@@ -558,6 +559,12 @@ class Conversations extends Type
                     }
                     $change['following'] = $value;
                     break;
+                case 'research/answer':
+                    if (!in_array($value, [\App\Ai\Research::RESEARCH, \App\Ai\Research::GENUINE, null], true)) {
+                        throw new SetError('invalidProperties', 'research/answer is research, genuine or null.', [$path]);
+                    }
+                    $change['research'] = $value;
+                    break;
                 default:
                     throw new SetError('invalidProperties', 'Not set here.', [$path]);
             }
@@ -603,6 +610,9 @@ class Conversations extends Type
         }
         if (isset($change['following'])) {
             \App\Misc\ConversationActions::follow($conversation, $user, $change['following']);
+        }
+        if (array_key_exists('research', $change)) {
+            \App\Ai\Research::answer($conversation, $change['research'], $user);
         }
 
         return array_values(array_unique(array_map(fn ($path) => explode('/', $path)[0], array_keys($patch))));
@@ -969,6 +979,8 @@ class Conversations extends Type
                     'background' => array_values(array_filter(array_map(fn ($line) => trim(preg_replace('/^[-*]\s+/', '', trim($line))), preg_split('/\r\n|\r|\n/', trim($summary['background'] ?? ''))), fn ($line) => $line !== '')),
                     'at'         => self::date($summary['at'] ?? null),
                 ] : null,
+                // Whether it reads like research, and the unpublished details it asks for (App\Ai\Research).
+                'research'          => \App\Ai\Research::warning($conversation),
                 // The user follows it (its notifications).
                 'isFollowing'       => isset($following[$id]),
             ];

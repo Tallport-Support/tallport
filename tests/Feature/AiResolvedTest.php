@@ -148,7 +148,7 @@ class AiResolvedTest extends FeatureTestCase
     {
         $admin = $this->createAdmin();
         $data = $this->mailboxesPage($this->actingAs($admin)->get(route('mailboxes.ai', ['id' => $this->mailbox->id])));
-        $this->assertSame(['summaries', 'translations', 'drafts', 'closing'], array_keys($data['ai']['list'][0]['features']));
+        $this->assertSame(['summaries', 'translations', 'drafts', 'closing', 'research'], array_keys($data['ai']['list'][0]['features']));
         $this->assertSame(['Close When Resolved', 'A conversation closes when the customer writes that their request is resolved and asks for nothing more.'],
             [$this->words('mailboxes')['close_when_resolved'], $this->words('mailboxes')['close_when_resolved_help']]);
 

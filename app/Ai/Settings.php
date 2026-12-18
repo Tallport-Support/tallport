@@ -400,9 +400,10 @@ class Settings
     }
 
     /**
-     * Features that can be turned off per mailbox (all on by default). closing: App\Ai\Resolved.
+     * Features that can be turned off per mailbox (all on by default). closing: App\Ai\Resolved;
+     * research: App\Ai\Research.
      */
-    const FEATURES = ['summaries', 'translations', 'drafts', 'closing'];
+    const FEATURES = ['summaries', 'translations', 'drafts', 'closing', 'research'];
 
     public static function enabled($feature, $mailbox)
     {

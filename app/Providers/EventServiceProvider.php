@@ -78,6 +78,7 @@ class EventServiceProvider extends ServiceProvider
             'App\Listeners\AiTranslateMessage',
             'App\Listeners\AiChatAgent',
             'App\Listeners\AiCloseResolved',
+            'App\Listeners\AiResearchWarning',
         ],
 
         'App\Events\UserCreatedConversation' => [
@@ -94,6 +95,7 @@ class EventServiceProvider extends ServiceProvider
             'App\Listeners\SendNotificationToUsers',
             'App\Listeners\AiUpdateSummary',
             'App\Listeners\AiTranslateMessage',
+            'App\Listeners\AiResearchWarning',
         ],
 
         'App\Events\UserAddedNote' => [

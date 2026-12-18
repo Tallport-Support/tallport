@@ -148,6 +148,7 @@ function AiForm({ current, choices }) {
                     ${featureRow('translations', label('translations'), label('translations_help'))}
                     ${featureRow('drafts', label('drafts'), label('drafts_help'))}
                     ${featureRow('closing', label('close_when_resolved'), label('close_when_resolved_help'))}
+                    ${featureRow('research', label('research_warnings'), label('research_warnings_help'))}
                 <//>
                 <${FormSection} title=${label('ai_agent')} level=${3} footer=${label('ai_agent_footer')}>
                     ${current.agentChannels.map(channel => html`<${Field} key=${channel.key} label=${channel.label} for=${'ai_agent_' + channel.key} layout="row"

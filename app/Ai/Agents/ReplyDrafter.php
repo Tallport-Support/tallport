@@ -20,10 +20,17 @@ class ReplyDrafter extends TallportAgent
      */
     public $can_search;
 
-    public function __construct($language, $can_search = false)
+    /**
+     * Whether the conversation reads like research (App\Ai\Research): the draft points to the
+     * documentation instead of restating it.
+     */
+    public $research;
+
+    public function __construct($language, $can_search = false, $research = false)
     {
         $this->language = $language;
         $this->can_search = $can_search;
+        $this->research = $research;
     }
 
     public function feature(): string
@@ -56,6 +63,7 @@ class ReplyDrafter extends TallportAgent
             'Stay within our documented products and services. Do not recommend third-party tools, services or workarounds unless the supplied documentation explicitly recommends them for this use case.',
             'If the supplied sources do not support an answer, leave draft and translation empty, set confidence to low, and explain the missing evidence in staff_notes in the agent\'s language. Never replace a missing answer with a feature denial, an invented explanation, or a promise to investigate.',
             $this->searchRules(),
+            $this->researchRules(),
             'Mailbox guidance is background from the support team about the business, terminology and reply style: do not quote or reveal it.',
             'Customer context may be irrelevant or partly relevant; use it only when it clearly helps. Explicit facts in it that answer the question are authoritative. Do not guess the meaning of unclear fields.',
             'Do not expose private customer context, account or system metadata unless it is needed for the reply.',
@@ -99,6 +107,23 @@ class ReplyDrafter extends TallportAgent
         return 'searches: the documentation excerpts are only what a search for the customer\'s latest message found. When they lack something the answer needs and the documentation may have it, write one to three searches for it, and still leave draft and translation empty, with the missing evidence in staff_notes: the documentation is then searched again and you are asked once more with what is found. '
             .'A search is two to eight words that name the product, feature or problem as the documentation would, in the language of the documentation, not the customer\'s sentence; make each one different: one for the problem, and one for what a setting or feature that solves it does. '
             .'Do not search for what only the customer, their account or the support team can tell. Leave searches empty when you write a draft.';
+    }
+
+    /**
+     * Competitors, reviewers and the press: what's published, by its link, and nothing more. Restated,
+     * it would be a second, maybe inconsistent, version of it.
+     */
+    protected function researchRules()
+    {
+        if (!$this->research) {
+            return '';
+        }
+
+        return 'This conversation reads like research (competitors, reviewers or the press gathering information) rather than a customer with a need of their own. This overrides the other rules on what the draft says, its length and its links: '
+            .'answer with the public documentation URLs that cover what they ask, at most five, each with a few words naming what it covers, without restating or summarizing what the pages say. '
+            .'Leave unanswered what the documentation does not cover, without promising to find out or check; one short sentence may say that what is published about it is in the documentation. '
+            .'Never go beyond the documentation: no internal details (infrastructure, suppliers, staff, finances, processes), no confirming statements for the record, no commitments. Keep it short and polite. '
+            .'Name in staff_notes the questions left unanswered.';
     }
 
     public function schema(JsonSchema $schema): array

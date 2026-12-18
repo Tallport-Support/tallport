@@ -22,12 +22,14 @@ class Usage extends Model
     const FEATURE_AGENT = 'agent';
     // Whether a customer's message says their request is resolved (App\Ai\Resolved), with the summaries' models.
     const FEATURE_CLOSING = 'closing';
+    // Whether a conversation reads like research (App\Ai\Research), with the summaries' models.
+    const FEATURE_RESEARCH = 'research';
 
     /**
      * The calls of each feature in the settings (Settings::MODEL_FEATURES).
      */
     const SETTING_FEATURES = [
-        'summaries'    => [self::FEATURE_SUMMARY, self::FEATURE_CLOSING],
+        'summaries'    => [self::FEATURE_SUMMARY, self::FEATURE_CLOSING, self::FEATURE_RESEARCH],
         'translations' => [self::FEATURE_TRANSLATION, self::FEATURE_REPLY_TRANSLATION],
         'drafts'       => [self::FEATURE_DRAFT, self::FEATURE_AGENT],
         'language'     => [self::FEATURE_LANGUAGE],
@@ -277,6 +279,7 @@ class Usage extends Model
             self::FEATURE_EMBEDDING         => __('Documentation'),
             self::FEATURE_AGENT             => __('Agent'),
             self::FEATURE_CLOSING           => __('Close When Resolved'),
+            self::FEATURE_RESEARCH          => __('Research Warnings'),
         ][$feature] ?? $feature;
     }
 
