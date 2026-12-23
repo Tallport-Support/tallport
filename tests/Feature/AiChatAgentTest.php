@@ -118,6 +118,9 @@ class AiChatAgentTest extends FeatureTestCase
         $this->assertCount(0, $this->sentEmailsTo($this->agent->email));
         $this->assertSame(1, $conversation->getMeta(ChatAgent::META)['questions']);
         $this->assertStringContainsString('hello', $prompts[0]);
+        // Nothing drafted for the team while it asks.
+        ReplyDrafter::assertNeverPrompted();
+        $this->assertNull(ChatAgent::handoverDraft($conversation, $this->agent));
         // Sent at once (no Undo), for the website chat's window.
         $this->assertEquals(\App\SendLog::STATUS_ACCEPTED, $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->first()->send_status);
 
@@ -129,6 +132,7 @@ class AiChatAgentTest extends FeatureTestCase
         $this->assertSame('Order 1042 hasn’t arrived', $conversation->subject);
         $this->assertSame('<p>Thanks! My human colleagues will reply here.</p>', $this->messages($conversation)[1]);
         $this->assertSame([], $this->messages($conversation, Thread::TYPE_NOTE));
+        ReplyDrafter::assertPromptedTimes(1);
         $this->assertSame([$this->draft()['draft'], ['Check order 1042 in the shop.']], [ChatAgent::handoverDraft($conversation, $this->agent)['draft'], ChatAgent::handoverDraft($conversation, $this->agent)['staff_notes']]);
         $this->assertTrue($conversation->threads()->where('action_type', Thread::ACTION_TYPE_USER_CHANGED)->where('created_by_user_id', $ai->id)->exists());
         $this->assertNotEmpty($this->sentEmailsTo($this->agent->email));
@@ -278,9 +282,12 @@ class AiChatAgentTest extends FeatureTestCase
         $this->assertCount(2, $this->sentEmailsTo($this->agent->email));
         $this->assertSame('<p>What happened before you sent these logs?</p>', $this->messages($conversation)[1]);
         $this->assertTrue(ChatAgent::handles($conversation));
+        $this->assertNull(ChatAgent::handoverDraft($conversation, $this->agent));
         $this->sendReply($this->agent, ['mailbox_id' => $this->mailbox->id, 'conversation_id' => $conversation->id, 'body' => '<p>Hi, Alex here.</p>', 'user_id' => $this->agent->id]);
         $conversation = $conversation->fresh();
         $this->assertTrue($conversation->getMeta(ChatAgent::META)['done']);
+        // A person took it: nothing drafted for them (only the first chat's handover drafted).
+        ReplyDrafter::assertPromptedTimes(1);
         // Given back to nobody, it stays out.
         $conversation->user_id = null;
         $this->assertFalse(ChatAgent::handles($conversation));
