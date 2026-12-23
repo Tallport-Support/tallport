@@ -138,6 +138,7 @@ class ConversationContext
         $chars = 0;
         $customer = null;
         $truncated = false;
+        $is_nostr = \App\Nostr\Nostr::isNostr($conversation);
         foreach ($threads as $thread) {
             $body = trim(preg_replace("/\n{3,}/", "\n\n", (string) $thread->getBodyAsText()));
             $text = mb_substr($body, 0, self::MAX_MESSAGE_CHARS);
@@ -146,6 +147,9 @@ class ConversationContext
             }
             $chars += mb_strlen($text);
             $truncated = $truncated || mb_strlen($body) > mb_strlen($text);
+            // The device and app a customer's message came from, as the team sees it (modules say).
+            $sent_from = $is_nostr && $thread->type == Thread::TYPE_CUSTOMER
+                ? mb_substr(trim((string) \Eventy::filter('nostr.message_source', '', $thread)), 0, 200) : '';
             $messages[] = [
                 'id' => (int) $thread->id,
                 'author' => mb_substr($thread->isAutoReply() ? $conversation->mailbox->name : $thread->getCreatedBy()->getFullName(), 0, 200),
@@ -154,7 +158,7 @@ class ConversationContext
                 'date' => (string) $thread->created_at,
                 'body' => $text,
                 'truncated' => mb_strlen($body) > mb_strlen($text),
-            ];
+            ] + ($sent_from !== '' ? ['sent_from' => $sent_from] : []);
             if ($thread->type == Thread::TYPE_CUSTOMER && (!$customer || $thread->id > $customer->id)) {
                 $customer = $thread;
             }

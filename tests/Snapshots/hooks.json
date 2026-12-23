@@ -1630,6 +1630,7 @@
         "name": "nostr.message_source",
         "arguments": 2,
         "files": [
+            "app/Ai/ConversationContext.php",
             "app/Jmap/Types/Messages.php"
         ]
     },

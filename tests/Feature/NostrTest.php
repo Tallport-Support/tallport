@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Ai\ConversationContext;
 use App\Conversation;
 use App\Customer;
 use App\CustomerChannel;
@@ -247,6 +248,23 @@ class NostrTest extends FeatureTestCase
 
         \Eventy::addFilter('nostr.message_source', fn () => 'Windows · 12VPX Neo 26.11.5');
         $this->assertSame('Windows · 12VPX Neo 26.11.5', $sender()['source']);
+    }
+
+    public function testTheAiKnowsWhichAppEachMessageWasSentFrom()
+    {
+        $cfg = $this->setUpNostr();
+        $first = $this->receive($cfg, 'It does not connect', [['client', 'Example App 2.1']]);
+        $this->receive($cfg, 'Still nothing');
+        $sent_from = fn () => array_column(ConversationContext::history($first->conversation)['messages'], 'sent_from', 'body');
+
+        // Nothing until a module says where messages come from; then each message's own.
+        $this->assertSame([], $sent_from());
+        \Eventy::addFilter('nostr.message_source', function ($source, $thread) {
+            $tag = collect(json_decode((string) $thread->getHeader('Nostr-Tags'), true))->firstWhere(0, 'client');
+
+            return $tag ? 'Android 15 · '.$tag[1] : '';
+        }, 20, 2);
+        $this->assertSame(['It does not connect' => 'Android 15 · Example App 2.1'], $sent_from());
     }
 
     public function testCustomersKeysAndMerging()
