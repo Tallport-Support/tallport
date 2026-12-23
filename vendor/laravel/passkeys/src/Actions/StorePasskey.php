@@ -15,6 +15,7 @@ use ParagonIE\ConstantTime\Base64UrlSafe;
 use RuntimeException;
 use Webauthn\AuthenticatorAttestationResponse;
 use Webauthn\CredentialRecord;
+use Webauthn\Exception\WebauthnException;
 use Webauthn\PublicKeyCredential;
 use Webauthn\PublicKeyCredentialCreationOptions;
 
@@ -56,7 +57,7 @@ class StorePasskey
     protected function getResponse(PublicKeyCredential $credential): AuthenticatorAttestationResponse
     {
         if (! $credential->response instanceof AuthenticatorAttestationResponse) {
-            throw InvalidPasskeyException::make('Unable to register passkey. Please try again.');
+            throw InvalidPasskeyException::make(__('Unable to register passkey. Please try again.'));
         }
 
         return $credential->response;
@@ -64,16 +65,22 @@ class StorePasskey
 
     /**
      * Validate the credential and return the source.
+     *
+     * @throws InvalidPasskeyException
      */
     protected function validate(
         AuthenticatorAttestationResponse $response,
         PublicKeyCredentialCreationOptions $options
     ): CredentialRecord {
-        return WebAuthn::attestationValidator()->check(
-            authenticatorAttestationResponse: $response,
-            publicKeyCredentialCreationOptions: $options,
-            host: Passkeys::relyingPartyId(),
-        );
+        try {
+            return WebAuthn::attestationValidator()->check(
+                authenticatorAttestationResponse: $response,
+                publicKeyCredentialCreationOptions: $options,
+                host: Passkeys::relyingPartyId(),
+            );
+        } catch (WebauthnException) {
+            throw InvalidPasskeyException::make(__('Unable to register passkey. Please try again.'));
+        }
     }
 
     /**
@@ -88,7 +95,7 @@ class StorePasskey
         $exists = Passkeys::passkeyModel()::where('credential_id', $credentialId)->exists();
 
         if ($exists) {
-            throw InvalidPasskeyException::make('Unable to register this passkey.');
+            throw InvalidPasskeyException::make(__('Unable to register this passkey.'));
         }
     }
 

@@ -41,6 +41,13 @@ class Passkeys
     private static ?Closure $authorizeLoginUsing = null;
 
     /**
+     * Callback to resolve the origins allowed to complete WebAuthn ceremonies.
+     *
+     * @var (Closure(): iterable<int, string>)|null
+     */
+    private static ?Closure $allowedOriginsUsing = null;
+
+    /**
      * Get the relying party ID.
      */
     public static function relyingPartyId(): string
@@ -51,10 +58,11 @@ class Passkeys
     /**
      * Get the relying party name.
      *
-     * The RP name is deprecated in the WebAuthn spec as most clients don't display it,
-     * but remains required for backwards compatibility. Defaults to the RP ID.
+     * The RP name is deprecated in the WebAuthn spec as most clients don't display it.
+     * Registration options no longer set it; webauthn-lib fills it with the RP ID.
      *
      * @see https://www.w3.org/TR/webauthn-3/#dom-publickeycredentialentity-name
+     * @deprecated Unused by the package and will be removed in the next major version.
      */
     public static function relyingPartyName(): string
     {
@@ -70,7 +78,9 @@ class Passkeys
     {
         /** @var list<string> $origins */
         $origins = array_values(array_filter(
-            Config::array('passkeys.allowed_origins', []),
+            self::$allowedOriginsUsing === null
+                ? Config::array('passkeys.allowed_origins', [])
+                : collect((self::$allowedOriginsUsing)())->all(),
             fn ($origin): bool => is_string($origin) && $origin !== '',
         ));
 
@@ -79,6 +89,18 @@ class Passkeys
         }
 
         return $origins;
+    }
+
+    /**
+     * Override the configured origins for passkey ceremonies.
+     *
+     * @param  (callable(): iterable<int, string>)|null  $callback
+     */
+    public static function allowedOriginsUsing(?callable $callback): void
+    {
+        self::$allowedOriginsUsing = $callback === null
+            ? null
+            : Closure::fromCallable($callback);
     }
 
     /**
