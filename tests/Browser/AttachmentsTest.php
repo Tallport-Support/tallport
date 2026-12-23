@@ -90,6 +90,8 @@ class AttachmentsTest extends BrowserTestCase
         $this->waitForViewer('front.png', '.attachment-viewer img');
         $this->waitFor('document.querySelector(".attachment-viewer img").naturalWidth === 600', 'The whole picture shows.');
         $this->assertStringContainsString('front.png', $this->js('document.querySelector("dialog[open] a[download]").href'));
+        // Saved under its own name (a bare download attribute is saved as "true").
+        $this->assertSame('front.png', $this->js('document.querySelector("dialog[open] a[download]").getAttribute("download")'));
 
         // The next ones, in their order; what it can't show is left out.
         $this->click('dialog[open] button', 'Next');

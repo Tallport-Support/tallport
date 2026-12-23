@@ -134,7 +134,7 @@ function OriginalDialog({ message, close }) {
         <header class="f-dialog__header"><h2 id="show-original-title">${label('original_message')}</h2></header>
         <div class="f-dialog__body" aria-busy=${answer ? undefined : 'true'}>${body}</div>
         <footer class="f-dialog__footer">
-            ${answer && answer.emlUrl ? html`<a href=${answer.emlUrl} class="f-button" download><${Icon} name="download" /> ${label('download_eml')}</a>` : null}
+            ${answer && answer.emlUrl ? html`<a href=${answer.emlUrl} class="f-button" download=""><${Icon} name="download" /> ${label('download_eml')}</a>` : null}
             <span class="f-toolbar__spacer"></span>
             <${Done} close=${close} />
         </footer>

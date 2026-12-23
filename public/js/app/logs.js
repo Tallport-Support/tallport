@@ -263,7 +263,7 @@ function LogView() {
                     : html`<${EmptyState} icon=${html`<${Icon} name="file-text" />`}>${label('log_empty')}<//>`}
         </div>
         ${log.file && html`<div class="f-row logs-file-actions">
-            <a class="f-button f-button--small" href=${log.file.download} download><${Icon} name="download" /> ${label('download')}</a>
+            <a class="f-button f-button--small" href=${log.file.download} download=${log.file.name}><${Icon} name="download" /> ${label('download')}</a>
             <span class="f-toolbar__spacer"></span>
             <${Button} variant="ghost" size="small" onClick=${() => deleteFile(false)}>${label('delete')}<//>
             ${log.file.others && html`<${Button} variant="danger" size="small" onClick=${() => deleteFile(true)}>${label('delete_all')}<//>`}

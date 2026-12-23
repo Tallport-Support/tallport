@@ -147,7 +147,7 @@ export function Viewer() {
                 <${Button} disabled=${index === 0} onClick=${() => go(-1)}>${label('previous')}<//>
                 <${Button} disabled=${index === files.length - 1} onClick=${() => go(1)}>${label('next')}<//>` : null}
             <span class="f-toolbar__spacer"></span>
-            <a class="f-button f-button--primary" href=${file.url} download>${label('download')}</a>
+            <a class="f-button f-button--primary" href=${file.url} download=${file.name}>${label('download')}</a>
         </footer>
     <//>`;
 }
