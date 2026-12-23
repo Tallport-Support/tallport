@@ -2,10 +2,12 @@
 
 namespace Tests\Browser;
 
+use App\Ai\ChatAgent;
 use App\Attachment;
 use App\Conversation;
 use App\Nostr\CustomerKey;
 use App\Nostr\NostrEvent;
+use App\Option;
 use App\Thread;
 use Tests\BrowserTestCase;
 use Tests\Concerns\BrowsesInbox;
@@ -181,6 +183,35 @@ class ConversationTest extends BrowserTestCase
         $this->waitFor($shows('Admin Smith marked this as research.'), 'Who marked it shows.');
         $this->settle();
         $this->assertSame('research', json_decode($conversation->fresh()->ai_assistant, true)['research']['answer']);
+    }
+
+    public function test_draft_with_ai_waits_while_the_ai_agent_asks()
+    {
+        [$conversation] = $this->receiveEmails('Hello');
+        $conversation->channel = config('nostr.channel');
+        $conversation->setUser(ChatAgent::user()->id);
+        $conversation->setMeta(ChatAgent::META, ['questions' => 1]);
+        $conversation->save();
+        Option::set('aiassistant.api_key', encrypt('sk-test'));
+        Option::set('aiassistant.mailbox_features_off', [$this->mailbox->id => ['summaries', 'translations']]);
+        $this->signIn($this->user);
+        $this->open('/conversation/'.$conversation->id);
+
+        // Disabled, in the toolbar and beside the chat field, saying why when pointed at.
+        $buttons = ['#conv-toolbar .ai-draft-action', '.conv-composer .ai-draft-action'];
+        foreach ($buttons as $button) {
+            $this->waitForElement($button.'[aria-disabled="true"][title="Draft with AI is available once the AI hands this conversation to your team."]');
+            $this->assertSame('0.45', $this->js('getComputedStyle('.$this->element($button).').opacity'));
+            $this->click($button);
+        }
+        $this->settle();
+        $this->assertNull($this->js($this->element('.ai-draft-panel').' || null'));
+
+        // Handed over: there.
+        ChatAgent::handOver($conversation->fresh(), '', [], 'The AI couldn’t continue this conversation.');
+        foreach ($buttons as $button) {
+            $this->waitForElement($button.':not([aria-disabled])[title="Draft with AI"]');
+        }
     }
 
     public function test_a_reply_is_sent()

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Ai\ChatAgent;
 use App\Ai\DraftJob;
 use App\Ai\Drafts;
 use App\Ai\Errors;
@@ -26,6 +27,13 @@ class AiDraftsController extends Controller
         $user = auth()->user();
         if (!Drafts::allowed($user, $conversation)) {
             abort(403);
+        }
+        // Not while the AI agent is still asking the customer: it drafts for the team when it hands over.
+        if (ChatAgent::handles($conversation)) {
+            return response()->json([
+                'status' => 'error',
+                'msg'    => __('Draft with AI is available once the AI hands this conversation to your team.'),
+            ], 409);
         }
         if (Drafts::limitReached($user)) {
             return response()->json([

@@ -1171,7 +1171,10 @@ function ComposerFor({ conversation, context, chat, asked }) {
     ];
     if (chat) {
         if (context.aiDrafts) {
-            extras.push(html`<button type="button" class="f-button f-button--ghost f-button--icon ai-draft-action" onClick=${() => draftCard.current && draftCard.current.request()} aria-label=${label('draft_with_ai')} title=${label('draft_with_ai')}><${Icon} name="sparkles" aria-hidden="true" /></button>`);
+            // Waits while the AI agent is asking the customer (aria-disabled: its tooltip still shows).
+            const asking = context.aiAgentAsking;
+            extras.push(html`<button type="button" class="f-button f-button--ghost f-button--icon ai-draft-action" onClick=${() => !asking && draftCard.current && draftCard.current.request()}
+                aria-label=${label('draft_with_ai')} title=${asking ? label('ai_agent_asking') : label('draft_with_ai')} aria-disabled=${asking ? 'true' : undefined}><${Icon} name="sparkles" aria-hidden="true" /></button>`);
         }
         extras.push(html`<button type="submit" class="f-button f-button--primary f-button--icon f-composer__send" aria-label=${label('send')} title=${label('send')} aria-busy=${busy ? 'true' : undefined}><${Icon} name="send" aria-hidden="true" /></button>`);
     } else {

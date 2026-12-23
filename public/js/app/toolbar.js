@@ -187,8 +187,10 @@ export function Toolbar() {
             ${allowed.note && html`<${ToolbarButton} class="conv-add-note" icon="square-pen" title=${label('note')} disabled=${disabled} onClick=${() => compose('note')} />`}
             ${allowed.delete && html`<${ToolbarButton} class=${(deleted ? 'conv-delete-forever' : 'conv-delete') + ' conv-action-wide'} icon="trash-2"
                 title=${label(deleted ? 'delete_forever' : 'delete')} disabled=${disabled} onClick=${remove} />`}
-            ${details && details.aiDrafts && html`<${ToolbarButton} class="ai-draft-action" icon="sparkles" title=${label('draft_with_ai')} disabled=${disabled}
-                onClick=${() => window.dispatchEvent(new CustomEvent('ai-draft-request'))} />`}
+            ${details && details.aiDrafts && html`<${ToolbarButton} class="ai-draft-action" icon="sparkles" disabled=${disabled}
+                title=${details.aiAgentAsking ? label('ai_agent_asking') : label('draft_with_ai')} aria-label=${label('draft_with_ai')}
+                aria-disabled=${details.aiAgentAsking ? 'true' : undefined}
+                onClick=${() => !details.aiAgentAsking && window.dispatchEvent(new CustomEvent('ai-draft-request'))} />`}
             <${Menu} title=${label('more_actions')} class="conv-action conv-more-actions"
                 trigger=${html`<${Icon} name="ellipsis" />`}
                 triggerProps=${{ class: 'f-button--ghost f-button--icon', 'aria-label': label('more_actions'), title: label('more_actions'), 'aria-disabled': disabled ? 'true' : undefined }}>

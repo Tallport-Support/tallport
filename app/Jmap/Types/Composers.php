@@ -29,7 +29,7 @@ class Composers extends Type
 {
     const PROPERTIES = [
         'id', 'mailboxId', 'chat', 'chatUnavailable', 'to', 'toDefault', 'toLabel', 'cc', 'from', 'fromDefault',
-        'status', 'assigneeId', 'statuses', 'assignees', 'markdown', 'formats', 'translation', 'aiDrafts', 'aiLanguage',
+        'status', 'assigneeId', 'statuses', 'assignees', 'markdown', 'formats', 'translation', 'aiDrafts', 'aiAgentAsking', 'aiLanguage',
         'handoverDraft', 'savedReplies', 'canSaveReplies', 'template', 'articles', 'attachmentPhrases', 'customerName',
         'history', 'draft',
     ];
@@ -174,6 +174,8 @@ class Composers extends Type
             'formats'           => $conversation->editorFormats(),
             'translation'       => $translation,
             'aiDrafts'          => $ai_drafts,
+            // Draft with AI waits until the AI agent hands it to the team.
+            'aiAgentAsking'     => ChatAgent::handles($conversation),
             'aiLanguage'        => AiSettings::language($mailbox, $user),
             // The AI agent's draft for the team (App\Ai\ChatAgent::handoverDraft()).
             'handoverDraft'     => $ai_drafts ? ChatAgent::handoverDraft($conversation, $user) : null,
@@ -221,6 +223,7 @@ class Composers extends Type
             'formats'           => null,
             'translation'       => null,
             'aiDrafts'          => false,
+            'aiAgentAsking'     => false,
             'aiLanguage'        => AiSettings::language($mailbox, $user),
             'handoverDraft'     => null,
             'savedReplies'      => $this->savedReplies($mailbox),

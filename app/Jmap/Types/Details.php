@@ -2,6 +2,7 @@
 
 namespace App\Jmap\Types;
 
+use App\Ai\ChatAgent;
 use App\Ai\ChatTranslation;
 use App\Ai\Drafts;
 use App\Conversation;
@@ -19,14 +20,15 @@ use App\WebChat\Visitor;
  * follow, merge, move, print, as App\Misc\ConversationActionButtons and modules allow), the status
  * Not Spam goes back to, legal hold (administrators), a website chat's visitor (the page they wrote
  * from, what the website says about them, blocked or not), the customer's time zone as their latest
- * email says (senderTimeOffset), whether replies are translated, the AI tokens it used and the
+ * email says (senderTimeOffset), whether the AI agent is still asking the customer (aiAgentAsking:
+ * Draft with AI waits for it), whether replies are translated, the AI tokens it used and the
  * manual workflows the user may run on it (App\Workflows\Runner). Read when it opens: not synced,
  * so there is no Details/changes.
  */
 class Details extends Type
 {
     const PROPERTIES = [
-        'id', 'actions', 'aiDrafts', 'chatUnavailable', 'unspamStatus', 'isOnLegalHold', 'visitor', 'senderTimeOffset',
+        'id', 'actions', 'aiDrafts', 'aiAgentAsking', 'chatUnavailable', 'unspamStatus', 'isOnLegalHold', 'visitor', 'senderTimeOffset',
         'isTranslated', 'aiTokens', 'workflows',
     ];
 
@@ -161,6 +163,7 @@ class Details extends Type
             'id'               => (string) $conversation->id,
             'actions'          => $actions,
             'aiDrafts'         => !$unavailable && Drafts::allowed($user, $conversation),
+            'aiAgentAsking'    => ChatAgent::handles($conversation),
             'chatUnavailable'  => $unavailable,
             'unspamStatus'     => $conversation->isSpam() ? $this->unspamStatus($conversation) : null,
             'isOnLegalHold'    => $user->isAdmin() ? (bool) $conversation->retention_hold_at : null,

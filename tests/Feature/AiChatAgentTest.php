@@ -348,6 +348,32 @@ class AiChatAgentTest extends FeatureTestCase
     }
 
     /**
+     * Draft with AI waits while it asks: its buttons disabled, saying why (public/js/app/toolbar.js,
+     * composer.js), and refused; there once it hands over.
+     */
+    public function testDraftWithAiWaitsForTheHandover()
+    {
+        ChatIntake::fake([$this->answer(), $this->answer(['action' => 'hand_over', 'message' => 'Thanks! My human colleagues will reply here.', 'has_request' => true])])->preventStrayPrompts();
+        $conversation = $this->write('hello');
+        $asking = function () use ($conversation) {
+            $answers = $this->asks($this->actingAs($this->agent)->get('/conversation/'.$conversation->id), [
+                ['Details/get', ['ids' => [(string) $conversation->id], 'properties' => ['aiDrafts', 'aiAgentAsking']], 'd'],
+                ['Composer/get', ['ids' => [(string) $conversation->id], 'properties' => ['aiDrafts', 'aiAgentAsking']], 'c'],
+            ]);
+
+            return [array_diff_key($answers['d']['list'][0], ['id' => 0]), array_diff_key($answers['c']['list'][0], ['id' => 0])];
+        };
+
+        $this->assertSame(array_fill(0, 2, ['aiDrafts' => true, 'aiAgentAsking' => true]), $asking());
+        $this->postAjax($this->agent, route('ai.drafts.store', ['id' => $conversation->id]), [])
+            ->assertStatus(409)->assertJson(['msg' => 'Draft with AI is available once the AI hands this conversation to your team.']);
+        ReplyDrafter::assertNeverPrompted();
+
+        $this->write('My order 1042 didn\'t arrive', $conversation);
+        $this->assertSame(array_fill(0, 2, ['aiDrafts' => true, 'aiAgentAsking' => false]), $asking());
+    }
+
+    /**
      * No draft (the sources don't support an answer, or drafting failed): a note says why.
      */
     public function testWithoutADraftANoteSaysWhy()

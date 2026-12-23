@@ -359,7 +359,7 @@ class BrowserApp
         'upload_attachments' => 'Upload Attachments', 'attachment_not_found' => 'Attachment not found', 'saved_replies' => 'Saved Replies', 'knowledge_base' => 'Knowledge Base',
         'search' => 'Search', 'no_saved_replies' => 'No saved replies yet.', 'save_as_saved_reply' => 'Save as saved reply', 'name' => 'Name',
         'paste_plain' => 'Paste as Plain Text', 'saved' => 'Saved', 'save_draft' => 'Save Draft', 'remove' => 'Remove',
-        'draft_with_ai' => 'Draft with AI', 'message' => 'Message', 'enter_to_send' => 'Enter to send, Shift+Enter for a new line.',
+        'draft_with_ai' => 'Draft with AI', 'ai_agent_asking' => 'Draft with AI is available once the AI hands this conversation to your team.', 'message' => 'Message', 'enter_to_send' => 'Enter to send, Shift+Enter for a new line.',
         'noreply' => ':email looks like an address that does not read replies.',
         'switch_to_note' => 'This reply will go to the customer. :%switch_start%Switch to a note:%switch_end% if you are replying to :user_name.',
         'attachment_reminder' => 'You mentioned :phrase but there is no attachment. Send anyway?', 'send_anyway' => 'Send Anyway',
