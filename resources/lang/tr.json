@@ -2039,5 +2039,14 @@
     "Genuine": "Gerçek",
     "Keep the warning, also on this customer’s later conversations": "Uyarıyı koru, bu müşterinin sonraki konuşmalarında da",
     "Hide the warning for this conversation": "Bu konuşma için uyarıyı gizle",
-    "Warning hidden": "Uyarı gizlendi"
+    "Warning hidden": "Uyarı gizlendi",
+    "Quick translation from :language": ":language dilinden hızlı çeviri",
+    "Quick translation into :language": ":language diline hızlı çeviri",
+    "Improving the translation…": "Çeviri iyileştiriliyor…",
+    "Send Quick Translation": "Hızlı Çeviriyi Gönder",
+    "Quick Translations": "Hızlı Çeviriler",
+    "Available": "Kullanılabilir",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "SSE4.1 destekli x86-64 işlemcide Linux gerektirir.",
+    "Needs the PHP function :function.": ":function PHP işlevini gerektirir.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Yapay zekânın çevirisi hazır olana kadar müşterilerin mesajları sunucuda hemen İngilizceye, İngilizce yanıtlar da önizlemeleri için çevrilir. Her dilin modelleri ilk gerektiğinde Mozilla'dan indirilir."
 }

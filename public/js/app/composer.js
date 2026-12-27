@@ -1037,17 +1037,22 @@ function ComposerFor({ conversation, context, chat, asked }) {
         update({ translation: null });
         const request = { savedReplyId: current.savedReplyId ? String(current.savedReplyId) : '' };
         request[current.markdown ? 'markdown' : 'html'] = text;
+        // A quick translation (made on the server) first: shown while the AI translates, sent only when it can't.
+        let quick = null;
         try {
             await events(urls().reply_translation.replace(':id', conversation.id), request, (data, answered) => {
-                if (data.translation !== undefined && !data.status) {
-                    update({ translation: { source: text, html: data.translation, error: '', streaming: true } });
+                if (data.quick !== undefined) {
+                    quick = data.quick;
+                    update({ translation: { source: text, html: '', quick, error: '', streaming: true } });
+                } else if (data.translation !== undefined && !data.status) {
+                    update({ translation: { source: text, html: data.translation, quick, error: '', streaming: true } });
                 } else if (data.status === 'ready') {
                     update({ translation: { source: text, html: data.html, error: '' } });
                 } else if (data.status === 'error') {
                     if (answered) {
                         toast(data.msg || label('error'), { tone: 'danger' });
                     } else {
-                        update({ translation: { source: text, html: '', error: data.msg || label('error') } });
+                        update({ translation: { source: text, html: '', quick, error: data.msg || label('error') } });
                     }
                 } else if (data.status === 'same' || data.status === 'off') {
                     // In the customer's language already, or no longer translated: sent as it is.
@@ -1222,7 +1227,12 @@ function ComposerFor({ conversation, context, chat, asked }) {
                         update({ translation: null });
                         focusEditor();
                     }}
-                    send=${sendPreview} />` : null}
+                    send=${sendPreview}
+                    sendQuick=${() => {
+                        const translation = formRef.current.translation;
+                        update({ translation: null });
+                        submit(pendingStatus.current, { translation: { html: translation.quick } });
+                    }} />` : null}
                 <${AttachmentList} attachments=${form.attachments} uploading=${uploading} remove=${id => {
                     update(current => ({ attachments: current.attachments.filter(one => one.id !== id) }));
                     dirty.current = true;
@@ -1579,14 +1589,26 @@ function SaveAsReply({ context, body, markdown, close }) {
     </div>`;
 }
 
-/** A translated conversation's reply: its translation before it's sent, in the customer's language. */
-function TranslationPreview({ translation, busy, context, retry, asWritten, edit, send }) {
+/**
+ * A translated conversation's reply: its translation before it's sent, in the customer's language. A quick
+ * translation (made on the server, App\Ai\QuickTranslation) shows while the AI translates, and can be sent when the AI can't.
+ */
+function TranslationPreview({ translation, busy, context, retry, asWritten, edit, send, sendQuick }) {
+    const quick = translation && translation.quick;
+    const name = (context.translation && context.translation.name) || '';
+    const quickText = quick ? html`<p class="conv-translation-preview__label">${label('quick_translation_into', { language: name })}</p>
+        <${More} showLabel=${label('show_more')} hideLabel=${label('show_less')}><div class="conv-translation-preview__text f-prose" dir="auto" dangerouslySetInnerHTML=${{ __html: quick }}></div><//>` : null;
     return html`<div class="conv-chat-translation" aria-live="polite">
-        ${busy && !(translation && translation.html) ? html`<p class="f-help conv-translation-busy"><${Spinner} /> ${label('translating')}</p>` : null}
-        ${translation && translation.streaming ? html`<div class="conv-translation-preview__text f-prose" dir="auto" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: translation.html }}></div>` : null}
+        ${busy && !(translation && (translation.html || quick)) ? html`<p class="f-help conv-translation-busy"><${Spinner} /> ${label('translating')}</p>` : null}
+        ${translation && translation.streaming && !quick ? html`<div class="conv-translation-preview__text f-prose" dir="auto" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: translation.html }}></div>` : null}
+        ${translation && translation.streaming && quick ? html`<section class="conv-translation-preview conv-translation-preview--quick" aria-label=${label('translation')}>
+            ${quickText}
+            <p class="f-help conv-translation-busy"><${Spinner} /> ${label('improving_translation')}</p>
+        </section>` : null}
         ${translation && !translation.streaming && translation.error ? html`<${Alert} tone="warning" class="conv-translation-preview"
-            actions=${html`<${Button} size="small" onClick=${retry}>${label('retry')}<//><${Button} size="small" variant="primary" onClick=${asWritten}>${label('send_as_written')}<//>`}>
+            actions=${html`<${Button} size="small" onClick=${retry}>${label('retry')}<//><${Button} size="small" variant=${quick ? 'default' : 'primary'} onClick=${asWritten}>${label('send_as_written')}<//>${quick ? html`<${Button} size="small" variant="primary" onClick=${sendQuick}>${label('send_quick_translation')}<//>` : null}`}>
             ${label('translation_failed', { error: translation.error })}
+            ${quickText}
         <//>` : null}
         ${translation && !translation.streaming && !translation.error && translation.html ? html`<section class="conv-translation-preview conv-translation-preview--ready" aria-label=${label('translation')}>
             <p class="conv-translation-preview__label">${label('will_be_sent_in', { language: (context.translation && context.translation.name) || '' })}</p>

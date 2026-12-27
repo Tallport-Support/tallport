@@ -2039,5 +2039,14 @@
     "Genuine": "Настоящий",
     "Keep the warning, also on this customer’s later conversations": "Оставить предупреждение, в том числе в будущих тикетах этого клиента",
     "Hide the warning for this conversation": "Скрыть предупреждение для этого тикета",
-    "Warning hidden": "Предупреждение скрыто"
+    "Warning hidden": "Предупреждение скрыто",
+    "Quick translation from :language": "Быстрый перевод с языка: :language",
+    "Quick translation into :language": "Быстрый перевод на язык: :language",
+    "Improving the translation…": "Перевод улучшается…",
+    "Send Quick Translation": "Отправить Быстрый Перевод",
+    "Quick Translations": "Быстрые Переводы",
+    "Available": "Доступно",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Нужен Linux на процессоре x86-64 с SSE4.1.",
+    "Needs the PHP function :function.": "Нужна функция PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Пока перевод ИИ не готов, сообщения клиентов сразу переводятся на сервере на английский, а ответы на английском — для предпросмотра. Модели каждого языка скачиваются с Mozilla, когда они понадобятся впервые."
 }

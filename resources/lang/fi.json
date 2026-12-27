@@ -2055,5 +2055,14 @@
     "Genuine": "Aito",
     "Keep the warning, also on this customer’s later conversations": "Säilytä varoitus, myös tämän asiakkaan myöhemmissä keskusteluissa",
     "Hide the warning for this conversation": "Piilota varoitus tästä keskustelusta",
-    "Warning hidden": "Varoitus piilotettu"
+    "Warning hidden": "Varoitus piilotettu",
+    "Quick translation from :language": "Pikakäännös kielestä: :language",
+    "Quick translation into :language": "Pikakäännös kielelle: :language",
+    "Improving the translation…": "Käännöstä parannetaan…",
+    "Send Quick Translation": "Lähetä Pikakäännös",
+    "Quick Translations": "Pikakäännökset",
+    "Available": "Käytettävissä",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Vaatii Linuxin x86-64-suorittimella, jossa on SSE4.1.",
+    "Needs the PHP function :function.": "Vaatii PHP-funktion :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Kunnes tekoälyn käännös on valmis, asiakkaiden viestit käännetään palvelimella heti englanniksi ja englanninkieliset vastaukset esikatselua varten. Kunkin kielen mallit ladataan Mozillalta, kun niitä tarvitaan ensimmäisen kerran."
 }

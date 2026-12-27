@@ -2130,5 +2130,14 @@
     "Genuine": "Genuí",
     "Keep the warning, also on this customer’s later conversations": "Mantén l’avís, també a les converses posteriors d’aquest client",
     "Hide the warning for this conversation": "Amaga l’avís d’aquesta conversa",
-    "Warning hidden": "Avís amagat"
+    "Warning hidden": "Avís amagat",
+    "Quick translation from :language": "Traducció ràpida del :language",
+    "Quick translation into :language": "Traducció ràpida al :language",
+    "Improving the translation…": "S'està millorant la traducció…",
+    "Send Quick Translation": "Envia la Traducció Ràpida",
+    "Quick Translations": "Traduccions Ràpides",
+    "Available": "Disponible",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Cal Linux en un processador x86-64 amb SSE4.1.",
+    "Needs the PHP function :function.": "Cal la funció de PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Fins que la traducció de la IA està llesta, els missatges dels clients es tradueixen a l'anglès al servidor a l'instant, i les respostes en anglès per a la seva previsualització. Els models de cada idioma es baixen de Mozilla la primera vegada que calen."
 }

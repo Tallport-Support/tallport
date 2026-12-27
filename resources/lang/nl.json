@@ -2040,5 +2040,14 @@
     "Genuine": "Echt",
     "Keep the warning, also on this customer’s later conversations": "Waarschuwing houden, ook bij latere gesprekken van deze klant",
     "Hide the warning for this conversation": "Waarschuwing voor dit gesprek verbergen",
-    "Warning hidden": "Waarschuwing verborgen"
+    "Warning hidden": "Waarschuwing verborgen",
+    "Quick translation from :language": "Snelle vertaling uit het :language",
+    "Quick translation into :language": "Snelle vertaling in het :language",
+    "Improving the translation…": "De vertaling wordt verbeterd…",
+    "Send Quick Translation": "Snelle Vertaling Verzenden",
+    "Quick Translations": "Snelle Vertalingen",
+    "Available": "Beschikbaar",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Vereist Linux op een x86-64-processor met SSE4.1.",
+    "Needs the PHP function :function.": "Vereist de PHP-functie :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Tot de vertaling van de AI klaar is, worden berichten van klanten op de server meteen naar het Engels vertaald, en Engelse antwoorden voor hun voorbeeld. De modellen van een taal worden van Mozilla gedownload zodra ze voor het eerst nodig zijn."
 }

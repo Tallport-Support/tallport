@@ -547,7 +547,8 @@ function MessageEntry({ message, older, oldest, conversation, chat, continued = 
         slots.original = { label: translation.otherLanguageName ? label('sent_in', { language: translation.otherLanguageName }) : label('as_sent'), lang: translation.otherLanguage || undefined };
         original = html`<${Body} message=${message} />`;
     } else if (translation) {
-        slots.original = { label: translation.otherLanguageName ? label('translated_from', { language: translation.otherLanguageName }) : label('as_written'), lang: translation.otherLanguage || undefined };
+        // A quick translation (made on the server) till the AI's.
+        slots.original = { label: translation.otherLanguageName ? label(translation.quick ? 'quick_translation_from' : 'translated_from', { language: translation.otherLanguageName }) : label('as_written'), lang: translation.otherLanguage || undefined };
         original = html`<${Body} message=${message} />`;
     } else if (message.untranslated) {
         slots.original = { label: label('not_translated') };
@@ -573,12 +574,16 @@ function MessageEntry({ message, older, oldest, conversation, chat, continued = 
             ${!printing() ? html`<${Button} variant="ghost" onClick=${() => openSendLog(message)}>${label('view_log')}<//>` : null}`;
     }
 
-    const footer = message.isTranslating || message.openedAt
+    // A quick translation: the AI's on its way, or why it isn't coming.
+    const quickNote = translation && translation.quick && translation.note;
+    const footer = message.isTranslating || message.openedAt || quickNote
         ? html`${message.isTranslating
-            ? progress
+            ? translation && translation.quick
+                ? html`<span class="ai-translation-waiting" role="status"><${Spinner} /> ${label('improving_translation')}</span>`
+                : progress
                 ? html`<span class="ai-translation-waiting ai-translation-waiting--writing" aria-busy="true" dangerouslySetInnerHTML=${raw(progress)}></span>`
                 : html`<span class="ai-translation-waiting" role="status"><${Spinner} /> ${label('translating')}</span>`
-            : null}${message.openedAt ? html`<span class="f-footnote f-muted">${label('customer_viewed', { when: ago(message.openedAt) })}</span>` : null}`
+            : null}${quickNote ? html`<span class="f-footnote f-muted">${quickNote}</span>` : null}${message.openedAt ? html`<span class="f-footnote f-muted">${label('customer_viewed', { when: ago(message.openedAt) })}</span>` : null}`
         : null;
 
     return html`<${Message}

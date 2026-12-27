@@ -31,6 +31,8 @@ $app->booted(function () {
     \Illuminate\Support\Facades\Hash::setRounds(4);
     \Illuminate\Support\Facades\Http::preventStrayRequests();
     \Helper::$resolver = fn () => [];
+    // Quick translations by a worker that answers in capitals, with the models a test puts in place.
+    \App\Ai\Bergamot::$command = [PHP_BINARY, __DIR__.'/fake-translation-worker.php'];
 });
 
 $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);

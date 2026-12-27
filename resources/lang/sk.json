@@ -2039,5 +2039,14 @@
     "Genuine": "Skutočný",
     "Keep the warning, also on this customer’s later conversations": "Ponechať upozornenie, aj pri ďalších konverzáciách tohto zákazníka",
     "Hide the warning for this conversation": "Skryť upozornenie pre túto konverzáciu",
-    "Warning hidden": "Upozornenie skryté"
+    "Warning hidden": "Upozornenie skryté",
+    "Quick translation from :language": "Rýchly preklad z jazyka: :language",
+    "Quick translation into :language": "Rýchly preklad do jazyka: :language",
+    "Improving the translation…": "Preklad sa vylepšuje…",
+    "Send Quick Translation": "Odoslať Rýchly Preklad",
+    "Quick Translations": "Rýchle Preklady",
+    "Available": "K dispozícii",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Vyžaduje Linux na procesore x86-64 s SSE4.1.",
+    "Needs the PHP function :function.": "Vyžaduje PHP funkciu :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Kým nie je hotový preklad AI, správy zákazníkov sa na serveri hneď preložia do angličtiny a anglické odpovede pre ich náhľad. Modely každého jazyka sa stiahnu z Mozilly, keď sú prvýkrát potrebné."
 }

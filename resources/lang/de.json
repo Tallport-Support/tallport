@@ -2039,5 +2039,14 @@
     "Genuine": "Echt",
     "Keep the warning, also on this customer’s later conversations": "Warnung behalten, auch bei späteren Gesprächen dieses Kunden",
     "Hide the warning for this conversation": "Warnung für dieses Gespräch ausblenden",
-    "Warning hidden": "Warnung ausgeblendet"
+    "Warning hidden": "Warnung ausgeblendet",
+    "Quick translation from :language": "Schnellübersetzung aus: :language",
+    "Quick translation into :language": "Schnellübersetzung auf :language",
+    "Improving the translation…": "Die Übersetzung wird verbessert…",
+    "Send Quick Translation": "Schnellübersetzung Senden",
+    "Quick Translations": "Schnellübersetzungen",
+    "Available": "Verfügbar",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Erfordert Linux auf einem x86-64-Prozessor mit SSE4.1.",
+    "Needs the PHP function :function.": "Erfordert die PHP-Funktion :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Bis die Übersetzung der KI fertig ist, werden Nachrichten von Kunden auf dem Server sofort ins Englische übersetzt, und englische Antworten für ihre Vorschau. Die Modelle einer Sprache werden von Mozilla heruntergeladen, sobald sie zum ersten Mal gebraucht werden."
 }

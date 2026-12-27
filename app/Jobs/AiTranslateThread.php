@@ -76,6 +76,8 @@ class AiTranslateThread implements ShouldQueue, ShouldBeUnique
         if (!Translations::isWanted($thread) || !Translations::isMissing($thread, $language)) {
             return;
         }
+        // A quick translation at once, where there's one, till the AI's.
+        QuickTranslate::request($thread, $language);
         // A translated chat's messages: together, a few seconds after the latest.
         if ($thread->conversation->hasChannel() && \App\Ai\ChatTranslation::isOn($thread->conversation)) {
             AiTranslateChat::dispatch($thread->conversation_id, $language)->delay(now()->addSeconds(\App\Ai\ChatTranslation::BATCH_DELAY));

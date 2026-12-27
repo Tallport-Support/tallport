@@ -2039,5 +2039,14 @@
     "Genuine": "Stvaran",
     "Keep the warning, also on this customer’s later conversations": "Zadrži upozorenje, i u kasnijim razgovorima ovog kupca",
     "Hide the warning for this conversation": "Sakrij upozorenje za ovaj razgovor",
-    "Warning hidden": "Upozorenje skriveno"
+    "Warning hidden": "Upozorenje skriveno",
+    "Quick translation from :language": "Brzi prijevod s jezika: :language",
+    "Quick translation into :language": "Brzi prijevod na jezik: :language",
+    "Improving the translation…": "Prijevod se poboljšava…",
+    "Send Quick Translation": "Pošalji Brzi Prijevod",
+    "Quick Translations": "Brzi Prijevodi",
+    "Available": "Dostupno",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Potreban je Linux na x86-64 procesoru sa SSE4.1.",
+    "Needs the PHP function :function.": "Potrebna je PHP funkcija :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Dok prijevod AI-ja ne bude gotov, poruke kupaca odmah se na poslužitelju prevode na engleski, a odgovori na engleskom za pregled. Modeli svakog jezika preuzimaju se s Mozille kad su prvi put potrebni."
 }

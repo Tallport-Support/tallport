@@ -15,7 +15,8 @@ use App\Thread;
  * "errors" (by language, until it works), "truncated" (only the start),
  * "bad_answer": languages whose error was the AI's answer, not its being unavailable
  * (not tried again by itself, App\Jobs\AiRetryTranslations), "retries": its tries by itself,
- * by language.
+ * by language. "quick": languages whose translation is a quick one (App\Ai\QuickTranslation) till
+ * the AI's replaces it, with the language it was translated from; the AI's is still missing.
  */
 class Translations
 {
@@ -195,7 +196,7 @@ class Translations
 
         $data = Summaries::data($thread);
 
-        return !isset($data['translations'][$language])
+        return (!isset($data['translations'][$language]) || isset($data['quick'][$language]))
             && !in_array($language, (array) ($data['same'] ?? []))
             && ($data['language'] ?? null) !== $language
             && empty($data['no_text']);
@@ -238,7 +239,7 @@ class Translations
             && $thread->state == Thread::STATE_PUBLISHED
             && in_array($thread->type, [Thread::TYPE_CUSTOMER, Thread::TYPE_MESSAGE])
             && $thread->conversation
-            && (!self::get($thread, $language = Settings::language($thread->conversation->mailbox, $user)) || self::readAsWritten($thread, $user, $language));
+            && (!self::get($thread, $language = Settings::language($thread->conversation->mailbox, $user)) || self::isQuick($thread, $language) || self::readAsWritten($thread, $user, $language));
     }
 
     /**
@@ -482,6 +483,7 @@ class Translations
             );
         }
         $data = Summaries::updateData($thread, function ($data) use ($language, $text, $truncated, $as_html, $answer) {
+            $data = self::withoutQuick($data, $language);
             unset($data['errors'][$language]);
             if (empty($data['errors'])) {
                 unset($data['errors']);
@@ -557,6 +559,7 @@ class Translations
             }
         }
         Summaries::updateData($thread, function ($data) use ($language, $detected, $translation) {
+            $data = self::withoutQuick($data, $language);
             unset($data['errors'][$language]);
             if (empty($data['errors'])) {
                 unset($data['errors']);
@@ -574,5 +577,49 @@ class Translations
 
             return $data;
         });
+    }
+
+    public static function isQuick(Thread $thread, $language)
+    {
+        return isset(Summaries::data($thread)['quick'][$language]);
+    }
+
+    /**
+     * A quick translation (plain text, App\Ai\QuickTranslation) from a language: shown till the AI's
+     * is ready, never over it, nor where the message is in that language.
+     */
+    public static function storeQuick(Thread $thread, $language, $from, $translation)
+    {
+        Summaries::updateData($thread, function ($data) use ($language, $from, $translation) {
+            if ((isset($data['translations'][$language]) && !isset($data['quick'][$language]))
+                || in_array($language, (array) ($data['same'] ?? [])) || ($data['language'] ?? null) === $language
+            ) {
+                return null;
+            }
+            $data['translations'][$language] = $translation;
+            $data['quick'][$language] = $from;
+            $data['html'] = array_values(array_diff((array) ($data['html'] ?? []), [$language]));
+            if (!$data['html']) {
+                unset($data['html']);
+            }
+
+            return $data;
+        });
+    }
+
+    /**
+     * The AI's translation comes: a quick one goes (also when the AI takes the message to be in
+     * that language).
+     */
+    protected static function withoutQuick(array $data, $language)
+    {
+        if (isset($data['quick'][$language])) {
+            unset($data['quick'][$language], $data['translations'][$language]);
+            if (!$data['quick']) {
+                unset($data['quick']);
+            }
+        }
+
+        return $data;
     }
 }

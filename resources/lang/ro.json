@@ -2039,5 +2039,14 @@
     "Genuine": "Autentic",
     "Keep the warning, also on this customer’s later conversations": "Păstrează avertismentul, și în conversațiile ulterioare ale acestui client",
     "Hide the warning for this conversation": "Ascunde avertismentul pentru această conversație",
-    "Warning hidden": "Avertisment ascuns"
+    "Warning hidden": "Avertisment ascuns",
+    "Quick translation from :language": "Traducere rapidă din: :language",
+    "Quick translation into :language": "Traducere rapidă în :language",
+    "Improving the translation…": "Se îmbunătățește traducerea…",
+    "Send Quick Translation": "Trimite Traducerea Rapidă",
+    "Quick Translations": "Traduceri Rapide",
+    "Available": "Disponibil",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Necesită Linux pe un procesor x86-64 cu SSE4.1.",
+    "Needs the PHP function :function.": "Necesită funcția PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Până când traducerea AI-ului este gata, mesajele clienților sunt traduse imediat în engleză pe server, iar răspunsurile în engleză pentru previzualizarea lor. Modelele fiecărei limbi sunt descărcate de la Mozilla prima dată când sunt necesare."
 }

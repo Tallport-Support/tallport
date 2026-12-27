@@ -2039,5 +2039,14 @@
     "Genuine": "本当の顧客",
     "Keep the warning, also on this customer’s later conversations": "警告を残し、この顧客の今後の会話にも表示します",
     "Hide the warning for this conversation": "この会話の警告を非表示にします",
-    "Warning hidden": "警告を非表示にしました"
+    "Warning hidden": "警告を非表示にしました",
+    "Quick translation from :language": ":languageからの簡易翻訳",
+    "Quick translation into :language": ":languageへの簡易翻訳",
+    "Improving the translation…": "翻訳を改善中…",
+    "Send Quick Translation": "簡易翻訳を送信",
+    "Quick Translations": "簡易翻訳",
+    "Available": "利用可能",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "SSE4.1対応のx86-64プロセッサ上のLinuxが必要です。",
+    "Needs the PHP function :function.": "PHP関数 :function が必要です。",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "AIの翻訳ができるまで、顧客のメッセージはサーバーですぐに英語に翻訳され、英語の返信もプレビュー用に翻訳されます。各言語のモデルは、初めて必要になったときにMozillaからダウンロードされます。"
 }

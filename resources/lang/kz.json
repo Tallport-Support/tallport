@@ -2432,5 +2432,14 @@
     "Genuine": "Шынайы",
     "Keep the warning, also on this customer’s later conversations": "Ескертуді қалдыру, осы клиенттің кейінгі тикеттерінде де",
     "Hide the warning for this conversation": "Осы тикет үшін ескертуді жасыру",
-    "Warning hidden": "Ескерту жасырылды"
+    "Warning hidden": "Ескерту жасырылды",
+    "Quick translation from :language": "Жылдам аударма, түпнұсқа тілі: :language",
+    "Quick translation into :language": "Жылдам аударма, жіберілетін тіл: :language",
+    "Improving the translation…": "Аударма жақсартылуда…",
+    "Send Quick Translation": "Жылдам Аударманы Жіберу",
+    "Quick Translations": "Жылдам Аудармалар",
+    "Available": "Қолжетімді",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "SSE4.1 қолдайтын x86-64 процессорындағы Linux қажет.",
+    "Needs the PHP function :function.": ":function PHP функциясы қажет.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "ЖИ аудармасы дайын болғанша, клиенттердің хабарламалары серверде бірден ағылшын тіліне, ал ағылшынша жауаптар алдын ала қарау үшін аударылады. Әр тілдің модельдері алғаш қажет болғанда Mozilla-дан жүктеледі."
 }

@@ -70,6 +70,11 @@ abstract class FeatureTestCase extends TestCase
         // Likewise whether a conversation reads like research (App\Ai\Research): never in other tests.
         \App\Ai\Agents\ResearchCheck::fake(fn () => ['level' => 'none', 'signals' => [], 'questions' => 0, 'subjects' => 0, 'documented' => 0, 'sensitive' => []]);
 
+        // No quick translations (a model downloaded from Mozilla and run) but in the tests about them.
+        \App\Ai\Bergamot::closeIdle(true);
+        \App\Ai\Bergamot::$command = false;
+        \App\Ai\Bergamot::$catalogue = null;
+
         // No customer photos looked up online (Gravatar unless set) but in
         // the tests about them.
         \Option::set(\App\Misc\CustomerPhotos::OPTION, \App\Misc\CustomerPhotos::NONE);

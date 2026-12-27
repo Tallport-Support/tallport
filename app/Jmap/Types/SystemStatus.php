@@ -326,6 +326,11 @@ class SystemStatus extends Type
             'label' => __('HEIC Images').' '.__('(optional)'),
             'help'  => __('iPhone photos are converted on the server by ImageMagick with HEIC support. Without it, browsers decode them, which is slower.'),
         ] + ($heic ? ['check' => ['text' => __('Converted on the server'), 'title' => $heic]] : ['badge' => ['tone' => 'warning', 'text' => __('Not found')]]);
+        $quick = \App\Ai\Bergamot::unavailable();
+        $rows[] = [
+            'label' => __('Quick Translations').' '.__('(optional)'),
+            'help'  => __('Customers\' messages are translated to English on the server at once, and English replies for their preview, until the AI\'s translation is ready. A language\'s models are downloaded from Mozilla when it\'s first needed.'),
+        ] + ($quick ? ['badge' => ['tone' => 'warning', 'text' => $quick]] : ['check' => ['text' => __('Available'), 'title' => implode(', ', array_map(fn ($pair) => str_replace('_', ' → ', $pair), array_keys(\App\Ai\Bergamot::models())))]]);
 
         $missing_functions = array_keys(array_filter($data['functions'], fn ($status) => !$status));
         $rows[] = ['label' => __('PHP Functions'), 'help' => __('Some hosts turn these off; Tallport needs them')] + ($missing_functions

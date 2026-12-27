@@ -705,7 +705,9 @@ label.disabled {
     align-items: center;
     gap: 8px;
 }
-.conv-translation-preview--ready {
+/* Ready to send, or a quick translation (made on the server) while the AI translates. */
+.conv-translation-preview--ready,
+.conv-translation-preview--quick {
     display: grid;
     gap: 6px;
     padding: 10px 12px;
@@ -2997,7 +2999,7 @@ a.disabled:focus {
 /* On a phone, while the reply's translation is ready to send, the field is at most three lines
    (its 6px padding above and below) and scrolls: the conversation stays in view. */
 @media (max-width: 600px), (max-height: 500px) {
-    .conv-composer-docked:has(.conv-translation-preview--ready) .f-editor--inline {
+    .conv-composer-docked:has(.conv-translation-preview--ready, .conv-translation-preview--quick) .f-editor--inline {
         --f-editor-max-height: calc(3lh + 12px);
     }
 }

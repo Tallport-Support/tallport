@@ -2039,5 +2039,14 @@
     "Genuine": "אמיתי",
     "Keep the warning, also on this customer’s later conversations": "להשאיר את האזהרה, גם בשיחות הבאות של הלקוח הזה",
     "Hide the warning for this conversation": "להסתיר את האזהרה בשיחה הזו",
-    "Warning hidden": "האזהרה הוסתרה"
+    "Warning hidden": "האזהרה הוסתרה",
+    "Quick translation from :language": "תרגום מהיר מ:language",
+    "Quick translation into :language": "תרגום מהיר ל:language",
+    "Improving the translation…": "משפר את התרגום…",
+    "Send Quick Translation": "שלח תרגום מהיר",
+    "Quick Translations": "תרגומים מהירים",
+    "Available": "זמין",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "נדרש Linux על מעבד x86-64 עם SSE4.1.",
+    "Needs the PHP function :function.": "נדרשת פונקציית ה-PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "עד שהתרגום של ה-AI מוכן, הודעות הלקוחות מתורגמות לאנגלית בשרת מיד, ותשובות באנגלית לתצוגה המקדימה שלהן. המודלים של כל שפה מורדים מ-Mozilla כשהם נדרשים בפעם הראשונה."
 }

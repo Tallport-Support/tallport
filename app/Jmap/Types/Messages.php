@@ -1468,7 +1468,9 @@ class Messages extends Type
     /**
      * Its translation into the user's language (App\Ai\Translations): a customer's message read
      * translated (mode "read", the original folded), or a reply written in their language and
-     * sent translated (mode "written", what was sent folded); else why there is none.
+     * sent translated (mode "written", what was sent folded); else why there is none. A quick
+     * one (App\Ai\QuickTranslation) says so, and while the AI's is coming (isTranslating) or why it
+     * isn't (note).
      */
     protected function translation(Thread $thread, array &$object)
     {
@@ -1477,7 +1479,8 @@ class Messages extends Type
             $data = $thread->type == Thread::TYPE_MESSAGE ? Summaries::data($thread) : [];
             // (Replies kept before written_in was recorded: their translation was never detected.)
             $written = $data && ($data['written_in'] ?? (empty($data['language']) ? $language : null)) === $language;
-            $other = $written ? ($data['sent_in'] ?? $data['language'] ?? null) : (Summaries::data($thread)['language'] ?? null);
+            $quick = $thread->type == Thread::TYPE_CUSTOMER ? (Summaries::data($thread)['quick'][$language] ?? null) : null;
+            $other = $written ? ($data['sent_in'] ?? $data['language'] ?? null) : (Summaries::data($thread)['language'] ?? $quick);
             // As the message looks (links, images, a business card), made safe like the message; older translations are text.
             $html = Translations::isHtml($thread, $language) && preg_match('/<[a-z][^>]*>/i', $translation)
                 ? '<div class="ai-translation-html">'.EmailColors::neutral(safe_raw_html($translation)).'</div>'
@@ -1489,7 +1492,18 @@ class Messages extends Type
                 'otherLanguage'     => $other,
                 'otherLanguageName' => $other ? AiSettings::displayName($other) : null,
                 'truncated'         => !empty(Summaries::data($thread)['truncated']),
+                'quick'             => (bool) $quick,
+                'note'              => null,
             ];
+            // (Not while the AI doesn't translate: switched off since.)
+            if ($quick && Translations::isWanted($thread)) {
+                $reason = Translations::reason($thread, $language);
+                if (($reason[0] ?? null) == 'waiting') {
+                    $object['isTranslating'] = true;
+                } else {
+                    $object['translation']['note'] = $this->untranslated($reason, $language);
+                }
+            }
 
             return;
         }
@@ -1500,15 +1514,23 @@ class Messages extends Type
         if (($reason[0] ?? null) == 'waiting') {
             $object['isTranslating'] = true;
         } elseif ($reason) {
-            $object['untranslated'] = match ($reason[0]) {
-                'same'                       => __('The AI took this message to be in :language already, though it detected :detected.', ['language' => AiSettings::displayName($language), 'detected' => AiSettings::displayName($reason[1])]),
-                'no_text'                    => __('The message has no text.'),
-                Translations::LIMIT_BUDGET   => __('This mailbox has used its AI tokens for today.'),
-                Translations::LIMIT_CUSTOMER => __('This customer sent more messages in the last hour than are translated.'),
-                'error'                      => __('The AI failed (:error). It tries again when the conversation is opened.', ['error' => $reason[1]]),
-                default                      => null,
-            };
+            $object['untranslated'] = $this->untranslated($reason, $language);
         }
+    }
+
+    /**
+     * Why a message has no translation by the AI (Translations::reason()), to say so.
+     */
+    protected function untranslated($reason, $language)
+    {
+        return match ($reason[0] ?? null) {
+            'same'                       => __('The AI took this message to be in :language already, though it detected :detected.', ['language' => AiSettings::displayName($language), 'detected' => AiSettings::displayName($reason[1])]),
+            'no_text'                    => __('The message has no text.'),
+            Translations::LIMIT_BUDGET   => __('This mailbox has used its AI tokens for today.'),
+            Translations::LIMIT_CUSTOMER => __('This customer sent more messages in the last hour than are translated.'),
+            'error'                      => __('The AI failed (:error). It tries again when the conversation is opened.', ['error' => $reason[1]]),
+            default                      => null,
+        };
     }
 
     /**

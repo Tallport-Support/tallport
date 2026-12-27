@@ -2039,5 +2039,14 @@
     "Genuine": "Valódi",
     "Keep the warning, also on this customer’s later conversations": "Figyelmeztetés megtartása, az ügyfél későbbi beszélgetéseiben is",
     "Hide the warning for this conversation": "Figyelmeztetés elrejtése ennél a beszélgetésnél",
-    "Warning hidden": "Figyelmeztetés elrejtve"
+    "Warning hidden": "Figyelmeztetés elrejtve",
+    "Quick translation from :language": "Gyorsfordítás erről: :language",
+    "Quick translation into :language": "Gyorsfordítás erre: :language",
+    "Improving the translation…": "A fordítás javítása…",
+    "Send Quick Translation": "Gyorsfordítás Küldése",
+    "Quick Translations": "Gyorsfordítások",
+    "Available": "Elérhető",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "SSE4.1-et támogató x86-64 processzoron futó Linux szükséges.",
+    "Needs the PHP function :function.": "A(z) :function PHP-függvény szükséges.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Amíg az MI fordítása elkészül, az ügyfelek üzeneteit a szerver azonnal angolra fordítja, az angol válaszokat pedig az előnézetükhöz. Egy nyelv modelljei a Mozillától töltődnek le, amikor először szükség van rájuk."
 }

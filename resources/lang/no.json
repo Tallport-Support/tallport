@@ -2042,5 +2042,14 @@
     "Genuine": "Ekte",
     "Keep the warning, also on this customer’s later conversations": "Behold varselet, også i denne kundens senere samtaler",
     "Hide the warning for this conversation": "Skjul varselet for denne samtalen",
-    "Warning hidden": "Varselet er skjult"
+    "Warning hidden": "Varselet er skjult",
+    "Quick translation from :language": "Hurtigoversatt fra :language",
+    "Quick translation into :language": "Hurtigoversettelse til :language",
+    "Improving the translation…": "Forbedrer oversettelsen…",
+    "Send Quick Translation": "Send Hurtigoversettelse",
+    "Quick Translations": "Hurtigoversettelser",
+    "Available": "Tilgjengelig",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Krever Linux på en x86-64-prosessor med SSE4.1.",
+    "Needs the PHP function :function.": "Krever PHP-funksjonen :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Til AI-ens oversettelse er klar, oversettes kundenes meldinger til engelsk på serveren med en gang, og engelske svar for forhåndsvisningen. Et språks modeller lastes ned fra Mozilla første gang de trengs."
 }

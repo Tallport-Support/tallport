@@ -83,6 +83,49 @@ class ConversationTest extends BrowserTestCase
         $this->waitForElement('.conv-heading__device', 'From: My phone');
     }
 
+    public function test_a_chat_reply_goes_out_in_its_quick_translation_when_the_ai_cannot_translate()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $conversation->channel = config('nostr.channel');
+        $conversation->save();
+        $conversation->customer->forceFill(['language' => 'de'])->save();
+        $thread = $conversation->threads()->where('type', Thread::TYPE_CUSTOMER)->sole();
+        $thread->body = 'Ist sie unterwegs?';
+        // Translated quickly; the AI's didn't come: the mailbox has used its tokens.
+        $thread->ai_assistant = json_encode(['translations' => ['en' => 'IST SIE UNTERWEGS?'], 'quick' => ['en' => 'de'], 'errors' => ['en' => 'budget']]);
+        $thread->save();
+        Option::set('aiassistant.api_key', encrypt('sk-test'));
+        Option::set('aiassistant.translation_language', 'en');
+        Option::set('aiassistant.mailbox_chat_translation', [$this->mailbox->id => 1]);
+        Option::set('aiassistant.mailbox_features_off', [$this->mailbox->id => ['summaries']]);
+        Option::set('aiassistant.daily_tokens', 1);
+        \App\Ai\Usage::create(['mailbox_id' => $this->mailbox->id, 'feature' => 'summary', 'input_tokens' => 5]);
+        // English to German, by the site's worker (in capitals).
+        $folder = \App\Ai\Bergamot::folder('en', 'de');
+        mkdir($folder, 0755, true);
+        file_put_contents($folder.'/config.yml', "models: [model.bin]\n");
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+
+        // The customer's message: its quick translation, and why the AI's isn't there.
+        $this->waitForElement('.conv-history .f-message__original', 'Quick translation from German');
+        $this->waitForElement('.conv-history .f-footnote', 'This mailbox has used its AI tokens for today.');
+
+        // The reply: its quick translation, to send as the AI can't translate it.
+        $this->click('.conv-composer-docked .tiptap');
+        $this->type('I will look into it.');
+        $this->press('Enter');
+        $this->waitForElement('.conv-translation-preview .conv-translation-preview__text', 'I WILL LOOK INTO IT.');
+        $this->click('.conv-translation-preview button', 'Send Quick Translation');
+        // Shown as the agent wrote it, what the customer got folded beside it.
+        $this->waitForElement('.conv-history .thread-type-message .f-message__original', 'Sent to the customer in German');
+        $this->settle();
+
+        $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->sole();
+        $this->assertStringContainsString('I WILL LOOK INTO IT.', $reply->body);
+        $this->assertSame('<p>I will look into it.</p>', \App\Ai\Translations::get($reply, 'en'));
+    }
+
     public function test_long_chat_attachments_leave_room_for_the_editor_and_history()
     {
         [$conversation] = $this->receiveEmails('Order');

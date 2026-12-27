@@ -347,6 +347,13 @@ through [Laravel AI](https://github.com/laravel/ai).
 * **Chat translation.** Per mailbox, Telegram and Nostr chats can be
   translated both ways: agents read and write in their own language, and see
   a reply's translation before it goes out (or send it as written).
+* **Quick translations.** Until the AI's translation is ready, a customer's
+  message shows in English at once, translated on the server by Mozilla's
+  translation models (those Firefox uses), and so does an English reply's
+  preview, which can be sent when the AI can't translate it. Only to and from
+  English: a language's models (about 30 to 55 MB each way) are downloaded
+  from Mozilla when first needed. It needs Linux on an x86-64 processor;
+  System Status shows whether it's available.
 
 Summaries and translations are in the installation's language, unless a
 mailbox or a user (on their profile) has its own. Each mailbox's AI page

@@ -36,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
                 $event->job->fail(new \RuntimeException('The emails queue limits jobs to 300 seconds.'));
             }
         });
+        // A quick translation's model stays loaded between jobs (App\Ai\Bergamot), not for long unused.
+        \Illuminate\Support\Facades\Queue::looping(fn () => \App\Ai\Bergamot::closeIdle());
 
         // To avoid MySQL error in packages:
         // "SQLSTATE[42000]: Syntax error or access violation: 1071 Specified key was too long; max key length is 767 bytes"

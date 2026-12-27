@@ -2083,5 +2083,14 @@
     "Genuine": "真實客戶",
     "Keep the warning, also on this customer’s later conversations": "保留警告，並在此客戶日後的對話中顯示",
     "Hide the warning for this conversation": "隱藏此對話的警告",
-    "Warning hidden": "警告已隱藏"
+    "Warning hidden": "警告已隱藏",
+    "Quick translation from :language": "快速翻譯自:language",
+    "Quick translation into :language": "快速翻譯為:language",
+    "Improving the translation…": "正在改進翻譯…",
+    "Send Quick Translation": "傳送快速翻譯",
+    "Quick Translations": "快速翻譯",
+    "Available": "可用",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "需要在支援 SSE4.1 的 x86-64 處理器上執行 Linux。",
+    "Needs the PHP function :function.": "需要 PHP 函式 :function。",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "在 AI 的翻譯完成之前，客戶的訊息會立即在伺服器上翻譯成英文，英文回覆也會翻譯以供預覽。每種語言的模型在首次需要時從 Mozilla 下載。"
 }

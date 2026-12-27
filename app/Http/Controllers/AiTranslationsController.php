@@ -20,7 +20,8 @@ class AiTranslationsController extends Controller
     const STREAM_INTERVAL = 0.1;
 
     /**
-     * Events: {"translation": so far}, then {"status": "ready", "html"}, "same" (in the customer's
+     * Events: {"quick": html} first where there's a quick translation (App\Ai\QuickTranslation: shown
+     * while the AI translates, and sent when it can't), {"translation": so far}, then {"status": "ready", "html"}, "same" (in the customer's
      * language already, or a saved reply sent as written: sent as it is), "off" (not translated:
      * the customer's language changed) or "error" ({"msg"}). Posted: html, or markdown (a Markdown
      * reply), and savedReplyId.
@@ -54,6 +55,10 @@ class AiTranslationsController extends Controller
                 }
                 flush();
             };
+            $quick = \App\Ai\QuickTranslation::reply($conversation, $html, $user);
+            if ($quick !== null) {
+                $send(['quick' => safe_raw_html($quick)]);
+            }
             $throttle = new StreamThrottle(self::STREAM_INTERVAL);
             try {
                 $result = ChatTranslation::translateReply($conversation, $html, $user, function ($translation) use ($send, $throttle) {

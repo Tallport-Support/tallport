@@ -47,3 +47,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+The quick translation worker, `resources/translation/translate-linux-x86_64`, is Mozilla's Bergamot translator (https://github.com/browsermt/bergamot-translator, MPL 2.0) with Marian, SentencePiece, intgemm, Eigen and the other sources pinned in `dev/translation-sources`, built by `dev/translation-worker.php` and linked statically with the GNU C and C++ libraries and PCRE2. Their licences, and the sources' commits, are in `resources/translation/licenses.txt`. The language models it uses are downloaded from Mozilla when first needed and are not part of Tallport.

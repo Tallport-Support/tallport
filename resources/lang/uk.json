@@ -2039,5 +2039,14 @@
     "Genuine": "Справжній",
     "Keep the warning, also on this customer’s later conversations": "Залишити попередження, також у наступних розмовах цього клієнта",
     "Hide the warning for this conversation": "Приховати попередження для цієї розмови",
-    "Warning hidden": "Попередження приховано"
+    "Warning hidden": "Попередження приховано",
+    "Quick translation from :language": "Швидкий переклад з мови: :language",
+    "Quick translation into :language": "Швидкий переклад мовою: :language",
+    "Improving the translation…": "Переклад покращується…",
+    "Send Quick Translation": "Надіслати Швидкий Переклад",
+    "Quick Translations": "Швидкі Переклади",
+    "Available": "Доступно",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Потрібен Linux на процесорі x86-64 з SSE4.1.",
+    "Needs the PHP function :function.": "Потрібна функція PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Поки переклад ШІ не готовий, повідомлення клієнтів одразу перекладаються на сервері англійською, а відповіді англійською — для попереднього перегляду. Моделі кожної мови завантажуються з Mozilla, коли вони вперше потрібні."
 }

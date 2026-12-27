@@ -2039,5 +2039,14 @@
     "Genuine": "Prawdziwy",
     "Keep the warning, also on this customer’s later conversations": "Zachowaj ostrzeżenie, także w kolejnych rozmowach tego klienta",
     "Hide the warning for this conversation": "Ukryj ostrzeżenie dla tej rozmowy",
-    "Warning hidden": "Ostrzeżenie ukryte"
+    "Warning hidden": "Ostrzeżenie ukryte",
+    "Quick translation from :language": "Szybkie tłumaczenie z języka: :language",
+    "Quick translation into :language": "Szybkie tłumaczenie na język: :language",
+    "Improving the translation…": "Ulepszanie tłumaczenia…",
+    "Send Quick Translation": "Wyślij Szybkie Tłumaczenie",
+    "Quick Translations": "Szybkie Tłumaczenia",
+    "Available": "Dostępne",
+    "Needs Linux on an x86-64 processor with SSE4.1.": "Wymaga Linuksa na procesorze x86-64 z SSE4.1.",
+    "Needs the PHP function :function.": "Wymaga funkcji PHP :function.",
+    "Customers' messages are translated to English on the server at once, and English replies for their preview, until the AI's translation is ready. A language's models are downloaded from Mozilla when it's first needed.": "Dopóki tłumaczenie AI nie jest gotowe, wiadomości klientów są od razu tłumaczone na serwerze na angielski, a odpowiedzi po angielsku na potrzeby podglądu. Modele danego języka są pobierane z Mozilli, gdy są potrzebne po raz pierwszy."
 }
