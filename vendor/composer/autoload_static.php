@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
+class ComposerStaticInit6fa0e5213e4715175468905b40e100a0
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
@@ -5309,6 +5309,7 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
         'League\\CommonMark\\Delimiter\\Processor\\DelimiterProcessorInterface' => __DIR__ . '/..' . '/league/commonmark/src/Delimiter/Processor/DelimiterProcessorInterface.php',
         'League\\CommonMark\\Delimiter\\Processor\\NonWrappingDelimiterProcessorInterface' => __DIR__ . '/..' . '/league/commonmark/src/Delimiter/Processor/NonWrappingDelimiterProcessorInterface.php',
         'League\\CommonMark\\Delimiter\\Processor\\StaggeredDelimiterProcessor' => __DIR__ . '/..' . '/league/commonmark/src/Delimiter/Processor/StaggeredDelimiterProcessor.php',
+        'League\\CommonMark\\Delimiter\\Processor\\TransparentDelimiterProcessorInterface' => __DIR__ . '/..' . '/league/commonmark/src/Delimiter/Processor/TransparentDelimiterProcessorInterface.php',
         'League\\CommonMark\\Environment\\Environment' => __DIR__ . '/..' . '/league/commonmark/src/Environment/Environment.php',
         'League\\CommonMark\\Environment\\EnvironmentAwareInterface' => __DIR__ . '/..' . '/league/commonmark/src/Environment/EnvironmentAwareInterface.php',
         'League\\CommonMark\\Environment\\EnvironmentBuilderInterface' => __DIR__ . '/..' . '/league/commonmark/src/Environment/EnvironmentBuilderInterface.php',
@@ -5335,6 +5336,9 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
         'League\\CommonMark\\Extension\\Attributes\\Parser\\AttributesInlineParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Attributes/Parser/AttributesInlineParser.php',
         'League\\CommonMark\\Extension\\Attributes\\Util\\AttributesHelper' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Attributes/Util/AttributesHelper.php',
         'League\\CommonMark\\Extension\\Autolink\\AutolinkExtension' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/AutolinkExtension.php',
+        'League\\CommonMark\\Extension\\Autolink\\EmailAutolinkCandidate' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/EmailAutolinkCandidate.php',
+        'League\\CommonMark\\Extension\\Autolink\\EmailAutolinkCandidateListener' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/EmailAutolinkCandidateListener.php',
+        'League\\CommonMark\\Extension\\Autolink\\EmailAutolinkCandidateRenderer' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/EmailAutolinkCandidateRenderer.php',
         'League\\CommonMark\\Extension\\Autolink\\EmailAutolinkParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/EmailAutolinkParser.php',
         'League\\CommonMark\\Extension\\Autolink\\UrlAutolinkParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Autolink/UrlAutolinkParser.php',
         'League\\CommonMark\\Extension\\CommonMark\\CommonMarkCoreExtension' => __DIR__ . '/..' . '/league/commonmark/src/Extension/CommonMark/CommonMarkCoreExtension.php',
@@ -5419,6 +5423,14 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
         'League\\CommonMark\\Extension\\Embed\\EmbedProcessor' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Embed/EmbedProcessor.php',
         'League\\CommonMark\\Extension\\Embed\\EmbedRenderer' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Embed/EmbedRenderer.php',
         'League\\CommonMark\\Extension\\Embed\\EmbedStartParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Embed/EmbedStartParser.php',
+        'League\\CommonMark\\Extension\\Embed\\LimitingAdapter' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Embed/LimitingAdapter.php',
+        'League\\CommonMark\\Extension\\Emoji\\EmojiExtension' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/EmojiExtension.php',
+        'League\\CommonMark\\Extension\\Emoji\\EmojiParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/EmojiParser.php',
+        'League\\CommonMark\\Extension\\Emoji\\EmojiRenderer' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/EmojiRenderer.php',
+        'League\\CommonMark\\Extension\\Emoji\\Node\\Emoji' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/Node/Emoji.php',
+        'League\\CommonMark\\Extension\\Emoji\\Provider\\CallbackEmojiProvider' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/Provider/CallbackEmojiProvider.php',
+        'League\\CommonMark\\Extension\\Emoji\\Provider\\EmojiProviderInterface' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/Provider/EmojiProviderInterface.php',
+        'League\\CommonMark\\Extension\\Emoji\\Provider\\GitHubEmojiProvider' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Emoji/Provider/GitHubEmojiProvider.php',
         'League\\CommonMark\\Extension\\ExtensionInterface' => __DIR__ . '/..' . '/league/commonmark/src/Extension/ExtensionInterface.php',
         'League\\CommonMark\\Extension\\ExternalLink\\ExternalLinkExtension' => __DIR__ . '/..' . '/league/commonmark/src/Extension/ExternalLink/ExternalLinkExtension.php',
         'League\\CommonMark\\Extension\\ExternalLink\\ExternalLinkProcessor' => __DIR__ . '/..' . '/league/commonmark/src/Extension/ExternalLink/ExternalLinkProcessor.php',
@@ -5432,6 +5444,7 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
         'League\\CommonMark\\Extension\\Footnote\\Node\\FootnoteContainer' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Node/FootnoteContainer.php',
         'League\\CommonMark\\Extension\\Footnote\\Node\\FootnoteRef' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Node/FootnoteRef.php',
         'League\\CommonMark\\Extension\\Footnote\\Parser\\AnonymousFootnoteRefParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Parser/AnonymousFootnoteRefParser.php',
+        'League\\CommonMark\\Extension\\Footnote\\Parser\\BracketScanner' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Parser/BracketScanner.php',
         'League\\CommonMark\\Extension\\Footnote\\Parser\\FootnoteParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Parser/FootnoteParser.php',
         'League\\CommonMark\\Extension\\Footnote\\Parser\\FootnoteRefParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Parser/FootnoteRefParser.php',
         'League\\CommonMark\\Extension\\Footnote\\Parser\\FootnoteStartParser' => __DIR__ . '/..' . '/league/commonmark/src/Extension/Footnote/Parser/FootnoteStartParser.php',
@@ -5561,6 +5574,7 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
         'League\\CommonMark\\Parser\\InlineParserContext' => __DIR__ . '/..' . '/league/commonmark/src/Parser/InlineParserContext.php',
         'League\\CommonMark\\Parser\\InlineParserEngine' => __DIR__ . '/..' . '/league/commonmark/src/Parser/InlineParserEngine.php',
         'League\\CommonMark\\Parser\\InlineParserEngineInterface' => __DIR__ . '/..' . '/league/commonmark/src/Parser/InlineParserEngineInterface.php',
+        'League\\CommonMark\\Parser\\Inline\\CodeSpanScanner' => __DIR__ . '/..' . '/league/commonmark/src/Parser/Inline/CodeSpanScanner.php',
         'League\\CommonMark\\Parser\\Inline\\InlineParserInterface' => __DIR__ . '/..' . '/league/commonmark/src/Parser/Inline/InlineParserInterface.php',
         'League\\CommonMark\\Parser\\Inline\\InlineParserMatch' => __DIR__ . '/..' . '/league/commonmark/src/Parser/Inline/InlineParserMatch.php',
         'League\\CommonMark\\Parser\\Inline\\NewlineParser' => __DIR__ . '/..' . '/league/commonmark/src/Parser/Inline/NewlineParser.php',
@@ -9406,10 +9420,10 @@ class ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixDirsPsr4;
-            $loader->prefixesPsr0 = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInit3d13984d9233772622bbd7fc9c3c2d09::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit6fa0e5213e4715175468905b40e100a0::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit6fa0e5213e4715175468905b40e100a0::$prefixDirsPsr4;
+            $loader->prefixesPsr0 = ComposerStaticInit6fa0e5213e4715175468905b40e100a0::$prefixesPsr0;
+            $loader->classMap = ComposerStaticInit6fa0e5213e4715175468905b40e100a0::$classMap;
 
         }, null, ClassLoader::class);
     }
