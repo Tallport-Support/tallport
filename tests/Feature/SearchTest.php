@@ -336,6 +336,39 @@ class SearchTest extends FeatureTestCase
         $this->assertMatchesRegularExpression('#(MariaDB|MySQL|PostgreSQL|SQLite) \d+\.\d+#', $status, 'The database and its version.');
     }
 
+    /**
+     * A change in a transaction leaves the index rows alone until it is saved: on MariaDB (snapshot
+     * isolation) a row another request indexed meanwhile ends the transaction, and the rest of the
+     * change was saved without it (a merged customer deleted, their conversation not moved).
+     */
+    public function testAMergeWhileAnotherRequestIndexesTheConversationMovesAllOfIt()
+    {
+        if (Indexer::driver() != 'mysql') {
+            $this->markTestSkipped('Two connections to one database: MariaDB and MySQL only.');
+        }
+        $conversation = $this->conversation('Order', 'Where is my order?', 'Robin <robin@customer.example.org>');
+        $robin = $conversation->customer;
+        // Without a name: the merge gives them Robin's.
+        $known = $this->createCustomer('known@customer.example.org', ['first_name' => '', 'last_name' => '']);
+
+        config(['database.connections.other_request' => config('database.connections.'.\DB::getDefaultConnection())]);
+        $indexed = false;
+        Customer::saving(function () use ($conversation, &$indexed) {
+            if (!$indexed) {
+                $indexed = true;
+                \DB::connection('other_request')->table(Indexer::TABLE)->where('conversation_id', $conversation->id)->update(['indexed_at' => now()->subMinute()]);
+            }
+        });
+
+        \DB::transaction(fn () => $known->mergeWith($robin), 3);
+
+        $this->assertTrue($indexed);
+        $this->assertNull(Customer::find($robin->id));
+        $this->assertSame($known->id, $conversation->fresh()->customer_id);
+        $this->assertSame([$known->id], $conversation->threads()->whereNotNull('customer_id')->distinct()->pluck('customer_id')->all());
+        $this->assertSame([$conversation->id], $this->search('robin'));
+    }
+
     public function testCustomerSearchMatchesEveryWord()
     {
         $casey = $this->conversation('Hello', 'Hi.', 'Casey Customer <casey@customer.example.org>');

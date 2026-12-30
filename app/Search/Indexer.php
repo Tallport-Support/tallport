@@ -68,11 +68,14 @@ class Indexer
             }
         });
         Conversation::deleted(function ($conversation) {
-            try {
-                \DB::table(self::TABLE)->where('conversation_id', $conversation->id)->delete();
-            } catch (\Throwable $e) {
-                // Before the migration.
-            }
+            // Once saved, as touch().
+            \DB::afterCommit(function () use ($conversation) {
+                try {
+                    \DB::table(self::TABLE)->where('conversation_id', $conversation->id)->delete();
+                } catch (\Throwable $e) {
+                    // Before the migration.
+                }
+            });
         });
         Customer::saved(function ($customer) {
             if ($customer->wasChanged(['first_name', 'last_name', 'company', 'phones', 'social_profiles'])) {
@@ -99,39 +102,52 @@ class Indexer
     /**
      * Index a conversation again when the request, command or job is done
      * (or by tallport:search-index, in a long-running process).
+     *
+     * Its index row is changed once the change is saved, never in the change's
+     * transaction: there, a row another request indexed meanwhile ends the
+     * transaction (MariaDB's snapshot isolation), and the rest of the change
+     * would be saved without it.
      */
     public static function touch($conversation_id)
     {
-        if (!$conversation_id || isset(self::$pending[$conversation_id])) {
+        if (!$conversation_id) {
             return;
         }
-        self::$pending[$conversation_id] = true;
-        try {
-            \DB::table(self::TABLE)->where('conversation_id', $conversation_id)->update(['indexed_at' => null]);
-        } catch (\Throwable $e) {
-            // Before the migration.
-            return;
-        }
-        \Illuminate\Support\defer(function () {
-            self::flush();
-        }, 'tallport-search-index')->always();
+        \DB::afterCommit(function () use ($conversation_id) {
+            if (isset(self::$pending[$conversation_id])) {
+                return;
+            }
+            self::$pending[$conversation_id] = true;
+            try {
+                \DB::table(self::TABLE)->where('conversation_id', $conversation_id)->update(['indexed_at' => null]);
+            } catch (\Throwable $e) {
+                // Before the migration.
+                return;
+            }
+            \Illuminate\Support\defer(function () {
+                self::flush();
+            }, 'tallport-search-index')->always();
+        });
     }
 
     /**
-     * Index a customer's conversations again (in the background).
+     * Index a customer's conversations again (in the background), once saved
+     * (as touch()).
      */
     public static function touchCustomer($customer_id)
     {
         if (!$customer_id) {
             return;
         }
-        try {
-            \DB::table(self::TABLE)
-                ->whereIn('conversation_id', Conversation::where('customer_id', $customer_id)->select('id'))
-                ->update(['indexed_at' => null]);
-        } catch (\Throwable $e) {
-            // Before the migration.
-        }
+        \DB::afterCommit(function () use ($customer_id) {
+            try {
+                \DB::table(self::TABLE)
+                    ->whereIn('conversation_id', Conversation::where('customer_id', $customer_id)->select('id'))
+                    ->update(['indexed_at' => null]);
+            } catch (\Throwable $e) {
+                // Before the migration.
+            }
+        });
     }
 
     /**
