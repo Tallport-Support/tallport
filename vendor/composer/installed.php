@@ -1008,9 +1008,9 @@
             ),
         ),
         'spomky-labs/cbor-php' => array(
-            'pretty_version' => '3.5.0',
-            'version' => '3.5.0.0',
-            'reference' => 'bd9637e9dc31115c1616a419582425864a12e630',
+            'pretty_version' => '3.5.2',
+            'version' => '3.5.2.0',
+            'reference' => '803cc0592deae69340e0f1834fc60a5b1252ddc0',
             'type' => 'library',
             'install_path' => __DIR__ . '/../spomky-labs/cbor-php',
             'aliases' => array(),
