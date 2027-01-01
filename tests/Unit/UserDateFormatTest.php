@@ -44,6 +44,8 @@ class UserDateFormatTest extends TestCase
     public function testDateDiffForHumans($seconds_ago, $expected)
     {
         config(['app.locale' => 'en', 'app.timezone' => 'UTC']);
+        // Mid-year: eight days ago is this year on any day the suite runs.
+        $this->travelTo(Carbon::create(2026, 6, 15, 12, 0, 0, 'UTC'));
         $date = Carbon::now()->subSeconds($seconds_ago);
 
         $this->assertSame($expected($date), User::dateDiffForHumans($date));
