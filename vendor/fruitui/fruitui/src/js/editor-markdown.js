@@ -568,21 +568,26 @@ export function markdownEditing({ root, control, read: readHtml, ask, commit, ed
     }
     return code ? false : submit();
   };
-  /** Images go to the application, which uploads them and inserts their Markdown where they were put. */
-  const upload = (files, offset) => {
+  /**
+   * Images go to the application, which uploads them and inserts their Markdown where they were put;
+   * a field without images hands them over with no insert, as the rich editor does.
+   */
+  const upload = (files, offset, text) => {
     const found = [...(files ?? [])].filter(file => file.type.startsWith('image/'));
-    if (!found.length || !images) return false;
+    if (!found.length || (!images && text)) return false;
     control.dispatchEvent(
       new CustomEvent('fruit-editor-upload', {
         bubbles: true,
         cancelable: true,
         detail: {
           files: found,
-          insert: (src, alt = '') => {
-            const at = Math.min(offset, current().text.length);
-            change([{ from: at, insert: `![${alt}](${src})` }]);
-            commit();
-          },
+          insert: images
+            ? (src, alt = '') => {
+                const at = Math.min(offset, current().text.length);
+                change([{ from: at, insert: `![${alt}](${src})` }]);
+                commit();
+              }
+            : null,
         },
       }),
     );
@@ -659,7 +664,7 @@ export function markdownEditing({ root, control, read: readHtml, ask, commit, ed
     set: ({ markdown: text, html }) =>
       editor().commands.setContent(markdownContent(text ?? (html ? toMarkdown(html) : '')), { emitUpdate: true }),
     paste: event => {
-      if (upload(event.clipboardData?.files, current().start)) return true;
+      if (upload(event.clipboardData?.files, current().start, event.clipboardData?.getData('text/plain'))) return true;
       const text = pasted(event.clipboardData);
       if (!text) return false;
       insert(text);

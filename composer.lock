@@ -1211,12 +1211,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/FruitUI/fruitui.git",
-                "reference": "144a1499f9ac52acea1f3c91f158c0c1e537344f"
+                "reference": "a962ae8f7abe55e6e0cd8a35be4a40ed8d6dd71e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/FruitUI/fruitui/zipball/144a1499f9ac52acea1f3c91f158c0c1e537344f",
-                "reference": "144a1499f9ac52acea1f3c91f158c0c1e537344f",
+                "url": "https://api.github.com/repos/FruitUI/fruitui/zipball/a962ae8f7abe55e6e0cd8a35be4a40ed8d6dd71e",
+                "reference": "a962ae8f7abe55e6e0cd8a35be4a40ed8d6dd71e",
                 "shasum": ""
             },
             "require": {
@@ -1279,7 +1279,7 @@
                 "issues": "https://github.com/FruitUI/fruitui/issues",
                 "source": "https://github.com/FruitUI/fruitui"
             },
-            "time": "2026-12-16T07:56:00+00:00"
+            "time": "2027-01-01T15:52:24+00:00"
         },
         {
             "name": "graham-campbell/result-type",

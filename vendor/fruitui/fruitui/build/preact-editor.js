@@ -17136,20 +17136,20 @@ function sx({ root: e, control: t, read: n, ask: r, commit: i, editor: a, images
 			return d(`\n${t}`), !0;
 		}
 		return !p && b();
-	}, S = (e, n) => {
-		let r = [...e ?? []].filter((e) => e.type.startsWith("image/"));
-		return !r.length || !o ? !1 : (t.dispatchEvent(new CustomEvent("fruit-editor-upload", {
+	}, S = (e, n, r) => {
+		let a = [...e ?? []].filter((e) => e.type.startsWith("image/"));
+		return !a.length || !o && r ? !1 : (t.dispatchEvent(new CustomEvent("fruit-editor-upload", {
 			bubbles: !0,
 			cancelable: !0,
 			detail: {
-				files: r,
-				insert: (e, t = "") => {
+				files: a,
+				insert: o ? (e, t = "") => {
 					let r = Math.min(n, l().text.length);
 					u([{
 						from: r,
 						insert: `![${t}](${e})`
 					}]), i();
-				}
+				} : null
 			}
 		})), !0);
 	}, C = (t) => {
@@ -17205,7 +17205,7 @@ function sx({ root: e, control: t, read: n, ask: r, commit: i, editor: a, images
 		insert: ({ markdown: e, html: t }) => d(e ?? (t ? s(t) : "")),
 		set: ({ markdown: e, html: t }) => a().commands.setContent(Ab(e ?? (t ? s(t) : "")), { emitUpdate: !0 }),
 		paste: (e) => {
-			if (S(e.clipboardData?.files, l().start)) return !0;
+			if (S(e.clipboardData?.files, l().start, e.clipboardData?.getData("text/plain"))) return !0;
 			let t = C(e.clipboardData);
 			return t ? (d(t), !0) : !1;
 		},
@@ -17387,16 +17387,15 @@ function mx() {
 		if (!r) return !1;
 		let i = (e) => e.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), a = r.replace(/\r\n?/g, "\n").split(/\n{2,}/).map((e) => `<p>${i(e).replace(/\n/g, "<br>")}</p>`).join("");
 		return e.chain().focus().insertContent(a, { parseOptions: { preserveWhitespace: !1 } }).run(), !0;
-	}, C = (t, r) => {
-		if (!e.schema.nodes.image) return !1;
-		let i = [...t ?? []].filter((e) => e.type.startsWith("image/"));
-		if (!i.length) return !1;
-		let a = new CustomEvent("fruit-editor-upload", {
+	}, C = (t, r, i) => {
+		let a = [...t ?? []].filter((e) => e.type.startsWith("image/")), o = !!e.schema.nodes.image;
+		if (!a.length || !o && i) return !1;
+		let s = new CustomEvent("fruit-editor-upload", {
 			bubbles: !0,
 			cancelable: !0,
 			detail: {
-				files: i,
-				insert: (t, n = "") => {
+				files: a,
+				insert: o ? (t, n = "") => {
 					let i = Math.min(r ?? e.state.selection.from, e.state.doc.content.size);
 					e.chain().focus().insertContentAt(i, {
 						type: "image",
@@ -17405,10 +17404,10 @@ function mx() {
 							alt: n
 						}
 					}).run(), v();
-				}
+				} : null
 			}
 		});
-		return n.dispatchEvent(a), !0;
+		return n.dispatchEvent(s), !0;
 	}, w = () => {
 		let t = n.getAttribute("placeholder");
 		t && (e.view.dom.setAttribute("data-placeholder", t), e.view.dom.setAttribute("aria-placeholder", t)), e.view.dom.toggleAttribute("data-empty", g ? !g.value() : e.isEmpty);
@@ -17458,7 +17457,7 @@ function mx() {
 						role: "textbox",
 						"aria-multiline": "true"
 					},
-					handlePaste: (e, t) => g ? g.paste(t) : C(t.clipboardData?.files, e.state.selection.from) || S(t),
+					handlePaste: (e, t) => g ? g.paste(t) : C(t.clipboardData?.files, e.state.selection.from, t.clipboardData?.getData("text/plain")) || S(t),
 					handleDrop: (e, t, n, r) => g ? g.drop(t, r) : C(t.dataTransfer?.files, e.posAtCoords({
 						left: t.clientX,
 						top: t.clientY

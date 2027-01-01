@@ -219,21 +219,27 @@ export function fruitEditorBehaviour() {
       .run();
     return true;
   };
-  /** Pasted or dropped image files go to the application, which uploads them and inserts the address. */
-  const upload = (files, position) => {
-    if (!editor.schema.nodes.image) return false;
+  /**
+   * Pasted or dropped image files go to the application, which uploads them and inserts the address.
+   * A field without images hands them over with no insert, for the application to attach, unless
+   * they were pasted with text (a word processor's copy): then the text is pasted.
+   */
+  const upload = (files, position, text) => {
     const images = [...(files ?? [])].filter(file => file.type.startsWith('image/'));
-    if (!images.length) return false;
+    const inline = Boolean(editor.schema.nodes.image);
+    if (!images.length || (!inline && text)) return false;
     const request = new CustomEvent('fruit-editor-upload', {
       bubbles: true,
       cancelable: true,
       detail: {
         files: images,
-        insert: (src, alt = '') => {
-          const at = Math.min(position ?? editor.state.selection.from, editor.state.doc.content.size);
-          editor.chain().focus().insertContentAt(at, { type: 'image', attrs: { src, alt } }).run();
-          commit();
-        },
+        insert: inline
+          ? (src, alt = '') => {
+              const at = Math.min(position ?? editor.state.selection.from, editor.state.doc.content.size);
+              editor.chain().focus().insertContentAt(at, { type: 'image', attrs: { src, alt } }).run();
+              commit();
+            }
+          : null,
       },
     });
     control.dispatchEvent(request);
@@ -323,7 +329,11 @@ export function fruitEditorBehaviour() {
           handlePaste: (view, event) =>
             markdown
               ? markdown.paste(event)
-              : upload(event.clipboardData?.files, view.state.selection.from) || pastePlain(event),
+              : upload(
+                  event.clipboardData?.files,
+                  view.state.selection.from,
+                  event.clipboardData?.getData('text/plain'),
+                ) || pastePlain(event),
           handleDrop: (view, event, slice, moved) =>
             markdown
               ? markdown.drop(event, moved)

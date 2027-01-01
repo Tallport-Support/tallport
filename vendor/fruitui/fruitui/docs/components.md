@@ -782,7 +782,7 @@ Without a bundler, link the prebuilt `editor.global.js` (published with the othe
 ">Switch to Markdown</x-fruit::button>
 ```
 
-**Pasted and dropped images.** Pictures in the editor are at most 200px tall while the reply is written (`--f-editor-image-height`); they're sent at their own size. When someone pastes or drops image files, the textarea dispatches a bubbling `fruit-editor-upload` event whose `detail` holds the `files` and an `insert(url, alt)` function. Upload the files, then call `insert` with each address; the image goes where it was pasted or dropped.
+**Pasted and dropped images.** Pictures in the editor are at most 200px tall while the reply is written (`--f-editor-image-height`); they're sent at their own size. When someone pastes or drops image files, the textarea dispatches a bubbling `fruit-editor-upload` event whose `detail` holds the `files` and an `insert(url, alt)` function. Upload the files, then call `insert` with each address; the image goes where it was pasted or dropped. A field whose `formats` leave out image, such as a chat's, sends the event with `insert: null`: the application attaches the files instead. Pasted together with text, as a word processor's copy is, the text is pasted and no event is sent.
 
 ```blade
 <x-fruit::editor wire:model="body"

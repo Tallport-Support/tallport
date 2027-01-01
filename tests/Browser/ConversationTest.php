@@ -167,6 +167,40 @@ class ConversationTest extends BrowserTestCase
         $this->waitForNoElement('.attachment-loaded:nth-child(5)');
     }
 
+    public function test_an_image_pasted_into_a_chat_reply_is_attached()
+    {
+        [$conversation] = $this->receiveEmails('Order');
+        $conversation->channel = \App\WebChat\WebChat::CHANNEL;
+        $conversation->save();
+        $this->mailbox->setMetaParam('undo_seconds', 0, true);
+        $this->signIn($this->user);
+        $this->open('/mailbox/support/unassigned/'.$conversation->number);
+        $this->waitForElement('.conv-composer-docked .tiptap');
+
+        // A screenshot from the clipboard: the chat's messages have no pictures in the text.
+        $this->js(<<<'JS'
+            (() => {
+                const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+                const data = new DataTransfer();
+                data.items.add(new File([png], 'image.png', {type: 'image/png'}));
+                const field = document.querySelector('.conv-composer-docked .tiptap');
+                field.focus();
+                field.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true}));
+            })()
+            JS);
+        $this->waitForElement('.attachment-loaded a', 'image.png');
+        $this->assertFalse($this->js('!!document.querySelector(".conv-composer-docked .tiptap img")'));
+        $this->click('.conv-composer-docked .tiptap');
+        $this->type('This is what I see.');
+        $this->press('Enter');
+        $this->waitFor('[...document.querySelectorAll("[id^=thread-]")].some(message => message.innerText.includes("This is what I see."))', 'The reply shows in the conversation.');
+        $this->settle();
+
+        $reply = $conversation->threads()->where('type', Thread::TYPE_MESSAGE)->sole();
+        $this->assertStringNotContainsString('<img', $reply->body);
+        $this->assertSame(['image.png'], $reply->attachments()->pluck('file_name')->all());
+    }
+
     public function test_email_reply_controls_follow_the_pane_width()
     {
         [$conversation] = $this->receiveEmails('Order');

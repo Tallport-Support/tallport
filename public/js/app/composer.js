@@ -1134,10 +1134,11 @@ function ComposerFor({ conversation, context, chat, asked }) {
             submit();
         }
     };
+    // Pasted or dropped images: in the text, or attached when the channel's replies have no images (no insert).
     const embed = event => {
         event.stopPropagation();
         for (const file of event.detail.files) {
-            sendFile(file, false, event.detail.insert);
+            sendFile(file, !event.detail.insert, event.detail.insert);
         }
     };
     useEffect(() => {
